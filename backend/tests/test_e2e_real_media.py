@@ -45,8 +45,8 @@ PROVIDER_ID = "insightface-buffalo-l"
 _EXCLUDE_LIST = REAL_MEDIA_DIR / "exclude.txt"
 EXCLUDE_NAMES = set(_EXCLUDE_LIST.read_text(encoding="utf-8").splitlines()) if _EXCLUDE_LIST.is_file() else set()
 
-# Real InsightFace detection on CPU costs ~1s/image and ~15-20s/video
-# (DEFAULT_VIDEO_FRAMES=15 sampled frames each). The folder has ~130 videos;
+# Real InsightFace detection on CPU costs ~1s/image and ~10-15s/video
+# (DEFAULT_VIDEO_FRAMES=10 sampled frames each). The folder has ~130 videos;
 # processing all of them would take ~40 minutes. Sample a subset spread
 # across the sorted name list for content diversity while keeping a full
 # scan to a few minutes.
