@@ -48,7 +48,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public string ChevronGlyph => IsExpanded ? "" : "";
 
-		public string HeaderText => string.Format("MediaMind_UnprocessedHeader".GetLocalizedResource(), Items.Count);
+		public string HeaderText => Utils.MediaMind.Counts.Format("MediaMind_UnprocessedHeader".GetLocalizedResource(), Items.Count);
 
 		public UnprocessedPaneViewModel()
 		{
@@ -224,7 +224,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			{
 				var parts = new List<string> { File.Message, SizeText };
 				if (File.Attempts > 1)
-					parts.Add(string.Format("MediaMind_UnprocessedAttempts".GetLocalizedResource(), File.Attempts));
+					parts.Add(Utils.MediaMind.Counts.Format("MediaMind_UnprocessedAttempts".GetLocalizedResource(), File.Attempts));
 
 				return string.Join("  ·  ", parts);
 			}
@@ -249,7 +249,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public bool IsTagged => taggedNames.Count > 0;
 
-		public string TaggedText => string.Format("MediaMind_UnprocessedTagged".GetLocalizedResource(), string.Join(", ", taggedNames));
+		public string TaggedText => Utils.MediaMind.Counts.Format("MediaMind_UnprocessedTagged".GetLocalizedResource(), string.Join(", ", taggedNames));
 
 		public Visibility TaggedVisibility => IsTagged ? Visibility.Visible : Visibility.Collapsed;
 

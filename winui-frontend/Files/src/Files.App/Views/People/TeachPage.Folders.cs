@@ -30,24 +30,24 @@ namespace Files.App.Views.People
 			var lines = new List<string>
 			{
 				plan.Moves == 0
-					? string.Format(Strings.MediaMind_TeachMoveNothing.GetLocalizedResource(), plan.Name)
-					: string.Format(Strings.MediaMind_TeachMoveSummary.GetLocalizedResource(), plan.Moves, plan.PrimaryLocation),
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveNothing.GetLocalizedResource(), plan.Name)
+					: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveSummary.GetLocalizedResource(), plan.Moves, plan.PrimaryLocation),
 			};
 			if (plan.AlreadyThere > 0)
-				lines.Add(string.Format(Strings.MediaMind_TeachMoveAlreadyThere.GetLocalizedResource(), plan.AlreadyThere, plan.Name));
+				lines.Add(Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveAlreadyThere.GetLocalizedResource(), plan.AlreadyThere, plan.Name));
 			if (plan.ToGroupFolders > 0)
-				lines.Add(string.Format(Strings.MediaMind_TeachMoveToGroups.GetLocalizedResource(), plan.ToGroupFolders));
+				lines.Add(Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveToGroups.GetLocalizedResource(), plan.ToGroupFolders));
 			if (plan.GroupsWaiting > 0)
-				lines.Add(string.Format(Strings.MediaMind_TeachGroupsWaiting.GetLocalizedResource(), plan.GroupsWaiting));
+				lines.Add(Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupsWaiting.GetLocalizedResource(), plan.GroupsWaiting));
 			if (plan.Moves > 0)
 				lines.Add(Strings.MediaMind_TeachMoveSafety.GetLocalizedResource());
 
 			var dialog = new ContentDialog
 			{
 				XamlRoot = XamlRoot,
-				Title = string.Format(Strings.MediaMind_TeachMoveTitle.GetLocalizedResource(), plan.Name),
+				Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveTitle.GetLocalizedResource(), plan.Name),
 				Content = new TextBlock { Text = string.Join("\n\n", lines), TextWrapping = TextWrapping.Wrap, MaxWidth = 480 },
-				PrimaryButtonText = plan.Moves > 0 ? string.Format(Strings.MediaMind_TeachMoveConfirm.GetLocalizedResource(), plan.Moves) : string.Empty,
+				PrimaryButtonText = plan.Moves > 0 ? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveConfirm.GetLocalizedResource(), plan.Moves) : string.Empty,
 				CloseButtonText = plan.Moves > 0 ? "Cancel".GetLocalizedResource() : Strings.MediaMind_TeachMoveOk.GetLocalizedResource(),
 				DefaultButton = plan.Moves > 0 ? ContentDialogButton.Primary : ContentDialogButton.Close,
 			};

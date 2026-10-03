@@ -83,7 +83,7 @@ namespace Files.App.Views.People
 			}
 			viewerIndex = (index % copies.Count + copies.Count) % copies.Count;
 			var member = copies[viewerIndex];
-			CopyViewerTitle.Text = string.Format(Strings.MediaMind_DupViewTitle.GetLocalizedResource(), member.Number, copies.Count, member.FileName);
+			CopyViewerTitle.Text = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupViewTitle.GetLocalizedResource(), member.Number, copies.Count, member.FileName);
 			CopyViewerFacts.Text = string.Join("\n", new[] { member.Folder, member.Facts, member.Modified }.Where(t => !string.IsNullOrEmpty(t)));
 			ToolTipService.SetToolTip(CopyViewerTitle, member.AbsPath);
 			CopyViewerPrevious.IsEnabled = CopyViewerNext.IsEnabled = copies.Count > 1;
@@ -103,7 +103,7 @@ namespace Files.App.Views.People
 		{
 			CopyViewerKeep.Content = member.IsKeeper
 				? Strings.MediaMind_DupViewKeeping.GetLocalizedResource()
-				: string.Format(Strings.MediaMind_DupViewKeep.GetLocalizedResource(), member.Number);
+				: Utils.MediaMind.Counts.Format(Strings.MediaMind_DupViewKeep.GetLocalizedResource(), member.Number);
 			CopyViewerKeep.IsEnabled = !member.IsKeeper;
 		}
 

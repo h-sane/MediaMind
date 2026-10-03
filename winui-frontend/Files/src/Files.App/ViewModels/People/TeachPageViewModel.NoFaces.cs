@@ -152,7 +152,7 @@ namespace Files.App.ViewModels.People
 
 		// Into a folder the user picked; the engine moves it copy-then-delete, never overwriting.
 		public Task MoveNoFaceAsync(TeachNoFaceItem item, string folder)
-			=> RunAsync(string.Format(Strings.MediaMind_NoFaceMoving.GetLocalizedResource(), item.FileName), async api =>
+			=> RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceMoving.GetLocalizedResource(), item.FileName), async api =>
 			{
 				var report = await api.FsOps.MoveAsync([item.File.AbsPath], folder);
 				if (!report.Ok)
@@ -160,7 +160,7 @@ namespace Files.App.ViewModels.People
 				// Its old place drops from this folder's list now; the watcher indexes the new one.
 				await api.Teach.ForgetMissingAsync(LibraryId);
 				ShowStatus(InfoBarSeverity.Success,
-					string.Format(Strings.MediaMind_NoFaceMovedTitle.GetLocalizedResource(), item.FileName), folder);
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceMovedTitle.GetLocalizedResource(), item.FileName), folder);
 			});
 
 		// After the page deleted it (Recycle Bin where the drive has one): the counts and list follow.
@@ -169,7 +169,7 @@ namespace Files.App.ViewModels.People
 			{
 				await api.Teach.ForgetMissingAsync(LibraryId);
 				ShowStatus(InfoBarSeverity.Success,
-					string.Format(Strings.MediaMind_NoFaceDeletedTitle.GetLocalizedResource(), item.FileName), string.Empty);
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceDeletedTitle.GetLocalizedResource(), item.FileName), string.Empty);
 			});
 	}
 

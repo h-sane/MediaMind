@@ -224,6 +224,9 @@ namespace Files.App.Views.People
 		private async void FindButton_Click(object sender, RoutedEventArgs e)
 			=> await ViewModel.ScanAsync();
 
+		private async void CheckCancel_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.CancelCheckAsync();
+
 		private async void KeepButton_Click(object sender, RoutedEventArgs e)
 		{
 			await KeepAsync();

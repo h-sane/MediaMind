@@ -19,7 +19,7 @@ namespace Files.App.ViewModels.People
 		private TeachStats? stats;
 
 		public string StatsText => stats is null ? string.Empty
-			: string.Format(Strings.MediaMind_TeachStats.GetLocalizedResource(), stats.Total, stats.Sorted, stats.Unsorted, stats.NoFaces);
+			: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachStats.GetLocalizedResource(), stats.Total, stats.Sorted, stats.Unsorted, stats.NoFaces);
 
 		private async Task LoadStatsAsync()
 		{
@@ -58,12 +58,12 @@ namespace Files.App.ViewModels.People
 		{
 			if (SelectedPerson is not { PersonId: long id } person)
 				return Task.CompletedTask;
-			return RunAsync(string.Format(Strings.MediaMind_ActivitySettingFolder.GetLocalizedResource(), person.Name), async api =>
+			return RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivitySettingFolder.GetLocalizedResource(), person.Name), async api =>
 			{
 				var result = await api.Teach.SetPrimaryLocationAsync(LibraryId, id, path);
 				ShowStatus(InfoBarSeverity.Success,
-					string.Format(Strings.MediaMind_TeachFolderSetTitle.GetLocalizedResource(), person.Name),
-					string.Format(Strings.MediaMind_TeachFolderSetMessage.GetLocalizedResource(), result.PrimaryLocation));
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFolderSetTitle.GetLocalizedResource(), person.Name),
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFolderSetMessage.GetLocalizedResource(), result.PrimaryLocation));
 			});
 		}
 
@@ -75,7 +75,7 @@ namespace Files.App.ViewModels.People
 			if (IsBusy || SelectedPerson is not { PersonId: long id } person || await ApiAsync() is not { } api)
 				return null;
 			IsBusy = true;
-			BeginActivity(string.Format(Strings.MediaMind_ActivityPlanning.GetLocalizedResource(), person.Name));
+			BeginActivity(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityPlanning.GetLocalizedResource(), person.Name));
 			try
 			{
 				var job = await FollowJobAsync(api, await api.Teach.StartMovePlanAsync(LibraryId, id), cancelable: true);
@@ -99,7 +99,7 @@ namespace Files.App.ViewModels.People
 
 		// Starts the move and follows it to the end, so the result shows here and the page reloads.
 		public Task MoveFilesAsync(long personId, PersonMovePlan plan)
-			=> RunAsync(string.Format(Strings.MediaMind_ActivityMoving.GetLocalizedResource(), plan.Name), async api =>
+			=> RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityMoving.GetLocalizedResource(), plan.Name), async api =>
 			{
 				// A cancelled move stops between two files; what moved so far stays moved (and undoable).
 				var job = await FollowJobAsync(api, await api.Teach.MoveAsync(LibraryId, personId, plan.PlanHash), cancelable: true);
@@ -109,18 +109,18 @@ namespace Files.App.ViewModels.People
 				{
 					var back = job.Result is { } c && c.TryGetValue("rolled_back", out var b) && int.TryParse(b?.ToString(), out var nb) ? nb : 0;
 					ShowStatus(InfoBarSeverity.Informational, Strings.MediaMind_TeachMoveStoppedTitle.GetLocalizedResource(), back > 0
-						? string.Format(Strings.MediaMind_JobStoppedPutBack.GetLocalizedResource(), back)
+						? Utils.MediaMind.Counts.Format(Strings.MediaMind_JobStoppedPutBack.GetLocalizedResource(), back)
 						: Strings.MediaMind_JobStoppedNothingMoved.GetLocalizedResource());
 					return;
 				}
 				var moved = job.Result is { } r && r.TryGetValue("moved", out var m) && int.TryParse(m?.ToString(), out var n) ? n : plan.Moves;
 				Utils.MediaMind.FolderPicker.Remember(plan.PrimaryLocation);
 				var waiting = plan.GroupsWaiting > 0
-					? " " + string.Format(Strings.MediaMind_TeachGroupsWaiting.GetLocalizedResource(), plan.GroupsWaiting)
+					? " " + Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupsWaiting.GetLocalizedResource(), plan.GroupsWaiting)
 					: string.Empty;
 				ShowStatus(moved == plan.Moves ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
-					string.Format(Strings.MediaMind_TeachMovedTitle.GetLocalizedResource(), moved, plan.Moves, plan.Name),
-					string.Format(Strings.MediaMind_TeachMovedMessage.GetLocalizedResource(), plan.PrimaryLocation) + waiting);
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMovedTitle.GetLocalizedResource(), moved, plan.Moves, plan.Name),
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMovedMessage.GetLocalizedResource(), plan.PrimaryLocation) + waiting);
 			});
 
 		// --- group pictures ---
@@ -165,9 +165,9 @@ namespace Files.App.ViewModels.People
 				Utils.MediaMind.FolderPicker.Remember(folderPath ?? (folderName is not null ? SystemIO.Path.Combine(item.Question.NewFolderParent, folderName) : null));
 				var title = choice == "stay"
 					? Strings.MediaMind_TeachGroupStayed.GetLocalizedResource()
-					: string.Format(Strings.MediaMind_TeachGroupMoved.GetLocalizedResource(), result.Moved);
+					: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupMoved.GetLocalizedResource(), result.Moved);
 				ShowStatus(InfoBarSeverity.Success, title, remember
-					? string.Format(Strings.MediaMind_TeachGroupRemembered.GetLocalizedResource(), string.Join(", ", item.Question.People))
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupRemembered.GetLocalizedResource(), string.Join(", ", item.Question.People))
 					: string.Empty);
 			});
 	}
@@ -182,7 +182,7 @@ namespace Files.App.ViewModels.People
 
 		public string PeopleText => string.Join(", ", Question.People);
 
-		public string NewFolderHint => string.Format(Strings.MediaMind_TeachGroupNewHint.GetLocalizedResource(), Question.NewFolderParent);
+		public string NewFolderHint => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupNewHint.GetLocalizedResource(), Question.NewFolderParent);
 
 		private BitmapImage? thumbnail;
 		public BitmapImage? Thumbnail

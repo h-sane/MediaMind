@@ -110,10 +110,10 @@ namespace Files.App.ViewModels.People
 
 		public string QuestionText => Current is null
 			? string.Empty
-			: string.Format(Strings.MediaMind_ReviewQuestion.GetLocalizedResource(), Current.Match.PersonName);
+			: Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewQuestion.GetLocalizedResource(), Current.Match.PersonName);
 
 		public string YesText => selection.Count > 1
-			? string.Format(Strings.MediaMind_ReviewYesMany.GetLocalizedResource(), selection.Count)
+			? Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewYesMany.GetLocalizedResource(), selection.Count)
 			: Strings.MediaMind_ReviewYes.GetLocalizedResource();
 
 		public string DeleteText
@@ -122,7 +122,7 @@ namespace Files.App.ViewModels.People
 			{
 				var files = SelectedFiles().Count;
 				return files > 1
-					? string.Format(Strings.MediaMind_ReviewDeleteMany.GetLocalizedResource(), files)
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDeleteMany.GetLocalizedResource(), files)
 					: Strings.MediaMind_ReviewDelete.GetLocalizedResource();
 			}
 		}
@@ -139,14 +139,14 @@ namespace Files.App.ViewModels.People
 			: !Current.IsVideo
 				? Current.FileName
 				: Current.ExtraFrames > 0
-					? string.Format(Strings.MediaMind_ReviewFromVideoFrames.GetLocalizedResource(), Current.FileName, Current.ExtraFrames + 1)
-					: string.Format(Strings.MediaMind_ReviewFromVideo.GetLocalizedResource(), Current.FileName);
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewFromVideoFrames.GetLocalizedResource(), Current.FileName, Current.ExtraFrames + 1)
+					: Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewFromVideo.GetLocalizedResource(), Current.FileName);
 
 		public string ExamplesHeader => Current is null
 			? string.Empty
-			: string.Format(Strings.MediaMind_ReviewExamplesOf.GetLocalizedResource(), Current.Match.PersonName);
+			: Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewExamplesOf.GetLocalizedResource(), Current.Match.PersonName);
 
-		public string CountText => string.Format(Strings.MediaMind_ReviewRemaining.GetLocalizedResource(), Items.Count);
+		public string CountText => Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewRemaining.GetLocalizedResource(), Items.Count);
 
 		private string errorText = string.Empty;
 		public string ErrorText
@@ -194,18 +194,63 @@ namespace Files.App.ViewModels.People
 			return PersonTints[i % PersonTints.Length];
 		}
 
-		// Grouped by person, the person with the most questions first, so answers come in long
-		// runs of one name; within a person the likeliest match comes first (the server's order).
-		public void Load(IEnumerable<PendingMatch> matches, IReadOnlyList<long> people)
+		// A fresh queue is grouped by person, the person with the most questions first, so answers
+		// come in long runs of one name; within a person the likeliest match comes first (the
+		// server's order). Reloads while the user works through it (after a sort, a new name, a
+		// delete) keep that order and the card on screen: settled questions leave, a question about
+		// the same face is updated where it stands (a new name can change who it suggests), and
+		// new questions join at the end (2026-10-04: re-grouping on every reload moved the list).
+		public void Load(IEnumerable<PendingMatch> matches, IReadOnlyList<long> people, bool keepOrder = true)
 		{
-			Items.Clear();
 			var list = matches.ToList();
 			var counts = list.GroupBy(m => m.PersonId).ToDictionary(g => g.Key, g => g.Count());
-			foreach (var m in list.OrderByDescending(m => counts[m.PersonId]).ThenBy(m => m.PersonId))
+			var fresh = list.OrderByDescending(m => counts[m.PersonId]).ThenBy(m => m.PersonId).ToList();
+			if (!keepOrder || Items.Count == 0)
+			{
+				Items.Clear();
+				foreach (var m in fresh)
+					Items.Add(new TeachReviewItemViewModel(libraryId, m, TintOf(m.PersonId, people)));
+				OnPropertyChanged(nameof(CountText));
+				Select(Items.Count > 0 ? [Items[0]] : []);
+				return;
+			}
+
+			// Each face of a question (its folded frames too) finds the question that now asks about it.
+			var byFace = new Dictionary<long, PendingMatch>();
+			foreach (var m in fresh)
+				foreach (var face in (IEnumerable<long>)[m.FaceId, .. m.FoldedFaceIds ?? []])
+					byFace.TryAdd(face, m);
+
+			var placed = new HashSet<long>();
+			var current = Current;
+			var currentIndex = current is null ? -1 : Items.IndexOf(current);
+			var askedFace = current?.Match.FaceId;
+			var askedPerson = current?.Match.PersonId;
+			foreach (var item in Items.ToList())
+			{
+				var match = item.FaceIds.Select(f => byFace.GetValueOrDefault(f)).FirstOrDefault(m => m is not null);
+				if (match is null || !placed.Add(match.Id))
+					Items.Remove(item);
+				else
+					item.Update(match, TintOf(match.PersonId, people));
+			}
+			foreach (var m in fresh.Where(m => !placed.Contains(m.Id)))
 				Items.Add(new TeachReviewItemViewModel(libraryId, m, TintOf(m.PersonId, people)));
 			OnPropertyChanged(nameof(CountText));
-			Select(Items.Count > 0 ? [Items[0]] : []);
+
+			if (current is not null && Items.Contains(current))
+			{
+				if (current.Match.FaceId == askedFace && current.Match.PersonId == askedPerson)
+					return;
+				// Same card, a new question about it: show its picture, name and colour afresh.
+				Current = null;
+				Select([current]);
+				return;
+			}
+			var next = Items.Count == 0 ? null : Items[Math.Clamp(currentIndex, 0, Items.Count - 1)];
+			Select(next is null ? [] : [next]);
 		}
+
 
 		// The page mirrors the queue list's selection here; the first selected item is previewed.
 		public void Select(IReadOnlyList<TeachReviewItemViewModel> items)
@@ -323,7 +368,7 @@ namespace Files.App.ViewModels.People
 				// The files are gone: close their questions so they never come back.
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 				if (engine.Api is not null)
-					await engine.Api.Pending.DecideAsync(libraryId, gone.Select(g => new PendingDecisionItem(g.Match.Id, "rejected")).ToList());
+					await engine.Api.Pending.DecideAsync(libraryId, gone.Select(g => new PendingDecisionItem(g.Match.Id, "rejected", null, g.Match.FaceId, g.Match.PersonId)).ToList());
 			}
 			catch (Exception ex)
 			{
@@ -333,10 +378,10 @@ namespace Files.App.ViewModels.People
 						if (!Items.Contains(gone[i]))
 							Items.Insert(Math.Min(positions[i], Items.Count), gone[i]);
 					OnPropertyChanged(nameof(CountText));
-					ErrorText = string.Format(Strings.MediaMind_ReviewDeleteFailed.GetLocalizedResource(), SystemIO.Path.GetFileName(files[0]), ex.Message);
+					ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDeleteFailed.GetLocalizedResource(), SystemIO.Path.GetFileName(files[0]), ex.Message);
 				}
 				else
-					ErrorText = string.Format(Strings.MediaMind_ReviewDecideFailed.GetLocalizedResource(), ex.Message);
+					ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDecideFailed.GetLocalizedResource(), ex.Message);
 			}
 		}
 
@@ -376,7 +421,7 @@ namespace Files.App.ViewModels.People
 				catch (Exception ex)
 				{
 					failed.Add(i);
-					ErrorText = string.Format(Strings.MediaMind_ReviewIgnoreFailed.GetLocalizedResource(), ex.Message);
+					ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewIgnoreFailed.GetLocalizedResource(), ex.Message);
 				}
 			}
 			foreach (var i in failed)
@@ -411,7 +456,7 @@ namespace Files.App.ViewModels.People
 					reassignTo = await send(engine.Api, targets);
 				else
 					await engine.Api.Pending.DecideAsync(libraryId,
-						targets.Select(t => new PendingDecisionItem(t.Match.Id, decision, reassignTo)).ToList());
+						targets.Select(t => new PendingDecisionItem(t.Match.Id, decision, reassignTo, t.Match.FaceId, t.Match.PersonId)).ToList());
 
 				var nextIndex = Items.IndexOf(targets[^1]) + 1;
 				var next = Items.Skip(nextIndex).FirstOrDefault(i => !targets.Contains(i))
@@ -433,7 +478,7 @@ namespace Files.App.ViewModels.People
 			}
 			catch (Exception ex)
 			{
-				ErrorText = string.Format(Strings.MediaMind_ReviewDecideFailed.GetLocalizedResource(), ex.Message);
+				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDecideFailed.GetLocalizedResource(), ex.Message);
 			}
 			finally
 			{
@@ -444,7 +489,7 @@ namespace Files.App.ViewModels.People
 
 	public sealed partial class TeachReviewItemViewModel : ObservableObject
 	{
-		public PendingMatch Match { get; }
+		public PendingMatch Match { get; private set; }
 
 		public string FileName => SystemIO.Path.GetFileName(Match.Path);
 
@@ -452,7 +497,7 @@ namespace Files.App.ViewModels.People
 
 		public Visibility VideoBadgeVisibility => IsVideo ? Visibility.Visible : Visibility.Collapsed;
 
-		public string Question => string.Format(Strings.MediaMind_ReviewRowQuestion.GetLocalizedResource(), Match.PersonName);
+		public string Question => Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewRowQuestion.GetLocalizedResource(), Match.PersonName);
 
 		private BitmapImage? thumbnail;
 		public BitmapImage? Thumbnail
@@ -469,9 +514,9 @@ namespace Files.App.ViewModels.People
 
 		public int ExtraFrames => Match.FoldedFaceIds?.Count ?? 0;
 
-		public Color TintColor { get; }
+		public Color TintColor { get; private set; }
 
-		public SolidColorBrush Tint { get; }
+		public SolidColorBrush Tint { get; private set; }
 
 		public TeachReviewItemViewModel(string libraryId, PendingMatch match, Color tint)
 		{
@@ -479,6 +524,25 @@ namespace Files.App.ViewModels.People
 			Match = match;
 			TintColor = tint;
 			Tint = new SolidColorBrush(tint);
+		}
+
+		// The same face, asked again after a sort: perhaps about someone else now, under a new id.
+		public void Update(PendingMatch match, Color tint)
+		{
+			var newFace = match.FaceId != Match.FaceId;
+			Match = match;
+			if (tint != TintColor)
+			{
+				TintColor = tint;
+				Tint = new SolidColorBrush(tint);
+				OnPropertyChanged(nameof(Tint));
+			}
+			OnPropertyChanged(nameof(Question));
+			if (newFace)
+			{
+				requested = false;
+				EnsureThumbnail();
+			}
 		}
 
 		public void EnsureThumbnail()

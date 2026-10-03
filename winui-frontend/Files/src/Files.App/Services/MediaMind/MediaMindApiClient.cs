@@ -340,6 +340,10 @@ namespace Files.App.Services.MediaMind
 			public Task<JobSnapshot> GetAsync(string libraryId, string jobId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/scans/{Q(jobId)}", MediaMindJsonContext.Default.JobSnapshot, ct);
 
+			// The scan of this type running for the library; a 404 MediaMindApiException when there is none.
+			public Task<JobSnapshot> RunningAsync(string libraryId, string type, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/scans/running?type={Q(type)}", MediaMindJsonContext.Default.JobSnapshot, ct);
+
 			public Task<StatusResult> CancelAsync(string libraryId, string jobId, CancellationToken ct = default)
 				=> c.DeleteAsync($"/v1/libraries/{Q(libraryId)}/scans/{Q(jobId)}", MediaMindJsonContext.Default.StatusResult, ct);
 		}
@@ -359,8 +363,9 @@ namespace Files.App.Services.MediaMind
 
 		public sealed class DuplicatesApi(MediaMindApiClient c)
 		{
-			public Task<DuplicatesOut> ListAsync(string libraryId, CancellationToken ct = default)
-				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/duplicates", MediaMindJsonContext.Default.DuplicatesOut, ct);
+			// `under` (a library-relative folder) only fills in CheckedHere; the sets are the whole library's.
+			public Task<DuplicatesOut> ListAsync(string libraryId, CancellationToken ct = default, string? under = null)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/duplicates" + (string.IsNullOrEmpty(under) ? string.Empty : $"?under={Q(under)}"), MediaMindJsonContext.Default.DuplicatesOut, ct);
 
 			public Task<RecycleBinCheckResult> RecycleBinCheckAsync(string libraryId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/duplicates/recycle-bin-check", MediaMindJsonContext.Default.RecycleBinCheckResult, ct);

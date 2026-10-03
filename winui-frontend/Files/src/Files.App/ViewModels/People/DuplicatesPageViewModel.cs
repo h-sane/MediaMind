@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Services.MediaMind;
+using Files.App.ViewModels.UserControls.MediaMind;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -11,7 +12,8 @@ namespace Files.App.ViewModels.People
 	// MediaMind: "Duplicates" — copies of the same photo or video in a scanned library, one set
 	// at a time: the copies side by side, one marked to keep, the others go (Recycle Bin where
 	// the drive has one; every removal is in the engine's manifest). Found by every Scan for
-	// People (its first stage) or by Find duplicates here. Backend: api/routes/duplicates.py.
+	// People (its first stage) or by a duplicates-only check, which this page starts by itself when
+	// the folder has never been checked (no face scan needed). Backend: api/routes/duplicates.py.
 	// Navigated via "duplicates:{libraryId}:{groupId}:{under}" or "duplicates:::{folderPath}".
 	public sealed partial class DuplicatesPageViewModel : ObservableObject
 	{
@@ -24,6 +26,7 @@ namespace Files.App.ViewModels.People
 		private string libraryRoot = string.Empty;
 		private bool recycleBin = true;
 		private string? scanJobId;
+		private string scanLibraryId = string.Empty;
 
 		// Every set found; Groups is the part the Exact / Look alike switch shows.
 		private List<DuplicateGroupViewModel> allGroups = [];
@@ -44,9 +47,9 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
-		public string ExactLabel => string.Format(Strings.MediaMind_DupModeExact.GetLocalizedResource(), allGroups.Count(g => g.IsExact));
+		public string ExactLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupModeExact.GetLocalizedResource(), allGroups.Count(g => g.IsExact));
 
-		public string LookAlikeLabel => string.Format(Strings.MediaMind_DupModeLookAlike.GetLocalizedResource(), allGroups.Count(g => !g.IsExact));
+		public string LookAlikeLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupModeLookAlike.GetLocalizedResource(), allGroups.Count(g => !g.IsExact));
 
 		// Exact copies can be cleared in bulk: identical files, nothing to judge.
 		public Visibility SelectAllVisibility => ShowExact && Groups.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -109,15 +112,16 @@ namespace Files.App.ViewModels.People
 		public string KeepText => Current is null
 			? string.Empty
 			: selection.Count > 1
-				? string.Format(Strings.MediaMind_DupKeepMany.GetLocalizedResource(), selection.Sum(g => g.Members.Count - 1), selection.Count)
-				: string.Format(Strings.MediaMind_DupKeep.GetLocalizedResource(), Current.Keeper.Number, Current.Members.Count - 1);
+				? Utils.MediaMind.Counts.Format(Strings.MediaMind_DupKeepMany.GetLocalizedResource(), selection.Sum(g => g.Members.Count - 1), selection.Count)
+				: Utils.MediaMind.Counts.Format(Strings.MediaMind_DupKeep.GetLocalizedResource(), Current.Keeper.Number, Current.Members.Count - 1);
 
-		public string CountText => string.Format(Strings.MediaMind_DupRemaining.GetLocalizedResource(),
+		public string CountText => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupRemaining.GetLocalizedResource(),
 			Groups.Count, Groups.Sum(g => g.Frees).ToSizeString());
 
 		public Visibility CompareVisibility => Current is null ? Visibility.Collapsed : Visibility.Visible;
 
-		public Visibility DoneVisibility => Current is null && !IsLoading && string.IsNullOrEmpty(BlockingText) ? Visibility.Visible : Visibility.Collapsed;
+		// "No duplicates left" only where a check has seen the files.
+		public Visibility DoneVisibility => Current is null && !IsLoading && !FirstCheck && !IsStale && string.IsNullOrEmpty(BlockingText) ? Visibility.Visible : Visibility.Collapsed;
 
 		private string title = Strings.MediaMind_DupTitle.GetLocalizedResource();
 		public string Title
@@ -152,11 +156,106 @@ namespace Files.App.ViewModels.People
 				{
 					OnPropertyChanged(nameof(CanScan));
 					OnPropertyChanged(nameof(IsWorking));
+					OnPropertyChanged(nameof(CheckPanelVisibility));
+					OnPropertyChanged(nameof(CheckCardVisibility));
+					OnPropertyChanged(nameof(CanCancelCheck));
 				}
 			}
 		}
 
 		public bool IsWorking => IsScanning || IsLoading;
+
+		// No check has finished here yet: the page shows the one running (or why it stopped)
+		// instead of an empty list.
+		private bool firstCheck;
+		private bool FirstCheck
+		{
+			get => firstCheck;
+			set
+			{
+				if (SetProperty(ref firstCheck, value))
+				{
+					OnPropertyChanged(nameof(ContentVisibility));
+					OnPropertyChanged(nameof(DoneVisibility));
+					OnPropertyChanged(nameof(CheckPanelVisibility));
+					OnPropertyChanged(nameof(CheckCardVisibility));
+				}
+			}
+		}
+
+		// The check's progress: centred while there is nothing else to show, as a card over the
+		// bottom of the list when the sets are being checked again.
+		public Visibility CheckPanelVisibility => IsScanning && FirstCheck ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility CheckCardVisibility => IsScanning && !FirstCheck ? Visibility.Visible : Visibility.Collapsed;
+
+		private string checkTitle = string.Empty;
+		public string CheckTitle
+		{
+			get => checkTitle;
+			private set => SetProperty(ref checkTitle, value);
+		}
+
+		private string checkPhase = string.Empty;
+		public string CheckPhase
+		{
+			get => checkPhase;
+			private set => SetProperty(ref checkPhase, value);
+		}
+
+		private string checkDetail = string.Empty;
+		public string CheckDetail
+		{
+			get => checkDetail;
+			private set => SetProperty(ref checkDetail, value);
+		}
+
+		private double checkProgress;
+		public double CheckProgress
+		{
+			get => checkProgress;
+			private set => SetProperty(ref checkProgress, value);
+		}
+
+		private bool checkIndeterminate = true;
+		public bool CheckIndeterminate
+		{
+			get => checkIndeterminate;
+			private set => SetProperty(ref checkIndeterminate, value);
+		}
+
+		private bool cancelRequested;
+		public bool CanCancelCheck => IsScanning && !cancelRequested;
+
+		private bool isStale;
+		public bool IsStale
+		{
+			get => isStale;
+			private set
+			{
+				if (SetProperty(ref isStale, value))
+				{
+					OnPropertyChanged(nameof(StaleVisibility));
+					OnPropertyChanged(nameof(DoneVisibility));
+				}
+			}
+		}
+
+		public Visibility StaleVisibility => IsStale ? Visibility.Visible : Visibility.Collapsed;
+
+		private string staleText = string.Empty;
+		public string StaleText
+		{
+			get => staleText;
+			private set => SetProperty(ref staleText, value);
+		}
+
+		private string staleButtonText = string.Empty;
+		public string StaleButtonText
+		{
+			get => staleButtonText;
+			private set => SetProperty(ref staleButtonText, value);
+		}
 
 		public bool CanScan => !IsScanning && !IsLoading && LibraryId.Length + UnscannedFolder.Length > 0;
 
@@ -178,7 +277,7 @@ namespace Files.App.ViewModels.People
 
 		public Visibility BlockingVisibility => string.IsNullOrEmpty(BlockingText) ? Visibility.Collapsed : Visibility.Visible;
 
-		public Visibility ContentVisibility => string.IsNullOrEmpty(BlockingText) ? Visibility.Visible : Visibility.Collapsed;
+		public Visibility ContentVisibility => string.IsNullOrEmpty(BlockingText) && !FirstCheck ? Visibility.Visible : Visibility.Collapsed;
 
 		private string errorText = string.Empty;
 		public string ErrorText
@@ -221,11 +320,16 @@ namespace Files.App.ViewModels.People
 			this.focusGroupId = focusGroupId;
 			this.under = under;
 			UnscannedFolder = unscannedFolder;
-			Engine.JobUpdated += Engine_JobUpdated;
 			_ = LoadAsync();
 		}
 
-		public void Detach() => Engine.JobUpdated -= Engine_JobUpdated;
+		// Leaving the page: stop following the check; the strip at the bottom takes it over.
+		public void Detach()
+		{
+			if (scanJobId is { } id)
+				ScanActivityViewModel.ShownOnPage.TryRemove(id, out _);
+			scanJobId = null;
+		}
 
 		private static IMediaMindEngineService Engine => Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 
@@ -236,9 +340,11 @@ namespace Files.App.ViewModels.People
 		{
 			if (UnscannedFolder.Length > 0)
 			{
-				Title = string.Format(Strings.MediaMind_DupTitleFor.GetLocalizedResource(), SystemIO.Path.GetFileName(UnscannedFolder.TrimEnd('\\')));
-				BlockingText = Strings.MediaMind_DupNotChecked.GetLocalizedResource();
+				Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupTitleFor.GetLocalizedResource(), SystemIO.Path.GetFileName(UnscannedFolder.TrimEnd('\\')));
+				FirstCheck = true;
 				IsLoading = false;
+				if (!IsScanning)
+					_ = ScanAsync();
 				return;
 			}
 
@@ -255,17 +361,40 @@ namespace Files.App.ViewModels.People
 				if (library is not null)
 				{
 					libraryRoot = library.Path;
-					Title = string.Format(Strings.MediaMind_DupTitleFor.GetLocalizedResource(), library.Name);
+					// Opened from a subfolder: the page shows that folder's sets, so it is named after it.
+					Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupTitleFor.GetLocalizedResource(), under.Length > 0 ? under.Split('/')[^1] : library.Name);
 				}
 				DuplicatesOut found;
 				try
 				{
-					found = await api.Duplicates.ListAsync(LibraryId);
+					found = await api.Duplicates.ListAsync(LibraryId, under: under);
 				}
 				catch (MediaMindApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
 				{
-					BlockingText = Strings.MediaMind_DupNotChecked.GetLocalizedResource();
+					// Never checked: follow the check already running (a people scan's first stage
+					// counts), or start a duplicates-only one. Opened from a subfolder, the check would
+					// cover the whole scanned folder above it, so the page asks first and names it.
+					FirstCheck = true;
+					IsLoading = false;
+					if (!IsScanning)
+					{
+						if (await RunningCheckAsync(api) is { } running)
+							_ = FollowAsync(api, LibraryId, running);
+						else if (under.Length > 0)
+							BlockingText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupNotCheckedParent.GetLocalizedResource(), library?.Name ?? string.Empty);
+						else
+							_ = ScanAsync();
+					}
 					return;
+				}
+				// This folder was made or filled after the last check, which can't know its files. Not
+				// checked by itself: the check covers the whole scanned folder it belongs to, which
+				// can be very large (a home folder: a million files, 2026-10-04); the notice names it.
+				IsStale = !found.CheckedHere;
+				if (IsStale && library is not null)
+				{
+					StaleText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupStaleText.GetLocalizedResource(), under.Split('/')[^1]);
+					StaleButtonText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupStaleButton.GetLocalizedResource(), library.Name);
 				}
 				recycleBin = (await api.Duplicates.RecycleBinCheckAsync(LibraryId)).RecycleBinSupported;
 
@@ -276,6 +405,7 @@ namespace Files.App.ViewModels.People
 					await api.Duplicates.ResolveAsync(LibraryId, stale.Select(f => new DuplicateResolution(f.Id, "keep")).ToList());
 
 				BlockingText = string.Empty;
+				FirstCheck = false;
 				// Within each kind, the sets that free the most space first.
 				allGroups = found.Groups
 					.Where(InScope)
@@ -308,67 +438,179 @@ namespace Files.App.ViewModels.People
 		private bool InScope(DuplicateGroup g)
 			=> under.Length == 0 || g.Files.Any(f => f.Path.StartsWith(under + "/", StringComparison.OrdinalIgnoreCase));
 
-		// "Find duplicates": a duplicates-only scan (fast; no face work). The page reloads when it ends.
+		private async Task<JobSnapshot?> RunningCheckAsync(MediaMindApiClient api)
+		{
+			foreach (var type in new[] { "dedupe", "faces" })
+			{
+				try
+				{
+					var job = await api.Scans.RunningAsync(LibraryId, type);
+					// A people scan past its first stage has saved its duplicates already.
+					if (type == "dedupe" || job.State == "queued" || job.Phase is "duplicates" or "")
+						return job;
+				}
+				catch (MediaMindApiException)
+				{
+				}
+			}
+			return null;
+		}
+
+		// "Find duplicates": a duplicates-only check (no face work), started by the page itself when
+		// the folder was never checked, or by Find again. A folder that is not a library yet is
+		// registered first, and the page moves to it when the check is done.
 		public async Task ScanAsync()
 		{
-			if (!CanScan)
+			if (IsScanning || IsLoading && !FirstCheck)
 				return;
 			IsScanning = true;
+			BlockingText = string.Empty;
 			try
 			{
 				var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
 				var libraryId = LibraryId.Length > 0 ? LibraryId : (await api.Libraries.AddAsync(Utils.MediaMind.MediaMindPaths.Canonical(UnscannedFolder))).Id;
-				var started = await api.Scans.StartAsync(libraryId, "dedupe");
-				scanJobId = started.Id;
-				ShowStatus(InfoBarSeverity.Informational, Strings.MediaMind_DupScanning.GetLocalizedResource());
-				if (LibraryId.Length == 0)
-					NavigateToLibrary?.Invoke(libraryId);
-				// A small folder can finish before its "done" event could be matched to this id: the
-				// page then waited forever (ASTRA, 2026-09-27). Follow the job itself until it ends.
-				var job = started;
-				while (job.State is not ("succeeded" or "failed" or "cancelled") && scanJobId == started.Id)
+				JobSnapshot started;
+				try
 				{
-					await Task.Delay(1000);
-					job = await api.Scans.GetAsync(libraryId, started.Id);
+					started = await api.Scans.StartAsync(libraryId, "dedupe");
 				}
-				if (scanJobId == started.Id)
-					Engine_JobUpdated(null, job);
+				// Already running (started from another tab): follow that one.
+				catch (MediaMindApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+				{
+					started = await api.Scans.RunningAsync(libraryId, "dedupe");
+				}
+				await FollowAsync(api, libraryId, started);
 			}
 			catch (Exception ex)
 			{
+				scanJobId = null;
 				IsScanning = false;
-				ShowStatus(InfoBarSeverity.Error, string.Format(Strings.MediaMind_DupScanFailed.GetLocalizedResource(), ex.Message));
+				Failed(Utils.MediaMind.Counts.Format(Strings.MediaMind_DupScanFailed.GetLocalizedResource(), ex.Message));
 			}
+		}
+
+		// Polls the job (a small folder can finish before any event could be matched to it) and
+		// shows its phase here; the strip at the bottom leaves it to this page while it is open.
+		private async Task FollowAsync(MediaMindApiClient api, string libraryId, JobSnapshot job)
+		{
+			var id = job.Id;
+			scanJobId = id;
+			scanLibraryId = libraryId;
+			cancelRequested = false;
+			IsScanning = true;
+			OnPropertyChanged(nameof(CanCancelCheck));
+			ScanActivityViewModel.ShownOnPage[id] = true;
+			CheckTitle = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupChecking.GetLocalizedResource(), FolderName());
+			try
+			{
+				while (scanJobId == id)
+				{
+					ShowProgress(job);
+					if (job.State is "succeeded" or "failed" or "cancelled"
+						|| job.Type == "faces" && job.State == "running" && job.Phase is not ("duplicates" or ""))
+						break;
+					await Task.Delay(700);
+					job = await api.Scans.GetAsync(libraryId, id);
+				}
+			}
+			finally
+			{
+				ScanActivityViewModel.ShownOnPage.TryRemove(id, out _);
+			}
+			if (scanJobId != id)
+				return; // the user left the page
+			scanJobId = null;
+			IsScanning = false;
+
+			if (job.State == "failed")
+			{
+				Failed(Utils.MediaMind.Counts.Format(Strings.MediaMind_DupScanFailed.GetLocalizedResource(), job.Error));
+				return;
+			}
+			if (job.State == "cancelled")
+			{
+				if (FirstCheck)
+					BlockingText = Strings.MediaMind_DupCheckStopped.GetLocalizedResource();
+				return;
+			}
+			if (LibraryId.Length == 0)
+			{
+				NavigateToLibrary?.Invoke(libraryId);
+				return;
+			}
+			await LoadAsync();
+			ShowStatus(InfoBarSeverity.Success, Groups.Count == 0
+				? Strings.MediaMind_DupNoneFound.GetLocalizedResource()
+				: Utils.MediaMind.Counts.Format(Strings.MediaMind_DupFound.GetLocalizedResource(), Groups.Count));
+		}
+
+		private string FolderName()
+			=> SystemIO.Path.GetFileName((UnscannedFolder.Length > 0 ? UnscannedFolder : libraryRoot).TrimEnd('\\'));
+
+		private void ShowProgress(JobSnapshot job)
+		{
+			string F(string key, params object[] args) => Utils.MediaMind.Counts.Format(key.GetLocalizedResource(), args);
+			var counted = job.Total > 0 && job.Phase is "reading" or "hashing" or "duplicates";
+			CheckIndeterminate = !counted;
+			CheckProgress = counted ? Math.Min(100d, job.Done * 100d / job.Total) : 0;
+			if (cancelRequested)
+				CheckPhase = F("MediaMind_ActivityStopping");
+			else if (job.State == "queued")
+				CheckPhase = F("MediaMind_ScanQueued");
+			else if (job.Phase == "scanning")
+				CheckPhase = F("MediaMind_ScanPhase_scanning", F("MediaMind_DupFilesFound", job.Done));
+			else if (job.Phase == "reading")
+				CheckPhase = F("MediaMind_ScanPhase_reading", job.Done, job.Total);
+			else if (job.Phase is "hashing" or "duplicates" && job.Total > 0)
+				CheckPhase = F("MediaMind_ScanPhase_duplicates", job.Done, job.Total);
+			else
+				CheckPhase = F("MediaMind_ScanPhase_duplicatesStart");
+			CheckDetail = string.IsNullOrEmpty(job.Detail) || job.Phase is "scanning" or "reading" ? string.Empty : job.Detail;
+		}
+
+		public async Task CancelCheckAsync()
+		{
+			if (scanJobId is not { } id || cancelRequested || await ApiAsync() is not { } api)
+				return;
+			cancelRequested = true;
+			OnPropertyChanged(nameof(CanCancelCheck));
+			CheckPhase = Strings.MediaMind_ActivityStopping.GetLocalizedResource();
+			try
+			{
+				await api.Scans.CancelAsync(scanLibraryId, id);
+			}
+			// Already finished: the follow loop reports how it ended.
+			catch (Exception)
+			{
+			}
+		}
+
+		private void Failed(string message)
+		{
+			if (FirstCheck)
+				BlockingText = message;
+			else
+				ShowStatus(InfoBarSeverity.Error, message);
 		}
 
 		// Set by the page: a folder that was not a library yet reopens as one once it is registered.
 		public Action<string>? NavigateToLibrary { get; set; }
 
-		private void Engine_JobUpdated(object? sender, JobSnapshot job)
-		{
-			if (job.Id != scanJobId || job.State is not ("succeeded" or "failed" or "cancelled"))
-				return;
-			MainWindow.Instance.DispatcherQueue.TryEnqueue(async () =>
-			{
-				IsScanning = false;
-				scanJobId = null;
-				if (job.State == "failed")
-				{
-					ShowStatus(InfoBarSeverity.Error, string.Format(Strings.MediaMind_DupScanFailed.GetLocalizedResource(), job.Error));
-					return;
-				}
-				await LoadAsync();
-				ShowStatus(InfoBarSeverity.Success, Groups.Count == 0
-					? Strings.MediaMind_DupNoneFound.GetLocalizedResource()
-					: string.Format(Strings.MediaMind_DupFound.GetLocalizedResource(), Groups.Count));
-			});
-		}
+		private int statusVersion;
 
-		private void ShowStatus(InfoBarSeverity severity, string message)
+		// The message floats over the bottom of the page, so a result closes by itself after a few
+		// seconds; an error stays until the user closes it.
+		private async void ShowStatus(InfoBarSeverity severity, string message)
 		{
 			StatusSeverity = severity;
 			StatusMessage = message;
 			StatusOpen = true;
+			var version = ++statusVersion;
+			if (severity is InfoBarSeverity.Error or InfoBarSeverity.Warning)
+				return;
+			await Task.Delay(TimeSpan.FromSeconds(8));
+			if (version == statusVersion)
+				StatusOpen = false;
 		}
 
 		public void ChooseKeeper(int number)
@@ -440,7 +682,7 @@ namespace Files.App.ViewModels.People
 				if (failed.Count > 0)
 				{
 					PutBack(failed, positions);
-					ErrorText = string.Format(Strings.MediaMind_DupRemoveFailed.GetLocalizedResource(), ex.Message);
+					ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupRemoveFailed.GetLocalizedResource(), ex.Message);
 				}
 			}
 			finally
@@ -476,7 +718,7 @@ namespace Files.App.ViewModels.People
 			if (failed.Count > 0)
 			{
 				PutBack(failed, positions);
-				ErrorText = string.Format(Strings.MediaMind_DupDismissFailed.GetLocalizedResource(), reason);
+				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupDismissFailed.GetLocalizedResource(), reason);
 			}
 		}
 

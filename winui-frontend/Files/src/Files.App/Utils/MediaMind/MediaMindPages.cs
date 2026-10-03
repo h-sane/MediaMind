@@ -90,6 +90,9 @@ namespace Files.App.Utils.MediaMind
 			var name = libraryId.Length > 0
 				? await LibraryNameAsync(libraryId)
 				: SystemIO.Path.GetFileName((parts.Length > 0 ? parts[^1] : string.Empty).TrimEnd('\\', '/'));
+			// Duplicates opened from a subfolder shows that folder's sets: the tab names the folder.
+			if (!isTeach && libraryId.Length > 0 && parts.Length > 3 && parts[3].Trim('/').Length > 0)
+				name = parts[3].Trim('/').Split('/')[^1];
 			var key = isTeach ? Strings.MediaMind_TeachTitleFor : Strings.MediaMind_DupTitleFor;
 			return string.IsNullOrEmpty(name)
 				? (isTeach ? Strings.MediaMind_TeachTitle : Strings.MediaMind_DupTitle).GetLocalizedResource()

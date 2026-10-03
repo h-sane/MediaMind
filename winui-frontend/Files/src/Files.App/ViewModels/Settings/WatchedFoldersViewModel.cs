@@ -166,7 +166,7 @@ namespace Files.App.ViewModels.Settings
 			HasSuggestions = Suggestions.Count > 0;
 			WatchingSummary = WatchedFolders.Count == 1
 				? Strings.MediaMind_WatchingOne.GetLocalizedResource()
-				: string.Format(Strings.MediaMind_WatchingMany.GetLocalizedResource(), WatchedFolders.Count);
+				: Utils.MediaMind.Counts.Format(Strings.MediaMind_WatchingMany.GetLocalizedResource(), WatchedFolders.Count);
 		}
 
 		private async Task<MediaMindApiClient?> GetApiAsync()
@@ -217,6 +217,6 @@ namespace Files.App.ViewModels.Settings
 
 		public string LeafName { get; } = System.IO.Path.GetFileName(folder.TrimEnd('\\', '/')) is { Length: > 0 } leaf ? leaf : folder;
 
-		public string MediaCountText { get; } = string.Format(Strings.MediaMind_MediaFilesCount.GetLocalizedResource(), mediaCount);
+		public string MediaCountText { get; } = Utils.MediaMind.Counts.Format(Strings.MediaMind_MediaFilesCount.GetLocalizedResource(), mediaCount);
 	}
 }

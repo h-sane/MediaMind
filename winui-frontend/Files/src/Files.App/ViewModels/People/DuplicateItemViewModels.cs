@@ -78,10 +78,10 @@ namespace Files.App.ViewModels.People
 		}
 
 		public string Facts => File.Width > 0 && File.Height > 0
-			? string.Format(Strings.MediaMind_DupFacts.GetLocalizedResource(), File.Width, File.Height, File.Size.ToSizeString())
+			? Utils.MediaMind.Counts.Format(Strings.MediaMind_DupFacts.GetLocalizedResource(), File.Width, File.Height, File.Size.ToSizeString())
 			: File.Size.ToSizeString();
 
-		public string Modified => string.Format(Strings.MediaMind_DupModified.GetLocalizedResource(),
+		public string Modified => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupModified.GetLocalizedResource(),
 			DateTimeOffset.FromUnixTimeMilliseconds((long)(File.Mtime * 1000)).LocalDateTime.ToString("d MMM yyyy, HH:mm"));
 
 		public bool IsVideo => File.Kind == "video";

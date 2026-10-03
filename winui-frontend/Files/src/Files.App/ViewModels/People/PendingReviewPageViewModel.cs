@@ -80,7 +80,7 @@ namespace Files.App.ViewModels.People
 
 			try
 			{
-				var decisions = selected.Select(i => new PendingDecisionItem(i.Match.Id, decision)).ToList();
+				var decisions = selected.Select(i => new PendingDecisionItem(i.Match.Id, decision, null, i.Match.FaceId, i.Match.PersonId)).ToList();
 				await engine.Api.Pending.DecideAsync(LibraryId, decisions);
 			}
 			// The batch didn't go through; leave the tiles as-is so the user can retry.

@@ -22,7 +22,9 @@ namespace Files.App.Helpers
 
 			try
 			{
-				using var ms = new MemoryStream(data);
+				// Not disposed: WinUI decodes again from this stream when the image is shown in a new
+				// element (a tile realized in another list), and a disposed one left it blank.
+				var ms = new MemoryStream(data);
 				var image = new BitmapImage();
 				if (decodeSize > 0)
 				{

@@ -48,7 +48,7 @@ namespace Files.App.ViewModels.People
 
 		public Visibility HiddenVisibility => HiddenPeople.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public string HiddenLabel => string.Format("MediaMind_PeopleHiddenButton".GetLocalizedResource(), HiddenPeople.Count);
+		public string HiddenLabel => Utils.MediaMind.Counts.Format("MediaMind_PeopleHiddenButton".GetLocalizedResource(), HiddenPeople.Count);
 
 		private PersonDetailViewModel? detail;
 		public PersonDetailViewModel? Detail
@@ -374,7 +374,7 @@ namespace Files.App.ViewModels.People
 				.Select(d => entriesById.GetValueOrDefault(d.EntryId))
 				.FirstOrDefault(e => e is not null);
 
-			return string.Format("MediaMind_PeopleDuplicateBadge".GetLocalizedResource(), other?.Name ?? other?.AutoLabel ?? "?");
+			return Utils.MediaMind.Counts.Format("MediaMind_PeopleDuplicateBadge".GetLocalizedResource(), other?.Name ?? other?.AutoLabel ?? "?");
 		}
 
 		private void BuildCollections()

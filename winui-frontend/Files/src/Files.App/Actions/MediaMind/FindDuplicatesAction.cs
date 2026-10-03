@@ -7,8 +7,8 @@ using Files.App.Views.People;
 namespace Files.App.Actions
 {
 	// MediaMind: opens "Duplicates" (DuplicatesPage) for the scanned library that holds the
-	// current folder, limited to sets with a copy in that folder. Sits next to Who's who: every
-	// Scan for People finds duplicates first, and this is where they are reviewed.
+	// current folder, limited to sets with a copy in that folder. Sits next to Who's who. Scan for
+	// People finds duplicates first; a folder never checked is checked on its own by the page.
 	[GeneratedRichCommand]
 	sealed partial class FindDuplicatesAction : ObservableObject, IToggleAction
 	{

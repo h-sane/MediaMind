@@ -48,8 +48,10 @@
 					x:Name="StatsText"
 					Margin="0,4,0,0"
 					Style="{StaticResource CaptionTextBlockStyle}"
+					MaxLines="1"
 					Text="{x:Bind ViewModel.StatsText, Mode=OneWay}"
-					TextWrapping="Wrap" />
+					TextTrimming="CharacterEllipsis"
+					ToolTipService.ToolTip="{x:Bind ViewModel.StatsText, Mode=OneWay}" />
 			</StackPanel>
 			<StackPanel
 				Grid.Column="1"
@@ -75,93 +77,6 @@
 				</Button>
 			</StackPanel>
 		</Grid>
-
-		<StackPanel Grid.Row="1" Margin="24,0,24,0">
-			<!--  A long action, live: what it is doing, how far along, the file or folder right now  -->
-			<Border
-				x:Name="ActivityCard"
-				Margin="0,0,0,8"
-				Padding="16,12,12,12"
-				AutomationProperties.LiveSetting="Polite"
-				AutomationProperties.Name="{x:Bind ViewModel.ActivityTitle, Mode=OneWay}"
-				Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-				BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-				BorderThickness="1"
-				CornerRadius="{StaticResource OverlayCornerRadius}"
-				Visibility="{x:Bind ViewModel.ActivityVisibility, Mode=OneWay}">
-				<Grid ColumnSpacing="16" RowSpacing="6">
-					<Grid.RowDefinitions>
-						<RowDefinition Height="Auto" />
-						<RowDefinition Height="Auto" />
-						<RowDefinition Height="Auto" />
-					</Grid.RowDefinitions>
-					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="*" />
-						<ColumnDefinition Width="Auto" />
-					</Grid.ColumnDefinitions>
-					<TextBlock
-						x:Name="ActivityTitleText"
-						VerticalAlignment="Center"
-						MaxLines="1"
-						Style="{StaticResource BodyStrongTextBlockStyle}"
-						Text="{x:Bind ViewModel.ActivityTitle, Mode=OneWay}"
-						TextTrimming="CharacterEllipsis" />
-					<StackPanel
-						Grid.Column="1"
-						VerticalAlignment="Center"
-						Orientation="Horizontal"
-						Spacing="12">
-						<TextBlock
-							x:Name="ActivityCountsText"
-							VerticalAlignment="Center"
-							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-							Style="{StaticResource CaptionTextBlockStyle}"
-							Text="{x:Bind ViewModel.ActivityCounts, Mode=OneWay}" />
-						<TextBlock
-							x:Name="ActivityElapsedText"
-							MinWidth="32"
-							VerticalAlignment="Center"
-							Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-							Style="{StaticResource CaptionTextBlockStyle}"
-							Text="{x:Bind ViewModel.ActivityElapsed, Mode=OneWay}"
-							TextAlignment="Right"
-							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ActivityElapsedTip}" />
-						<Button
-							x:Name="ActivityCancelButton"
-							Padding="10,3"
-							Click="ActivityCancel_Click"
-							Content="{helpers:ResourceString Name=Cancel}"
-							Visibility="{x:Bind ViewModel.ActivityCancelVisibility, Mode=OneWay}" />
-					</StackPanel>
-					<ProgressBar
-						x:Name="ActivityProgress"
-						Grid.Row="1"
-						Grid.ColumnSpan="2"
-						IsIndeterminate="{x:Bind ViewModel.ActivityIndeterminate, Mode=OneWay}"
-						Maximum="100"
-						Value="{x:Bind ViewModel.ActivityValue, Mode=OneWay}" />
-					<TextBlock
-						x:Name="ActivityDetailText"
-						Grid.Row="2"
-						Grid.ColumnSpan="2"
-						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-						MaxLines="1"
-						Style="{StaticResource CaptionTextBlockStyle}"
-						Text="{x:Bind ViewModel.ActivityDetail, Mode=OneWay}"
-						TextTrimming="CharacterEllipsis"
-						ToolTipService.ToolTip="{x:Bind ViewModel.ActivityDetail, Mode=OneWay}" />
-				</Grid>
-			</Border>
-
-			<!--  The single message area: every action's result lands here  -->
-			<InfoBar
-				x:Name="StatusBar"
-				Margin="0,0,0,8"
-				IsOpen="{x:Bind ViewModel.StatusOpen, Mode=TwoWay}"
-				Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-				Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}"
-				Title="{x:Bind ViewModel.StatusTitle, Mode=OneWay}" />
-		</StackPanel>
 
 		<!--  Blocking state: not scanned yet / engine unavailable  -->
 		<StackPanel
@@ -240,10 +155,12 @@
 									TextTrimming="CharacterEllipsis"
 									ToolTipService.ToolTip="{x:Bind Name}" />
 								<TextBlock
+									MaxLines="1"
 									Opacity="0.7"
 									Style="{StaticResource CaptionTextBlockStyle}"
 									Text="{x:Bind Detail, Mode=OneWay}"
-									TextTrimming="CharacterEllipsis" />
+									TextTrimming="CharacterEllipsis"
+									ToolTipService.ToolTip="{x:Bind Detail, Mode=OneWay}" />
 							</StackPanel>
 						</Grid>
 					</DataTemplate>
@@ -601,11 +518,6 @@
 						Padding="0,0,4,0"
 						Spacing="8">
 						<TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{helpers:ResourceString Name=MediaMind_ViewerWho}" />
-						<TextBlock
-							Style="{StaticResource CaptionTextBlockStyle}"
-							Text="{helpers:ResourceString Name=MediaMind_ReviewVideoFallback}"
-							TextWrapping="Wrap"
-							Visibility="{x:Bind ViewModel.Viewer.VideoNoteVisibility, Mode=OneWay}" />
 						<!--  Each person in their review colour, so a name looks the same here as in the queue  -->
 						<ItemsControl x:Name="ViewerPeople" ItemsSource="{x:Bind ViewModel.Viewer.People, Mode=OneWay}">
 							<ItemsControl.ItemsPanel>
@@ -627,6 +539,11 @@
 								</DataTemplate>
 							</ItemsControl.ItemTemplate>
 						</ItemsControl>
+						<TextBlock
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{helpers:ResourceString Name=MediaMind_ReviewVideoFallback}"
+							TextWrapping="Wrap"
+							Visibility="{x:Bind ViewModel.Viewer.VideoNoteVisibility, Mode=OneWay}" />
 						<StackPanel Margin="0,4,0,0" Spacing="12">
 							<DropDownButton
 								x:Name="ViewerNewPersonButton"
@@ -773,18 +690,23 @@
 						</Border>
 					</Grid>
 
-					<!--  Where it goes, beside the picture: one person's folder, a group folder (already there or new), or here  -->
+					<!--  Where it goes, beside the picture: one person's folder, a group folder (already there or new), or here.
+					      The lines above the choices are one line each, so the choices never move between pictures  -->
 					<ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
 						<StackPanel Padding="0,0,4,0" Spacing="8">
 							<TextBlock
 								Style="{StaticResource BodyStrongTextBlockStyle}"
+								MaxLines="1"
 								Text="{x:Bind ViewModel.GroupFileName, Mode=OneWay}"
-								TextWrapping="Wrap" />
+								TextTrimming="CharacterEllipsis"
+								ToolTipService.ToolTip="{x:Bind ViewModel.GroupFileName, Mode=OneWay}" />
 							<TextBlock
 								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 								Style="{StaticResource CaptionTextBlockStyle}"
+								MaxLines="1"
 								Text="{x:Bind ViewModel.GroupPeopleText, Mode=OneWay}"
-								TextWrapping="Wrap" />
+								TextTrimming="CharacterEllipsis"
+								ToolTipService.ToolTip="{x:Bind ViewModel.GroupPeopleText, Mode=OneWay}" />
 							<TextBlock
 								Margin="0,8,0,0"
 								Opacity="0.8"
@@ -1020,13 +942,17 @@
 						<StackPanel Padding="0,0,4,0" Spacing="8">
 							<TextBlock
 								Style="{StaticResource BodyStrongTextBlockStyle}"
+								MaxLines="1"
 								Text="{x:Bind ViewModel.NoFaceFileName, Mode=OneWay}"
-								TextWrapping="Wrap" />
+								TextTrimming="CharacterEllipsis"
+								ToolTipService.ToolTip="{x:Bind ViewModel.NoFaceFileName, Mode=OneWay}" />
 							<TextBlock
 								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 								Style="{StaticResource CaptionTextBlockStyle}"
+								MaxLines="1"
 								Text="{x:Bind ViewModel.NoFaceDetail, Mode=OneWay}"
-								TextWrapping="Wrap" />
+								TextTrimming="CharacterEllipsis"
+								ToolTipService.ToolTip="{x:Bind ViewModel.NoFaceDetail, Mode=OneWay}" />
 							<Button
 								x:Name="NoFaceMoveButton"
 								Margin="0,8,0,0"
@@ -1114,7 +1040,7 @@
 									</Grid.ColumnDefinitions>
 									<Border
 										Margin="0,6"
-										Background="{x:Bind Tint}"
+										Background="{x:Bind Tint, Mode=OneWay}"
 										CornerRadius="2" />
 									<Grid
 										Grid.Column="1"
@@ -1142,12 +1068,17 @@
 										</Border>
 									</Grid>
 									<StackPanel Grid.Column="2" VerticalAlignment="Center">
-										<TextBlock Text="{x:Bind Question}" TextTrimming="CharacterEllipsis" />
 										<TextBlock
+											MaxLines="1"
+											Text="{x:Bind Question, Mode=OneWay}"
+											TextTrimming="CharacterEllipsis" />
+										<TextBlock
+											MaxLines="1"
 											Opacity="0.7"
 											Style="{StaticResource CaptionTextBlockStyle}"
 											Text="{x:Bind FileName}"
-											TextTrimming="CharacterEllipsis" />
+											TextTrimming="CharacterEllipsis"
+											ToolTipService.ToolTip="{x:Bind FileName}" />
 									</StackPanel>
 								</Grid>
 							</DataTemplate>
@@ -1275,151 +1206,157 @@
 						HorizontalScrollMode="Disabled"
 						VerticalScrollBarVisibility="Auto">
 					<StackPanel Padding="0,0,4,0" Spacing="16">
-					<StackPanel x:Name="QuestionGrid" Spacing="12">
-						<StackPanel Spacing="2">
-							<TextBlock
-								x:Name="ReviewQuestion"
-								Style="{StaticResource SubtitleTextBlockStyle}"
-								Text="{x:Bind ViewModel.Review.QuestionText, Mode=OneWay}"
-								TextWrapping="Wrap" />
-							<TextBlock
-								Opacity="0.7"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind ViewModel.Review.DetailText, Mode=OneWay}"
-								TextWrapping="Wrap" />
-							<TextBlock
-								x:Name="VideoNoteText"
-								Margin="0,4,0,0"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind ViewModel.Review.VideoNote, Mode=OneWay}"
-								TextWrapping="Wrap"
-								Visibility="{x:Bind ViewModel.Review.VideoNoteVisibility, Mode=OneWay}" />
-						</StackPanel>
-						<!--  What the candidate looks like: their named examples, to compare against  -->
-						<StackPanel x:Name="ExamplesPanel" Spacing="4">
-							<TextBlock
-								Opacity="0.7"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind ViewModel.Review.ExamplesHeader, Mode=OneWay}" />
-							<ItemsControl x:Name="ExampleStrip" ItemsSource="{x:Bind ViewModel.Review.CandidateExamples, Mode=OneWay}">
-								<ItemsControl.ItemsPanel>
-									<ItemsPanelTemplate>
-										<toolkit:WrapPanel HorizontalSpacing="6" VerticalSpacing="6" />
-									</ItemsPanelTemplate>
-								</ItemsControl.ItemsPanel>
-								<ItemsControl.ItemTemplate>
-									<DataTemplate x:DataType="vm:TeachFaceTileViewModel">
-										<Grid
-											Width="56"
-											Height="56"
-											Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-											CornerRadius="{StaticResource ControlCornerRadius}"
-											ToolTipService.ToolTip="{x:Bind FileName}">
-											<Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="UniformToFill" />
-										</Grid>
-									</DataTemplate>
-								</ItemsControl.ItemTemplate>
-							</ItemsControl>
-						</StackPanel>
+					<!--  Fixed height: one line each (full text in the tooltip), so the answers below sit at the
+					      same place for every card and a long name or file name can't push them down  -->
+					<StackPanel x:Name="QuestionGrid" Spacing="2">
+						<TextBlock
+							x:Name="ReviewQuestion"
+							MaxLines="1"
+							Style="{StaticResource SubtitleTextBlockStyle}"
+							Text="{x:Bind ViewModel.Review.QuestionText, Mode=OneWay}"
+							TextTrimming="CharacterEllipsis"
+							ToolTipService.ToolTip="{x:Bind ViewModel.Review.QuestionText, Mode=OneWay}" />
+						<TextBlock
+							MaxLines="1"
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind ViewModel.Review.DetailText, Mode=OneWay}"
+							TextTrimming="CharacterEllipsis"
+							ToolTipService.ToolTip="{x:Bind ViewModel.Review.DetailText, Mode=OneWay}" />
 					</StackPanel>
 
 					<!--  The answers, one under another at the column's width  -->
 					<StackPanel x:Name="AnswersPanel" Spacing="8">
-						<StackPanel Spacing="8">
-								<!--  Yes: the glassy default button with a soft green tint  -->
-								<Button
-									x:Name="ReviewYesButton"
-									HorizontalAlignment="Stretch"
-									HorizontalContentAlignment="Left"
-									Click="ReviewYes_Click"
-									IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}">
-									<Button.Resources>
-										<ResourceDictionary>
-											<ResourceDictionary.ThemeDictionaries>
-												<ResourceDictionary x:Key="Default">
-													<SolidColorBrush x:Key="ButtonBackground" Color="#2E3FB950" />
-													<SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#473FB950" />
-													<SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#243FB950" />
-													<SolidColorBrush x:Key="ButtonBorderBrush" Color="#663FB950" />
-													<SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#803FB950" />
-													<SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#553FB950" />
-													<SolidColorBrush x:Key="ButtonForeground" Color="#8DDB8C" />
-													<SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#A6E9A5" />
-													<SolidColorBrush x:Key="ButtonForegroundPressed" Color="#8DDB8C" />
-												</ResourceDictionary>
-												<ResourceDictionary x:Key="Light">
-													<SolidColorBrush x:Key="ButtonBackground" Color="#1F1A7F37" />
-													<SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#331A7F37" />
-													<SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#141A7F37" />
-													<SolidColorBrush x:Key="ButtonBorderBrush" Color="#551A7F37" />
-													<SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#701A7F37" />
-													<SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#441A7F37" />
-													<SolidColorBrush x:Key="ButtonForeground" Color="#116329" />
-													<SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#0B4F20" />
-													<SolidColorBrush x:Key="ButtonForegroundPressed" Color="#116329" />
-												</ResourceDictionary>
-											</ResourceDictionary.ThemeDictionaries>
+						<!--  Yes: the glassy default button with a soft green tint  -->
+						<Button
+							x:Name="ReviewYesButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="ReviewYes_Click"
+							IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}">
+							<Button.Resources>
+								<ResourceDictionary>
+									<ResourceDictionary.ThemeDictionaries>
+										<ResourceDictionary x:Key="Default">
+											<SolidColorBrush x:Key="ButtonBackground" Color="#2E3FB950" />
+											<SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#473FB950" />
+											<SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#243FB950" />
+											<SolidColorBrush x:Key="ButtonBorderBrush" Color="#663FB950" />
+											<SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#803FB950" />
+											<SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#553FB950" />
+											<SolidColorBrush x:Key="ButtonForeground" Color="#8DDB8C" />
+											<SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#A6E9A5" />
+											<SolidColorBrush x:Key="ButtonForegroundPressed" Color="#8DDB8C" />
 										</ResourceDictionary>
-									</Button.Resources>
-									<StackPanel Orientation="Horizontal" Spacing="8">
-										<FontIcon FontSize="14" Glyph="&#xE73E;" />
-										<TextBlock Text="{x:Bind ViewModel.Review.YesText, Mode=OneWay}" />
-									</StackPanel>
-								</Button>
-								<Button
-									x:Name="ReviewNoButton"
-									HorizontalAlignment="Stretch"
-									HorizontalContentAlignment="Left"
-									Click="ReviewNo_Click"
-									IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}">
-									<StackPanel Orientation="Horizontal" Spacing="8">
-										<FontIcon FontSize="14" Glyph="&#xE711;" />
-										<TextBlock Text="{helpers:ResourceString Name=MediaMind_ReviewNo}" />
-									</StackPanel>
-								</Button>
-								<Button
-									x:Name="ReviewIgnoreButton"
-									HorizontalAlignment="Stretch"
-									HorizontalContentAlignment="Left"
-									Click="ReviewIgnore_Click"
-									IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}"
-									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ReviewIgnoreTip}">
-									<StackPanel Orientation="Horizontal" Spacing="8">
-										<FontIcon FontSize="14" Glyph="&#xED1A;" />
-										<TextBlock Text="{helpers:ResourceString Name=MediaMind_ReviewIgnore}" />
-									</StackPanel>
-								</Button>
-								<DropDownButton
-									x:Name="ReviewElseButton"
-									HorizontalAlignment="Stretch"
-									HorizontalContentAlignment="Left"
-									Content="{helpers:ResourceString Name=MediaMind_ReviewSomeoneElse}"
-									IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}">
-									<DropDownButton.Flyout>
-										<MenuFlyout
-											x:Name="ReviewElseMenu"
-											Opening="ReviewElseMenu_Opening"
-											Placement="TopEdgeAlignedLeft" />
-									</DropDownButton.Flyout>
-									<FlyoutBase.AttachedFlyout>
-										<Flyout x:Name="ReviewNameFlyout" Placement="TopEdgeAlignedLeft">
-											<AutoSuggestBox
-												x:Name="ReviewNameBox"
-												Width="280"
-												AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
-												PlaceholderText="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
-												QueryIcon="Accept"
-												QuerySubmitted="ReviewNameBox_QuerySubmitted" />
-										</Flyout>
-									</FlyoutBase.AttachedFlyout>
-								</DropDownButton>
-								<Button
-									x:Name="ReviewSkipButton"
-									HorizontalAlignment="Stretch"
-									HorizontalContentAlignment="Left"
-									Click="ReviewSkip_Click"
-									Content="{helpers:ResourceString Name=MediaMind_ReviewSkip}" />
-						</StackPanel>
+										<ResourceDictionary x:Key="Light">
+											<SolidColorBrush x:Key="ButtonBackground" Color="#1F1A7F37" />
+											<SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#331A7F37" />
+											<SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#141A7F37" />
+											<SolidColorBrush x:Key="ButtonBorderBrush" Color="#551A7F37" />
+											<SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#701A7F37" />
+											<SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#441A7F37" />
+											<SolidColorBrush x:Key="ButtonForeground" Color="#116329" />
+											<SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#0B4F20" />
+											<SolidColorBrush x:Key="ButtonForegroundPressed" Color="#116329" />
+										</ResourceDictionary>
+									</ResourceDictionary.ThemeDictionaries>
+								</ResourceDictionary>
+							</Button.Resources>
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<FontIcon FontSize="14" Glyph="&#xE73E;" />
+								<TextBlock Text="{x:Bind ViewModel.Review.YesText, Mode=OneWay}" />
+							</StackPanel>
+						</Button>
+						<Button
+							x:Name="ReviewNoButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="ReviewNo_Click"
+							IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}">
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<FontIcon FontSize="14" Glyph="&#xE711;" />
+								<TextBlock Text="{helpers:ResourceString Name=MediaMind_ReviewNo}" />
+							</StackPanel>
+						</Button>
+						<Button
+							x:Name="ReviewIgnoreButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="ReviewIgnore_Click"
+							IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ReviewIgnoreTip}">
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<FontIcon FontSize="14" Glyph="&#xED1A;" />
+								<TextBlock Text="{helpers:ResourceString Name=MediaMind_ReviewIgnore}" />
+							</StackPanel>
+						</Button>
+						<DropDownButton
+							x:Name="ReviewElseButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Content="{helpers:ResourceString Name=MediaMind_ReviewSomeoneElse}"
+							IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}">
+							<DropDownButton.Flyout>
+								<MenuFlyout
+									x:Name="ReviewElseMenu"
+									Opening="ReviewElseMenu_Opening"
+									Placement="TopEdgeAlignedLeft" />
+							</DropDownButton.Flyout>
+							<FlyoutBase.AttachedFlyout>
+								<Flyout x:Name="ReviewNameFlyout" Placement="TopEdgeAlignedLeft">
+									<AutoSuggestBox
+										x:Name="ReviewNameBox"
+										Width="280"
+										AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
+										PlaceholderText="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
+										QueryIcon="Accept"
+										QuerySubmitted="ReviewNameBox_QuerySubmitted" />
+								</Flyout>
+							</FlyoutBase.AttachedFlyout>
+						</DropDownButton>
+						<Button
+							x:Name="ReviewSkipButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="ReviewSkip_Click"
+							Content="{helpers:ResourceString Name=MediaMind_ReviewSkip}" />
+					</StackPanel>
+
+					<!--  What the candidate looks like: their named examples, to compare against  -->
+					<StackPanel x:Name="ExamplesPanel" Spacing="4">
+						<TextBlock
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind ViewModel.Review.ExamplesHeader, Mode=OneWay}" />
+						<ItemsControl x:Name="ExampleStrip" ItemsSource="{x:Bind ViewModel.Review.CandidateExamples, Mode=OneWay}">
+							<ItemsControl.ItemsPanel>
+								<ItemsPanelTemplate>
+									<toolkit:WrapPanel HorizontalSpacing="6" VerticalSpacing="6" />
+								</ItemsPanelTemplate>
+							</ItemsControl.ItemsPanel>
+							<ItemsControl.ItemTemplate>
+								<DataTemplate x:DataType="vm:TeachFaceTileViewModel">
+									<Grid
+										Width="56"
+										Height="56"
+										Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+										CornerRadius="{StaticResource ControlCornerRadius}"
+										ToolTipService.ToolTip="{x:Bind FileName}">
+										<Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="UniformToFill" />
+									</Grid>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</StackPanel>
+
+					<!--  Notes that come and go stay below everything clickable  -->
+					<StackPanel Spacing="8">
+						<TextBlock
+							x:Name="VideoNoteText"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind ViewModel.Review.VideoNote, Mode=OneWay}"
+							TextWrapping="Wrap"
+							Visibility="{x:Bind ViewModel.Review.VideoNoteVisibility, Mode=OneWay}" />
 						<TextBlock
 							Opacity="0.7"
 							Style="{StaticResource CaptionTextBlockStyle}"
@@ -1464,6 +1401,100 @@
 			</Grid>
 			</Grid>
 		</Grid>
+
+		<!--  Long actions and every action's result float over the bottom of the page instead of
+		      pushing it down, so nothing the user is about to click moves when one appears  -->
+		<StackPanel
+			x:Name="MessageLayer"
+			Grid.Row="2"
+			MaxWidth="640"
+			Margin="24,0,24,20"
+			VerticalAlignment="Bottom"
+			Spacing="8">
+			<!--  A long action, live: what it is doing, how far along, the file or folder right now  -->
+			<Border
+				x:Name="ActivityCard"
+				Padding="16,12,12,12"
+				AutomationProperties.LiveSetting="Polite"
+				AutomationProperties.Name="{x:Bind ViewModel.ActivityTitle, Mode=OneWay}"
+				Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+				BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+				BorderThickness="1"
+				CornerRadius="{StaticResource OverlayCornerRadius}"
+				Visibility="{x:Bind ViewModel.ActivityVisibility, Mode=OneWay}">
+				<Grid ColumnSpacing="16" RowSpacing="6">
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+					</Grid.RowDefinitions>
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="Auto" />
+					</Grid.ColumnDefinitions>
+					<TextBlock
+						x:Name="ActivityTitleText"
+						VerticalAlignment="Center"
+						MaxLines="1"
+						Style="{StaticResource BodyStrongTextBlockStyle}"
+						Text="{x:Bind ViewModel.ActivityTitle, Mode=OneWay}"
+						TextTrimming="CharacterEllipsis" />
+					<StackPanel
+						Grid.Column="1"
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
+						Spacing="12">
+						<TextBlock
+							x:Name="ActivityCountsText"
+							VerticalAlignment="Center"
+							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind ViewModel.ActivityCounts, Mode=OneWay}" />
+						<TextBlock
+							x:Name="ActivityElapsedText"
+							MinWidth="32"
+							VerticalAlignment="Center"
+							Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind ViewModel.ActivityElapsed, Mode=OneWay}"
+							TextAlignment="Right"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ActivityElapsedTip}" />
+						<Button
+							x:Name="ActivityCancelButton"
+							Padding="10,3"
+							Click="ActivityCancel_Click"
+							Content="{helpers:ResourceString Name=Cancel}"
+							Visibility="{x:Bind ViewModel.ActivityCancelVisibility, Mode=OneWay}" />
+					</StackPanel>
+					<ProgressBar
+						x:Name="ActivityProgress"
+						Grid.Row="1"
+						Grid.ColumnSpan="2"
+						IsIndeterminate="{x:Bind ViewModel.ActivityIndeterminate, Mode=OneWay}"
+						Maximum="100"
+						Value="{x:Bind ViewModel.ActivityValue, Mode=OneWay}" />
+					<TextBlock
+						x:Name="ActivityDetailText"
+						Grid.Row="2"
+						Grid.ColumnSpan="2"
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						MaxLines="1"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{x:Bind ViewModel.ActivityDetail, Mode=OneWay}"
+						TextTrimming="CharacterEllipsis"
+						ToolTipService.ToolTip="{x:Bind ViewModel.ActivityDetail, Mode=OneWay}" />
+				</Grid>
+			</Border>
+
+			<!--  The single message area: every action's result lands here  -->
+			<InfoBar
+				x:Name="StatusBar"
+				Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+				IsOpen="{x:Bind ViewModel.StatusOpen, Mode=TwoWay}"
+				Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+				Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}"
+				Title="{x:Bind ViewModel.StatusTitle, Mode=OneWay}" />
+		</StackPanel>
 
 		<!--  Selection bar: appears only while faces are selected  -->
 		<Border

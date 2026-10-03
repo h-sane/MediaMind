@@ -197,7 +197,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		private string BuildTitle()
 			=> string.IsNullOrEmpty(LibraryName)
 				? jobTitle
-				: string.Format("MediaMind_ScanTitle".GetLocalizedResource(), jobTitle, LibraryName);
+				: Utils.MediaMind.Counts.Format("MediaMind_ScanTitle".GetLocalizedResource(), jobTitle, LibraryName);
 
 		private string title;
 		public string Title
@@ -269,12 +269,36 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public Visibility ReviewDuplicatesVisibility => DuplicateGroups > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public string ReviewDuplicatesText => string.Format("MediaMind_ScanReviewDuplicates".GetLocalizedResource(), DuplicateGroups);
+		public string ReviewDuplicatesText => Utils.MediaMind.Counts.Format("MediaMind_ScanReviewDuplicates".GetLocalizedResource(), DuplicateGroups);
 
+		// A people scan reports them under "duplicates"; a duplicates-only scan at the top.
 		private static int DuplicateGroupsIn(JobSnapshot job)
-			=> job.Result is not null && job.Result.TryGetValue("duplicates", out var value)
-				&& value is JsonElement { ValueKind: JsonValueKind.Object } d
-				&& d.TryGetProperty("groups", out var groups) && groups.TryGetInt32(out var n) ? n : 0;
+			=> job.Type == "dedupe"
+				? ResultInt(job, "groups")
+				: job.Result is not null && job.Result.TryGetValue("duplicates", out var value)
+					&& value is JsonElement { ValueKind: JsonValueKind.Object } d
+					&& d.TryGetProperty("groups", out var groups) && groups.TryGetInt32(out var n) ? n : 0;
+
+		private static int ResultInt(JobSnapshot job, string key)
+			=> job.Result is not null && job.Result.TryGetValue(key, out var value) && value is JsonElement element
+				&& element.TryGetInt32(out var n) ? n : 0;
+
+		private static bool ResultTrue(JobSnapshot job, string key)
+			=> job.Result is not null && job.Result.TryGetValue(key, out var value) && value is JsonElement { ValueKind: JsonValueKind.True };
+
+		// What the job did, in its own words: a removal never reports "0 faces found" (2026-09-28).
+		private static string FinishedMessage(JobSnapshot job, IReadOnlyDictionary<string, long>? stats)
+		{
+			string F(string key, params object[] args) => Utils.MediaMind.Counts.Format(key.GetLocalizedResource(), args);
+			return job.Type switch
+			{
+				"faces" => F("MediaMind_ScanFinished", stats?.GetValueOrDefault("files") ?? 0, stats?.GetValueOrDefault("faces") ?? 0, stats?.GetValueOrDefault("unreadable") ?? 0),
+				"dedupe" => F("MediaMind_JobDoneDuplicates", ResultInt(job, "groups")),
+				"dedupe-execute" => F(ResultTrue(job, "permanent") ? "MediaMind_JobDoneDeleted" : "MediaMind_JobDoneRecycled", ResultInt(job, "handled")),
+				"people-move" or "global-move-execute" or "auto-file" => F("MediaMind_JobDoneMoved", ResultInt(job, "moved")),
+				_ => "MediaMind_JobDone".GetLocalizedResource(),
+			};
+		}
 
 		public void Update(JobSnapshot job)
 		{
@@ -295,23 +319,19 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 			var stats = job.Stats;
 			CountersText = stats is not null && stats.TryGetValue("faces", out var faces)
-				? string.Format("MediaMind_ScanCounters".GetLocalizedResource(), faces, stats.GetValueOrDefault("unreadable"))
+				? Utils.MediaMind.Counts.Format("MediaMind_ScanCounters".GetLocalizedResource(), faces, stats.GetValueOrDefault("unreadable"))
 				: string.Empty;
 
 			switch (job.State)
 			{
 				case "succeeded":
 					DuplicateGroups = DuplicateGroupsIn(job);
-					Finish(false, string.Format(
-						"MediaMind_ScanFinished".GetLocalizedResource(),
-						stats?.GetValueOrDefault("files") ?? 0,
-						stats?.GetValueOrDefault("faces") ?? 0,
-						stats?.GetValueOrDefault("unreadable") ?? 0));
+					Finish(false, FinishedMessage(job, stats));
 					OnPropertyChanged(nameof(ReviewDuplicatesVisibility));
 					OnPropertyChanged(nameof(ReviewDuplicatesText));
 					return;
 				case "failed":
-					Finish(true, string.Format("MediaMind_ScanStopped".GetLocalizedResource(), job.Error));
+					Finish(true, Utils.MediaMind.Counts.Format("MediaMind_ScanStopped".GetLocalizedResource(), job.Error));
 					return;
 				case "cancelled":
 					Finish(false, CancelledMessage(job));
@@ -321,7 +341,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			PhaseText = job.State == "queued" ? "MediaMind_ScanQueued".GetLocalizedResource() : PhaseSentence(job);
 			DetailText = string.IsNullOrEmpty(job.Detail) || job.Phase is "scanning" or "reading"
 				? string.Empty
-				: string.Format("MediaMind_ScanNow".GetLocalizedResource(), job.Detail);
+				: Utils.MediaMind.Counts.Format("MediaMind_ScanNow".GetLocalizedResource(), job.Detail);
 
 			var counted = job.Total > 0 && job.Phase is not "scanning";
 			IsIndeterminate = !counted;
@@ -337,7 +357,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			var back = job.Result is not null && job.Result.TryGetValue("rolled_back", out var value) && value is JsonElement element
 				&& element.TryGetInt32(out var n) ? n : 0;
 			return back > 0
-				? string.Format("MediaMind_JobStoppedPutBack".GetLocalizedResource(), back)
+				? Utils.MediaMind.Counts.Format("MediaMind_JobStoppedPutBack".GetLocalizedResource(), back)
 				: "MediaMind_JobStoppedNothingMoved".GetLocalizedResource();
 		}
 
@@ -358,7 +378,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		private static string PhaseSentence(JobSnapshot job)
 		{
-			string F(string key, params object[] args) => string.Format($"MediaMind_ScanPhase_{key}".GetLocalizedResource(), args);
+			string F(string key, params object[] args) => Utils.MediaMind.Counts.Format($"MediaMind_ScanPhase_{key}".GetLocalizedResource(), args);
 
 			return job.Phase switch
 			{
@@ -393,7 +413,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 			var quiet = (DateTimeOffset.UtcNow - lastChange).TotalSeconds;
 			HeartbeatText = quiet >= 10 && last.Phase is "hashing" or "detecting" or "retrying"
-				? string.Format("MediaMind_ScanStillWorking".GetLocalizedResource(), (int)quiet)
+				? Utils.MediaMind.Counts.Format("MediaMind_ScanStillWorking".GetLocalizedResource(), (int)quiet)
 				: string.Empty;
 		}
 	}

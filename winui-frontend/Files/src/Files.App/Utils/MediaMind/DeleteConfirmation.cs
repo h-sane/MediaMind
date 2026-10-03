@@ -35,7 +35,7 @@ namespace Files.App.Utils.MediaMind
 				XamlRoot = xamlRoot,
 				Title = paths.Count == 1
 					? Strings.MediaMind_ReviewDeleteTitle.GetLocalizedResource()
-					: string.Format(Strings.MediaMind_ReviewDeleteTitleMany.GetLocalizedResource(), paths.Count),
+					: Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDeleteTitleMany.GetLocalizedResource(), paths.Count),
 				Content = new StackPanel
 				{
 					Spacing = 12,

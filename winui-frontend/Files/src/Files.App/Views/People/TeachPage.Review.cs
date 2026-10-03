@@ -145,7 +145,7 @@ namespace Files.App.Views.People
 			ReviewCopiesButton.Visibility = copies is null ? Visibility.Collapsed : Visibility.Visible;
 			if (copies is not { } c)
 				return;
-			ReviewCopiesText.Text = string.Format(Strings.MediaMind_ReviewCopies.GetLocalizedResource(), c.Count);
+			ReviewCopiesText.Text = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewCopies.GetLocalizedResource(), c.Count);
 			Label(ReviewCopiesButton, Strings.MediaMind_ReviewCopiesTip);
 		}
 

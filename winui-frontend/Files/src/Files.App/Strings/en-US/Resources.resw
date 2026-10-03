@@ -5184,6 +5184,21 @@
     <value>Finished — {0} files, {1} faces found, {2} not scanned</value>
     <comment>Live scan strip when a scan completes.</comment>
   </data>
+  <data name="MediaMind_JobDoneDuplicates" xml:space="preserve">
+    <value>Finished — {0} sets of copies found</value>
+  </data>
+  <data name="MediaMind_JobDoneRecycled" xml:space="preserve">
+    <value>Finished — {0} copies moved to the Recycle Bin</value>
+  </data>
+  <data name="MediaMind_JobDoneDeleted" xml:space="preserve">
+    <value>Finished — {0} copies deleted</value>
+  </data>
+  <data name="MediaMind_JobDoneMoved" xml:space="preserve">
+    <value>Finished — {0} files moved</value>
+  </data>
+  <data name="MediaMind_JobDone" xml:space="preserve">
+    <value>Finished</value>
+  </data>
   <data name="MediaMind_ScanStopped" xml:space="preserve">
     <value>The scan stopped: {0}</value>
     <comment>Live scan strip when a scan fails.</comment>
@@ -5615,6 +5630,27 @@
   <data name="MediaMind_DupFind" xml:space="preserve">
     <value>Find duplicates</value>
   </data>
+  <data name="MediaMind_DupTryAgain" xml:space="preserve">
+    <value>Check for duplicates</value>
+  </data>
+  <data name="MediaMind_DupStaleText" xml:space="preserve">
+    <value>Files in {0} are newer than the last duplicate check, so copies among them aren't listed yet.</value>
+  </data>
+  <data name="MediaMind_DupStaleButton" xml:space="preserve">
+    <value>Check {0} for duplicates</value>
+  </data>
+  <data name="MediaMind_DupNotCheckedParent" xml:space="preserve">
+    <value>{0} hasn't been checked for duplicates yet. The check covers every folder in it.</value>
+  </data>
+  <data name="MediaMind_DupChecking" xml:space="preserve">
+    <value>Checking {0} for duplicates</value>
+  </data>
+  <data name="MediaMind_DupFilesFound" xml:space="preserve">
+    <value>{0} found</value>
+  </data>
+  <data name="MediaMind_DupCheckStopped" xml:space="preserve">
+    <value>The duplicate check was stopped. Nothing was changed.</value>
+  </data>
   <data name="MediaMind_DupListName" xml:space="preserve">
     <value>Sets of copies</value>
   </data>
@@ -5640,7 +5676,7 @@
     <value>Duplicates</value>
   </data>
   <data name="MediaMind_DupCommandDescription" xml:space="preserve">
-    <value>Review copies of the same photo or video in this folder. Scan for People finds them.</value>
+    <value>Find and review copies of the same photo or video in this folder. Checks the folder first if it has never been checked; no face scan needed.</value>
   </data>
   <data name="MediaMind_ScanReviewDuplicates" xml:space="preserve">
     <value>Review {0} sets of duplicates</value>
@@ -5875,6 +5911,15 @@
   </data>
   <data name="MediaMind_ActivityNaming" xml:space="preserve">
     <value>Naming faces {0}</value>
+  </data>
+  <data name="MediaMind_ActivityResortingWith" xml:space="preserve">
+    <value>Sorting this folder again with {0}</value>
+  </data>
+  <data name="MediaMind_TeachResortedWith" xml:space="preserve">
+    <value>Sorted again with {0}</value>
+  </data>
+  <data name="MediaMind_TeachResortedWithMessage" xml:space="preserve">
+    <value>Questions about faces that look more like them now ask about them. The list kept its order.</value>
   </data>
   <data name="MediaMind_ActivityRemovingExamples" xml:space="preserve">
     <value>Removing examples</value>

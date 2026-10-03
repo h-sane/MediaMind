@@ -177,7 +177,7 @@ namespace Files.App.ViewModels.People
 
 		public string GroupCreateText => GroupFolderQuery.Trim().Length == 0
 			? Strings.MediaMind_TeachGroupNewCreate.GetLocalizedResource()
-			: string.Format(Strings.MediaMind_TeachGroupCreateNamed.GetLocalizedResource(), GroupFolderQuery.Trim());
+			: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupCreateNamed.GetLocalizedResource(), GroupFolderQuery.Trim());
 
 		// Enter in the box: the folder with that name if there is one, else a new one.
 		public Task SubmitGroupFolderAsync()

@@ -64,7 +64,7 @@ namespace Files.App.ViewModels.People
 		public string NowText => Current is null ? string.Empty
 			: string.IsNullOrEmpty(Current.Face.PersonName)
 				? Strings.MediaMind_ViewerNoName.GetLocalizedResource()
-				: string.Format(Strings.MediaMind_ViewerNamed.GetLocalizedResource(), Current.Face.PersonName);
+				: Utils.MediaMind.Counts.Format(Strings.MediaMind_ViewerNamed.GetLocalizedResource(), Current.Face.PersonName);
 
 		private int Index => Current is null ? -1 : IndexOf(Current);
 
@@ -77,7 +77,7 @@ namespace Files.App.ViewModels.People
 		}
 
 		public string PositionText => Current is null ? string.Empty
-			: string.Format(Strings.MediaMind_ViewerPosition.GetLocalizedResource(), Index + 1, faces.Count);
+			: Utils.MediaMind.Counts.Format(Strings.MediaMind_ViewerPosition.GetLocalizedResource(), Index + 1, faces.Count);
 
 		public bool CanGoBack => Index > 0;
 

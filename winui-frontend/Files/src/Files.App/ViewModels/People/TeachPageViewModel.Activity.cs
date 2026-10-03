@@ -123,7 +123,7 @@ namespace Files.App.ViewModels.People
 				ActivityIndeterminate = total <= 0;
 				ActivityValue = total > 0 ? Math.Min(100d, done * 100d / total) : 0;
 				ActivityCounts = total > 0
-					? string.Format(Strings.MediaMind_ActivityCounts.GetLocalizedResource(), done.ToString("N0"), total.ToString("N0"), unit ?? string.Empty).TrimEnd()
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityCounts.GetLocalizedResource(), done.ToString("N0"), total.ToString("N0"), unit ?? string.Empty).TrimEnd()
 					: string.Empty;
 			});
 

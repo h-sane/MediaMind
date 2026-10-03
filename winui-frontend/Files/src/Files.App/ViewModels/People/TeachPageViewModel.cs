@@ -80,7 +80,7 @@ namespace Files.App.ViewModels.People
 				if (value is not null && SetProperty(ref selectedFolder, value))
 				{
 					_ = LoadStatsAsync();
-					LoadReview();
+					LoadReview(keepOrder: false);
 					BuildFilters(lastPeople);
 					ApplyFilter();
 				}
@@ -136,7 +136,7 @@ namespace Files.App.ViewModels.People
 
 		private async Task SetMembershipAsync(long personId, string name, bool member)
 		{
-			var done = await RunAsync(string.Format(Strings.MediaMind_ActivityMembership.GetLocalizedResource(), name), async api =>
+			var done = await RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityMembership.GetLocalizedResource(), name), async api =>
 			{
 				await api.Teach.SetMembershipAsync(LibraryId, personId, member ? "member" : "guest");
 				ShowStatus(InfoBarSeverity.Success, string.Format((member
@@ -190,7 +190,7 @@ namespace Files.App.ViewModels.People
 		}
 
 		public string ShownText
-			=> string.Format(Strings.MediaMind_TeachShownCount.GetLocalizedResource(), VisibleFaces.Count);
+			=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachShownCount.GetLocalizedResource(), VisibleFaces.Count);
 
 		private int selectedCount;
 		public int SelectedCount
@@ -208,7 +208,7 @@ namespace Files.App.ViewModels.People
 		}
 
 		public string SelectedText
-			=> string.Format(Strings.MediaMind_TeachSelectedCount.GetLocalizedResource(), SelectedCount);
+			=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSelectedCount.GetLocalizedResource(), SelectedCount);
 
 		public Visibility SelectionBarVisibility => SelectedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -294,8 +294,8 @@ namespace Files.App.ViewModels.People
 		private List<long> PersonOrder()
 			=> lastPeople.Where(p => p.PersonId is not null).Select(p => p.PersonId!.Value).Order().ToList();
 
-		private void LoadReview()
-			=> Review.Load(lastPending.Where(m => InFolder(m.Path)), PersonOrder());
+		private void LoadReview(bool keepOrder = true)
+			=> Review.Load(lastPending.Where(m => InFolder(m.Path)), PersonOrder(), keepOrder);
 
 		private void LoadViewerPeople()
 		{
@@ -356,7 +356,7 @@ namespace Files.App.ViewModels.People
 		{
 			if (UnscannedFolder.Length > 0)
 			{
-				Title = string.Format(Strings.MediaMind_TeachTitleFor.GetLocalizedResource(), SystemIO.Path.GetFileName(UnscannedFolder.TrimEnd('\\')));
+				Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachTitleFor.GetLocalizedResource(), SystemIO.Path.GetFileName(UnscannedFolder.TrimEnd('\\')));
 				BlockingText = Strings.MediaMind_TeachNotScanned.GetLocalizedResource();
 				IsLoading = false;
 				return;
@@ -397,7 +397,7 @@ namespace Files.App.ViewModels.People
 							still = string.Join(", ", waiting);
 						}
 						if (left > 0)
-							ReportActivity(string.Format(Strings.MediaMind_ActivityStillLoading.GetLocalizedResource(), still), parts - left, parts, Strings.MediaMind_Activity_parts.GetLocalizedResource());
+							ReportActivity(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityStillLoading.GetLocalizedResource(), still), parts - left, parts, Strings.MediaMind_Activity_parts.GetLocalizedResource());
 						return t;
 					}, TaskScheduler.Default).Unwrap();
 				}
@@ -408,7 +408,9 @@ namespace Files.App.ViewModels.People
 					_ = task.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 					return task;
 				}
-				var facesTask = Observed(Part(api.Teach.FacesAsync(LibraryId, null, unnamedOnly: false, includeBackground: false, limit: 5000), Strings.MediaMind_ActivityPartFaces.GetLocalizedResource()));
+				// Background faces too: a file whose only named face is a bystander's is sorted, as the
+				// header counts it; they are kept out of the grids below.
+				var facesTask = Observed(Part(api.Teach.FacesAsync(LibraryId, null, unnamedOnly: false, includeBackground: true, limit: 20000), Strings.MediaMind_ActivityPartFaces.GetLocalizedResource()));
 				var peopleTask = Observed(Part(api.Teach.PeopleAsync(LibraryId), Strings.MediaMind_ActivityPartPeople.GetLocalizedResource()));
 				var pendingTask = Observed(Part(api.Pending.ListAsync(LibraryId), Strings.MediaMind_ActivityPartReview.GetLocalizedResource()));
 				var duplicatesTask = Observed(Part(api.Duplicates.ListAsync(LibraryId), Strings.MediaMind_ActivityPartCopies.GetLocalizedResource()));
@@ -438,10 +440,12 @@ namespace Files.App.ViewModels.People
 					SetGroups(groups);
 					SetNoFaces(noFaces);
 					if (library is not null)
-						Title = string.Format(Strings.MediaMind_TeachTitleFor.GetLocalizedResource(), library.Name);
+						Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachTitleFor.GetLocalizedResource(), library.Name);
 
 					var keep = allFaces.ToDictionary(f => f.Face.FaceId);
-					allFaces = faces.Faces.Select(f => keep.TryGetValue(f.FaceId, out var old) ? old.Update(f) : new TeachFaceTileViewModel(LibraryId, f)).ToList();
+					backgroundNamedFiles = faces.Faces.Where(f => f.Background && !f.IsExample && !string.IsNullOrEmpty(f.PersonName)).Select(f => f.FileId).ToHashSet();
+					allFaces = faces.Faces.Where(f => !f.Background || f.IsExample)
+						.Select(f => keep.TryGetValue(f.FaceId, out var old) ? old.Update(f) : new TeachFaceTileViewModel(LibraryId, f)).ToList();
 					lastPeople = people;
 					lastPending = pending;
 					if (firstLoad)
@@ -542,6 +546,31 @@ namespace Files.App.ViewModels.People
 			_ = SortAsync();
 		}
 
+		private readonly HashSet<long> resortingFor = [];
+
+		// Someone new was named from Needs your check: they join the people list at once, and the
+		// folder is sorted again with their example, so open questions their face answers better
+		// now ask about them (or are settled). The queue keeps its order (TeachReviewViewModel.Load),
+		// and answers given meanwhile still land (decisions carry their face and person).
+		private async Task ResortWithNewPersonAsync(string name, long personId)
+		{
+			// Wait for an action already running (the page runs one at a time).
+			for (var i = 0; i < 100 && IsBusy; i++)
+				await Task.Delay(300);
+			var done = await RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityResortingWith.GetLocalizedResource(), name), async api =>
+			{
+				var job = await FollowJobAsync(api, await api.Teach.StartApplyAsync(LibraryId), cancelable: false);
+				if (job.State != "succeeded")
+					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
+				answersSinceSort = 0;
+				ShowStatus(InfoBarSeverity.Success, Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachResortedWith.GetLocalizedResource(), name),
+					Strings.MediaMind_TeachResortedWithMessage.GetLocalizedResource());
+				_ = App.PeopleManager.RefreshAsync();
+			});
+			if (!done)
+				resortingFor.Remove(personId);
+		}
+
 		public void OnLeaving()
 		{
 			ReleaseJobsToStrip();
@@ -565,6 +594,8 @@ namespace Files.App.ViewModels.People
 
 		private void OnReviewDecided(long faceId, long? personId, string? name)
 		{
+			if (personId is long id && !lastPeople.Any(p => p.PersonId == id) && resortingFor.Add(id))
+				_ = ResortWithNewPersonAsync(name ?? string.Empty, id);
 			if (personId is not null)
 				answersSinceSort++;
 			var tile = allFaces.FirstOrDefault(f => f.Face.FaceId == faceId);
@@ -643,15 +674,17 @@ namespace Files.App.ViewModels.People
 				TeachFilterKind.NoOneNamed => Strings.MediaMind_TeachEmptyNoOne.GetLocalizedResource(),
 				TeachFilterKind.Others => Strings.MediaMind_TeachEmptyOthers.GetLocalizedResource(),
 				TeachFilterKind.Person when filter.PersonId is null
-					=> string.Format(Strings.MediaMind_TeachEmptyElsewhere.GetLocalizedResource(), filter.Name),
-				TeachFilterKind.Person => string.Format(Strings.MediaMind_TeachEmptyPerson.GetLocalizedResource(), filter.Name),
+					=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyElsewhere.GetLocalizedResource(), filter.Name),
+				TeachFilterKind.Person => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyPerson.GetLocalizedResource(), filter.Name),
 				_ => Strings.MediaMind_TeachEmptyAll.GetLocalizedResource(),
 			};
 		}
 
+		private HashSet<long> backgroundNamedFiles = [];
+
 		// Files in which someone already has a name: their other faces need nothing from the user.
 		private HashSet<long> SortedFiles()
-			=> allFaces.Where(f => !string.IsNullOrEmpty(f.Face.PersonName)).Select(f => f.Face.FileId).ToHashSet();
+			=> allFaces.Where(f => !string.IsNullOrEmpty(f.Face.PersonName)).Select(f => f.Face.FileId).Concat(backgroundNamedFiles).ToHashSet();
 
 		public void SetSelection(IEnumerable<TeachFaceTileViewModel> items)
 		{
@@ -669,12 +702,12 @@ namespace Files.App.ViewModels.People
 
 			var existing = Filters.FirstOrDefault(f => f.Kind == TeachFilterKind.Person && f.PersonId is not null
 				&& string.Equals(f.Name, name, StringComparison.CurrentCultureIgnoreCase));
-			return await RunAsync(string.Format(Strings.MediaMind_ActivityNaming.GetLocalizedResource(), name), async api =>
+			return await RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityNaming.GetLocalizedResource(), name), async api =>
 			{
 				var faces = selected;
 				await api.Teach.AddExamplesAsync(LibraryId, faces.Select(f => f.Face.FaceId).ToList(), existing?.PersonId, existing is null ? name : null);
 				ShowStatus(InfoBarSeverity.Success,
-					string.Format(Strings.MediaMind_TeachNamedTitle.GetLocalizedResource(), faces.Count, name),
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachNamedTitle.GetLocalizedResource(), faces.Count, name),
 					Strings.MediaMind_TeachNamedMessage.GetLocalizedResource());
 			});
 		}
@@ -685,7 +718,7 @@ namespace Files.App.ViewModels.People
 				var faces = selected.Where(f => f.IsExample).ToList();
 				await api.Teach.RemoveExamplesAsync(LibraryId, faces.Select(f => f.Face.FaceId).ToList());
 				ShowStatus(InfoBarSeverity.Informational,
-					string.Format(Strings.MediaMind_TeachRemovedTitle.GetLocalizedResource(), faces.Count), string.Empty);
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachRemovedTitle.GetLocalizedResource(), faces.Count), string.Empty);
 			});
 
 		public Task SortAsync()
@@ -695,10 +728,10 @@ namespace Files.App.ViewModels.People
 				if (job.State != "succeeded" || ResultAs(job, MediaMindJsonContext.Default.TeachApplyResult) is not { } result)
 					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
 				openReviewNext = result.Pending > 0;
-				var people = string.Join(", ", result.People.Select(p =>
-					string.Format(Strings.MediaMind_TeachSortedPerson.GetLocalizedResource(), p.Name, p.Files)));
+				var people = string.Join(", ", result.People.Where(p => p.Files > 0).Select(p =>
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSortedPerson.GetLocalizedResource(), p.Name, p.Files)));
 				var review = result.Pending > 0
-					? " " + string.Format(Strings.MediaMind_TeachSortedReview.GetLocalizedResource(), result.Pending)
+					? " " + Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSortedReview.GetLocalizedResource(), result.Pending)
 					: string.Empty;
 				ShowStatus(InfoBarSeverity.Success, Strings.MediaMind_TeachSortedTitle.GetLocalizedResource(), people + "." + review);
 
@@ -742,14 +775,24 @@ namespace Files.App.ViewModels.People
 			return false;
 		}
 
+		private int statusVersion;
+
+		// The message floats over the bottom of the page, so a result closes by itself after a few
+		// seconds; an error stays until the user closes it.
 		private void ShowStatus(InfoBarSeverity severity, string title, string message)
 		{
-			MainWindow.Instance.DispatcherQueue.TryEnqueue(() =>
+			MainWindow.Instance.DispatcherQueue.TryEnqueue(async () =>
 			{
 				StatusSeverity = severity;
 				StatusTitle = title;
 				StatusMessage = message;
 				StatusOpen = true;
+				var version = ++statusVersion;
+				if (severity is InfoBarSeverity.Error or InfoBarSeverity.Warning)
+					return;
+				await Task.Delay(TimeSpan.FromSeconds(8));
+				if (version == statusVersion)
+					StatusOpen = false;
 			});
 		}
 	}
@@ -789,7 +832,7 @@ namespace Files.App.ViewModels.People
 			Kind = TeachFilterKind.NoFaces,
 			Key = "nofaces",
 			Name = Strings.MediaMind_NoFacesTab.GetLocalizedResource(),
-			Detail = string.Format(Strings.MediaMind_NoFacesDetail.GetLocalizedResource(), count),
+			Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFacesDetail.GetLocalizedResource(), count),
 			Glyph = "\uE91B",
 		};
 
@@ -798,7 +841,7 @@ namespace Files.App.ViewModels.People
 			Kind = TeachFilterKind.Groups,
 			Key = "groups",
 			Name = Strings.MediaMind_TeachGroupsTab.GetLocalizedResource(),
-			Detail = string.Format(Strings.MediaMind_TeachGroupsDetail.GetLocalizedResource(), count),
+			Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupsDetail.GetLocalizedResource(), count),
 			Glyph = "",
 		};
 
@@ -833,7 +876,7 @@ namespace Files.App.ViewModels.People
 
 		public void SetCount(int count)
 			=> Detail = count > 0
-				? string.Format(Strings.MediaMind_TeachFaceCount.GetLocalizedResource(), count)
+				? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFaceCount.GetLocalizedResource(), count)
 				: Strings.MediaMind_ReviewNothing.GetLocalizedResource();
 
 		public string Glyph { get; private init; } = "";
@@ -844,7 +887,7 @@ namespace Files.App.ViewModels.People
 			Kind = TeachFilterKind.NoOneNamed,
 			Key = "noone",
 			Name = Strings.MediaMind_TeachFilterNoOne.GetLocalizedResource(),
-			Detail = string.Format(Strings.MediaMind_TeachFileCount.GetLocalizedResource(), files),
+			Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFileCount.GetLocalizedResource(), files),
 			Glyph = "",
 		};
 
@@ -855,7 +898,7 @@ namespace Files.App.ViewModels.People
 			Kind = TeachFilterKind.Others,
 			Key = "others",
 			Name = Strings.MediaMind_TeachFilterOthers.GetLocalizedResource(),
-			Detail = string.Format(Strings.MediaMind_TeachOthersDetail.GetLocalizedResource(), faces),
+			Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachOthersDetail.GetLocalizedResource(), faces),
 			Glyph = "",
 		};
 
@@ -864,7 +907,7 @@ namespace Files.App.ViewModels.People
 			Kind = TeachFilterKind.All,
 			Key = "all",
 			Name = Strings.MediaMind_TeachFilterAll.GetLocalizedResource(),
-			Detail = string.Format(Strings.MediaMind_TeachFaceCount.GetLocalizedResource(), count),
+			Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFaceCount.GetLocalizedResource(), count),
 			Glyph = "",
 		};
 
@@ -876,12 +919,12 @@ namespace Files.App.ViewModels.People
 			Name = p.Name,
 			PersonId = p.PersonId,
 			IsGuest = p.Guest,
-			Detail = (files > 0 ? string.Format(Strings.MediaMind_TeachFileCount.GetLocalizedResource(), files) + ", " : string.Empty) + p.ExamplesHere switch
+			Detail = (files > 0 ? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFileCount.GetLocalizedResource(), files) + ", " : string.Empty) + p.ExamplesHere switch
 			{
-				0 when p.ExamplesElsewhere > 0 => string.Format(Strings.MediaMind_TeachExamplesElsewhere.GetLocalizedResource(), p.ExamplesElsewhere),
+				0 when p.ExamplesElsewhere > 0 => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachExamplesElsewhere.GetLocalizedResource(), p.ExamplesElsewhere),
 				0 => Strings.MediaMind_TeachNoExamples.GetLocalizedResource(),
-				_ when p.ExamplesElsewhere > 0 => string.Format(Strings.MediaMind_TeachExamplesBoth.GetLocalizedResource(), p.ExamplesHere, p.ExamplesElsewhere),
-				_ => string.Format(Strings.MediaMind_TeachExamplesHere.GetLocalizedResource(), p.ExamplesHere),
+				_ when p.ExamplesElsewhere > 0 => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachExamplesBoth.GetLocalizedResource(), p.ExamplesHere, p.ExamplesElsewhere),
+				_ => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachExamplesHere.GetLocalizedResource(), p.ExamplesHere),
 			},
 		};
 	}

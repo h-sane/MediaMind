@@ -83,7 +83,7 @@ namespace Files.App.Actions
 				string.Empty, string.Empty,
 				ReturnResult.InProgress, FileOperationType.MediaMindScan,
 				source: null, destination: null, canProvideProgress: false);
-			preparing.Header = string.Format(Strings.MediaMind_ScanPreparing.GetLocalizedResource(), folderName);
+			preparing.Header = Utils.MediaMind.Counts.Format(Strings.MediaMind_ScanPreparing.GetLocalizedResource(), folderName);
 
 			try
 			{
@@ -112,7 +112,7 @@ namespace Files.App.Actions
 				string.Empty, string.Empty,
 				ReturnResult.Failed, FileOperationType.MediaMindScan,
 				source: null, destination: null, canProvideProgress: false);
-			failed.Header = string.Format(Strings.MediaMind_ScanFailed.GetLocalizedResource(), folderName);
+			failed.Header = Utils.MediaMind.Counts.Format(Strings.MediaMind_ScanFailed.GetLocalizedResource(), folderName);
 		}
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)

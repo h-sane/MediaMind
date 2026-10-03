@@ -67,7 +67,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				SuggestionKind.Duplicate,
 				libraryId,
 				header: SystemIO.Path.GetFileName(flag.Path),
-				subText: string.Format(Strings.MediaMind_DuplicateOf.GetLocalizedResource(), SystemIO.Path.GetFileName(flag.MatchPath)),
+				subText: Utils.MediaMind.Counts.Format(Strings.MediaMind_DuplicateOf.GetLocalizedResource(), SystemIO.Path.GetFileName(flag.MatchPath)),
 				duplicateFlagId: flag.Id);
 
 		// One card per person with unresolved candidates — not one per pending_matches
@@ -81,7 +81,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				SuggestionKind.PendingMatch,
 				libraryId,
 				header: personName,
-				subText: string.Format(Strings.MediaMind_PendingMatchCountIn.GetLocalizedResource(), matches.Count, libraryName),
+				subText: Utils.MediaMind.Counts.Format(Strings.MediaMind_PendingMatchCountIn.GetLocalizedResource(), matches.Count, libraryName),
 				personId: personId)
 			{
 				PendingMatchIds = matches.Select(m => m.Id).ToList(),
@@ -125,8 +125,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				libraryId,
 				header: SystemIO.Path.GetFileName(file.Path),
 				subText: string.IsNullOrEmpty(file.LikelyPersonName)
-					? string.Format(Strings.MediaMind_OutlierInFolder.GetLocalizedResource(), binding.FolderRel)
-					: string.Format(Strings.MediaMind_OutlierLooksLike.GetLocalizedResource(), file.LikelyPersonName),
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_OutlierInFolder.GetLocalizedResource(), binding.FolderRel)
+					: Utils.MediaMind.Counts.Format(Strings.MediaMind_OutlierLooksLike.GetLocalizedResource(), file.LikelyPersonName),
 				personId: personId,
 				bindingId: binding.Id,
 				fileId: file.FileId)

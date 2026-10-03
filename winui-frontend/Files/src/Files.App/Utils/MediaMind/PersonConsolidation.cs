@@ -84,7 +84,7 @@ namespace Files.App.Utils.MediaMind
 			{
 				await ShowInfoAsync(
 					Strings.MediaMind_NothingToMove.GetLocalizedResource(),
-					string.Format(Strings.MediaMind_AlreadyInFolder.GetLocalizedResource(), folder));
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_AlreadyInFolder.GetLocalizedResource(), folder));
 				return;
 			}
 
@@ -138,11 +138,11 @@ namespace Files.App.Utils.MediaMind
 		{
 			var dialog = new DynamicDialog(new DynamicDialogViewModel
 			{
-				TitleText = string.Format(Strings.MediaMind_ConsolidateTitle.GetLocalizedResource(), planned),
+				TitleText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ConsolidateTitle.GetLocalizedResource(), planned),
 				DisplayControl = new Grid
 				{
 					MinWidth = 320d,
-					Children = { new TextBlock { Text = string.Format(Strings.MediaMind_ConsolidateBody.GetLocalizedResource(), folder), TextWrapping = TextWrapping.WrapWholeWords } },
+					Children = { new TextBlock { Text = Utils.MediaMind.Counts.Format(Strings.MediaMind_ConsolidateBody.GetLocalizedResource(), folder), TextWrapping = TextWrapping.WrapWholeWords } },
 				},
 				PrimaryButtonAction = (vm, _) => vm.Hide(),
 				PrimaryButtonText = Strings.MediaMind_Move.GetLocalizedResource(),

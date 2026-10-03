@@ -93,7 +93,7 @@ namespace Files.App.ViewModels.People
 					foreach (var thumb in thumbs)
 						Items.Add(thumb);
 
-					CountText = string.Format("MediaMind_PersonDetailCount".GetLocalizedResource(), thumbs.Count);
+					CountText = Utils.MediaMind.Counts.Format("MediaMind_PersonDetailCount".GetLocalizedResource(), thumbs.Count);
 					IsLoading = false;
 				});
 			}

@@ -65,7 +65,8 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("scan_id")] string ScanId,
 		[property: JsonPropertyName("scanned_at")] double? ScannedAt,
 		[property: JsonPropertyName("summary")] DuplicatesSummary Summary,
-		[property: JsonPropertyName("groups")] IReadOnlyList<DuplicateGroup> Groups);
+		[property: JsonPropertyName("groups")] IReadOnlyList<DuplicateGroup> Groups,
+		[property: JsonPropertyName("checked_here")] bool CheckedHere = true);
 
 	public sealed record ManifestEntry(
 		[property: JsonPropertyName("source")] string Source,
@@ -634,7 +635,9 @@ namespace Files.App.Services.MediaMind
 	public sealed record PendingDecisionItem(
 		[property: JsonPropertyName("pending_id")] long PendingId,
 		[property: JsonPropertyName("decision")] string Decision,
-		[property: JsonPropertyName("reassign_to_person_id")] long? ReassignToPersonId = null);
+		[property: JsonPropertyName("reassign_to_person_id")] long? ReassignToPersonId = null,
+		[property: JsonPropertyName("face_id")] long? FaceId = null,
+		[property: JsonPropertyName("person_id")] long? PersonId = null);
 
 	// ---------------------------------------------------------------------------
 	// Folder binding types (Phase B — respect pre-existing person/group folders)

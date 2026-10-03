@@ -86,15 +86,58 @@
 			</StackPanel>
 		</Grid>
 
-		<InfoBar
-			x:Name="StatusBar"
-			Grid.Row="1"
-			Margin="24,0,24,8"
-			IsOpen="{x:Bind ViewModel.StatusOpen, Mode=TwoWay}"
-			Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-			Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}" />
+		<!--  The first duplicate check of this folder, running: what it is doing and how far along  -->
+		<StackPanel
+			x:Name="CheckPanel"
+			Grid.Row="2"
+			Width="420"
+			MaxWidth="420"
+			Margin="24,64,24,0"
+			HorizontalAlignment="Center"
+			AutomationProperties.LiveSetting="Polite"
+			AutomationProperties.Name="{x:Bind ViewModel.CheckTitle, Mode=OneWay}"
+			Spacing="12"
+			Visibility="{x:Bind ViewModel.CheckPanelVisibility, Mode=OneWay}">
+			<FontIcon
+				FontSize="32"
+				Glyph="&#xE8C8;"
+				Opacity="0.6" />
+			<TextBlock
+				HorizontalAlignment="Center"
+				MaxLines="1"
+				Style="{StaticResource SubtitleTextBlockStyle}"
+				Text="{x:Bind ViewModel.CheckTitle, Mode=OneWay}"
+				TextTrimming="CharacterEllipsis" />
+			<StackPanel Spacing="6">
+				<TextBlock
+					x:Name="CheckPhaseText"
+					MaxLines="1"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					Text="{x:Bind ViewModel.CheckPhase, Mode=OneWay}"
+					TextTrimming="CharacterEllipsis" />
+				<ProgressBar
+					IsIndeterminate="{x:Bind ViewModel.CheckIndeterminate, Mode=OneWay}"
+					Maximum="100"
+					Value="{x:Bind ViewModel.CheckProgress, Mode=OneWay}" />
+				<!--  Always one line high, so the button below doesn't jump as files go by  -->
+				<TextBlock
+					MinHeight="16"
+					Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+					MaxLines="1"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					Text="{x:Bind ViewModel.CheckDetail, Mode=OneWay}"
+					TextTrimming="CharacterEllipsis"
+					ToolTipService.ToolTip="{x:Bind ViewModel.CheckDetail, Mode=OneWay}" />
+			</StackPanel>
+			<Button
+				x:Name="CheckCancelButton"
+				HorizontalAlignment="Center"
+				Click="CheckCancel_Click"
+				Content="{helpers:ResourceString Name=Cancel}"
+				IsEnabled="{x:Bind ViewModel.CanCancelCheck, Mode=OneWay}" />
+		</StackPanel>
 
-		<!--  Blocking state: no duplicate check yet / engine unavailable  -->
+		<!--  Blocking state: the check stopped or failed / engine unavailable  -->
 		<StackPanel
 			Grid.Row="2"
 			MaxWidth="420"
@@ -115,7 +158,7 @@
 				x:Name="FindFirstButton"
 				HorizontalAlignment="Center"
 				Click="FindButton_Click"
-				Content="{helpers:ResourceString Name=MediaMind_DupFind}"
+				Content="{helpers:ResourceString Name=MediaMind_DupTryAgain}"
 				IsEnabled="{x:Bind ViewModel.CanScan, Mode=OneWay}"
 				Style="{ThemeResource AccentButtonStyle}" />
 		</StackPanel>
@@ -138,6 +181,31 @@
 				</Grid.RowDefinitions>
 				<!--  Exact copies and look-alikes are reviewed apart: the first can go in bulk, the second needs a look  -->
 				<StackPanel Spacing="6">
+					<!--  Files here are newer than the last check: say so, and offer it. The check covers
+					      the whole scanned folder, named on the button, so it is never started unasked  -->
+					<Border
+						x:Name="StaleNotice"
+						Margin="0,0,0,6"
+						Padding="12,10"
+						Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+						CornerRadius="{StaticResource ControlCornerRadius}"
+						Visibility="{x:Bind ViewModel.StaleVisibility, Mode=OneWay}">
+						<StackPanel Spacing="8">
+							<TextBlock
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{x:Bind ViewModel.StaleText, Mode=OneWay}"
+								TextWrapping="Wrap" />
+							<Button
+								x:Name="StaleCheckButton"
+								Click="FindButton_Click"
+								IsEnabled="{x:Bind ViewModel.CanScan, Mode=OneWay}">
+								<TextBlock
+									MaxLines="1"
+									Text="{x:Bind ViewModel.StaleButtonText, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis" />
+							</Button>
+						</StackPanel>
+					</Border>
 					<SelectorBar x:Name="ModeBar" SelectionChanged="ModeBar_SelectionChanged">
 						<SelectorBarItem x:Name="ExactModeItem" Text="{x:Bind ViewModel.ExactLabel, Mode=OneWay}" />
 						<SelectorBarItem x:Name="LookAlikeModeItem" Text="{x:Bind ViewModel.LookAlikeLabel, Mode=OneWay}" />
@@ -554,5 +622,70 @@
 				</StackPanel>
 			</ScrollViewer>
 		</Grid>
+
+		<!--  A re-check's progress and every result float over the bottom of the page instead of
+		      pushing it down, so the buttons the user is about to click never move  -->
+		<StackPanel
+			x:Name="MessageLayer"
+			Grid.Row="2"
+			MaxWidth="640"
+			Margin="24,0,24,20"
+			VerticalAlignment="Bottom"
+			Spacing="8">
+			<Border
+				x:Name="CheckCard"
+				Padding="16,12,12,12"
+				AutomationProperties.LiveSetting="Polite"
+				AutomationProperties.Name="{x:Bind ViewModel.CheckTitle, Mode=OneWay}"
+				Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+				BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+				BorderThickness="1"
+				CornerRadius="{StaticResource OverlayCornerRadius}"
+				Visibility="{x:Bind ViewModel.CheckCardVisibility, Mode=OneWay}">
+				<Grid ColumnSpacing="16" RowSpacing="6">
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+					</Grid.RowDefinitions>
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="Auto" />
+					</Grid.ColumnDefinitions>
+					<TextBlock
+						VerticalAlignment="Center"
+						MaxLines="1"
+						Style="{StaticResource BodyStrongTextBlockStyle}"
+						Text="{x:Bind ViewModel.CheckTitle, Mode=OneWay}"
+						TextTrimming="CharacterEllipsis" />
+					<Button
+						Grid.Column="1"
+						Padding="10,3"
+						Click="CheckCancel_Click"
+						Content="{helpers:ResourceString Name=Cancel}"
+						IsEnabled="{x:Bind ViewModel.CanCancelCheck, Mode=OneWay}" />
+					<ProgressBar
+						Grid.Row="1"
+						Grid.ColumnSpan="2"
+						IsIndeterminate="{x:Bind ViewModel.CheckIndeterminate, Mode=OneWay}"
+						Maximum="100"
+						Value="{x:Bind ViewModel.CheckProgress, Mode=OneWay}" />
+					<TextBlock
+						Grid.Row="2"
+						Grid.ColumnSpan="2"
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						MaxLines="1"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{x:Bind ViewModel.CheckPhase, Mode=OneWay}"
+						TextTrimming="CharacterEllipsis" />
+				</Grid>
+			</Border>
+			<InfoBar
+				x:Name="StatusBar"
+				Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+				IsOpen="{x:Bind ViewModel.StatusOpen, Mode=TwoWay}"
+				Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+				Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}" />
+		</StackPanel>
 	</Grid>
 </Page>
