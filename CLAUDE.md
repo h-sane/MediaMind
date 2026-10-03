@@ -119,6 +119,7 @@ Three rules bind every UI change:
 | `prototype/HANDOFF.md` | Original prototype handoff (context, decisions, limitations). |
 | `docs/PRD.md` | Product requirements for Version 1. |
 | `docs/IMPLEMENTATION_PLAN.md` | Architecture, stack, milestones for Version 1. |
+| `docs/WATCHDOG_PLAN.md` | Plan for watched folders (arrivals: copy check across folders, faces, filing) and the Suggestions panel. Decisions D1-D9, phases W1-W7; not built yet. |
 | `docs/handoffs/` | Historical session handoffs (sessions 01-08, committed). |
 | `.claude/handoffs/` | Current session handoffs (session 09+, gitignored — internal continuity notes, not published). |
 

@@ -123,8 +123,15 @@ Things to know:
 ### Needs your check
 
 After a sort, faces MediaMind is unsure about wait here as yes-or-no
-questions, likeliest matches first. The picture or video is shown full
-height, with the answers in a column on the right.
+questions, grouped by person (the person with the most questions first). The
+picture or video is shown full height, with the answers in a column on the
+right. The answer buttons stay in the same place for every question, and
+messages appear over the bottom of the page, so nothing moves under your
+mouse. The list keeps its order while you work through it: answered
+questions leave and new ones join at the end.
+
+A file is asked about once per person. Answering one frame of a video (Yes,
+No, Ignore, or another name) settles that video for that person.
 
 | Key | Answer |
 |---|---|
@@ -136,8 +143,13 @@ height, with the answers in a column on the right.
 | `F` | Full screen |
 
 **It's someone else** lets you pick the right person, or **Someone new…** to
-type a new name. Your yes answers become examples too, so sort again
-afterwards to use them.
+type a new name. A new name joins the people list at once, and MediaMind
+sorts the folder again with that face as an example, so questions that look
+more like the new person change to them while the list keeps its order. The
+name is also used in every other folder you scan later, so scanning that
+person's own folder already recognises them. Your other yes answers become
+examples too; the folder is sorted again when the questions run out or when
+you leave the page.
 
 ### No faces found
 
@@ -148,9 +160,15 @@ keep it where it is, move it into a folder, or delete it.
 
 ## 3. Duplicates
 
-Choose **Duplicates** on the toolbar. Scan for People already looks for
-copies; **Find duplicates** runs the check on its own, and **Check again**
-re-runs it.
+Choose **Duplicates** on the toolbar. No face scan is needed: on a folder
+that has never been checked, the page checks it for duplicates by itself and
+shows how far along it is (with **Cancel**). Scan for People also looks for
+copies as its first step, and **Check again** re-runs the check.
+
+If you open Duplicates in a subfolder whose pictures are newer than the last
+check, or in a subfolder of a scanned folder that was never checked, the page
+says so and offers a button naming the folder the check will cover. It never
+starts a check of a large parent folder without asking.
 
 There are two kinds, on two tabs:
 
