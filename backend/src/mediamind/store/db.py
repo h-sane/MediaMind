@@ -507,7 +507,13 @@ class LibraryOffline(RuntimeError):
     opened while mounted since ADR-0004). Raised instead of fabricating an empty
     index, which on remount would strand the real on-drive one (and its curated
     person data). The API maps this to HTTP 409 so the UI can badge "offline".
+    The message is shown as is (a failed scan's reason), so it is a sentence.
     """
+
+    def __init__(self, root) -> None:
+        name = Path(root).name or str(root)
+        super().__init__(f"{name} isn't reachable right now. Is its drive connected, or its vault unlocked?")
+        self.root = str(root)
 
 
 def _migrate_legacy_index(legacy: Path, dest: Path) -> None:
@@ -552,5 +558,5 @@ def open_library_db(library_root: Path) -> sqlite3.Connection:
         if legacy_exists:
             _migrate_legacy_index(legacy, dest)
         elif not is_root_reachable(library_root):
-            raise LibraryOffline(str(library_root))
+            raise LibraryOffline(library_root)
     return open_db(dest)

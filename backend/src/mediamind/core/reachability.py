@@ -74,3 +74,10 @@ def is_root_reachable(root: Path) -> bool:
         reachable = False if outcome is TIMED_OUT else bool(outcome)
         _cache[key] = (time.monotonic(), reachable)
         return reachable
+
+
+def mark_reachable(root: Path) -> None:
+    """Record that `root` was just read successfully. A probe that timed out while the drive
+    was busy (a vault serving another scan) is otherwise cached as offline for a minute, and a
+    folder the scanner has just listed was refused as offline (2026-09-28)."""
+    _cache[str(root)] = (time.monotonic(), True)

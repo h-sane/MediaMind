@@ -15,6 +15,7 @@ from typing import Callable, Iterator
 
 from mediamind.config import LIBRARY_DATA_DIRNAME
 from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
+from mediamind.core.reachability import mark_reachable
 
 logger = logging.getLogger("mediamind.scanner")
 
@@ -103,7 +104,20 @@ def kind_of(path: Path) -> str:
     return KIND_OTHER
 
 
-def _list_dir(path: Path, timeout: float, limiter: threading.Semaphore) -> list[os.DirEntry]:
+class FolderNotResponding(OSError):
+    """The folder being scanned didn't answer a listing in time: a busy or stalled
+    network/encrypted-drive mount. Raised for the scan's own root only, so a scan never
+    reports "0 files" for a folder it couldn't read."""
+
+    def __init__(self, root: Path, timeout: float) -> None:
+        super().__init__(
+            f"{root.name or root} didn't answer for {timeout:.0f} seconds. Its drive or vault may be busy "
+            "or disconnected. Try again in a moment."
+        )
+        self.root = str(root)
+
+
+def _list_dir(path: Path, timeout: float, limiter: threading.Semaphore) -> list[os.DirEntry] | None:
     def _list() -> list[os.DirEntry]:
         try:
             return list(os.scandir(path))
@@ -117,7 +131,7 @@ def _list_dir(path: Path, timeout: float, limiter: threading.Semaphore) -> list[
             "(likely a cloud-sync placeholder or a stalled network/encrypted-drive mount)",
             path, timeout,
         )
-        return []
+        return None
     return outcome  # type: ignore[return-value]
 
 
@@ -171,6 +185,7 @@ def scan_folder(
     take far longer than the hashing phase it precedes, which is where the
     only other cancellation check used to live.
     """
+    given = root
     root = root.expanduser().resolve()
     collected: list[Path] = []
     # Size/mtime that arrived with the directory listing itself (on Windows a
@@ -198,8 +213,17 @@ def scan_folder(
         found += 1
         _emit_progress()
 
+    def _list_root() -> list[os.DirEntry]:
+        entries = _list_dir(root, walk_timeout_seconds, limiter)
+        if entries is None:
+            raise FolderNotResponding(root, walk_timeout_seconds)
+        if entries:  # an empty or failed listing proves nothing about the drive
+            mark_reachable(given)
+            mark_reachable(root)
+        return entries
+
     if not recursive:
-        for entry in _list_dir(root, walk_timeout_seconds, limiter):
+        for entry in _list_root():
             if entry.name in exclude_dirs or is_noise_dir(entry.name):
                 continue
             _collect(entry)
@@ -210,7 +234,8 @@ def scan_folder(
                 return
             current = stack.pop()
             subdirs: list[Path] = []
-            for entry in _list_dir(current, walk_timeout_seconds, limiter):
+            entries = _list_root() if current is root else _list_dir(current, walk_timeout_seconds, limiter)
+            for entry in entries or []:
                 try:
                     is_dir = entry.is_dir()  # follows symlinks, matches os.walk's classification
                 except OSError:

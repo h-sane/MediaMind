@@ -28,6 +28,7 @@ from mediamind.core.recent import RecentFilesStore
 from mediamind.core.settings import SettingsStore
 from mediamind.core.thumb_prewarm import ThumbnailPrewarmer
 from mediamind.providers.manager import ProviderManager
+from mediamind.core.scanner import FolderNotResponding
 from mediamind.store.db import LibraryOffline
 
 logger = logging.getLogger("mediamind.api")
@@ -243,7 +244,11 @@ def create_app(
         # ADR-0004: the drive is unmounted and this library has no off-drive
         # index yet. Not an error — the UI badges it "offline" and offers to
         # connect the drive. 409 (conflict with current state), not 500.
-        return JSONResponse(status_code=409, content={"detail": "library_offline", "root": str(exc)})
+        return JSONResponse(status_code=409, content={"detail": "library_offline", "root": exc.root})
+
+    @app.exception_handler(FolderNotResponding)
+    async def folder_not_responding_handler(request: Request, exc: FolderNotResponding) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
