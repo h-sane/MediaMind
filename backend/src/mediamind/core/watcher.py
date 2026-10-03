@@ -164,6 +164,9 @@ class LibraryWatcher:
         self._observer: Observer | None = None
         self._attempted_native: set[str] = set()
         self._native_roots: set[str] = set()
+        # Libraries whose native watch could not be scheduled while reachable: polled instead.
+        self._poll_roots: set[str] = set()
+        self._reported_unreachable: set[str] = set()
         self._native_lock = threading.Lock()
         self._native_dirty: dict[str, dict[str, float]] = {}  # lib_id -> {path: last_event_time}
 
@@ -207,11 +210,12 @@ class LibraryWatcher:
             live_ids.add(lib.id)
             if lib.id in self._attempted_native:
                 continue
-            self._attempted_native.add(lib.id)
-            self._schedule_native(lib)
+            if self._schedule_native(lib):
+                self._attempted_native.add(lib.id)
         gone = self._native_roots - live_ids
-        for lib_id in gone:
+        for lib_id in gone | (self._poll_roots - live_ids):
             self._native_roots.discard(lib_id)
+            self._poll_roots.discard(lib_id)
             self._attempted_native.discard(lib_id)
             with self._native_lock:
                 self._native_dirty.pop(lib_id, None)
@@ -256,17 +260,27 @@ class LibraryWatcher:
         with self._discovery_lock:
             self._discovery_dirty[folder] = time.monotonic()
 
-    def _schedule_native(self, lib: Library) -> None:
+    def _schedule_native(self, lib: Library) -> bool:
+        """True once the library has its watch (native, or polling where native events can't
+        work). False while its root doesn't answer: tried again on a later tick (the probe is
+        cached for a minute), so a root that was only busy is watched natively once it answers
+        and is never re-walked every few seconds by the poll fallback."""
         if self._observer is None:
-            return
+            self._poll_roots.add(lib.id)
+            return True
         if not is_root_reachable(lib.root):
-            logger.warning("watcher: %s unreachable — falling back to polling", lib.path)
-            return
+            if lib.id not in self._reported_unreachable:
+                self._reported_unreachable.add(lib.id)
+                logger.warning("watcher: %s unreachable — will watch it once it answers", lib.path)
+            return False
+        self._reported_unreachable.discard(lib.id)
         try:
             self._observer.schedule(_WatchdogHandler(self, lib), str(lib.root), recursive=True)
             self._native_roots.add(lib.id)
         except Exception:
             logger.warning("watcher: native events unavailable for %s — falling back to polling", lib.path)
+            self._poll_roots.add(lib.id)
+        return True
 
     def _mark_dirty(self, library_id: str, path: str) -> None:
         with self._native_lock:
@@ -327,6 +341,8 @@ class LibraryWatcher:
             live_ids.add(lib.id)
             if lib.id in self._native_roots:
                 continue  # natively watched — polling it too would be redundant work
+            if self._observer is not None and lib.id not in self._poll_roots:
+                continue  # waiting for its root to answer, then watched natively
             if not is_root_reachable(lib.root):
                 continue  # offline network/vault root — don't hammer it every poll
             try:

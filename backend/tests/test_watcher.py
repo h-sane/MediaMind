@@ -233,3 +233,29 @@ def test_discovery_handler_skips_paths_under_registered_library(tmp_path: Path) 
         w._discovery_dirty[str(outside.parent)] = time.monotonic() - 10
     w._flush_discovery()
     assert fired == [str(outside.parent)]
+
+
+def test_a_root_busy_at_first_is_watched_natively_once_it_answers_never_re_walked(tmp_path: Path, monkeypatch) -> None:
+    """2026-09-28: a vault folder whose first probe timed out (the vault was busy with
+    another scan) fell back to polling for the whole session: its 3867 files were re-listed
+    every 8 seconds over the vault, and folder views elsewhere on it froze."""
+    from mediamind.core import reachability
+
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "a.jpg").write_bytes(b"x")
+    reg = _registry(tmp_path)
+    lib = reg.list()[0]
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, enabled=lambda: True)
+    w._observer = _FakeObserver()
+
+    reachability._cache[str(lib.root)] = (time.monotonic(), False)  # the timed-out probe
+    w._ensure_watches()
+    assert w._observer.scheduled == []
+    w.poll_once()
+    assert lib.id not in w._snapshots  # not walked while it doesn't answer
+
+    reachability._cache[str(lib.root)] = (time.monotonic(), True)
+    w._ensure_watches()
+    assert [p for p, _ in w._observer.scheduled] == [str(lib.root)]
+    w.poll_once()
+    assert lib.id not in w._snapshots  # natively watched: never walked
