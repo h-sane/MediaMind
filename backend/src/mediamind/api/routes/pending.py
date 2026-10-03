@@ -112,69 +112,80 @@ def decide_pending(library_id: str, body: PendingDecisionsIn, request: Request):
     if not body.decisions:
         return {"updated": 0}
 
+    for item in body.decisions:
+        if item.decision not in ("confirmed", "rejected"):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid decision '{item.decision}' — must be 'confirmed' or 'rejected'",
+            )
+
     library_root = _get_library_root(request, library_id)
     conn = _open_db(library_root)
     try:
         updated = 0
         folded = open_folded(conn)
-        expanded = [
-            item.model_copy(update={"pending_id": pid})
-            for item in body.decisions
-            for pid in [item.pending_id, *folded.get(item.pending_id, [])]
-        ]
-        for item in expanded:
-            if item.decision not in ("confirmed", "rejected"):
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"Invalid decision '{item.decision}' — must be 'confirmed' or 'rejected'",
-                )
-
-            row = conn.execute(
-                """
-                SELECT pm.face_id, pm.person_id, f.provider_id,
-                       f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
-                FROM pending_matches pm
-                JOIN faces f ON f.id = pm.face_id
-                JOIN files fi ON fi.id = f.file_id
-                WHERE pm.id = ?
-                """,
-                (item.pending_id,),
-            ).fetchone()
-            if row is None:
-                continue  # already decided or doesn't exist; skip silently
-
-            if item.decision == "confirmed":
-                target_person_id = item.reassign_to_person_id or row["person_id"]
-                conn.execute(
-                    "UPDATE faces SET person_id = ? WHERE id = ?",
-                    (target_person_id, row["face_id"]),
-                )
-                # Durably record it — a user-confirmed match must never be
-                # un-named by re-clustering on a later rescan.
-                if row["content_hash"]:
-                    bbox = (row["bbox_x1"], row["bbox_y1"], row["bbox_x2"], row["bbox_y2"])
-                    face_assignments.record_assignment(
-                        conn, row["content_hash"], row["provider_id"], bbox, target_person_id, source="user",
-                    )
-                    # "It's someone else" is also a No to the suggested person, so the file's
-                    # other frames aren't asked about them again (store.pending_repeats).
-                    if target_person_id != row["person_id"]:
-                        rejected_matches.record(conn, row["content_hash"], row["provider_id"], bbox, row["person_id"])
-            elif row["content_hash"]:
-                # Kept by content, not by faces.id, so the No survives a rescan.
-                rejected_matches.record(
-                    conn, row["content_hash"], row["provider_id"],
-                    (row["bbox_x1"], row["bbox_y1"], row["bbox_x2"], row["bbox_y2"]), row["person_id"],
-                )
-
-            conn.execute(
-                "UPDATE pending_matches SET decision = ? WHERE id = ?",
-                (item.decision, item.pending_id),
-            )
-            updated += 1
-
+        for item in body.decisions:
+            for q in _questions_answered(conn, item, folded):
+                _apply(conn, q, item.decision, item.reassign_to_person_id)
+                updated += 1
         conn.commit()
     finally:
         conn.close()
 
     return {"updated": updated}
+
+
+_QUESTION = """
+    SELECT pm.id, pm.face_id, pm.person_id, f.provider_id,
+           f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+    FROM pending_matches pm
+    JOIN faces f ON f.id = pm.face_id
+    JOIN files fi ON fi.id = f.file_id
+"""
+
+
+def _questions_answered(conn, item, folded: dict[int, list[int]]) -> list:
+    """The open questions one answer settles: the one asked and the frames folded into it.
+
+    A re-sort replaces every open question with a new id while the queue on screen still holds
+    the old ones, and SQLite can hand an old id to another face's question. So when the client
+    says which face and person it asked about, the answer goes to that face's open question for
+    that person, or straight to the face when the re-sort no longer asks about it."""
+    q = conn.execute(_QUESTION + "WHERE pm.id = ?", (item.pending_id,)).fetchone()
+    if q is not None and item.face_id is not None and q["face_id"] != item.face_id:
+        q = None
+    if q is None and item.face_id is not None and item.person_id is not None:
+        q = conn.execute(_QUESTION + "WHERE pm.face_id = ? AND pm.person_id = ? AND pm.decision IS NULL",
+                         (item.face_id, item.person_id)).fetchone()
+        if q is None:
+            face = conn.execute(
+                """SELECT NULL AS id, f.id AS face_id, ? AS person_id, f.provider_id,
+                          f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+                   FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""",
+                (item.person_id, item.face_id)).fetchone()
+            return [face] if face is not None else []
+    if q is None:
+        return []  # already decided or doesn't exist
+    rest = [conn.execute(_QUESTION + "WHERE pm.id = ?", (pid,)).fetchone() for pid in folded.get(q["id"], [])]
+    return [q, *(r for r in rest if r is not None)]
+
+
+def _apply(conn, q, decision: str, reassign_to: int | None) -> None:
+    """confirmed: the face is the suggested person, or `reassign_to`. rejected: it isn't the
+    suggested person. Both are kept by content (survive rescans), not by faces.id."""
+    bbox = (q["bbox_x1"], q["bbox_y1"], q["bbox_x2"], q["bbox_y2"])
+    if decision == "confirmed":
+        target = reassign_to or q["person_id"]
+        conn.execute("UPDATE faces SET person_id = ? WHERE id = ?", (target, q["face_id"]))
+        # Durably record it — a user-confirmed match must never be
+        # un-named by re-clustering on a later rescan.
+        if q["content_hash"]:
+            face_assignments.record_assignment(conn, q["content_hash"], q["provider_id"], bbox, target, source="user")
+            # "It's someone else" is also a No to the suggested person, so the file's
+            # other frames aren't asked about them again (store.pending_repeats).
+            if target != q["person_id"]:
+                rejected_matches.record(conn, q["content_hash"], q["provider_id"], bbox, q["person_id"])
+    elif q["content_hash"]:
+        rejected_matches.record(conn, q["content_hash"], q["provider_id"], bbox, q["person_id"])
+    if q["id"] is not None:
+        conn.execute("UPDATE pending_matches SET decision = ? WHERE id = ?", (decision, q["id"]))

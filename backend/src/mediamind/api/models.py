@@ -489,6 +489,10 @@ class PendingDecisionItem(BaseModel):
     pending_id: int
     decision: str   # "confirmed" | "rejected"
     reassign_to_person_id: int | None = None  # "confirmed" only — assign to a different person than suggested
+    # The face and suggested person the question was about: lets an answer land after a re-sort
+    # gave the open questions new ids (see routes/pending.py). Optional for older clients.
+    face_id: int | None = None
+    person_id: int | None = None
 
 
 class PendingDecisionsIn(BaseModel):

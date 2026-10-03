@@ -95,3 +95,38 @@ def test_a_no_still_settles_the_file(lib):
     conn.execute("UPDATE pending_matches SET decision = 'rejected' WHERE id IN (?, ?)", pending[:2])
     conn.commit()
     assert open_folded(conn) == {}
+
+
+def test_an_answer_lands_after_a_re_sort_replaced_its_question(lib):
+    """A re-sort (after a new name, say) deletes the open questions and asks them again under
+    new ids. The queue on screen still holds the old ids; an answer sent with one used to be
+    skipped without a word."""
+    conn = open_library_db(lib)
+    kestrel, willow = _person(conn, "Kestrel"), _person(conn, "Willow")
+    faces, pending = _video_with_three_frames(conn, kestrel)
+    conn.execute("DELETE FROM pending_matches")
+    # Ids are reused: the old id of the first frame's question now belongs to the profile frame.
+    other = conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.7)",
+                         (faces[2], willow)).lastrowid
+    assert other == pending[0]
+    renewed = conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.8)",
+                           (faces[0], kestrel)).lastrowid
+    conn.commit()
+    conn.close()
+
+    with TestClient(create_app()) as client:
+        lib_id = client.post("/v1/libraries", json={"path": str(lib)}).json()["id"]
+        r = client.post(f"/v1/libraries/{lib_id}/pending/decisions", json={"decisions": [
+            {"pending_id": pending[0], "decision": "confirmed", "face_id": faces[0], "person_id": kestrel}]})
+        assert r.json()["updated"] == 1
+        # And a No for a face whose question is gone altogether still counts.
+        r = client.post(f"/v1/libraries/{lib_id}/pending/decisions", json={"decisions": [
+            {"pending_id": 9999, "decision": "rejected", "face_id": faces[1], "person_id": willow}]})
+        assert r.json()["updated"] == 1
+
+    conn = open_library_db(lib)
+    assert conn.execute("SELECT person_id FROM faces WHERE id = ?", (faces[0],)).fetchone()[0] == kestrel
+    assert conn.execute("SELECT decision FROM pending_matches WHERE id = ?", (renewed,)).fetchone()[0] == "confirmed"
+    assert conn.execute("SELECT decision FROM pending_matches WHERE id = ?", (other,)).fetchone()[0] is None
+    assert conn.execute("SELECT person_id FROM faces WHERE id = ?", (faces[2],)).fetchone()[0] is None
+    assert conn.execute("SELECT COUNT(*) FROM rejected_matches WHERE person_id = ?", (willow,)).fetchone()[0] == 1
