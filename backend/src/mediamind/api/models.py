@@ -219,6 +219,9 @@ class DuplicatesOut(BaseModel):
     scanned_at: float | None
     summary: DuplicatesSummary
     groups: list[DuplicateGroupOut]
+    # False when the folder asked about (`under`) has no file the check has seen: it was made or
+    # filled after the last check, which can't know its copies.
+    checked_here: bool = True
 
 
 # ---------------------------------------------------------------------------

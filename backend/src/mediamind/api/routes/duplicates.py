@@ -95,11 +95,19 @@ def _snapshot(job) -> JobSnapshot:
 # ---------------------------------------------------------------------------
 
 @router.get("/libraries/{library_id}/duplicates", response_model=DuplicatesOut)
-def list_duplicates(library_id: str, request: Request):
+def list_duplicates(library_id: str, request: Request, under: str | None = None):
     _, library_root = _get_library_and_root(request, library_id)
     conn = _open_library_db(library_root)
     try:
         scan = load_scan(conn)
+        checked_here = True
+        prefix = under.strip("/").replace("\\", "/") if under else ""
+        if scan is not None and prefix:
+            # Every file a check reads gets a files row (core.ingest.store_file_cache).
+            checked_here = conn.execute(
+                "SELECT 1 FROM files WHERE replace(path, '\', '/') LIKE ? ESCAPE '!' LIMIT 1",
+                (prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "/%",),
+            ).fetchone() is not None
     finally:
         conn.close()
 
@@ -147,6 +155,7 @@ def list_duplicates(library_id: str, request: Request):
         scanned_at=scan.scanned_at,
         summary=summary,
         groups=groups,
+        checked_here=checked_here,
     )
 
 

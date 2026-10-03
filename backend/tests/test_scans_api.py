@@ -326,3 +326,19 @@ def test_running_scan_is_found_so_a_page_can_follow_it(client, tmp_path, monkeyp
     block.set()
     _wait_job(client, lib_id, started["id"])
     assert client.get(f"/v1/libraries/{lib_id}/scans/running?type=dedupe").status_code == 404
+
+
+def test_duplicates_say_whether_a_folder_was_part_of_the_last_check(client, tmp_path):
+    """A subfolder made after the folder's last duplicate check has never been checked: the
+    page checks it instead of showing the old result, which can't know its files."""
+    lib_dir = tmp_path / "photos"
+    lib_dir.mkdir()
+    _make_dup_library(lib_dir)
+    lib_id = _add_library(client, lib_dir)
+    job = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "dedupe"}).json()
+    _wait_job(client, lib_id, job["id"])
+
+    (lib_dir / "later").mkdir()
+    (lib_dir / "later" / "x.jpg").write_bytes((lib_dir / "a.jpg").read_bytes())
+    assert client.get(f"/v1/libraries/{lib_id}/duplicates").json()["checked_here"] is True
+    assert client.get(f"/v1/libraries/{lib_id}/duplicates?under=later").json()["checked_here"] is False
