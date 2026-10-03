@@ -156,6 +156,10 @@ def decide_pending(library_id: str, body: PendingDecisionsIn, request: Request):
                     face_assignments.record_assignment(
                         conn, row["content_hash"], row["provider_id"], bbox, target_person_id, source="user",
                     )
+                    # "It's someone else" is also a No to the suggested person, so the file's
+                    # other frames aren't asked about them again (store.pending_repeats).
+                    if target_person_id != row["person_id"]:
+                        rejected_matches.record(conn, row["content_hash"], row["provider_id"], bbox, row["person_id"])
             elif row["content_hash"]:
                 # Kept by content, not by faces.id, so the No survives a rescan.
                 rejected_matches.record(

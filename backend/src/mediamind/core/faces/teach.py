@@ -146,12 +146,17 @@ def add_examples(conn: sqlite3.Connection, face_ids: list[int], *, person_id: in
                FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""", (fid,)).fetchone()
         if f is None:
             continue
+        bbox = (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"])
         conn.execute("UPDATE faces SET person_id = ? WHERE id = ?", (person_id, fid))
-        conn.execute("DELETE FROM pending_matches WHERE face_id = ? AND decision IS NULL", (fid,))
         if f["content_hash"]:
-            face_assignments.record_assignment(
-                conn, f["content_hash"], f["provider_id"],
-                (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"]), person_id, source="user")
+            # A face named as someone else answers its open question with a No to the person
+            # it suggested, so the file isn't asked about that person again.
+            for q in conn.execute("SELECT person_id FROM pending_matches WHERE face_id = ? AND decision IS NULL",
+                                  (fid,)).fetchall():
+                if q["person_id"] != person_id:
+                    rejected_matches.record(conn, f["content_hash"], f["provider_id"], bbox, q["person_id"])
+            face_assignments.record_assignment(conn, f["content_hash"], f["provider_id"], bbox, person_id, source="user")
+        conn.execute("DELETE FROM pending_matches WHERE face_id = ? AND decision IS NULL", (fid,))
     conn.commit()
     return person_id
 

@@ -7,7 +7,8 @@ Every open pending match is checked against the user's durable answers first. It
   - the user said No (or ignored a face) for that person anywhere in the same file content
     (rejected_matches, which survives rescans). Asking the next frame after a No read as the
     same question again (2026-09-27); a second real face of that person in the file is the
-    rarer loss.
+    rarer loss. "It's someone else" and naming the face as someone new record that No too
+    (2026-10-04: the video's other frames kept coming back as the first suggestion).
 Answers are keyed by content hash (+ bbox), so all of this survives rescans and rebuilds.
 
 The rest are bucketed by file content and suggested person, and one question per bucket is
