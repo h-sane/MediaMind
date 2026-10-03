@@ -300,3 +300,29 @@ def test_unknown_scan_returns_404(client, tmp_path):
     lib_dir.mkdir()
     lib_id = _add_library(client, lib_dir)
     assert client.get(f"/v1/libraries/{lib_id}/scans/nope").status_code == 404
+
+
+def test_running_scan_is_found_so_a_page_can_follow_it(client, tmp_path, monkeypatch):
+    """Duplicates opens on a folder with no check yet and starts one; opened again while it runs,
+    it follows that check instead of asking for a second one (which would be refused)."""
+    lib_dir = tmp_path / "photos"
+    lib_dir.mkdir()
+    _make_dup_library(lib_dir)
+    lib_id = _add_library(client, lib_dir)
+    assert client.get(f"/v1/libraries/{lib_id}/scans/running?type=dedupe").status_code == 404
+
+    import threading
+    import mediamind.api.routes.scans as scans_module
+    import mediamind.core.dedupe as dedupe_module
+    block = threading.Event()
+    original_find = dedupe_module.find_duplicates
+    monkeypatch.setattr(scans_module, "find_duplicates", lambda *a, **k: (block.wait(5), original_find(*a, **k))[1])
+
+    started = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "dedupe"}).json()
+    import time; time.sleep(0.05)
+    running = client.get(f"/v1/libraries/{lib_id}/scans/running?type=dedupe")
+    assert running.status_code == 200 and running.json()["id"] == started["id"]
+    assert client.get(f"/v1/libraries/{lib_id}/scans/running?type=faces").status_code == 404
+    block.set()
+    _wait_job(client, lib_id, started["id"])
+    assert client.get(f"/v1/libraries/{lib_id}/scans/running?type=dedupe").status_code == 404

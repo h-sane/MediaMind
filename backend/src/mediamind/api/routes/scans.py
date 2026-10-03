@@ -276,6 +276,18 @@ def start_scan(library_id: str, body: ScanIn, request: Request):
     return _snapshot(job)
 
 
+@router.get("/libraries/{library_id}/scans/running", response_model=JobSnapshot)
+def running_scan(library_id: str, request: Request, type: str = "dedupe"):
+    """The scan of this type running (or queued) for the library, so a page opened while it runs
+    follows it instead of starting a second one. 404 when there is none."""
+    if _registry(request).get(library_id) is None:
+        raise HTTPException(status_code=404, detail="Unknown library")
+    job = _job_manager(request).running_for(library_id, type)
+    if job is None:
+        raise HTTPException(status_code=404, detail="No scan running")
+    return _snapshot(job)
+
+
 @router.get("/libraries/{library_id}/scans/{job_id}", response_model=JobSnapshot)
 def get_scan(library_id: str, job_id: str, request: Request):
     if _registry(request).get(library_id) is None:
