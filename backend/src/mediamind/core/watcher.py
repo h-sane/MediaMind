@@ -19,10 +19,24 @@ Two detection mechanisms, selected per library root:
   the watcher used before `watchdog` was added — kept verbatim as the
   fallback rather than deleted.
 
-Both paths debounce ("settle across one extra tick") before a changed path is
-considered ready to enqueue, since a large file mid-copy fires many
-create/modify events. The first time a library is seen it is only baselined
-(no fire) — pre-existing files aren't "new".
+Both paths debounce ("settle across one extra tick") and then hand each changed
+path to a `SettleTracker` (core/watcher_settle.py): it is reported through
+`on_change` only once its size has been unchanged for 2 s and it opens for
+reading, so a download or copy still in progress is never touched. A path that
+vanishes while waiting is dropped; one that stays unsettled for ten minutes
+keeps waiting and is logged once. Partial-download names (`.crdownload`,
+`.part`, `.tmp`) are not media kinds, so the final rename (`on_moved`, dest
+path) is what arrives. The first time a library is seen the poll path only
+baselines it (no fire) — pre-existing files aren't "new".
+
+Catch-up (D7, D13): the first time a watched library is seen in this process
+(app start, or the watch turned on) and each time its root comes back after
+being unreachable, one background listing compares the folder with the
+library's index and sends anything unknown or changed through the settle
+check. A library whose index has no files yet (never scanned) is only
+baselined, so turning a watch on never face-scans a folder's whole history.
+An unreachable root or index is retried a minute later; two catch-ups of one
+library never run at once.
 
 ponytail: the native path only catches a *synchronous* `schedule()` failure
 (bad/unsupported path) and falls back to polling for that root; an observer
@@ -48,12 +62,14 @@ from mediamind.core.discovery import fixed_drive_roots
 from mediamind.core.libraries import Library, LibraryRegistry
 from mediamind.core.reachability import is_root_reachable
 from mediamind.core.scanner import MEDIA_KINDS, is_noise_dir, kind_of, scan_folder
+from mediamind.core.watcher_settle import SETTLE_SECONDS, SettleTracker, catch_up_delta
 
 logger = logging.getLogger("mediamind.watcher")
 
 DEFAULT_INTERVAL_SECONDS = 60.0  # poll-fallback cadence: each poll re-lists the whole folder
 _NATIVE_DEBOUNCE_SECONDS = 1.5  # settle window for native FS events
 _NATIVE_FLUSH_TICK_SECONDS = 1.0  # how often the debounce buffer is checked
+_CATCH_UP_RETRY_SECONDS = 60.0  # after a catch-up that could not reach the folder or its index
 
 
 class _WatchdogHandler(FileSystemEventHandler):
@@ -146,12 +162,19 @@ class LibraryWatcher:
         mode: Callable[[], str] = lambda: "libraries",
         on_discovery: Callable[[str], None] = lambda folder: None,
         interval: float = DEFAULT_INTERVAL_SECONDS,
+        settle_seconds: float = SETTLE_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._registry = registry
         self._on_change = on_change
         self._mode = mode
         self._on_discovery = on_discovery
         self._interval = interval
+        self._clock = clock
+        self._settle = SettleTracker(settle_seconds, clock)
+        self._caught_up: set[str] = set()  # watched libraries listed against their index since their root last answered
+        self._catching: set[str] = set()  # catch-ups running now
+        self._catchup_retry_at: dict[str, float] = {}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -225,8 +248,46 @@ class LibraryWatcher:
             self._attempted_native.discard(lib_id)
             with self._native_lock:
                 self._native_dirty.pop(lib_id, None)
+            self._settle.drop(lib_id)
+            self._caught_up.discard(lib_id)
+            self._catchup_retry_at.pop(lib_id, None)
 
+        self._ensure_catch_up(self._watched())
         self._ensure_drive_watches()
+
+    def _ensure_catch_up(self, libs: list[Library]) -> None:
+        now = self._clock()
+        for lib in libs:
+            if not is_root_reachable(lib.root):
+                self._caught_up.discard(lib.id)  # catches up again when it answers
+                continue
+            if lib.id in self._caught_up or lib.id in self._catching or now < self._catchup_retry_at.get(lib.id, 0.0):
+                continue
+            self._catching.add(lib.id)
+            self._start_catch_up(lib)
+
+    def _start_catch_up(self, lib: Library) -> None:
+        threading.Thread(target=self._catch_up, args=(lib,), name="watcher-catch-up", daemon=True).start()
+
+    def _catch_up(self, lib: Library) -> None:
+        try:
+            try:
+                delta = catch_up_delta(lib.root)
+            except Exception:
+                logger.exception("watcher: catch-up failed for %s", lib.path)
+                delta = None
+            current = self._registry.get(lib.id)
+            if current is None or not current.watched:
+                return
+            if delta is None:
+                self._catchup_retry_at[lib.id] = self._clock() + _CATCH_UP_RETRY_SECONDS
+                return
+            self._caught_up.add(lib.id)
+            if delta:
+                logger.info("watcher: %s: %d files arrived while MediaMind was not watching", lib.path, len(delta))
+                self._settle.hold(lib.id, delta)
+        finally:
+            self._catching.discard(lib.id)
 
     def _ensure_drive_watches(self) -> None:
         if self._observer is None:
@@ -294,23 +355,28 @@ class LibraryWatcher:
 
     def _flush_native(self) -> None:
         now = time.monotonic()
-        ready: dict[str, list[str]] = {}
+        debounced: dict[str, list[str]] = {}
         with self._native_lock:
             for lib_id, dirty in list(self._native_dirty.items()):
-                settled = [p for p, t in dirty.items() if now - t >= _NATIVE_DEBOUNCE_SECONDS]
-                for p in settled:
+                quiet = [p for p, t in dirty.items() if now - t >= _NATIVE_DEBOUNCE_SECONDS]
+                for p in quiet:
                     dirty.pop(p, None)
                 if not dirty:
                     self._native_dirty.pop(lib_id, None)
-                if settled:
-                    ready[lib_id] = settled
-        if ready:
-            for lib_id, paths in ready.items():
-                lib = self._registry.get(lib_id)
-                if lib is not None and lib.watched:
-                    self._on_change(lib, paths)
+                if quiet:
+                    debounced[lib_id] = quiet
+        for lib_id, paths in debounced.items():
+            self._settle.hold(lib_id, paths)
+        self._deliver_settled()
 
         self._flush_discovery()
+
+    def _deliver_settled(self) -> None:
+        for lib_id, paths in self._settle.release().items():
+            lib = self._registry.get(lib_id)
+            if lib is not None and lib.watched:
+                logger.info("watcher: %s changed (%d files) — auto-ingesting", lib.path, len(paths))
+                self._on_change(lib, paths)
 
     def _flush_discovery(self) -> None:
         now = time.monotonic()
@@ -393,8 +459,7 @@ class LibraryWatcher:
                     next_poll = now + self._interval
                     for lib in self.poll_once():
                         paths = self._last_delta.get(lib.id, [])
-                        logger.info("watcher: %s changed (%d files) — auto-ingesting", lib.path, len(paths))
-                        self._on_change(lib, paths)
+                        self._settle.hold(lib.id, paths)
                 self._flush_native()
             except Exception:
                 logger.exception("watcher: loop failed")

@@ -95,8 +95,9 @@ def test_native_flush_debounces_before_delivering(tmp_path: Path) -> None:
     reg = _registry(tmp_path)
     lib = reg.list()[0]
     fired: list[tuple[str, list[str]]] = []
-    w = LibraryWatcher(reg, on_change=lambda l, paths: fired.append((l.id, paths)))
+    w = LibraryWatcher(reg, on_change=lambda l, paths: fired.append((l.id, paths)), settle_seconds=0)
 
+    (lib_dir / "new.jpg").write_bytes(b"x")
     changed_path = str(lib_dir / "new.jpg")
     w._mark_dirty(lib.id, changed_path)
     w._flush_native()

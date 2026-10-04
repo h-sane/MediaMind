@@ -1,0 +1,112 @@
+"""Settled-file detection and catch-up listing for the library watcher (WATCHDOG_PLAN D2.1, D7).
+
+`SettleTracker` holds changed paths until each is safe to read: its size has been unchanged for
+`settle_seconds` and it opens for reading (a download or copy still being written grows, or is
+locked by the writer on Windows). `catch_up_delta` lists a watched folder once and returns the
+media that the library's index does not know, or knows with another size/mtime — the files that
+arrived while the app was closed or the drive was away.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import time
+from pathlib import Path
+from typing import Callable
+
+from mediamind.core.scanner import scan_folder
+from mediamind.store.db import LibraryOffline, open_library_db
+
+logger = logging.getLogger("mediamind.watcher")
+
+SETTLE_SECONDS = 2.0
+_STALLED_WARN_SECONDS = 600.0  # a stalled download keeps waiting; it is logged once after this
+_MTIME_TOLERANCE_SECONDS = 1.0  # FAT stores 2 s resolution; sub-second drift is not a change
+
+
+def _opens(path: str) -> bool:
+    try:
+        with open(path, "rb") as f:
+            f.read(1)
+        return True
+    except OSError:
+        return False
+
+
+class SettleTracker:
+    def __init__(self, settle_seconds: float = SETTLE_SECONDS, clock: Callable[[], float] = time.monotonic) -> None:
+        self._settle = settle_seconds
+        self._clock = clock
+        self._lock = threading.Lock()
+        # lib_id -> path -> [last size, time that size was first seen, time first held, warned]
+        self._held: dict[str, dict[str, list]] = {}
+
+    def hold(self, lib_id: str, paths: list[str]) -> None:
+        now = self._clock()
+        with self._lock:
+            held = self._held.setdefault(lib_id, {})
+            for p in paths:
+                held.setdefault(p, [None, now, now, False])
+
+    def drop(self, lib_id: str) -> None:
+        with self._lock:
+            self._held.pop(lib_id, None)
+
+    def release(self) -> dict[str, list[str]]:
+        """Paths that have settled since the last call, per library; the rest stay held.
+        A stat per path per call; the open only once the size has been steady long enough."""
+        now = self._clock()
+        ready: dict[str, list[str]] = {}
+        with self._lock:
+            for lib_id, held in list(self._held.items()):
+                for path, entry in list(held.items()):
+                    try:
+                        size = os.stat(path).st_size
+                    except (FileNotFoundError, NotADirectoryError):
+                        del held[path]  # moved or deleted while waiting
+                        continue
+                    except OSError:
+                        size = None  # drive busy or away: keep waiting
+                    if size != entry[0]:
+                        entry[0], entry[1] = size, now
+                    if size is not None and now - entry[1] >= self._settle and _opens(path):
+                        del held[path]
+                        ready.setdefault(lib_id, []).append(path)
+                    elif not entry[3] and now - entry[2] >= _STALLED_WARN_SECONDS:
+                        entry[3] = True
+                        logger.warning("watcher: %s is still not ready to read after %d s; still waiting",
+                                       Path(path).name, _STALLED_WARN_SECONDS)
+                if not held:
+                    del self._held[lib_id]
+        return ready
+
+
+def catch_up_delta(root: Path) -> list[str] | None:
+    """Media under `root` that its index lacks or holds with another size/mtime. An index with
+    no files at all (never scanned) yields [] — turning a watch on must not face-scan a whole
+    folder's history. None when the root or its index is unreachable (try again later)."""
+    try:
+        conn = open_library_db(root)
+        try:
+            indexed = {r["path"]: (r["size"], r["mtime"]) for r in conn.execute("SELECT path, size, mtime FROM files")}
+        finally:
+            conn.close()
+        if not indexed:
+            logger.info("watcher: %s has never been scanned; watching from now on, no catch-up", root)
+            return []
+        delta = []
+        for f in scan_folder(root):
+            if not f.is_media:
+                continue
+            try:
+                rel = f.path.relative_to(root).as_posix()  # the same key ingest stores
+            except ValueError:
+                continue
+            known = indexed.get(rel)
+            if known is None or known[0] != f.size or abs(known[1] - f.mtime) > _MTIME_TOLERANCE_SECONDS:
+                delta.append(str(f.path))
+        return delta
+    except (LibraryOffline, OSError):
+        return None
