@@ -1,6 +1,7 @@
 # Watched folders ("watchdog") and the Suggestions panel — plan
 
-Status: plan, 2026-10-04 (session 104). Nothing here is built yet unless a section says so.
+Status: plan, 2026-10-04 (session 104); the maintainer's answers folded in the same day (session 105).
+**W1 (explicit watched folders) is built.** Everything else is not built yet unless a section says so.
 Read with `docs/PEOPLE_FOLDERS_AUTOFILE_PLAN.md` (filing into people's folders) and ADR-0009
 (the watcher).
 
@@ -52,13 +53,31 @@ arrives a day later: it is not filed again; Suggestions says "Already in Kestrel
 
 ## 4. Decisions
 
-**D1. Watching is explicit.** Only folders added under Settings → Watched folders (with
-one-tap suggestions for Downloads, Pictures\Camera Roll and known messaging folders) are
-watched. A folder scanned for people is indexed but not watched. Why: the user's intent is
-"inbox" folders; watching the whole library tree costs I/O on the vault and froze folder
-views. Migration: the first start after the change keeps watching folders that were added
-through the settings page (they are marked in `libraries.json`, new field `watched: true`);
-libraries created by scans become unwatched. The Watched folders page lists only watched ones.
+**D1. Watching is explicit (built, s105).** A folder scanned for people is indexed but not
+watched. The maintainer (2026-10-04): after every scan, ask whether to watch it; also reachable from
+the folder view; watching a folder watches all its subfolders; when subfolders are already
+watched, say so ("x, y, z already being watched, add the others too").
+- *After a scan:* the strip asks "Watch BANDS for new pictures and videos?" with **Watch** /
+  **Not now**, for every scan the user started (people or duplicates), on any page. Not asked
+  when the folder, or a folder above it, is already watched. With watched subfolders: "Kestrel
+  and Xylo are already watched. Watch the rest of BANDS too?" / **Watch all of BANDS**.
+- *Folder view:* an eye toggle **Watch** next to Scan for People, lit while the folder is
+  watched itself or through a watched folder above it. Pressing it in a covered subfolder says
+  which folder covers it. Results show on the strip (8 s), errors stay.
+- *Settings → Watched folders* lists only watched folders; **Add folder…** and the suggested
+  inboxes (Downloads etc., now shown regardless of the old auto-scan setting) watch;
+  **Stop watching** only unmarks (the library and all its names and answers stay).
+- *Storage:* `libraries.json` field `watched` (missing = false). `GET /v1/libraries/watch`
+  (`path` or `library_id`) returns `watched`, `covered_by`, `watched_inside`;
+  `PUT /v1/libraries/watch {path, watched}` registers a never-scanned folder when turning on.
+- *Watcher:* one recursive OS watch per watched folder that is not inside another watched
+  folder (a watched child keeps its own mark and gets its own watch if the parent is turned
+  off); a folder turned off has its OS watch removed. The poll fallback runs every 60 s, only
+  for watched folders. The global auto-scan setting no longer gates library watching; its
+  "system" value still drives the whole-drive discovery tally.
+- *Migration:* every existing library starts unwatched. The maintainer's settings had auto-scan
+  "off", so nothing was being delivered before; the change removes the 127 idle recursive
+  OS watches (52 on the vault) that were scheduled anyway.
 
 **D2. One arrival pipeline, in this order, per file:**
 1. *Settled:* the size is unchanged for 2 s and the file opens for reading (a download or copy
@@ -76,7 +95,14 @@ libraries created by scans become unwatched. The Watched folders page lists only
 7. *Say so:* one line on the strip per batch ("Downloads: 4 new — 2 filed to Kestrel, 1 needs
    an answer, 1 copy") and the Suggestions badge.
 
-**D3. A global fingerprint index.** A new table in `global_people.sqlite3`:
+**D3. A global fingerprint index.** The maintainer asked (2026-10-04) whether comparing each new file
+with every other file is too expensive. It is not, with this index: an exact copy is one
+indexed lookup by content hash (microseconds, whatever the library size); a look-alike compares
+the new pictures' 64-bit perceptual hashes with all stored ones at once in numpy (0.8 s per
+20,000 pictures measured in s102, so about 4 s per batch at 100,000), once per batch, not per
+file; faces are compared with the named examples (thousands), not with every face. The cost
+that does matter is reading the new file once to hash it, which happens anyway.
+ A new table in `global_people.sqlite3`:
 `fingerprints(content_hash, size, phash, library_id, rel_path, seen_at)`, filled wherever a
 file is hashed (`ingest.store_file_cache` is the single write point). An arrival whose content
 hash is already there is an **exact copy**; a picture whose perceptual hash is within the
@@ -89,7 +115,9 @@ without re-reading the library (replacing today's "check the whole folder" notic
 **D4. Unknown faces become a question only when they repeat.** Following Immich's rule (a new
 person needs at least 3 similar faces; a single face is a stranger until proven otherwise), an
 unknown face joins an unnamed group if it is within the same-person distance of it, and a new
-group is created only when 3 similar unknown faces exist across arrivals. A group of 3 or more
+group is created only when similar unknown faces exist in **3 different files** (the maintainer,
+2026-10-04). Frames from one video count as one file; exact copies and look-alikes (D3) count
+as one file. A group of 3 or more
 appears in Suggestions as "New face in 3 new pictures — who is this?" with Name / Not someone I
 know. One-off faces stay in the pool and are re-checked on each batch, so the third picture of
 a new friend triggers the question. Naming the group makes its faces examples and sorts again,
@@ -118,6 +146,27 @@ is retried later, never polled meanwhile (built today).
 **D9. Safety is unchanged:** nothing is deleted without a confirmation; every move is journaled
 and undoable; every answer is durable across rescans.
 
+**D10. It runs in the background (the maintainer, 2026-10-04).** MediaMind starts when Windows signs
+in (MSIX `StartupTask`, on by default with a setting to turn it off), without opening a window:
+the engine and the watcher run, and a tray icon shows it is there. Closing the window keeps it
+running in the tray (Quit from the tray menu ends it). Most work happens without being asked:
+copy check, faces, filing where allowed, questions queued in Suggestions for when he is free.
+
+**D11. Notifications and quick actions.** An exact copy arriving notifies at once (Windows
+notification: "Downloads: this picture is already in BANDS\KESTREL") with **Review**, which opens
+a small quick-action window for that file: both pictures side by side, **Remove this copy**
+(Recycle Bin, asks first), **Keep both**, **Open folder**. Other arrivals are summarised in at
+most one notification per few minutes ("4 new pictures: 2 filed to Kestrel, 1 question"),
+opening Suggestions. Notifications can be turned off per kind.
+
+**D12. Quick access.** The tray icon opens a compact Suggestions window (the same cards as the
+panel) without opening the full explorer; its badge shows the count waiting.
+
+**D13. Drives that come and go.** A watched folder on a network drive or the vault that is not
+available is left alone and checked again every minute; when it appears it is watched and
+caught up (D7). Built in W1 for the watch itself (a root that does not answer is retried, never
+polled meanwhile); the catch-up is W2.
+
 ## 5. The Suggestions panel: what it shows
 
 It is the inbox for everything that happened **without the user starting it**: arrivals in
@@ -144,18 +193,21 @@ leaves something in it.
 
 | Phase | Work | Proof |
 |---|---|---|
-| W1 | `watched` flag on libraries; watcher and poll only for watched; settings page lists them; migration | Backend tests; live: scan a folder, check it is not watched; add Downloads, check it is |
-| W2 | Settled-file detection, catch-up on start (D7), 60 s poll fallback (D8) | Tests with a file growing on disk; live copy of a large video into the test inbox |
+| W1 **done s105** | `watched` flag; watch API; watcher and 60 s poll only for watched folders, one watch per watched tree; prompt after every scan; toolbar Watch toggle; settings lists watched only | 8 backend tests; live on `test/watch_w1` (see s105 handoff) |
+| W2 | Settled-file detection (size steady 2 s, file opens, partial-download names wait); catch-up on start and when a folder comes back online (D7, D13) | Tests with a file growing on disk; live copy of a large video into the test inbox |
 | W3 | Global fingerprint index (D3), filled by `store_file_cache`; arrival copy check; Duplicates subfolder check uses it | Tests: exact and look-alike across two libraries; live: copy a picture from one test folder into the inbox |
 | W4 | Global example cache (D5); arrival matching reads it | Test: batch with an offline library takes no probe time |
-| W5 | Unknown-face pool and groups (D4) | Tests: 2 similar unknown faces = no question, the 3rd = one group |
-| W6 | Suggestions sections 1-5, strip summary line | Live on `test/inbox` with all five kinds, UIA measurements, screenshots in `test/` |
-| W7 | Filing live test (never done since s101): sure match, copy, group picture, undo | Live on test folders only |
+| W5 | Unknown-face pool and groups: 3 different files, video frames and copies count once (D4) | Tests: 2 files = no question, the 3rd file = one group; 3 frames of one video = no question |
+| W6 | Background: start at sign-in, tray icon, closing keeps it running (D10) | Live: sign out and in on the dev machine, drop a file with the window closed |
+| W7 | Notifications and the quick-action window for copies (D11, D12) | Live: copy a picture into the test inbox, notification, Review, Keep both |
+| W8 | Suggestions sections 1-5, strip summary line | Live on `test/inbox` with all five kinds, UIA measurements, screenshots in `test/` |
+| W9 | Filing live test (never done since s101): sure match, copy, group picture, undo | Live on test folders only |
 
-Each phase ends with its tests green and a build; W6-W7 need the running app.
+Each phase ends with its tests green and a build; W6-W9 need the running app.
 
 ## 7. What the maintainer can still change
 
-- The unknown-face threshold (3 pictures) and the Copies default (ask; never remove on its own).
+- The unknown-face threshold (3 files) and the Copies default (ask; never remove on its own).
+- Whether start-at-sign-in is on by default (plan: on, with a setting).
 - Whether "File new pictures into people's folders" should be on by default for Downloads (plan: off).
 - Which folders the one-tap suggestions offer.

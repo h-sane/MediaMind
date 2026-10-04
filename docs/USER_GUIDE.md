@@ -249,9 +249,27 @@ answer is remembered, including for new pictures later.
 
 ## 6. Watched folders
 
-Open **Settings → Watched folders** and choose **Add folder…**. MediaMind
-then notices new pictures and videos there and sorts them against the people
-you have named.
+A watched folder is one MediaMind keeps an eye on: new pictures and videos
+that land in it, or in any of its subfolders, are checked as they arrive and
+sorted against the people you have named. Scanning a folder does not watch it;
+you choose which folders to watch.
+
+Three ways to watch a folder:
+
+- **After a scan.** When Scan for People finishes, the strip at the bottom
+  asks "Watch BANDS for new pictures and videos?". Choose **Watch** or **Not
+  now**. If some subfolders are already watched, it names them ("Kestrel and
+  Xylo are already watched. Watch the rest of BANDS too?").
+- **From the folder.** Press **Watch** (the eye) on the toolbar, next to Scan
+  for People. It is lit while the folder is watched. In a subfolder of a
+  watched folder it is lit too; pressing it tells you which folder covers it.
+- **From Settings.** Open **Settings → Watched folders** and choose **Add
+  folder…**, or press **Watch** on a suggested folder such as Downloads.
+
+**Stop watching** (in Settings, or pressing the lit toolbar button) only stops
+the watching. The folder stays scanned, with every name and answer kept. A
+watched folder on a network or vault drive that is not available is watched
+as soon as it appears.
 
 Tick **File new pictures into people's folders** on a watched folder to have
 confident matches moved into each person's folder by themselves. Group
