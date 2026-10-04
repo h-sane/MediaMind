@@ -212,6 +212,37 @@ namespace Files.App
 					break;
 			}
 
+			ShowWindow();
+		}
+
+		// MediaMind: a folder with one file selected, opened from a notification or a small window,
+		// whether the main window is open or waiting in the tray.
+		public async Task ShowFolderAsync(string folder, string? selectItem)
+		{
+			var rootFrame = EnsureWindowIsInitialized();
+			if (rootFrame is null)
+				return;
+
+			SystemBackdrop ??= new AppSystemBackdrop();
+
+			var paneNavigationArgs = new PaneNavigationArguments
+			{
+				LeftPaneNavPathParam = folder,
+				LeftPaneSelectItemParam = selectItem,
+			};
+
+			if (rootFrame.Content is MainPage && MainPageViewModel.AppInstances.Any())
+				await NavigationHelpers.AddNewTabByParamAsync(typeof(ShellPanesPage), paneNavigationArgs);
+			else
+				rootFrame.Navigate(typeof(MainPage), paneNavigationArgs, new SuppressNavigationTransitionInfo());
+
+			ShowWindow();
+			Activate();
+			Win32Helper.BringToForegroundEx(new(WindowHandle));
+		}
+
+		private void ShowWindow()
+		{
 			var appWindow = AppWindow;
 			if (appWindow is not null && !appWindow.IsVisible)
 			{
@@ -221,6 +252,13 @@ namespace Files.App
 
 				// Bring to foreground (#14730) in case Activate() doesn't
 				Win32Helper.BringToForegroundEx(new(WindowHandle));
+			}
+
+			// Back from the tray: a later launch opens its own window again
+			if (Program.Pool is not null)
+			{
+				Program.Pool.Dispose();
+				Program.Pool = null;
 			}
 
 			if (Windows.Win32.PInvoke.IsIconic(new(WindowHandle)) && appWindow?.Presenter is OverlappedPresenter overlapped)

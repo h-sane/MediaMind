@@ -26,6 +26,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// "Watch this folder?" after a scan, and what a watch change did (docs/WATCHDOG_PLAN.md D1).
 		public ObservableCollection<WatchPromptViewModel> Prompts { get; } = [];
 
+		// What watched folders picked up: one line per batch (docs/WATCHDOG_PLAN.md §8).
+		public ObservableCollection<ArrivalsLineViewModel> Arrivals { get; } = [];
+
 		private readonly HashSet<string> offeredJobs = [];
 
 		// Jobs a page is showing on its own activity card (TeachPage): not doubled here. The page
@@ -35,12 +38,13 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// True while any job is still running (not just finished and lingering on the strip).
 		public bool IsBusy => Rows.Any(r => !r.IsFinished);
 
-		public Visibility StripVisibility => Rows.Count > 0 || Prompts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+		public Visibility StripVisibility => Rows.Count > 0 || Prompts.Count > 0 || Arrivals.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		public ScanActivityViewModel(IMediaMindEngineService engine)
 		{
 			engine.JobUpdated += (_, job) => MainWindow.Instance.DispatcherQueue.TryEnqueue(() => OnJobUpdated(job));
 			Prompts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(StripVisibility));
+			Arrivals.CollectionChanged += (_, _) => OnPropertyChanged(nameof(StripVisibility));
 
 			timer = MainWindow.Instance.DispatcherQueue.CreateTimer();
 			timer.Interval = TimeSpan.FromSeconds(1);
@@ -50,6 +54,13 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		private void OnJobUpdated(JobSnapshot job)
 		{
+			// A watched folder's arrivals have their own one-line summary, not a progress row.
+			if (job.Type == "arrivals")
+			{
+				UpdateArrivals(job);
+				return;
+			}
+
 			// Every scan the user ran, wherever it was shown, ends with the offer to watch the folder.
 			if (job.State == "succeeded" && job.Type is "faces" or "dedupe" && job.TriggeredBy != "watcher" && offeredJobs.Add(job.Id))
 				_ = OfferWatchAsync(job.LibraryId);
@@ -75,10 +86,34 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			row.Update(job);
 		}
 
+		private void UpdateArrivals(JobSnapshot job)
+		{
+			var line = Arrivals.FirstOrDefault(a => a.JobId == job.Id);
+			if (job.TriggeredBy != "watcher" || job.State == "cancelled")
+			{
+				if (line is not null)
+					Arrivals.Remove(line);
+				return;
+			}
+
+			if (line is null)
+			{
+				line = new ArrivalsLineViewModel(job.Id);
+				Arrivals.Add(line);
+			}
+			line.Update(job, NameOf(job.LibraryId) ?? LibraryName(job.LibraryId));
+		}
+
+		public void Dismiss(ArrivalsLineViewModel line)
+			=> Arrivals.Remove(line);
+
 		private void Tick()
 		{
 			foreach (var prompt in Prompts.Where(p => DateTimeOffset.UtcNow > p.CloseAt).ToList())
 				Prompts.Remove(prompt);
+
+			foreach (var line in Arrivals.Where(a => DateTimeOffset.UtcNow > a.CloseAt).ToList())
+				Arrivals.Remove(line);
 
 			foreach (var row in Rows.ToList())
 			{

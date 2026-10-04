@@ -20,8 +20,8 @@ namespace Files.App.Helpers.Application
 		public static void ShowBackgroundRunningToast()
 		{
 			var toastContent = new AppNotificationBuilder()
-				.AddText(Strings.BackgroundRunningNotificationHeader.GetLocalizedResource())
-				.AddText(Strings.BackgroundRunningNotificationBody.GetLocalizedResource())
+				.AddText(Strings.MediaMindWatchBackgroundToastHeader.GetLocalizedResource())
+				.AddText(Strings.MediaMindWatchBackgroundToastBody.GetLocalizedResource())
 				.BuildNotification();
 			AppNotificationManager.Default.Show(toastContent);
 		}

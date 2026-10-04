@@ -160,6 +160,58 @@
 				</wctcontrols:SettingsExpander.ItemsHeader>
 			</wctcontrols:SettingsExpander>
 
+			<!--  In the background  -->
+			<TextBlock
+				Padding="0,16,0,4"
+				FontSize="16"
+				FontWeight="Medium"
+				Text="{helpers:ResourceString Name=MediaMindWatchBackgroundHeader}" />
+
+			<InfoBar
+				IsClosable="False"
+				IsOpen="{x:Bind ViewModel.HasStartAtSignInNote, Mode=OneWay}"
+				Message="{x:Bind ViewModel.StartAtSignInNote, Mode=OneWay}"
+				Severity="Informational" />
+
+			<wctcontrols:SettingsCard
+				Description="{helpers:ResourceString Name=MediaMindWatchStartAtSignInDescription}"
+				Header="{helpers:ResourceString Name=MediaMindWatchStartAtSignIn}">
+				<wctcontrols:SettingsCard.HeaderIcon>
+					<FontIcon Glyph="&#xE7E8;" />
+				</wctcontrols:SettingsCard.HeaderIcon>
+				<ToggleSwitch
+					AutomationProperties.Name="{helpers:ResourceString Name=MediaMindWatchStartAtSignIn}"
+					IsEnabled="{x:Bind ViewModel.CanChangeStartAtSignIn, Mode=OneWay}"
+					IsOn="{x:Bind ViewModel.StartAtSignIn, Mode=TwoWay}" />
+			</wctcontrols:SettingsCard>
+
+			<wctcontrols:SettingsCard
+				Description="{helpers:ResourceString Name=MediaMindWatchKeepRunningDescription}"
+				Header="{helpers:ResourceString Name=MediaMindWatchKeepRunning}">
+				<wctcontrols:SettingsCard.HeaderIcon>
+					<FontIcon Glyph="&#xE8E6;" />
+				</wctcontrols:SettingsCard.HeaderIcon>
+				<ToggleSwitch AutomationProperties.Name="{helpers:ResourceString Name=MediaMindWatchKeepRunning}" IsOn="{x:Bind ViewModel.KeepRunning, Mode=TwoWay}" />
+			</wctcontrols:SettingsCard>
+
+			<wctcontrols:SettingsCard
+				Description="{helpers:ResourceString Name=MediaMindWatchNotifyCopiesDescription}"
+				Header="{helpers:ResourceString Name=MediaMindWatchNotifyCopies}">
+				<wctcontrols:SettingsCard.HeaderIcon>
+					<FontIcon Glyph="&#xE8C8;" />
+				</wctcontrols:SettingsCard.HeaderIcon>
+				<ToggleSwitch AutomationProperties.Name="{helpers:ResourceString Name=MediaMindWatchNotifyCopies}" IsOn="{x:Bind ViewModel.NotifyCopies, Mode=TwoWay}" />
+			</wctcontrols:SettingsCard>
+
+			<wctcontrols:SettingsCard
+				Description="{helpers:ResourceString Name=MediaMindWatchNotifyArrivalsDescription}"
+				Header="{helpers:ResourceString Name=MediaMindWatchNotifyArrivals}">
+				<wctcontrols:SettingsCard.HeaderIcon>
+					<FontIcon Glyph="&#xEA8F;" />
+				</wctcontrols:SettingsCard.HeaderIcon>
+				<ToggleSwitch AutomationProperties.Name="{helpers:ResourceString Name=MediaMindWatchNotifyArrivals}" IsOn="{x:Bind ViewModel.NotifyArrivals, Mode=TwoWay}" />
+			</wctcontrols:SettingsCard>
+
 		</StackPanel>
 	</Grid>
 </Page>

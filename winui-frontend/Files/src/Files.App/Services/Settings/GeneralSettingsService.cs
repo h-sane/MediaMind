@@ -347,17 +347,26 @@ namespace Files.App.Services.Settings
 			set => Set(value);
 		}
 
+		// MediaMind keeps watching folders from the tray when its window is closed (WATCHDOG_PLAN D10)
 		public bool LeaveAppRunning
 		{
-#if RELEASE
 			get => Get(true);
-#else
-			get => Get(false);
-#endif
 			set => Set(value);
 		}
 
 		public bool ShowSystemTrayIcon
+		{
+			get => Get(true);
+			set => Set(value);
+		}
+
+		public bool MediaMindNotifyCopies
+		{
+			get => Get(true);
+			set => Set(value);
+		}
+
+		public bool MediaMindNotifyArrivals
 		{
 			get => Get(true);
 			set => Set(value);

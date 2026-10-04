@@ -135,6 +135,9 @@ namespace Files.App
 				var appActivationArguments = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
 				var isStartupTask = appActivationArguments.Data is Windows.ApplicationModel.Activation.IStartupTaskActivatedEventArgs;
 
+				// A MediaMind notification (Review, Open Suggestions) that started the app
+				var mediaMindArgument = MediaMindActivation.ArgumentOf(appActivationArguments.Data);
+
 				// IsDynamicCodeSupported is false on Native AOT, where startup is fast enough to skip the splash screen
 				var showSplashScreen = System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
 
@@ -215,7 +218,7 @@ namespace Files.App
 							SystemTrayIcon.Show();
 					});
 
-					_ = MainWindow.Instance.InitializeApplicationAsync(appActivationArguments.Data);
+					_ = MainWindow.Instance.InitializeApplicationAsync(mediaMindArgument is null ? appActivationArguments.Data : null);
 				}
 				else
 				{
@@ -224,24 +227,16 @@ namespace Files.App
 					if (userSettingsService.GeneralSettingsService.ShowSystemTrayIcon)
 						SystemTrayIcon.Show();
 
-					// Sleep current instance
+					// Started at sign-in: MediaMind stays in the tray without a window, and the UI thread
+					// stays free so the engine, arrival notifications and the tray's small windows run
+					// (WATCHDOG_PLAN D10). The pool tells a later launch to hand its activation here.
 					Program.Pool = new(0, 1, $"Files-{AppLifecycleHelper.AppEnvironment}-Instance");
-
-					Thread.Yield();
-
-					var cts = new CancellationTokenSource();
-					TryEmptyWorkingSetWhenIdle(cts.Token);
-
-					if (Program.Pool.WaitOne())
-					{
-						cts.Cancel();
-						// Resume the instance
-						Program.Pool.Dispose();
-						Program.Pool = null;
-					}
 				}
 
 				await AppLifecycleHelper.InitializeAppComponentsAsync();
+
+				if (mediaMindArgument is not null)
+					_ = MediaMindActivation.HandleAsync(mediaMindArgument);
 			}
 		}
 
@@ -253,6 +248,13 @@ namespace Files.App
 			var activatedEventArgsData = activatedEventArgs.Data;
 
 			Logger.LogInformation($"The app is being activated. Activation type: {activatedEventArgsData?.GetType().Name ?? "Unknown"}");
+
+			var mediaMindArgument = MediaMindActivation.ArgumentOf(activatedEventArgsData);
+			if (mediaMindArgument is not null)
+			{
+				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() => MediaMindActivation.HandleAsync(mediaMindArgument));
+				return;
+			}
 
 			// InitializeApplication accesses UI, needs to be called on UI thread
 			await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(()
@@ -301,16 +303,50 @@ namespace Files.App
 			if (_LastOpenedFlyout?.IsOpen ?? false)
 			{
 				args.Handled = true;
-				_LastOpenedFlyout.Closed += (sender, e) => App.Current.Exit();
+				// Closed again once the flyout is gone, so MediaMind goes to the tray rather than quitting
+				_LastOpenedFlyout.Closed += (sender, e) => MainWindow.Instance.DispatcherQueue.TryEnqueue(() => MainWindow.Instance.Close());
 				_LastOpenedFlyout.Hide();
 				return;
 			}
+
+			// Dev, preview and stable all run as "Files"; only this channel's other instances block parking
+			static bool IsSameChannelInstance(Process p)
+			{
+				if (p.Id == Environment.ProcessId)
+					return false;
+
+				try
+				{
+					return p.MainModule?.FileName.StartsWith(Package.Current.EffectivePath, StringComparison.OrdinalIgnoreCase) ?? false;
+				}
+				catch
+				{
+					// Access is denied reading another channel's MainModule
+					return false;
+				}
+			}
+
+			// Quit from the tray: the tabs were already saved and unloaded when the window was hidden
+			var closingFromTray = Program.Pool is not null;
+
+			// Decided before the first await: a close can only be cancelled while this handler runs synchronously
+			var keepRunning = !closingFromTray &&
+				OutputPath is null &&
+				userSettingsService.GeneralSettingsService.LeaveAppRunning &&
+				!AppModel.ForceProcessTermination &&
+				!Process.GetProcessesByName("Files").Any(IsSameChannelInstance);
+			if (keepRunning)
+				args.Handled = true;
 
 			// Persist the final active stretch; it is reported on the next launch
 			ActiveSessionTracker.OnActivationChanged(false);
 
 			// Save the current tab list in case it was overwriten by another instance
-			if (userSettingsService.GeneralSettingsService.ContinueLastSessionOnStartUp || userSettingsService.AppSettingsService.RestoreTabsOnStartup)
+			if (closingFromTray)
+			{
+				// Nothing to save
+			}
+			else if (userSettingsService.GeneralSettingsService.ContinueLastSessionOnStartUp || userSettingsService.AppSettingsService.RestoreTabsOnStartup)
 				AppLifecycleHelper.SaveSessionTabs();
 			else
 				await commandManager.CloseAllTabs.ExecuteAsync();
@@ -333,27 +369,8 @@ namespace Files.App
 				PInvoke.SetEvent(eventHandle);
 			}
 
-			// Dev, preview and stable all run as "Files"; only this channel's other instances block parking
-			static bool IsSameChannelInstance(Process p)
-			{
-				if (p.Id == Environment.ProcessId)
-					return false;
-
-				try
-				{
-					return p.MainModule?.FileName.StartsWith(Package.Current.EffectivePath, StringComparison.OrdinalIgnoreCase) ?? false;
-				}
-				catch
-				{
-					// Access is denied reading another channel's MainModule
-					return false;
-				}
-			}
-
 			// Continue running the app on the background
-			if (userSettingsService.GeneralSettingsService.LeaveAppRunning &&
-				!AppModel.ForceProcessTermination &&
-				!Process.GetProcessesByName("Files").Any(IsSameChannelInstance))
+			if (keepRunning)
 			{
 				// Close open content dialogs
 				UIHelpers.CloseAllDialogs();
@@ -374,10 +391,10 @@ namespace Files.App
 				// Claim INSTANCE_ACTIVE before parking; it may still name an already-exited sibling
 				ApplicationData.Current.LocalSettings.Values["INSTANCE_ACTIVE"] = -Environment.ProcessId;
 
-				// Sleep current instance
-				Program.Pool = new(0, 1, $"Files-{AppLifecycleHelper.AppEnvironment}-Instance");
-
-				Thread.Yield();
+				// Stay awake in the tray and never block the UI thread: the engine keeps running, and arrival
+				// notifications and MediaMind's small windows need it (WATCHDOG_PLAN D10). The pool tells a
+				// later launch to hand its activation here; showing the window again disposes it.
+				Program.Pool ??= new(0, 1, $"Files-{AppLifecycleHelper.AppEnvironment}-Instance");
 
 				// Displays a notification the first time the app goes to the background
 				if (userSettingsService.AppSettingsService.ShowBackgroundRunningNotification)
@@ -390,29 +407,17 @@ namespace Files.App
 					});
 				}
 
-				var cts = new CancellationTokenSource();
-				TryEmptyWorkingSetWhenIdle(cts.Token);
-
-				if (Program.Pool.WaitOne())
-				{
-					cts.Cancel();
-					// Resume the instance
-					Program.Pool.Dispose();
-					Program.Pool = null;
-
-					if (!AppModel.ForceProcessTermination)
-					{
-						args.Handled = true;
-						_ = AppLifecycleHelper.CheckAppUpdate();
-						return;
-					}
-				}
+				TryEmptyWorkingSetWhenIdle(CancellationToken.None);
+				return;
 			}
 
 			// Stop the tray icon's hidden window before continuing teardown so a late "Quit"
 			// click can't dispatch into OnQuitClicked once Application.Current is null.
 			SystemTrayIcon?.Dispose();
 			SystemTrayIcon = null;
+
+			// An open copy or Suggestions window would otherwise keep the process alive without its tray icon
+			MediaMindWindows.CloseAll();
 
 			// Method can take a long time, make sure the window is hidden
 			await Task.Yield();
@@ -434,6 +439,10 @@ namespace Files.App
 
 			// Wait for ongoing file operations
 			FileOperationsHelpers.WaitForCompletion();
+
+			// A window that was never shown (started at sign-in) may not end the process by closing
+			if (closingFromTray)
+				Current.Exit();
 		}
 
 		private static void TryEmptyWorkingSetWhenIdle(CancellationToken cancellationToken)

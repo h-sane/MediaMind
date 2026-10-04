@@ -65,6 +65,21 @@ namespace Files.App.UserControls.MediaMind
 				ViewModel.Dismiss(row);
 		}
 
+		// Opens the Suggestions panel and clears the line: what it named is waiting there.
+		private void OpenSuggestions_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.Tag is not ArrivalsLineViewModel line)
+				return;
+			Ioc.Default.GetRequiredService<SuggestionsViewModel>().IsPanelOpen = true;
+			ViewModel.Dismiss(line);
+		}
+
+		private void DismissArrivals_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.Tag is ArrivalsLineViewModel line)
+				ViewModel.Dismiss(line);
+		}
+
 		private void Watch_Click(object sender, RoutedEventArgs e)
 		{
 			if ((sender as FrameworkElement)?.Tag is WatchPromptViewModel prompt)

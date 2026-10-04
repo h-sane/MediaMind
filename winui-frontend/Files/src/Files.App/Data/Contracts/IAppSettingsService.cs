@@ -20,5 +20,11 @@ namespace Files.App.Data.Contracts
 		/// This is used when prompting users to restart after changing the app language.
 		/// </summary>
 		bool RestoreTabsOnStartup { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating whether MediaMind has turned on start at sign-in once.
+		/// Later the user's own choice stands.
+		/// </summary>
+		bool MediaMindStartupDefaultApplied { get; set; }
 	}
 }

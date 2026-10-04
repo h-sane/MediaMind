@@ -11,6 +11,80 @@
 
 	<StackPanel Visibility="{x:Bind ViewModel.StripVisibility, Mode=OneWay}">
 
+		<!--  What a watched folder picked up: one line per batch, naming Suggestions when something waits there  -->
+		<ItemsControl ItemsSource="{x:Bind ViewModel.Arrivals, Mode=OneWay}">
+			<ItemsControl.ItemTemplate>
+				<DataTemplate x:DataType="mm:ArrivalsLineViewModel">
+					<Grid
+						Padding="16,8,12,8"
+						Background="{ThemeResource LayerFillColorDefaultBrush}"
+						BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+						BorderThickness="0,1,0,0"
+						ColumnSpacing="10">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="Auto" />
+							<ColumnDefinition Width="*" />
+							<ColumnDefinition Width="Auto" />
+						</Grid.ColumnDefinitions>
+
+						<Grid Grid.Column="0" Width="16">
+							<FontIcon
+								FontSize="16"
+								Glyph="&#xE890;"
+								Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
+							<FontIcon
+								FontSize="16"
+								Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+								Glyph="&#xE783;"
+								Visibility="{x:Bind ErrorVisibility, Mode=OneWay}" />
+							<ProgressRing
+								Width="16"
+								Height="16"
+								IsActive="True"
+								Visibility="{x:Bind BusyVisibility, Mode=OneWay}" />
+						</Grid>
+
+						<TextBlock
+							Grid.Column="1"
+							VerticalAlignment="Center"
+							MaxLines="2"
+							Text="{x:Bind Text, Mode=OneWay}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="Wrap"
+							ToolTipService.ToolTip="{x:Bind Text, Mode=OneWay}" />
+
+						<StackPanel
+							Grid.Column="2"
+							VerticalAlignment="Center"
+							Orientation="Horizontal"
+							Spacing="8">
+							<Button
+								Padding="12,3"
+								Click="OpenSuggestions_Click"
+								Content="{helpers:ResourceString Name=MediaMindInbox_OpenSuggestions}"
+								Style="{StaticResource AccentButtonStyle}"
+								Tag="{x:Bind}"
+								Visibility="{x:Bind OpenVisibility, Mode=OneWay}" />
+							<Button
+								Width="24"
+								Height="24"
+								Padding="0"
+								Background="Transparent"
+								BorderThickness="0"
+								Click="DismissArrivals_Click"
+								Tag="{x:Bind}"
+								ToolTipService.ToolTip="{helpers:ResourceString Name=Close}"
+								Visibility="{x:Bind CloseVisibility, Mode=OneWay}">
+								<FontIcon
+									FontSize="10"
+									Glyph="&#xE711;" />
+							</Button>
+						</StackPanel>
+					</Grid>
+				</DataTemplate>
+			</ItemsControl.ItemTemplate>
+		</ItemsControl>
+
 		<!--  "Watch this folder?" after a scan, then what watching on or off did  -->
 		<ItemsControl ItemsSource="{x:Bind ViewModel.Prompts, Mode=OneWay}">
 			<ItemsControl.ItemTemplate>

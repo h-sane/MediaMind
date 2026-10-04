@@ -6154,4 +6154,355 @@
   <data name="MediaMind_EngineUnavailable" xml:space="preserve">
     <value>The MediaMind engine isn't running. Restart the app and try again.</value>
   </data>
+  <data name="MediaMindInbox_SectionFiled" xml:space="preserve">
+    <value>Filed for you</value>
+  </data>
+  <data name="MediaMindInbox_SectionQuestions" xml:space="preserve">
+    <value>Is this the same person?</value>
+  </data>
+  <data name="MediaMindInbox_SectionUnknown" xml:space="preserve">
+    <value>Who is this?</value>
+  </data>
+  <data name="MediaMindInbox_SectionCopies" xml:space="preserve">
+    <value>Copies</value>
+  </data>
+  <data name="MediaMindInbox_SectionGroups" xml:space="preserve">
+    <value>Group pictures</value>
+  </data>
+  <data name="MediaMindInbox_SectionFolderCheck" xml:space="preserve">
+    <value>In the right folder?</value>
+  </data>
+  <data name="MediaMindInbox_FiledOne" xml:space="preserve">
+    <value>{0} pictures moved to {1}'s folder</value>
+  </data>
+  <data name="MediaMindInbox_FiledMany" xml:space="preserve">
+    <value>{0} pictures moved to {1}</value>
+  </data>
+  <data name="MediaMindInbox_UnknownText" xml:space="preserve">
+    <value>New face, seen in {0} pictures. Who is this?</value>
+  </data>
+  <data name="MediaMindInbox_CopyIn" xml:space="preserve">
+    <value>Already in {0}</value>
+  </data>
+  <data name="MediaMindInbox_CopyExact" xml:space="preserve">
+    <value>An exact copy of that picture.</value>
+  </data>
+  <data name="MediaMindInbox_CopyLookalike" xml:space="preserve">
+    <value>Looks the same, but it isn't an identical file.</value>
+  </data>
+  <data name="MediaMindInbox_GroupText" xml:space="preserve">
+    <value>Waiting for a folder: {0} group pictures in {1}</value>
+  </data>
+  <data name="MediaMindInbox_EmptyNone" xml:space="preserve">
+    <value>No folders are watched yet.</value>
+  </data>
+  <data name="MediaMindInbox_EmptyOne" xml:space="preserve">
+    <value>Nothing new. Watching {0}.</value>
+  </data>
+  <data name="MediaMindInbox_EmptyTwo" xml:space="preserve">
+    <value>Nothing new. Watching {0} and 1 other folder.</value>
+  </data>
+  <data name="MediaMindInbox_EmptyMany" xml:space="preserve">
+    <value>Nothing new. Watching {0} and {1} other folders.</value>
+  </data>
+  <data name="MediaMindInbox_LoadFailed" xml:space="preserve">
+    <value>Couldn't check for new pictures: {0}</value>
+  </data>
+  <data name="MediaMindInbox_Working" xml:space="preserve">
+    <value>Working…</value>
+  </data>
+  <data name="MediaMindInbox_ActionFailed" xml:space="preserve">
+    <value>That didn't work: {0}</value>
+  </data>
+  <data name="MediaMindInbox_UndoBusy" xml:space="preserve">
+    <value>Moving them back…</value>
+  </data>
+  <data name="MediaMindInbox_UndoDone" xml:space="preserve">
+    <value>Moved back.</value>
+  </data>
+  <data name="MediaMindInbox_UndoFailed" xml:space="preserve">
+    <value>Couldn't undo this: {0}</value>
+  </data>
+  <data name="MediaMindInbox_Saving" xml:space="preserve">
+    <value>Saving…</value>
+  </data>
+  <data name="MediaMindInbox_NamedDone" xml:space="preserve">
+    <value>Saved as {0}.</value>
+  </data>
+  <data name="MediaMindInbox_NameFailed" xml:space="preserve">
+    <value>Couldn't save the name: {0}</value>
+  </data>
+  <data name="MediaMindInbox_CopyKept" xml:space="preserve">
+    <value>Kept both.</value>
+  </data>
+  <data name="MediaMindInbox_Removing" xml:space="preserve">
+    <value>Removing the copy…</value>
+  </data>
+  <data name="MediaMindInbox_CopyRemoved" xml:space="preserve">
+    <value>Removed the copy.</value>
+  </data>
+  <data name="MediaMindInbox_CopyRemoveFailed" xml:space="preserve">
+    <value>Couldn't remove the copy: {0}</value>
+  </data>
+  <data name="MediaMindInbox_CopyChanged" xml:space="preserve">
+    <value>That picture changed or is gone, so nothing was removed.</value>
+  </data>
+  <data name="MediaMindInbox_JobStopped" xml:space="preserve">
+    <value>it was stopped</value>
+  </data>
+  <data name="MediaMindInbox_OpenFailed" xml:space="preserve">
+    <value>Couldn't open that here. Open the main MediaMind window and try again.</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsFolderFallback" xml:space="preserve">
+    <value>Watched folder</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsFailed" xml:space="preserve">
+    <value>{0}: couldn't check the new files: {1}</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsChecking" xml:space="preserve">
+    <value>{0}: checking {1} new files…</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsCheckingOne" xml:space="preserve">
+    <value>{0}: checking 1 new file…</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsCheckingUnknown" xml:space="preserve">
+    <value>{0}: checking new files…</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsFiledTo" xml:space="preserve">
+    <value>{0} filed to {1}</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsFiled" xml:space="preserve">
+    <value>{0} filed</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsQuestionOne" xml:space="preserve">
+    <value>{0} needs an answer</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsQuestions" xml:space="preserve">
+    <value>{0} need an answer</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsCopies" xml:space="preserve">
+    <value>{0} copies</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsFaces" xml:space="preserve">
+    <value>{0} faces to name</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsGroups" xml:space="preserve">
+    <value>{0} group pictures</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsSummary" xml:space="preserve">
+    <value>{0}: {1} new — {2}</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsNothing" xml:space="preserve">
+    <value>{0}: {1} new, nothing needs you</value>
+  </data>
+  <data name="MediaMindInbox_TryAgain" xml:space="preserve">
+    <value>Try again</value>
+  </data>
+  <data name="MediaMindInbox_Dismiss" xml:space="preserve">
+    <value>Dismiss</value>
+  </data>
+  <data name="MediaMindInbox_NamePlaceholder" xml:space="preserve">
+    <value>Name this person</value>
+  </data>
+  <data name="MediaMindInbox_Name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="MediaMindInbox_CopyNew" xml:space="preserve">
+    <value>Just arrived</value>
+  </data>
+  <data name="MediaMindInbox_CopyThere" xml:space="preserve">
+    <value>Already there</value>
+  </data>
+  <data name="MediaMindInbox_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="MediaMindInbox_OpenFolder" xml:space="preserve">
+    <value>Open folder</value>
+  </data>
+  <data name="MediaMindInbox_NotKnown" xml:space="preserve">
+    <value>Not someone I know</value>
+  </data>
+  <data name="MediaMindInbox_CopyRemove" xml:space="preserve">
+    <value>Remove this copy</value>
+  </data>
+  <data name="MediaMindInbox_CopyKeep" xml:space="preserve">
+    <value>Keep both</value>
+  </data>
+  <data name="MediaMindInbox_GroupOpen" xml:space="preserve">
+    <value>Choose folders</value>
+  </data>
+  <data name="MediaMindInbox_Loading" xml:space="preserve">
+    <value>Checking for new pictures…</value>
+  </data>
+  <data name="MediaMindInbox_WatchFolder" xml:space="preserve">
+    <value>Watch a folder…</value>
+  </data>
+  <data name="MediaMindInbox_OpenSuggestions" xml:space="preserve">
+    <value>Open Suggestions</value>
+  </data>
+  <data name="MediaMindWatchTrayTooltip" xml:space="preserve">
+    <value>MediaMind</value>
+  </data>
+  <data name="MediaMindWatchTrayTooltipWaiting" xml:space="preserve">
+    <value>MediaMind — {0} waiting</value>
+  </data>
+  <data name="MediaMindWatchTrayOpen" xml:space="preserve">
+    <value>Open MediaMind</value>
+  </data>
+  <data name="MediaMindWatchSuggestionsWindowTitle" xml:space="preserve">
+    <value>MediaMind Suggestions</value>
+  </data>
+  <data name="MediaMindWatchBackgroundToastHeader" xml:space="preserve">
+    <value>MediaMind is still running</value>
+  </data>
+  <data name="MediaMindWatchBackgroundToastBody" xml:space="preserve">
+    <value>It keeps watching your folders from the tray. To stop it, choose Quit on the tray icon.</value>
+  </data>
+  <data name="MediaMindWatchCopyWindowTitle" xml:space="preserve">
+    <value>Copy found</value>
+  </data>
+  <data name="MediaMindWatchCopyNewPicture" xml:space="preserve">
+    <value>The new copy</value>
+  </data>
+  <data name="MediaMindWatchCopyOtherPicture" xml:space="preserve">
+    <value>The copy you already have</value>
+  </data>
+  <data name="MediaMindWatchCopyRemove" xml:space="preserve">
+    <value>Remove this copy</value>
+  </data>
+  <data name="MediaMindWatchCopyKeepBoth" xml:space="preserve">
+    <value>Keep both</value>
+  </data>
+  <data name="MediaMindWatchCopyOpenFolder" xml:space="preserve">
+    <value>Open folder</value>
+  </data>
+  <data name="MediaMindWatchCopyLoading" xml:space="preserve">
+    <value>Loading…</value>
+  </data>
+  <data name="MediaMindWatchCopyEngineDown" xml:space="preserve">
+    <value>MediaMind's engine isn't running. Open MediaMind and try again.</value>
+  </data>
+  <data name="MediaMindWatchCopyGone" xml:space="preserve">
+    <value>This copy was already handled.</value>
+  </data>
+  <data name="MediaMindWatchCopyHeadline" xml:space="preserve">
+    <value>This picture is already in {0}</value>
+  </data>
+  <data name="MediaMindWatchCopyHeadlineVideo" xml:space="preserve">
+    <value>This video is already in {0}</value>
+  </data>
+  <data name="MediaMindWatchCopyNewIn" xml:space="preserve">
+    <value>New in {0}</value>
+  </data>
+  <data name="MediaMindWatchCopyAlreadyIn" xml:space="preserve">
+    <value>Already in {0}</value>
+  </data>
+  <data name="MediaMindWatchCopyFileAndSize" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="MediaMindWatchCopyFileMissing" xml:space="preserve">
+    <value>{0}, no longer there</value>
+  </data>
+  <data name="MediaMindWatchCopyRemoving" xml:space="preserve">
+    <value>Removing the new copy…</value>
+  </data>
+  <data name="MediaMindWatchCopyRemoved" xml:space="preserve">
+    <value>Removed. The one in {0} stays.</value>
+  </data>
+  <data name="MediaMindWatchCopyKeeping" xml:space="preserve">
+    <value>Keeping both…</value>
+  </data>
+  <data name="MediaMindWatchCopyKept" xml:space="preserve">
+    <value>Kept both. MediaMind won't ask about this one again.</value>
+  </data>
+  <data name="MediaMindWatchCopyError" xml:space="preserve">
+    <value>Couldn't do that. {0}</value>
+  </data>
+  <data name="MediaMindWatchNotifyCopyPicture" xml:space="preserve">
+    <value>{0}: this picture is already in {1}</value>
+  </data>
+  <data name="MediaMindWatchNotifyCopyVideo" xml:space="preserve">
+    <value>{0}: this video is already in {1}</value>
+  </data>
+  <data name="MediaMindWatchNotifyCopiesMany" xml:space="preserve">
+    <value>{0}: {1} new pictures are already in your folders</value>
+  </data>
+  <data name="MediaMindWatchNotifyCopiesManyAnywhere" xml:space="preserve">
+    <value>{0} new pictures are already in your folders</value>
+  </data>
+  <data name="MediaMindWatchReview" xml:space="preserve">
+    <value>Review</value>
+  </data>
+  <data name="MediaMindWatchOpenSuggestions" xml:space="preserve">
+    <value>Open Suggestions</value>
+  </data>
+  <data name="MediaMindWatchSummaryTitle" xml:space="preserve">
+    <value>New in {0}</value>
+  </data>
+  <data name="MediaMindWatchSummaryTitleMany" xml:space="preserve">
+    <value>New in {0} watched folders</value>
+  </data>
+  <data name="MediaMindWatchSummaryTitleAny" xml:space="preserve">
+    <value>New in your watched folders</value>
+  </data>
+  <data name="MediaMindWatchSummaryBody" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="MediaMindWatchSummaryPictures" xml:space="preserve">
+    <value>{0} pictures</value>
+  </data>
+  <data name="MediaMindWatchSummaryFiled" xml:space="preserve">
+    <value>{0} filed to {1}</value>
+  </data>
+  <data name="MediaMindWatchSummaryPeoplesFolders" xml:space="preserve">
+    <value>people's folders</value>
+  </data>
+  <data name="MediaMindWatchSummaryToCheck" xml:space="preserve">
+    <value>{0} to check</value>
+  </data>
+  <data name="MediaMindWatchSummaryCopies" xml:space="preserve">
+    <value>{0} copies</value>
+  </data>
+  <data name="MediaMindWatchSummaryFaces" xml:space="preserve">
+    <value>{0} faces to name</value>
+  </data>
+  <data name="MediaMindWatchSummaryGroupPictures" xml:space="preserve">
+    <value>{0} group pictures</value>
+  </data>
+  <data name="MediaMindWatchBackgroundHeader" xml:space="preserve">
+    <value>In the background</value>
+  </data>
+  <data name="MediaMindWatchStartAtSignIn" xml:space="preserve">
+    <value>Start MediaMind when Windows starts</value>
+  </data>
+  <data name="MediaMindWatchStartAtSignInDescription" xml:space="preserve">
+    <value>It opens in the tray, without a window, and watches your folders from the moment you sign in.</value>
+  </data>
+  <data name="MediaMindWatchKeepRunning" xml:space="preserve">
+    <value>Keep running when the window is closed</value>
+  </data>
+  <data name="MediaMindWatchKeepRunningDescription" xml:space="preserve">
+    <value>MediaMind stays in the tray and keeps watching. To stop it, choose Quit on the tray icon.</value>
+  </data>
+  <data name="MediaMindWatchNotifyCopies" xml:space="preserve">
+    <value>Tell me when a copy arrives</value>
+  </data>
+  <data name="MediaMindWatchNotifyCopiesDescription" xml:space="preserve">
+    <value>A picture that is already in one of your folders shows a notification at once, with Review.</value>
+  </data>
+  <data name="MediaMindWatchNotifyArrivals" xml:space="preserve">
+    <value>Tell me what happened to new pictures</value>
+  </data>
+  <data name="MediaMindWatchNotifyArrivalsDescription" xml:space="preserve">
+    <value>At most one notification every few minutes: what was filed and what needs an answer.</value>
+  </data>
+  <data name="MediaMindWatchStartupOffInTaskManager" xml:space="preserve">
+    <value>Start at sign-in is turned off in Task Manager. To turn it back on, open Task Manager, go to Startup apps and enable MediaMind.</value>
+  </data>
+  <data name="MediaMindWatchStartupOffByPolicy" xml:space="preserve">
+    <value>Your organisation's policy turns off start at sign-in.</value>
+  </data>
+  <data name="MediaMindWatchStartupOnByPolicy" xml:space="preserve">
+    <value>Your organisation's policy turns on start at sign-in.</value>
+  </data>
 </root>

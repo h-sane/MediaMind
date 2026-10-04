@@ -7,7 +7,6 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using Windows.ApplicationModel;
 using Windows.Foundation;
-using Windows.System;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Shell;
@@ -23,9 +22,10 @@ namespace Files.App.Utils.Taskbar
 		// Constants
 
 		private const uint WM_FILES_UNIQUE_MESSAGE = 2048u;
-		private const uint WM_FILES_CONTEXTMENU_DOCSLINK = 1u;
+		private const uint WM_FILES_CONTEXTMENU_OPEN = 1u;
 		private const uint WM_FILES_CONTEXTMENU_RESTART = 2u;
 		private const uint WM_FILES_CONTEXTMENU_QUIT = 3u;
+		private const uint WM_FILES_CONTEXTMENU_SUGGESTIONS = 4u;
 
 		// Fields
 
@@ -47,6 +47,8 @@ namespace Files.App.Utils.Taskbar
 		private bool _notifyIconCreated;
 
 		private DateTime _lastLaunchDate;
+
+		private readonly SuggestionsViewModel? _suggestions;
 
 		// Properties
 
@@ -155,13 +157,35 @@ namespace Files.App.Utils.Taskbar
 				App.Logger?.LogWarning(ex, "Failed to load system tray icon from {Path}", AppLifecycleHelper.AppIconPath);
 				_Icon = null!;
 			}
-			_Tooltip = Package.Current.DisplayName;
+			_Tooltip = Strings.MediaMindWatchTrayTooltip.GetLocalizedResource();
 			_taskbarRestartMessageId = PInvoke.RegisterWindowMessage("TaskbarCreated");
 
 			Id = _trayIconGuid;
 			_IconWindow = new SystemTrayIconWindow(this);
 
+			// The tooltip says how many suggestions wait (WATCHDOG_PLAN D12)
+			_suggestions = Ioc.Default.GetService<SuggestionsViewModel>();
+			if (_suggestions is not null)
+			{
+				_suggestions.PropertyChanged += Suggestions_PropertyChanged;
+				UpdateTooltip();
+			}
+
 			CreateOrModifyNotifyIcon();
+		}
+
+		private void Suggestions_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == nameof(SuggestionsViewModel.BadgeValue))
+				SafetyExtensions.IgnoreExceptions(UpdateTooltip);
+		}
+
+		private void UpdateTooltip()
+		{
+			var waiting = _suggestions?.BadgeValue ?? 0;
+			Tooltip = waiting > 0
+				? string.Format(Strings.MediaMindWatchTrayTooltipWaiting.GetLocalizedResource(), waiting)
+				: Strings.MediaMindWatchTrayTooltip.GetLocalizedResource();
 		}
 
 		// Public Methods
@@ -272,7 +296,8 @@ namespace Files.App.Utils.Taskbar
 			DestroyMenuSafeHandle hMenu = PInvoke.CreatePopupMenu_SafeHandle();
 
 			// Generate the classic context menu
-			PInvoke.AppendMenu(hMenu, MENU_ITEM_FLAGS.MF_BYCOMMAND, WM_FILES_CONTEXTMENU_DOCSLINK, Strings.Documentation.GetLocalizedResource());
+			PInvoke.AppendMenu(hMenu, MENU_ITEM_FLAGS.MF_BYCOMMAND, WM_FILES_CONTEXTMENU_OPEN, Strings.MediaMindWatchTrayOpen.GetLocalizedResource());
+			PInvoke.AppendMenu(hMenu, MENU_ITEM_FLAGS.MF_BYCOMMAND, WM_FILES_CONTEXTMENU_SUGGESTIONS, Strings.MediaMind_Suggestions.GetLocalizedResource());
 			PInvoke.AppendMenu(hMenu, MENU_ITEM_FLAGS.MF_SEPARATOR, 0u, string.Empty);
 			//PInvoke.AppendMenu(hMenu, MENU_ITEM_FLAGS.MF_BYCOMMAND, WM_FILES_CONTEXTMENU_RESTART, "Restart".GetLocalizedResource());
 			PInvoke.AppendMenu(hMenu, MENU_ITEM_FLAGS.MF_BYCOMMAND, WM_FILES_CONTEXTMENU_QUIT, Strings.Quit.GetLocalizedResource());
@@ -287,7 +312,7 @@ namespace Files.App.Utils.Taskbar
 			switch (PInvoke.TrackPopupMenuEx(hMenu, (uint)tRACK_POPUP_MENU_FLAGS, lpPoint.X, lpPoint.Y, _IconWindow.WindowHandle, null).Value)
 			{
 				case 1:
-					OnDocumentationClicked();
+					OnOpenClicked();
 					break;
 				case 2:
 					OnRestartClicked();
@@ -295,28 +320,32 @@ namespace Files.App.Utils.Taskbar
 				case 3:
 					OnQuitClicked();
 					break;
+				case 4:
+					OnSuggestionsClicked();
+					break;
 			}
 		}
 
+		// The icon opens the compact Suggestions window, not the explorer (WATCHDOG_PLAN D12)
 		private void OnLeftClicked()
 		{
 			// Prevents duplicate launch
 			if (DateTime.Now - _lastLaunchDate < TimeSpan.FromSeconds(1))
 				return;
 
-			if (Program.Pool is not null)
-			{
-				_lastLaunchDate = DateTime.Now;
-
-				_ = Launcher.LaunchUriAsync(new Uri("files-dev:"));
-			}
-			else
-				MainWindow.Instance.Activate();
+			_lastLaunchDate = DateTime.Now;
+			OnSuggestionsClicked();
 		}
 
-		private void OnDocumentationClicked()
+		// Queued: a XAML window must not be created inside this native message callback
+		private void OnOpenClicked()
 		{
-			Launcher.LaunchUriAsync(new Uri(Constants.ExternalUrl.DocumentationUrl)).AsTask();
+			MainWindow.Instance.DispatcherQueue.TryEnqueue(() => _ = MediaMindWindows.ShowMainWindowAsync(false));
+		}
+
+		private void OnSuggestionsClicked()
+		{
+			MainWindow.Instance.DispatcherQueue.TryEnqueue(MediaMindWindows.ShowSuggestions);
 		}
 
 		private void OnRestartClicked()
@@ -337,6 +366,14 @@ namespace Files.App.Utils.Taskbar
 				Hide();
 
 				App.AppModel.ForceProcessTermination = true;
+
+				// In the tray nothing waits on the pool: close the hidden window for real, which saves
+				// nothing, waits for file operations and ends the process (and with it the engine)
+				if (Program.Pool is not null)
+				{
+					MainWindow.Instance.DispatcherQueue.TryEnqueue(() => MainWindow.Instance.Close());
+					return;
+				}
 
 				var pool = new Semaphore(0, 1, $"Files-{AppLifecycleHelper.AppEnvironment}-Instance", out var isNew);
 				if (!isNew)
@@ -416,6 +453,8 @@ namespace Files.App.Utils.Taskbar
 
 		public void Dispose()
 		{
+			if (_suggestions is not null)
+				_suggestions.PropertyChanged -= Suggestions_PropertyChanged;
 			_IconWindow.Dispose();
 		}
 	}

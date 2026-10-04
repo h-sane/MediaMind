@@ -133,7 +133,9 @@ namespace Files.App.Helpers
 			// the engine itself still spawns in the background task below.
 			Ioc.Default.GetRequiredService<MediaMindJobStatusBridge>();
 			Ioc.Default.GetRequiredService<ScanActivityViewModel>();
+			Ioc.Default.GetRequiredService<MediaMindArrivalNotifier>();
 			_ = Task.Run(() => Ioc.Default.GetRequiredService<IMediaMindEngineService>().EnsureStartedAsync(CancellationToken.None));
+			_ = MediaMindStartup.ApplyDefaultAsync();
 
 			_ = Task.Run(async () =>
 			{
@@ -375,6 +377,7 @@ namespace Files.App.Helpers
 					.AddSingleton</*IVersionControlService,*/ LibGit2Service>()
 					.AddSingleton<IMediaMindEngineService, MediaMindEngineService>()
 					.AddSingleton<MediaMindJobStatusBridge>()
+					.AddSingleton<MediaMindArrivalNotifier>()
 					// ViewModels
 					.AddSingleton<MainPageViewModel>()
 					.AddSingleton<InfoPaneViewModel>()

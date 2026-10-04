@@ -66,6 +66,7 @@ namespace Files.App.ViewModels.Settings
 		public WatchedFoldersViewModel()
 		{
 			_ = LoadAsync();
+			_ = LoadStartAtSignInAsync();
 		}
 
 		public async Task LoadAsync()

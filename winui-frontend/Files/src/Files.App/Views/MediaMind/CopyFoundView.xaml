@@ -1,0 +1,203 @@
+<!--  Copyright (c) Files Community. Licensed under the MIT License.  -->
+<UserControl
+	x:Class="Files.App.Views.MediaMind.CopyFoundView"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:helpers="using:Files.App.Helpers"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	mc:Ignorable="d">
+
+	<UserControl.KeyboardAccelerators>
+		<KeyboardAccelerator Key="Escape" Invoked="Escape_Invoked" />
+	</UserControl.KeyboardAccelerators>
+
+	<Grid>
+		<Grid.ColumnDefinitions>
+			<ColumnDefinition Width="*" />
+			<ColumnDefinition Width="232" />
+		</Grid.ColumnDefinitions>
+
+		<!--  Both pictures at full height: the new copy, then the one already kept  -->
+		<Grid
+			Padding="16,4,12,16"
+			ColumnSpacing="12">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="*" />
+				<ColumnDefinition Width="*" />
+			</Grid.ColumnDefinitions>
+			<Grid.RowDefinitions>
+				<RowDefinition Height="*" />
+				<RowDefinition Height="Auto" />
+			</Grid.RowDefinitions>
+
+			<Border
+				Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+				BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+				BorderThickness="1"
+				CornerRadius="{StaticResource OverlayCornerRadius}">
+				<Grid>
+					<FontIcon
+						x:Name="NewPlaceholder"
+						FontSize="32"
+						Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+						Glyph="&#xE8B9;"
+						Visibility="Collapsed" />
+					<Image
+						x:Name="NewImage"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMindWatchCopyNewPicture}"
+						Stretch="Uniform" />
+					<Border
+						x:Name="NewVideoBadge"
+						Margin="8"
+						Padding="6,3"
+						HorizontalAlignment="Left"
+						VerticalAlignment="Bottom"
+						Background="{ThemeResource SmokeFillColorDefaultBrush}"
+						CornerRadius="{StaticResource ControlCornerRadius}"
+						Visibility="Collapsed">
+						<FontIcon
+							FontSize="12"
+							Foreground="White"
+							Glyph="&#xE714;" />
+					</Border>
+				</Grid>
+			</Border>
+			<StackPanel
+				Grid.Row="1"
+				Margin="2,10,0,0"
+				Spacing="2">
+				<TextBlock
+					x:Name="NewFolderText"
+					Style="{StaticResource BodyStrongTextBlockStyle}"
+					TextTrimming="CharacterEllipsis" />
+				<TextBlock
+					x:Name="NewFileText"
+					Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					TextTrimming="CharacterEllipsis" />
+			</StackPanel>
+
+			<Border
+				Grid.Column="1"
+				Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+				BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+				BorderThickness="1"
+				CornerRadius="{StaticResource OverlayCornerRadius}">
+				<Grid>
+					<FontIcon
+						x:Name="OtherPlaceholder"
+						FontSize="32"
+						Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+						Glyph="&#xE8B9;"
+						Visibility="Collapsed" />
+					<Image
+						x:Name="OtherImage"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMindWatchCopyOtherPicture}"
+						Stretch="Uniform" />
+					<Border
+						x:Name="OtherVideoBadge"
+						Margin="8"
+						Padding="6,3"
+						HorizontalAlignment="Left"
+						VerticalAlignment="Bottom"
+						Background="{ThemeResource SmokeFillColorDefaultBrush}"
+						CornerRadius="{StaticResource ControlCornerRadius}"
+						Visibility="Collapsed">
+						<FontIcon
+							FontSize="12"
+							Foreground="White"
+							Glyph="&#xE714;" />
+					</Border>
+				</Grid>
+			</Border>
+			<StackPanel
+				Grid.Row="1"
+				Grid.Column="1"
+				Margin="2,10,0,0"
+				Spacing="2">
+				<TextBlock
+					x:Name="OtherFolderText"
+					Style="{StaticResource BodyStrongTextBlockStyle}"
+					TextTrimming="CharacterEllipsis" />
+				<TextBlock
+					x:Name="OtherFileText"
+					Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					TextTrimming="CharacterEllipsis" />
+			</StackPanel>
+		</Grid>
+
+		<!--  What to do, in a column on the right  -->
+		<Grid
+			Grid.Column="1"
+			Padding="4,4,16,16"
+			RowSpacing="16">
+			<Grid.RowDefinitions>
+				<RowDefinition Height="Auto" />
+				<RowDefinition Height="Auto" />
+				<RowDefinition Height="*" />
+			</Grid.RowDefinitions>
+
+			<TextBlock
+				x:Name="HeadlineText"
+				FontSize="16"
+				Style="{StaticResource BodyStrongTextBlockStyle}"
+				TextWrapping="Wrap" />
+
+			<StackPanel Grid.Row="1" Spacing="8">
+				<Button
+					x:Name="RemoveButton"
+					HorizontalAlignment="Stretch"
+					Click="RemoveButton_Click"
+					Content="{helpers:ResourceString Name=MediaMindWatchCopyRemove}"
+					IsEnabled="False"
+					Style="{StaticResource AccentButtonStyle}" />
+				<Button
+					x:Name="KeepButton"
+					HorizontalAlignment="Stretch"
+					Click="KeepButton_Click"
+					Content="{helpers:ResourceString Name=MediaMindWatchCopyKeepBoth}"
+					IsEnabled="False" />
+				<Button
+					x:Name="OpenFolderButton"
+					HorizontalAlignment="Stretch"
+					Click="OpenFolderButton_Click"
+					Content="{helpers:ResourceString Name=MediaMindWatchCopyOpenFolder}"
+					IsEnabled="False" />
+			</StackPanel>
+
+			<!--  Pending, done and failed show right under the buttons that were pressed  -->
+			<StackPanel
+				Grid.Row="2"
+				VerticalAlignment="Top"
+				Spacing="8">
+				<StackPanel
+					x:Name="BusyPanel"
+					Orientation="Horizontal"
+					Spacing="8">
+					<ProgressRing
+						Width="16"
+						Height="16"
+						IsActive="True" />
+					<TextBlock
+						x:Name="BusyText"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						TextWrapping="Wrap" />
+				</StackPanel>
+				<TextBlock
+					x:Name="DoneText"
+					Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					TextWrapping="Wrap"
+					Visibility="Collapsed" />
+				<TextBlock
+					x:Name="ErrorText"
+					Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					TextWrapping="Wrap"
+					Visibility="Collapsed" />
+			</StackPanel>
+		</Grid>
+	</Grid>
+</UserControl>

@@ -296,6 +296,18 @@ namespace Files.App.Data.Contracts
 		bool ShowSystemTrayIcon { get; set; }
 
 		/// <summary>
+		/// Gets or sets a value indicating whether a picture arriving in a watched folder that is
+		/// already in another folder shows a Windows notification at once (MediaMind).
+		/// </summary>
+		bool MediaMindNotifyCopies { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating whether other arrivals in watched folders are summarised
+		/// in a Windows notification, at most one every few minutes (MediaMind).
+		/// </summary>
+		bool MediaMindNotifyArrivals { get; set; }
+
+		/// <summary>
 		/// Gets or sets a value indicating the default option to resolve conflicts.
 		/// </summary>
 		FileNameConflictResolveOptionType ConflictsResolveOption { get; set; }

@@ -241,6 +241,9 @@ namespace Files.App.Services.MediaMind
 			public Task<HasMediaResult> HasMediaAsync(IReadOnlyList<string> paths, CancellationToken ct = default)
 				=> _c.GetAsync($"/v1/fs/has-media?{string.Join('&', paths.Select(p => $"paths={Q(p)}"))}", MediaMindJsonContext.Default.HasMediaResult, ct);
 
+			public Task<byte[]> ThumbnailAsync(string path, int size = 256, CancellationToken ct = default)
+				=> _c.GetBytesAsync($"/v1/fs/thumbnail?path={Q(path)}&size={size}", ct);
+
 			public Task<OkResult> PrewarmAsync(string path, int size, CancellationToken ct = default)
 				=> _c.GetAsync($"/v1/fs/prewarm?path={Q(path)}&size={size}", MediaMindJsonContext.Default.OkResult, ct);
 
