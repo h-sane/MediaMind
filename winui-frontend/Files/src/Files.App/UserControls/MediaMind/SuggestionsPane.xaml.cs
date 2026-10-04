@@ -34,11 +34,25 @@ namespace Files.App.UserControls.MediaMind
 		private static SuggestionItem? ItemOf(object sender)
 			=> (sender as FrameworkElement)?.DataContext as SuggestionItem;
 
-		// From the tray's compact window the main window may be hidden, so bring it up first.
-		private static async Task<IShellPage?> MainShellAsync()
+		// Opens a folder or a MediaMind page in the main window. From the tray's compact window the
+		// main window may be hidden; showing it again rebuilds its tabs, so it opens in a new tab then.
+		private static async Task OpenInMainWindowAsync(SuggestionItem item, string address, Type? pageType)
 		{
+			var window = MainWindow.Instance;
+			if (Program.Pool is not null || !window.AppWindow.IsVisible)
+			{
+				await window.ShowFolderAsync(address, null);
+				return;
+			}
+
 			await Utils.MediaMind.MediaMindWindows.ShowMainWindowAsync(false);
-			return Ioc.Default.GetRequiredService<IContentPageContext>().ShellPage;
+			var shell = Ioc.Default.GetRequiredService<IContentPageContext>().ShellPage;
+			if (shell is null)
+			{
+				item.ShowError("MediaMindInbox_OpenFailed".GetLocalizedResource());
+				return;
+			}
+			shell.NavigateToPath(address, pageType);
 		}
 
 		private void Retry_Click(object sender, RoutedEventArgs e)
@@ -66,13 +80,7 @@ namespace Files.App.UserControls.MediaMind
 			if (ItemOf(sender) is not SuggestionItem item)
 				return;
 
-			var shell = await MainShellAsync();
-			if (shell is null)
-			{
-				item.ShowError("MediaMindInbox_OpenFailed".GetLocalizedResource());
-				return;
-			}
-			shell.NavigateToPath(item.DestFolder);
+			await OpenInMainWindowAsync(item, item.DestFolder, null);
 		}
 
 		// Is this the same person?
@@ -86,13 +94,7 @@ namespace Files.App.UserControls.MediaMind
 			if (sender is not Button button || button.DataContext is not SuggestionItem item)
 				return;
 
-			var shell = await MainShellAsync();
-			if (shell is null)
-			{
-				item.ShowError("MediaMindInbox_OpenFailed".GetLocalizedResource());
-				return;
-			}
-			shell.NavigateToPath($"pending:{item.LibraryId}:{item.PersonId}", typeof(PendingReviewPage));
+			await OpenInMainWindowAsync(item, $"pending:{item.LibraryId}:{item.PersonId}", typeof(PendingReviewPage));
 		}
 
 		// Who is this?
@@ -147,13 +149,7 @@ namespace Files.App.UserControls.MediaMind
 			if (ItemOf(sender) is not SuggestionItem item)
 				return;
 
-			var shell = await MainShellAsync();
-			if (shell is null)
-			{
-				item.ShowError("MediaMindInbox_OpenFailed".GetLocalizedResource());
-				return;
-			}
-			shell.NavigateToPath($"teach:{item.LibraryId}:", typeof(TeachPage));
+			await OpenInMainWindowAsync(item, $"teach:{item.LibraryId}:", typeof(TeachPage));
 		}
 
 		// Duplicate flags and consistency cards

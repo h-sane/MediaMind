@@ -273,8 +273,14 @@ as soon as it appears.
 
 Tick **File new pictures into people's folders** on a watched folder to have
 confident matches moved into each person's folder by themselves. Group
-pictures still wait for your answer in Who's who. This is off until you turn
-it on for a folder.
+pictures still wait for your answer in Who's who (Suggestions → **Choose
+folders** opens it, even for a folder that was only watched, never scanned).
+A copy of a picture you already have is never filed; it waits under Copies.
+This is off until you turn it on for a folder.
+
+While the window is open, the strip at the bottom keeps one line per watched
+folder for what it last picked up: "Downloads: 2 new — 1 filed to Kestrel, 1
+copy". **Open Suggestions** on it shows what waits for you.
 
 ### In the background
 

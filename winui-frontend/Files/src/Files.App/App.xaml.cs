@@ -440,6 +440,9 @@ namespace Files.App
 			// Wait for ongoing file operations
 			FileOperationsHelpers.WaitForCompletion();
 
+			// Current.Exit() skips ProcessExit, where the engine is otherwise stopped
+			SafetyExtensions.IgnoreExceptions(() => Ioc.Default.GetService<IMediaMindEngineService>()?.Stop());
+
 			// A window that was never shown (started at sign-in) may not end the process by closing
 			if (closingFromTray)
 				Current.Exit();

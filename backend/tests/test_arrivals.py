@@ -234,6 +234,17 @@ def test_unknown_faces_become_a_group_in_the_third_file(tmp_path):
         assert client.get(f"/v1/libraries/{d_id}/faces/{face['face_id']}/thumbnail").status_code == 200
 
 
+def test_who_s_who_opens_on_a_watched_folder_that_was_never_scanned(tmp_path):
+    """Its faces came in through the watcher, which records no scan; "Choose folders" leads here."""
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        assert client.get(f"/v1/libraries/{d_id}/teach/people").status_code == 409
+        _arrive(client, downloads, d_id, [("1.png", [_near(STRANGER)])])
+        assert client.get(f"/v1/libraries/{d_id}/teach/people").status_code == 200
+        assert client.get(f"/v1/libraries/{d_id}/teach/groups").status_code == 200
+
+
 def test_video_frames_and_exact_copies_count_once(tmp_path):
     with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
         downloads = tmp_path / "Downloads"

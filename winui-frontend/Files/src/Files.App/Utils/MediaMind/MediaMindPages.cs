@@ -7,7 +7,8 @@ using System.Collections.Concurrent;
 namespace Files.App.Utils.MediaMind
 {
 	// MediaMind's own pages are opened by an address, not a folder: "teach:{library}:{under}"
-	// (Who's who), "duplicates:{library}:{group}:{under}", "group:…" and "People". The shell
+	// (Who's who), "duplicates:{library}:{group}:{under}", "group:…", "pending:{library}:{person}"
+	// (Review these) and "People". The shell
 	// treated those as folders wherever it only had the address: a restored tab opened
 	// "teach:…" as a drive ("Drive unplugged"), the tab showed the address itself, and Home did
 	// nothing because these pages share the Home working directory (2026-09-27).
@@ -70,6 +71,8 @@ namespace Files.App.Utils.MediaMind
 				return typeof(DuplicatesPage);
 			if (path.StartsWith("group:", StringComparison.Ordinal))
 				return typeof(PeopleGroupPage);
+			if (path.StartsWith("pending:", StringComparison.Ordinal))
+				return typeof(PendingReviewPage);
 			if (path == "People")
 				return typeof(PeopleHomePage);
 			return null;
@@ -80,6 +83,17 @@ namespace Files.App.Utils.MediaMind
 		{
 			if (path == "People")
 				return Strings.People.GetLocalizedResource();
+			if (path.StartsWith("pending:", StringComparison.Ordinal))
+				return Strings.MediaMind_ReviewMatches.GetLocalizedResource();
+			// group:{id}:{path}: the group's folder, or the library itself
+			if (path.StartsWith("group:", StringComparison.Ordinal))
+			{
+				var group = path.Split(':', 3);
+				var folder = group.Length > 2 ? group[2].Trim('/', '\\') : string.Empty;
+				return folder.Length > 0
+					? folder.Split('/', '\\')[^1]
+					: (group.Length > 1 ? await LibraryNameAsync(group[1]) : null) ?? Strings.People.GetLocalizedResource();
+			}
 			var isTeach = path.StartsWith("teach:", StringComparison.Ordinal);
 			if (!isTeach && !path.StartsWith("duplicates:", StringComparison.Ordinal))
 				return null;

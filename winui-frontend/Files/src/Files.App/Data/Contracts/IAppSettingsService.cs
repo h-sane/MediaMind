@@ -26,5 +26,11 @@ namespace Files.App.Data.Contracts
 		/// Later the user's own choice stands.
 		/// </summary>
 		bool MediaMindStartupDefaultApplied { get; set; }
+
+		/// <summary>
+		/// Gets or sets a value indicating whether MediaMind has turned on keep running in the tray once.
+		/// Later the user's own choice stands.
+		/// </summary>
+		bool MediaMindBackgroundDefaultApplied { get; set; }
 	}
 }

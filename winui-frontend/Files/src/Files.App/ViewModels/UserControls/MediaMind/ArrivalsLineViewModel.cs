@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace Files.App.ViewModels.UserControls.MediaMind
 {
-	// One line on the activity strip for what a watched folder picked up: "Downloads: checking 4 new
+	// One line on the activity strip per watched folder, for what it last picked up: "Downloads: checking 4 new
 	// files…" while it works, then "Downloads: 4 new — 2 filed to Kestrel, 1 needs an answer, 1 copy"
 	// (docs/WATCHDOG_PLAN.md §8). It names Suggestions when something waits there and closes itself
 	// after a while when nothing does; a failure stays until closed.
@@ -15,14 +15,18 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 	{
 		private static readonly TimeSpan NothingWaitsLinger = TimeSpan.FromSeconds(10);
 
-		public string JobId { get; }
+		// The folder's latest batch; a new batch from the same folder takes over its line.
+		public string JobId { get; set; }
+
+		public string? LibraryId { get; }
 
 		// When the line closes itself.
 		public DateTimeOffset CloseAt { get; private set; } = DateTimeOffset.MaxValue;
 
-		public ArrivalsLineViewModel(string jobId)
+		public ArrivalsLineViewModel(string jobId, string? libraryId)
 		{
 			JobId = jobId;
+			LibraryId = libraryId;
 		}
 
 		private string text = string.Empty;

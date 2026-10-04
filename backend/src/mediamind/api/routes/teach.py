@@ -53,14 +53,16 @@ def _library_root(request: Request, library_id: str) -> Path:
     return Path(lib.path)
 
 
-def _provider(conn) -> str:
-    scan = latest_faces_scan(conn)
-    if scan is None:
-        raise HTTPException(status_code=409, detail="Scan this folder for people first.")
+def _provider(conn, require_scan: bool = False) -> str:
+    """Sorting needs a scan; looking does not, since a watched folder's faces arrive through the
+    watcher, which records no scan."""
+    scanned = latest_faces_scan(conn) is not None
     row = conn.execute("SELECT provider_id FROM faces LIMIT 1").fetchone()
-    if row is None:
-        raise HTTPException(status_code=409, detail="The last scan found no faces here.")
-    return row["provider_id"]
+    if row is not None and (scanned or not require_scan):
+        return row["provider_id"]
+    if not scanned:
+        raise HTTPException(status_code=409, detail="Scan this folder for people first.")
+    raise HTTPException(status_code=409, detail="The last scan found no faces here.")
 
 
 def _other_library_openers(request: Request, library_id: str):
@@ -223,7 +225,7 @@ def remove_examples(library_id: str, body: TeachExamplesRemoveIn, request: Reque
 def apply(library_id: str, request: Request):
     conn = open_library_db(_library_root(request, library_id))
     try:
-        return teach.apply_in_registry(request.app.state.registry, library_id, conn, _provider(conn))
+        return teach.apply_in_registry(request.app.state.registry, library_id, conn, _provider(conn, require_scan=True))
     finally:
         conn.close()
 
@@ -238,7 +240,7 @@ def start_apply(library_id: str, request: Request):
     registry = request.app.state.registry
     conn = open_library_db(root)
     try:
-        provider = _provider(conn)  # "scan first" answers the click, not the job
+        provider = _provider(conn, require_scan=True)  # "scan first" answers the click, not the job
     finally:
         conn.close()
 

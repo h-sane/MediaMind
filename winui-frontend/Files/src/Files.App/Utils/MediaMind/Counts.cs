@@ -17,6 +17,7 @@ namespace Files.App.Utils.MediaMind
 			["pictures and videos"] = "picture or video",
 			["media files"] = "media file",
 			["photos and videos"] = "photo or video",
+			["photos or videos"] = "photo or video",
 			["group pictures"] = "group picture",
 			["pictures"] = "picture",
 			["photos"] = "photo",
@@ -29,7 +30,7 @@ namespace Files.App.Utils.MediaMind
 			["folders"] = "folder",
 		};
 
-		[GeneratedRegex(@"\b1 (pictures and videos|media files|photos and videos|sets of copies|sets of duplicates|extra copies|group pictures|files|faces|examples|pictures|photos|videos|copies|sets|folders)\b")]
+		[GeneratedRegex(@"\b1 (pictures and videos|media files|photos and videos|photos or videos|sets of copies|sets of duplicates|extra copies|group pictures|files|faces|examples|pictures|photos|videos|copies|sets|folders)\b")]
 		private static partial Regex OneOf();
 
 		public static string Format(string format, params object?[] args)

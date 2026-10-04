@@ -98,8 +98,16 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 			if (line is null)
 			{
-				line = new ArrivalsLineViewModel(job.Id);
-				Arrivals.Add(line);
+				line = Arrivals.FirstOrDefault(a => a.LibraryId == job.LibraryId && !a.IsRunning);
+				if (line is null)
+				{
+					line = new ArrivalsLineViewModel(job.Id, job.LibraryId);
+					Arrivals.Add(line);
+				}
+				else
+				{
+					line.JobId = job.Id;
+				}
 			}
 			line.Update(job, NameOf(job.LibraryId) ?? LibraryName(job.LibraryId));
 		}

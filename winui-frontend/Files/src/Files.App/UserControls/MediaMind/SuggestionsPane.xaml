@@ -114,6 +114,7 @@
 									x:Load="{x:Bind Kind, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Filed, Mode=OneTime}"
 									Background="Transparent"
 									BorderThickness="0"
+									AutomationProperties.Name="{helpers:ResourceString Name=MediaMindInbox_Dismiss}"
 									Click="DismissFiled_Click"
 									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindInbox_Dismiss}">
 									<FontIcon
