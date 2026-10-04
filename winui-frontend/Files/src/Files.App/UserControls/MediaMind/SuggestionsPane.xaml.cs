@@ -34,8 +34,12 @@ namespace Files.App.UserControls.MediaMind
 		private static SuggestionItem? ItemOf(object sender)
 			=> (sender as FrameworkElement)?.DataContext as SuggestionItem;
 
-		private static IShellPage? Shell
-			=> Ioc.Default.GetRequiredService<IContentPageContext>().ShellPage;
+		// From the tray's compact window the main window may be hidden, so bring it up first.
+		private static async Task<IShellPage?> MainShellAsync()
+		{
+			await Utils.MediaMind.MediaMindWindows.ShowMainWindowAsync(false);
+			return Ioc.Default.GetRequiredService<IContentPageContext>().ShellPage;
+		}
 
 		private void Retry_Click(object sender, RoutedEventArgs e)
 			=> _ = ViewModel.RefreshAsync();
@@ -57,12 +61,12 @@ namespace Files.App.UserControls.MediaMind
 				_ = ViewModel.DismissFiledAsync(item);
 		}
 
-		private void OpenFolder_Click(object sender, RoutedEventArgs e)
+		private async void OpenFolder_Click(object sender, RoutedEventArgs e)
 		{
 			if (ItemOf(sender) is not SuggestionItem item)
 				return;
 
-			var shell = Shell;
+			var shell = await MainShellAsync();
 			if (shell is null)
 			{
 				item.ShowError("MediaMindInbox_OpenFailed".GetLocalizedResource());
@@ -77,12 +81,12 @@ namespace Files.App.UserControls.MediaMind
 		// "same person?" call needs to see every uncertain photo, not decide
 		// blind from one thumbnail on a small card.
 		[DynamicWindowsRuntimeCast(typeof(Button))]
-		private void ReviewPendingButton_Click(object sender, RoutedEventArgs e)
+		private async void ReviewPendingButton_Click(object sender, RoutedEventArgs e)
 		{
 			if (sender is not Button button || button.DataContext is not SuggestionItem item)
 				return;
 
-			var shell = Shell;
+			var shell = await MainShellAsync();
 			if (shell is null)
 			{
 				item.ShowError("MediaMindInbox_OpenFailed".GetLocalizedResource());
@@ -138,12 +142,12 @@ namespace Files.App.UserControls.MediaMind
 		// Group pictures
 
 		// The group-picture answers are on that folder's Who's who page.
-		private void OpenGroups_Click(object sender, RoutedEventArgs e)
+		private async void OpenGroups_Click(object sender, RoutedEventArgs e)
 		{
 			if (ItemOf(sender) is not SuggestionItem item)
 				return;
 
-			var shell = Shell;
+			var shell = await MainShellAsync();
 			if (shell is null)
 			{
 				item.ShowError("MediaMindInbox_OpenFailed".GetLocalizedResource());

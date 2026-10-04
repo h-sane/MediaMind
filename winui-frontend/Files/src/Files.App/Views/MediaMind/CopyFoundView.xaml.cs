@@ -176,7 +176,7 @@ namespace Files.App.Views.MediaMind
 			BitmapImage? bitmap = null;
 			try
 			{
-				bitmap = await (await FileThumbnails.GetAsync(api, path, 1024, CancellationToken.None)).ToBitmapAsync();
+				bitmap = await (await api.Fs.ThumbnailAsync(path, 1024)).ToBitmapAsync();
 			}
 			catch (Exception ex)
 			{

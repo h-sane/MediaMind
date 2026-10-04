@@ -139,7 +139,7 @@ namespace Files.App.Services.MediaMind
 					return null;
 
 				using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-				var bytes = await Utils.MediaMind.FileThumbnails.GetAsync(engine.Api, copy.Path, 512, timeout.Token);
+				var bytes = await engine.Api.Fs.ThumbnailAsync(copy.Path, 512, timeout.Token);
 				if (bytes is null)
 					return null;
 

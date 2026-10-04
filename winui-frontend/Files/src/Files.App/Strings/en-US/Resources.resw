@@ -1974,7 +1974,7 @@
     <value>Recent files</value>
   </data>
   <data name="SettingsOpenInLogin" xml:space="preserve">
-    <value>Open Files on Windows startup</value>
+    <value>Start MediaMind when Windows starts</value>
   </data>
   <data name="Attributes" xml:space="preserve">
     <value>Attributes</value>
