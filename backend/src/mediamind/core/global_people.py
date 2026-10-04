@@ -25,6 +25,7 @@ from mediamind.config import global_moves_dir
 from mediamind.core.libraries import Library, LibraryRegistry
 from mediamind.core.safety import FileOp
 from mediamind.core.safety import execute as safety_execute
+from mediamind.store import fingerprints
 from mediamind.store import global_people as gp_store
 from mediamind.store import persons as persons_store
 from mediamind.store.db import LibraryOffline
@@ -547,12 +548,13 @@ class UndoPlan:
     involved_libraries: set[str]
 
 
-def plan_undo(gp_conn: sqlite3.Connection, registry: LibraryRegistry) -> UndoPlan | None:
-    """Compute (but don't run) the reversal of the most recent move batch,
-    so the route can lock the involved libraries before executing. Returns
-    None if there's nothing to undo, or the manifest is gone/empty (a
-    manifest the user deleted can't be replayed)."""
-    undoable = gp_store.latest_undoable_move(gp_conn)
+def plan_undo(gp_conn: sqlite3.Connection, registry: LibraryRegistry,
+              manifest_path: str | None = None) -> UndoPlan | None:
+    """Compute (but don't run) the reversal of the most recent move batch (or
+    of the batch with `manifest_path`), so the route can lock the involved
+    libraries before executing. Returns None if there's nothing to undo, or
+    the manifest is gone/empty (a manifest the user deleted can't be replayed)."""
+    undoable = gp_store.latest_undoable_move(gp_conn, manifest_path)
     if undoable is None:
         return None
     manifest = Path(undoable.manifest_path)
@@ -583,6 +585,7 @@ def execute_undo(
     )
     if report.ok:
         gp_store.mark_manifest_undone(gp_conn, plan.undoable.manifest_path)
+    fingerprints.move_paths(gp_conn, [(e.source, e.destination) for e in report.entries if e.action == "moved"])
     return {
         "planned": report.planned,
         "handled": report.handled,

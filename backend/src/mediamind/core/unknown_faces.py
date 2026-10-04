@@ -1,0 +1,196 @@
+"""Unknown faces from watched-folder arrivals (docs/WATCHDOG_PLAN.md D4).
+
+A face nobody could name waits in a pool in global_people.sqlite3. Similar faces (the same
+person-similarity the scan's clustering uses) join up across batches and folders; a group is
+asked about ("who is this?") only once its faces are in MIN_FILES different files. A file is
+its content hash, so a video's frames count once and so do exact copies (look-alike copies are
+never pooled: the copy check keeps them out). One-off faces stay and are checked again with
+every batch.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+from collections import defaultdict
+
+import numpy as np
+
+from mediamind.core.faces.clustering import DEFAULT_EPS
+from mediamind.core.faces import teach
+
+SAME_PERSON_SIM = 1.0 - DEFAULT_EPS  # DBSCAN's cosine distance, as a similarity
+MIN_FILES = 3
+_CHUNK = 512
+
+
+def add(gp: sqlite3.Connection, library_id: str, faces: list[sqlite3.Row]) -> None:
+    """faces: rows with id, provider_id, content_hash, embedding."""
+    now = time.time()
+    gp.executemany(
+        "INSERT OR IGNORE INTO unknown_faces (library_id, face_id, provider_id, file_key, embedding, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        [(library_id, f["id"], f["provider_id"], f["content_hash"], f["embedding"], now) for f in faces
+         if f["content_hash"] and f["embedding"] is not None])
+    gp.commit()
+
+
+def prune(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Connection) -> None:
+    """Drop this library's pooled faces that are gone or were named some other way."""
+    pooled = [r["face_id"] for r in gp.execute("SELECT face_id FROM unknown_faces WHERE library_id = ?", (library_id,))]
+    if not pooled:
+        return
+    named = {r["id"] for r in conn.execute(
+        "SELECT f.id FROM faces f JOIN persons p ON p.id = f.person_id WHERE p.name IS NOT NULL")}
+    alive = {r["id"] for r in conn.execute("SELECT id FROM faces")}
+    gone = [(library_id, fid) for fid in pooled if fid not in alive or fid in named]
+    gp.executemany("DELETE FROM unknown_faces WHERE library_id = ? AND face_id = ?", gone)
+    gp.commit()
+
+
+def _unit(blobs: list[bytes]) -> np.ndarray:
+    e = np.asarray([np.frombuffer(b, dtype=np.float32) for b in blobs], dtype=np.float32)
+    return e / np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-12)
+
+
+def _components(e: np.ndarray, start: list[int]) -> list[int]:
+    """Union-find over faces at least SAME_PERSON_SIM alike; `start` pre-links faces (their group)."""
+    parent = list(start)
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for lo in range(0, len(e), _CHUNK):
+        sims = e[lo:lo + _CHUNK] @ e.T
+        for a, b in zip(*np.nonzero(sims >= SAME_PERSON_SIM)):
+            ra, rb = root(lo + int(a)), root(int(b))
+            if ra != rb:
+                parent[max(ra, rb)] = min(ra, rb)
+    return [root(i) for i in range(len(e))]
+
+
+def regroup(gp: sqlite3.Connection) -> int:
+    """Join new faces to waiting groups and make the groups that now span MIN_FILES files.
+    Returns how many groups were created."""
+    # ponytail: recomputes all pairs of open faces each batch (chunked, ~20k faces is fine);
+    # keep components between batches if the pool grows past that.
+    rows = gp.execute(
+        """SELECT u.rowid AS rid, u.provider_id, u.file_key, u.embedding, u.group_id FROM unknown_faces u
+           LEFT JOIN unknown_groups g ON g.id = u.group_id
+           WHERE u.group_id IS NULL OR g.state IS NULL ORDER BY u.rowid""").fetchall()
+    created = 0
+    by_provider: dict[str, list[sqlite3.Row]] = defaultdict(list)
+    for r in rows:
+        by_provider[r["provider_id"]].append(r)
+    for faces in by_provider.values():
+        first_of_group: dict[int, int] = {}
+        start = []
+        for i, r in enumerate(faces):
+            start.append(first_of_group.setdefault(r["group_id"], i) if r["group_id"] else i)
+        comps: dict[int, list[int]] = defaultdict(list)
+        for i, c in enumerate(_components(_unit([r["embedding"] for r in faces]), start)):
+            comps[c].append(i)
+        for members in comps.values():
+            groups = sorted({faces[i]["group_id"] for i in members if faces[i]["group_id"]})
+            loose = [faces[i]["rid"] for i in members if not faces[i]["group_id"]]
+            if not loose:
+                continue
+            if groups:
+                gid = groups[0]
+            elif len({faces[i]["file_key"] for i in members}) >= MIN_FILES:
+                gid = gp.execute("INSERT INTO unknown_groups (created_at) VALUES (?)", (time.time(),)).lastrowid
+                created += 1
+            else:
+                continue
+            gp.executemany("UPDATE unknown_faces SET group_id = ? WHERE rowid = ?", [(gid, rid) for rid in loose])
+    gp.commit()
+    return created
+
+
+def open_groups(gp: sqlite3.Connection, max_faces: int = 12) -> list[dict]:
+    """Groups waiting for an answer, newest first: their file count and up to `max_faces` faces,
+    one per file before a second from the same file."""
+    out = []
+    for g in gp.execute("SELECT id, created_at FROM unknown_groups WHERE state IS NULL ORDER BY created_at DESC, id DESC"):
+        faces = gp.execute("SELECT library_id, face_id, file_key FROM unknown_faces WHERE group_id = ? ORDER BY rowid",
+                           (g["id"],)).fetchall()
+        files = {f["file_key"] for f in faces}
+        if len(files) < MIN_FILES:
+            continue  # some were named elsewhere or are gone
+        seen: set[str] = set()
+        firsts = [f for f in faces if f["file_key"] not in seen and not seen.add(f["file_key"])]
+        picked = (firsts + [f for f in faces if f not in firsts])[:max_faces]
+        out.append({"id": g["id"], "file_count": len(files), "at": g["created_at"],
+                    "faces": [{"library_id": f["library_id"], "face_id": f["face_id"]} for f in picked]})
+    return out
+
+
+def _faces_by_library(gp: sqlite3.Connection, group_id: int) -> dict[str, list[int]] | None:
+    g = gp.execute("SELECT state FROM unknown_groups WHERE id = ?", (group_id,)).fetchone()
+    if g is None or g["state"] is not None:
+        return None
+    out: dict[str, list[int]] = defaultdict(list)
+    for r in gp.execute("SELECT library_id, face_id FROM unknown_faces WHERE group_id = ?", (group_id,)):
+        out[r["library_id"]].append(r["face_id"])
+    return dict(out)
+
+
+def _close(gp: sqlite3.Connection, group_id: int, state: str) -> None:
+    gp.execute("UPDATE unknown_groups SET state = ? WHERE id = ?", (state, group_id))
+    gp.execute("DELETE FROM unknown_faces WHERE group_id = ?", (group_id,))
+    gp.commit()
+
+
+def name_group(gp: sqlite3.Connection, registry, group_id: int, name: str) -> list[str] | None:
+    """Make the group's faces examples of `name` in their libraries ("Someone new") and refresh
+    the example cache. Returns the libraries touched (to sort again), None for an unknown or
+    already answered group."""
+    from mediamind.core import example_cache
+    from mediamind.store.db import open_library_db
+
+    by_lib = _faces_by_library(gp, group_id)
+    if by_lib is None:
+        return None
+    touched = []
+    for library_id, face_ids in by_lib.items():
+        lib = registry.get(library_id)
+        if lib is None:
+            continue
+        conn = open_library_db(lib.root)
+        try:
+            ids = [r["id"] for r in conn.execute(
+                "SELECT id FROM faces WHERE id IN (%s)" % ",".join("?" * len(face_ids)), face_ids)]
+            if ids:
+                teach.add_examples(conn, ids, name=name)
+                example_cache.refresh_library(gp, library_id, conn)
+                touched.append(library_id)
+        finally:
+            conn.close()
+    _close(gp, group_id, "named")
+    return touched
+
+
+def dismiss_group(gp: sqlite3.Connection, registry, group_id: int) -> bool:
+    """"Not someone I know": the faces are ignored (store.rejected_faces), so no rescan brings
+    them back."""
+    from mediamind.store.db import open_library_db
+    from mediamind.store.rejected_faces import reject_face
+
+    by_lib = _faces_by_library(gp, group_id)
+    if by_lib is None:
+        return False
+    for library_id, face_ids in by_lib.items():
+        lib = registry.get(library_id)
+        if lib is None:
+            continue
+        conn = open_library_db(lib.root)
+        try:
+            for fid in face_ids:
+                reject_face(conn, fid)
+        finally:
+            conn.close()
+    _close(gp, group_id, "dismissed")
+    return True

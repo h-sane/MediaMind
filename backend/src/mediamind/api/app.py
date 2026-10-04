@@ -47,7 +47,24 @@ async def _lifespan(app: FastAPI):
     app.state.job_manager = JobManager()
     app.state.job_manager.set_event_loop(asyncio.get_event_loop())
     app.state.connection_manager = ConnectionManager()
-    app.state.job_manager.set_broadcast(app.state.connection_manager.broadcast_job)
+    # Global indexes for watched-folder arrivals (docs/WATCHDOG_PLAN.md D3, D5): filled once per
+    # start in the background (an offline vault is read from its off-drive index, never probed),
+    # then kept fresh after every write request and finished job.
+    from mediamind.core import example_cache
+    from mediamind.store import fingerprints
+
+    def _backfill() -> None:
+        fingerprints.backfill(app.state.registry.list())
+        example_cache.refresh(app.state.registry)
+
+    app.state.example_refresher = example_cache.Refresher(app.state.registry, on_startup=_backfill)
+
+    def _broadcast_job(job) -> None:
+        if job.state in ("succeeded", "failed", "cancelled"):
+            app.state.example_refresher.mark(job.library_id)
+        app.state.connection_manager.broadcast_job(job)
+
+    app.state.job_manager.set_broadcast(_broadcast_job)
     # Fans every log record out to the in-app dev log console over the same
     # WS channel — a no-op in practice unless a client has it open (see
     # ConnectionManager.broadcast_log).
@@ -80,64 +97,20 @@ async def _lifespan(app: FastAPI):
     _default_entry = pm.default_entry(app.state.settings.active_provider_id)
 
     def _sort_by_named_examples(library_id: str, paths: list[str]) -> None:
-        # Watched folders (e.g. Downloads): newly ingested faces are matched
-        # against the people the user named in any library, and, where the user
-        # opted the folder in, filed into those people's folders.
-        from mediamind.core.faces.teach import apply_in_registry
-        from mediamind.store.db import open_library_db
+        # Watched folders (docs/WATCHDOG_PLAN.md D2): copy check, sort against every folder's
+        # named examples, unknown faces, filing. One `arrivals` job, so the strip and
+        # notifications show what happened; waited for, so the next batch never races it.
+        from mediamind.core import arrivals
 
-        lib = app.state.registry.get(library_id)
-        if lib is None or _default_entry is None:
-            return
-        try:
-            conn = open_library_db(lib.root)
-            try:
-                _record_arrivals(conn, lib.root, paths)
-                apply_in_registry(app.state.registry, library_id, conn, _default_entry.id)
-                _auto_file(lib, conn, paths)
-            finally:
-                conn.close()
-        except Exception:
-            logging.getLogger(__name__).exception("ingest: sorting by named examples failed")
-
-    def _record_arrivals(conn, root, paths: list[str]) -> None:
-        # What the watcher picked up is what Suggestions asks about (see pending.py `arrived`).
-        import time
-        from pathlib import Path
-
-        rels = []
-        for p in paths:
-            try:
-                rels.append((Path(p).relative_to(root).as_posix(), time.time()))
-            except ValueError:
-                continue
-        conn.executemany("INSERT OR REPLACE INTO watch_arrivals (path, arrived_at) VALUES (?, ?)", rels)
-        conn.commit()
-
-    def _auto_file(lib, conn, paths: list[str]) -> None:
-        from mediamind.core import placement
-        from mediamind.store import global_people as gp_store
-
-        gp = gp_store.open_global_db()
-        try:
-            if not placement.auto_file_enabled(gp, lib.id):
-                return
-            moves = placement.auto_file_moves(gp, conn, lib.id, lib.root, paths)
-        finally:
-            gp.close()
-        if not moves:
-            return
+        if app.state.registry.get(library_id) is None or not any(os.path.isfile(p) for p in paths):
+            return  # removals only: nothing arrived
 
         def runner(ctx) -> dict:
-            g = gp_store.open_global_db()
-            try:
-                return placement.execute_moves(g, app.state.registry, moves, label="auto-file",
-                                               on_progress=lambda d, t: ctx.report_progress(d, t, "moving"))
-            finally:
-                g.close()
+            return arrivals.run_batch(app.state.registry, library_id, paths,
+                                      _default_entry.id if _default_entry else None,
+                                      lambda d, t, phase: ctx.report_progress(d, t, phase))
 
-        # A job, so the app shows it (Status centre) like any other move.
-        app.state.job_manager.start(lib.id, "auto-file", runner, triggered_by="watcher")
+        app.state.job_manager.run_sync(library_id, "arrivals", runner, triggered_by="watcher")
 
     app.state.ingest_worker = IngestWorker(
         app.state.registry,
@@ -180,6 +153,31 @@ async def _lifespan(app: FastAPI):
     # leaving it attached after shutdown would accumulate one per app
     # instance created (e.g. once per test in the test suite).
     detach_websocket_handler(log_handler)
+    app.state.example_refresher.stop()
+
+
+class _ExampleCacheMarker:
+    """After a successful write request, mark the library it touched for an example-cache
+    refresh (core/example_cache.py). Plain ASGI, so reads (thumbnails) pay nothing."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            return await self.app(scope, receive, send)
+        status = 500
+
+        async def send_status(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        await self.app(scope, receive, send_status)
+        refresher = getattr(scope["app"].state, "example_refresher", None)
+        if status < 400 and refresher is not None:
+            refresher.mark_path(scope["path"])
 
 
 def create_app(
@@ -201,6 +199,7 @@ def create_app(
         lifespan=_lifespan,
     )
     app.add_middleware(TokenAuthMiddleware, token=_token)
+    app.add_middleware(_ExampleCacheMarker)
 
     # Per-request logging is a BaseHTTPMiddleware sub-task on every request and
     # spams one line per thumbnail tile; opt in with MEDIAMIND_LOG_REQUESTS when
@@ -293,6 +292,7 @@ def create_app(
     from mediamind.api.routes import unprocessed
     from mediamind.api.routes import teach
     from mediamind.api.routes import people_folders
+    from mediamind.api.routes import inbox
 
     app.include_router(libraries.router, prefix="/v1")
     app.include_router(files.router, prefix="/v1")
@@ -314,5 +314,6 @@ def create_app(
     app.include_router(unprocessed.router, prefix="/v1")
     app.include_router(teach.router, prefix="/v1")
     app.include_router(people_folders.router, prefix="/v1")
+    app.include_router(inbox.router, prefix="/v1")
 
     return app

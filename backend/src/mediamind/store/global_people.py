@@ -13,6 +13,7 @@ SQLite database, and never touches any per-library `index.db`.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 import uuid
@@ -88,6 +89,70 @@ CREATE TABLE IF NOT EXISTS group_settled (
 CREATE TABLE IF NOT EXISTS auto_file_libraries (
     library_id TEXT PRIMARY KEY
 );
+
+-- Watched-folder arrivals (docs/WATCHDOG_PLAN.md D3-D5, §8). Paths here are absolute.
+-- Every hashed file anywhere, so an arrival can be recognised as a copy of any of them (D3).
+CREATE TABLE IF NOT EXISTS fingerprints (
+    path TEXT PRIMARY KEY,
+    library_id TEXT,
+    content_hash TEXT NOT NULL,
+    size INTEGER,
+    phash TEXT,
+    seen_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fingerprints_hash ON fingerprints(content_hash);
+
+-- Arrivals that already exist elsewhere. resolved: NULL (waiting), 'kept' or 'removed'.
+CREATE TABLE IF NOT EXISTS arrival_copies (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    library_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    content_hash TEXT,
+    size INTEGER,
+    other_path TEXT NOT NULL,
+    other_library_id TEXT,
+    other_folder TEXT NOT NULL,
+    at REAL NOT NULL,
+    resolved TEXT
+);
+
+-- Named examples of every library (D5), so an arrival batch never opens other libraries.
+CREATE TABLE IF NOT EXISTS example_cache (
+    library_id TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    embedding BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_example_cache_lib ON example_cache(library_id);
+
+-- Faces in arrivals nobody could name (D4). A group exists once similar faces span 3 files.
+CREATE TABLE IF NOT EXISTS unknown_groups (
+    id INTEGER PRIMARY KEY,
+    created_at REAL NOT NULL,
+    state TEXT              -- NULL: asking; 'named' or 'dismissed'
+);
+CREATE TABLE IF NOT EXISTS unknown_faces (
+    library_id TEXT NOT NULL,
+    face_id INTEGER NOT NULL,
+    provider_id TEXT NOT NULL,
+    file_key TEXT NOT NULL,  -- content hash: a video's frames and exact copies are one file
+    embedding BLOB NOT NULL,
+    group_id INTEGER,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (library_id, face_id)
+);
+
+-- Filed batches the user dismissed from Suggestions (global_move_actions rowid).
+CREATE TABLE IF NOT EXISTS inbox_dismissed (
+    move_id INTEGER PRIMARY KEY
+);
+
+-- Files whose automatic filing the user undid: never filed by themselves again.
+CREATE TABLE IF NOT EXISTS filing_declined (
+    content_hash TEXT PRIMARY KEY
+);
 """
 
 
@@ -106,10 +171,11 @@ def open_global_db(db_path: Path | None = None) -> sqlite3.Connection:
     # Migration for stores created before the undo feature: add the `undone`
     # column if this DB predates it (CREATE TABLE IF NOT EXISTS above won't
     # alter an existing table). ALTER is not idempotent, so guard it.
-    try:
-        conn.execute("ALTER TABLE global_move_actions ADD COLUMN undone INTEGER NOT NULL DEFAULT 0")
-    except sqlite3.OperationalError:
-        pass  # column already exists
+    for column in ("undone INTEGER NOT NULL DEFAULT 0", "label TEXT", "library_id TEXT", "person_names TEXT"):
+        try:
+            conn.execute(f"ALTER TABLE global_move_actions ADD COLUMN {column}")
+        except sqlite3.OperationalError:
+            pass  # column already exists
     conn.commit()
     return conn
 
@@ -317,16 +383,21 @@ def record_move_action(
     manifest_path: str,
     ok_count: int,
     error_count: int,
+    *,
+    label: str | None = None,
+    library_id: str | None = None,
+    person_names: list[str] | None = None,
 ) -> str:
     action_id = uuid.uuid4().hex[:12]
     now = time.time()
     conn.execute(
         "INSERT INTO global_move_actions "
         "(id, global_person_id, dest_folder, file_count, dry_run, manifest_path, "
-        " started_at, finished_at, ok_count, error_count) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " started_at, finished_at, ok_count, error_count, label, library_id, person_names) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (action_id, global_person_id, dest_folder, file_count, int(dry_run), manifest_path,
-         now, now, ok_count, error_count),
+         now, now, ok_count, error_count, label, library_id,
+         json.dumps(person_names) if person_names is not None else None),
     )
     conn.commit()
     return action_id
@@ -347,14 +418,16 @@ class UndoableMove:
     started_at: float
 
 
-def latest_undoable_move(conn: sqlite3.Connection) -> UndoableMove | None:
-    """The most recent non-dry-run, not-yet-undone move batch. Returns None
-    when there is nothing to undo (so the UI can hide the affordance)."""
+def latest_undoable_move(conn: sqlite3.Connection, manifest_path: str | None = None) -> UndoableMove | None:
+    """The most recent non-dry-run, not-yet-undone move batch (or that batch of
+    `manifest_path`). Returns None when there is nothing to undo (so the UI can
+    hide the affordance)."""
     row = conn.execute(
         "SELECT manifest_path, MAX(started_at) AS ts, SUM(file_count) AS files "
         "FROM global_move_actions "
-        "WHERE dry_run = 0 AND undone = 0 AND manifest_path IS NOT NULL "
-        "GROUP BY manifest_path ORDER BY ts DESC LIMIT 1"
+        "WHERE dry_run = 0 AND undone = 0 AND manifest_path IS NOT NULL AND (? IS NULL OR manifest_path = ?) "
+        "GROUP BY manifest_path ORDER BY ts DESC LIMIT 1",
+        (manifest_path, manifest_path),
     ).fetchone()
     if row is None:
         return None

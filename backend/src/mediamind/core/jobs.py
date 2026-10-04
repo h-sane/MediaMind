@@ -186,6 +186,7 @@ class JobManager:
         library_id: str,
         job_type: str,
         runner: Callable[["JobContext"], dict],
+        triggered_by: str = "user",
     ) -> Job:
         """Like `start()`, but blocks until the job reaches a terminal state
         before returning.
@@ -199,7 +200,7 @@ class JobManager:
         usual; nothing currently listens for these job types, which is
         harmless.
         """
-        job = self.start(library_id, job_type, runner)
+        job = self.start(library_id, job_type, runner, triggered_by)
         self._done_events[job.id].wait()
         return job
 

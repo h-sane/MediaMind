@@ -34,7 +34,7 @@ from mediamind.core.hashing import hash_file, is_sampled
 from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile, kind_of
 from mediamind.core.thumbnails import media_thumbnail_jpeg
 from mediamind.providers.base import FaceProvider
-from mediamind.store import face_assignments
+from mediamind.store import face_assignments, fingerprints
 from mediamind.store.duplicate_flags import flag_duplicate
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
 from mediamind.store.persons import (
@@ -140,6 +140,7 @@ def store_file_cache(
     rel = scanned.path.relative_to(library_root).as_posix()
     file_id = upsert_file(conn, rel, scanned.kind, scanned.size, scanned.mtime, content_hash, None, phash=phash)
     conn.commit()
+    fingerprints.note(library_root, library_root / rel, content_hash, scanned.size, phash)
     return file_id
 
 

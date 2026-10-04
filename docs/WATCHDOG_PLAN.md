@@ -244,6 +244,28 @@ New tables in `global_people.sqlite3`: `fingerprints` (D3), `arrival_copies`, th
 The C# side of this contract is `MediaMindApiClient.Inbox` and the `Inbox*` records in
 `MediaMindDtos.cs`.
 
+### As built (session 106, backend W3-W5 and the inbox)
+
+Where the backend differs from, or adds to, the contract above:
+
+- `fingerprints` is keyed by the **absolute path** (`path, library_id, content_hash, size, phash,
+  seen_at`), not `library_id` + `rel_path`: a folder registered inside another indexes a file once,
+  and moves (`placement.execute_moves`, undo) just repoint the row. Filled through a buffer in
+  `store/fingerprints.py` (flushed every 500 rows or 5 s, after every finished job, and at the start
+  of each arrival batch); backfilled from every library's off-drive index once per start.
+- The copy check ignores other files of the same batch, and drops index rows whose file is gone.
+- Example cache table: `example_cache`. Kept fresh by `core/example_cache.Refresher`: after every
+  successful write request under `/v1/libraries/{id}/` (that library), under `/v1/global/` or
+  `/v1/people-view/` (every library), and after every finished job.
+- `global_move_actions` gained `label`, `library_id`, `person_names`; a filed batch's `id` is that
+  table's `rowid`. Undoing one runs a job (`auto-file-undo`) and adds the files to the new table
+  `filing_declined`, so they are never filed by themselves again when the watcher sees them back.
+- `filed/{id}/undo` and `unknown-groups/{id}/name` answer `{status: "started", job_id}` (naming
+  sorts the folders involved again in a `teach-sort` job). `copies/{id}/remove` answers 409 when the
+  file changed, is gone, or the Recycle Bin refused it (nothing is ever deleted outright).
+- A batch made only of removals starts no `arrivals` job.
+- Not built here: the Duplicates page checking a new subfolder against the index (W3 table row).
+
 ### Frontend
 
 - **W6:** start at sign-in on by default (MSIX `StartupTask`), launched hidden; closing the window

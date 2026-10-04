@@ -27,6 +27,7 @@ from mediamind.core.faces.teach import name_key
 from mediamind.core.hashing import hash_file, is_sampled, sampled_hash
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.safety import FileOp, execute as safety_execute
+from mediamind.store import fingerprints
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 
@@ -493,11 +494,15 @@ def execute_moves(
         finally:
             conn.close()
 
+    fingerprints.move_paths(gp_conn, [(str(by_source[k].file.abs_path), d) for k, d in arrived.items() if k in by_source],
+                            registry.list())
     moved = arrived_count - rolled_back
     if moved:
         gp_store.record_move_action(
             gp_conn, 0, dest_folder=", ".join(sorted({m.dest for m in moves})), file_count=len(moves),
-            dry_run=False, manifest_path=str(manifest_path), ok_count=moved, error_count=len(report.errors))
+            dry_run=False, manifest_path=str(manifest_path), ok_count=moved, error_count=len(report.errors),
+            label=label, library_id=moves[0].file.library_id,
+            person_names=sorted({n for m in moves for n in m.file.names.values()}, key=str.casefold))
     return {
         "planned": len(moves), "moved": moved, "cancelled": cancelled, "rolled_back": rolled_back,
         "errors": ([e.error for e in report.entries if e.action == "error"] + rollback_errors)[:5],

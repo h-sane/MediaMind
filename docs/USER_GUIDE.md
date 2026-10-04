@@ -276,6 +276,32 @@ confident matches moved into each person's folder by themselves. Group
 pictures still wait for your answer in Who's who. This is off until you turn
 it on for a folder.
 
+### In the background
+
+MediaMind keeps watching when you are not looking at it:
+
+- **It starts when Windows starts**, in the tray (the MediaMind icon by the
+  clock), without opening a window.
+- **Closing the window keeps it running** in the tray. To stop it completely,
+  right-click the tray icon and choose **Quit**.
+- **Click the tray icon** to open a small Suggestions window without the full
+  explorer; **Open MediaMind** at its bottom opens the explorer. Hovering the
+  icon shows how many suggestions are waiting. Right-click it for **Open
+  MediaMind**, **Suggestions** and **Quit**.
+- **A copy notifies you at once.** When a picture that is already in one of
+  your folders lands in a watched folder, Windows shows "Downloads: this
+  picture is already in BANDS\KESTREL". **Review** opens a small window with
+  both pictures side by side: **Remove this copy** (asks first, then sends the
+  new copy to the Recycle Bin), **Keep both**, or **Open folder**. More than
+  three copies at once give one notification that opens Suggestions.
+- **Everything else is summarised**, at most once every three minutes: "4
+  pictures: 2 filed to Kestrel, 1 to check". Clicking it opens MediaMind with
+  Suggestions open.
+
+All four are switches under **Settings → Watched folders → In the
+background**. If start at sign-in was turned off in Task Manager, the page
+says so, and it can only be turned back on there.
+
 ---
 
 ## Long tasks and the strip at the bottom

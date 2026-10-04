@@ -1,0 +1,375 @@
+"""Watched-folder arrivals (docs/WATCHDOG_PLAN.md D2-D6, §8): copies across folders, examples from
+the global cache, the unknown-face pool, and the inbox API."""
+
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from mediamind.api.app import create_app
+from mediamind.core import arrivals, example_cache
+from mediamind.core.faces import teach
+from mediamind.core.hashing import hash_file
+from mediamind.core.ingest import _phash, store_file_cache
+from mediamind.core.scanner import ScannedFile
+from mediamind.providers.catalog import CatalogEntry, LicenseInfo
+from mediamind.providers.manager import ProviderManager
+from mediamind.store import fingerprints
+from mediamind.store import global_people as gp_store
+from mediamind.store.db import open_library_db
+
+P = "fake"
+RESULT_KEYS = {"folder", "new", "filed", "filed_to", "questions", "copies", "exact_copies", "unknown_groups",
+               "group_pictures"}
+
+
+@pytest.fixture(autouse=True)
+def _empty_fingerprint_buffer():
+    fingerprints._buffer.clear()  # rows other tests hashed belong to their own app-data
+    yield
+
+
+def _pm(tmp_path):
+    entry = CatalogEntry(id=P, name="Fake", description="Test only",
+                         license=LicenseInfo(name="MIT", url="", commercial_use=True, summary=""),
+                         downloads=[], archive="none", extract_subdir="", embedding_dim=64, cluster_eps=0.5, kind="fake")
+    return ProviderManager(tmp_path / "models", catalog=[entry])
+
+
+def _unit(v):
+    return (v / np.linalg.norm(v)).astype(np.float32)
+
+
+RNG = np.random.default_rng(7)
+KESTREL, WILLOW, STRANGER, STRANGER2 = (_unit(RNG.normal(size=64)) for _ in range(4))
+
+
+def _near(v):
+    return _unit(v + RNG.normal(scale=0.03, size=64))
+
+
+def _picture(path: Path, seed: int, fmt: str | None = None) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    noise = np.random.default_rng(seed).integers(0, 255, size=(64, 64, 3), dtype=np.uint8)
+    Image.fromarray(noise).resize((256, 256), Image.NEAREST).save(path, format=fmt, quality=95)
+    return path
+
+
+def _index(conn, root: Path, path: Path, kind="image", content_hash=None) -> int:
+    """What ingest does for one file: the files row through the single hash write point."""
+    st = path.stat()
+    h = content_hash or hash_file(path)
+    return store_file_cache(conn, root, ScannedFile(path, kind, st.st_size, st.st_mtime), h,
+                            _phash(path) if kind == "image" else None)
+
+
+def _face(conn, file_id, emb, x=0, frame=0):
+    return conn.execute(
+        "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
+        " VALUES (?, ?, ?, ?, 0, ?, 100, ?)", (file_id, P, frame, x, x + 100, emb.tobytes())).lastrowid
+
+
+def _register(client, path: Path) -> str:
+    path.mkdir(parents=True, exist_ok=True)
+    return client.post("/v1/libraries", json={"path": str(path)}).json()["id"]
+
+
+def _job(client, job_id):
+    jm = client.app.state.job_manager
+    for _ in range(200):
+        job = jm.get(job_id)
+        if job.state in ("succeeded", "failed", "cancelled"):
+            return job
+        time.sleep(0.05)
+    raise AssertionError(job)
+
+
+def _bands_with_kestrel(client, tmp_path):
+    """BANDS, with Kestrel named in it and her own folder BANDS/KESTREL."""
+    bands = tmp_path / "BANDS"
+    k_id = _register(client, bands)
+    conn = open_library_db(bands)
+    ex = [_face(conn, _index(conn, bands, _picture(bands / "KESTREL" / f"k{i}.png", 100 + i)), _near(KESTREL)) for i in range(3)]
+    kestrel = teach.add_examples(conn, ex, name="Kestrel")
+    conn.close()
+    assert client.put(f"/v1/libraries/{k_id}/teach/people/{kestrel}/primary-location",
+                      json={"path": str(bands / "KESTREL")}).status_code == 200
+    example_cache.refresh(client.app.state.registry, [k_id])
+    return bands, k_id
+
+
+def test_copies_across_folders_are_found_and_never_filed(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        bands, k_id = _bands_with_kestrel(client, tmp_path)
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        client.put(f"/v1/libraries/{d_id}/auto-file", json={"enabled": True})
+
+        exact = downloads / "k0 copy.png"
+        exact.write_bytes((bands / "KESTREL" / "k0.png").read_bytes())
+        look = _picture(downloads / "k1 resaved.jpg", 101, "JPEG")  # the same picture, re-encoded
+        new = _picture(downloads / "new.png", 999)
+        conn = open_library_db(downloads)
+        for p in (exact, look, new):
+            _face(conn, _index(conn, downloads, p), _near(KESTREL))
+        conn.commit()
+        conn.close()
+
+        client.app.state.ingest_worker._on_batch_done(d_id, [str(exact), str(look), str(new)])
+        job = next(j for j in client.app.state.job_manager._jobs.values() if j.type == "arrivals")
+        assert (job.state, job.triggered_by, job.library_id) == ("succeeded", "watcher", d_id)
+        res = job.result
+        assert set(res) == RESULT_KEYS
+        assert (res["folder"], res["new"], res["copies"], res["filed"], res["filed_to"]) == ("Downloads", 3, 2, 1, ["Kestrel"])
+        assert res["exact_copies"] == [{"id": res["exact_copies"][0]["id"], "path": str(exact),
+                                        "other_path": str(bands / "KESTREL" / "k0.png"), "other_folder": str(Path("BANDS/KESTREL"))}]
+        assert exact.exists() and look.exists()                      # copies stay where they arrived
+        assert (bands / "KESTREL" / "new.png").exists() and not new.exists()
+
+        inbox = client.get("/v1/inbox").json()
+        assert set(inbox) == {"watching", "filed", "unknown_groups", "copies", "group_pictures"}
+        assert {(c["kind"], c["path"], c["other_library_id"]) for c in inbox["copies"]} == {
+            ("exact", str(exact), k_id), ("lookalike", str(look), k_id)}
+        [filed] = inbox["filed"]
+        assert (filed["library_id"], filed["person_names"], filed["count"], filed["can_undo"]) == (d_id, ["Kestrel"], 1, True)
+        assert filed["sample_paths"] == [str(bands / "KESTREL" / "new.png")] and isinstance(filed["id"], int)
+
+        # A second batch with the same copy doesn't ask twice.
+        client.app.state.ingest_worker._on_batch_done(d_id, [str(exact)])
+        assert len(client.get("/v1/inbox").json()["copies"]) == 2
+
+
+def test_batch_reads_examples_from_the_cache_not_from_offline_libraries(tmp_path, monkeypatch):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        vault = tmp_path / "VAULT"
+        v_id = _register(client, vault)
+        conn = open_library_db(vault)
+        teach.add_examples(conn, [_face(conn, _index(conn, vault, _picture(vault / f"w{i}.png", 200 + i)), _near(WILLOW))
+                                  for i in range(3)], name="Willow")
+        conn.close()
+        example_cache.refresh(client.app.state.registry, [v_id])
+        vault.rename(tmp_path / "VAULT-locked")                      # the vault is offline now
+
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        conn = open_library_db(downloads)
+        face = _face(conn, _index(conn, downloads, _picture(downloads / "a.png", 1)), _near(WILLOW))
+        conn.commit()
+        conn.close()
+
+        probed = []
+        monkeypatch.setattr("mediamind.store.db.is_root_reachable", lambda root: probed.append(root) or False)
+        monkeypatch.setattr("mediamind.core.arrivals.is_root_reachable", lambda root: probed.append(root) or False)
+        monkeypatch.setattr(teach, "pool_foreign_examples", lambda *a, **k: pytest.fail("opened other libraries"))
+        started = time.monotonic()
+        arrivals.run_batch(client.app.state.registry, d_id, [str(downloads / "a.png")], P)
+        assert time.monotonic() - started < 2 and probed == []
+        conn = open_library_db(downloads)
+        assert conn.execute("SELECT p.name FROM faces f JOIN persons p ON p.id = f.person_id WHERE f.id = ?",
+                            (face,)).fetchone()["name"] == "Willow"
+        conn.close()
+
+
+def test_naming_through_the_api_refreshes_the_cache(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        lib = tmp_path / "A"
+        a_id = _register(client, lib)
+        conn = open_library_db(lib)
+        fid = _face(conn, _index(conn, lib, _picture(lib / "x.png", 3)), _near(KESTREL))
+        conn.commit()
+        conn.close()
+        assert client.post(f"/v1/libraries/{a_id}/teach/examples", json={"face_ids": [fid], "name": "Kestrel"}).status_code == 200
+        gp = gp_store.open_global_db()
+        try:
+            for _ in range(100):
+                rows = gp.execute("SELECT name FROM example_cache WHERE library_id = ?", (a_id,)).fetchall()
+                if rows:
+                    break
+                time.sleep(0.05)
+            assert [r["name"] for r in rows] == ["Kestrel"]
+        finally:
+            gp.close()
+
+
+def _arrive(client, root: Path, lib_id: str, files: list[tuple[str, list[np.ndarray]]], kind="image", same_bytes=False):
+    """Index files with faces (one face per embedding; several = a video's frames) and run a batch."""
+    conn = open_library_db(root)
+    paths = []
+    for i, (name, embs) in enumerate(files):
+        p = root / name
+        if same_bytes:
+            p.write_bytes(b"identical")
+        elif kind == "video":
+            p.write_bytes(name.encode() * 100)
+        else:
+            _picture(p, hash(name) % 10_000)
+        fid = _index(conn, root, p, kind=kind)
+        for frame, e in enumerate(embs):
+            _face(conn, fid, e, frame=frame)
+        paths.append(str(p))
+    conn.commit()
+    conn.close()
+    return arrivals.run_batch(client.app.state.registry, lib_id, paths, P)
+
+
+def test_unknown_faces_become_a_group_in_the_third_file(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        res = _arrive(client, downloads, d_id, [("1.png", [_near(STRANGER)]), ("2.png", [_near(STRANGER)])])
+        assert res["unknown_groups"] == 0 and client.get("/v1/inbox").json()["unknown_groups"] == []
+        res = _arrive(client, downloads, d_id, [("3.png", [_near(STRANGER)]), ("other.png", [_near(STRANGER2)])])
+        assert res["unknown_groups"] == 1
+        [group] = client.get("/v1/inbox").json()["unknown_groups"]
+        assert group["file_count"] == 3 and len(group["faces"]) == 3
+        assert {f["library_id"] for f in group["faces"]} == {d_id}
+        # Another picture of them joins the group instead of starting another.
+        assert _arrive(client, downloads, d_id, [("4.png", [_near(STRANGER)])])["unknown_groups"] == 0
+        assert client.get("/v1/inbox").json()["unknown_groups"][0]["file_count"] == 4
+        # The existing face thumbnail route serves the group's faces.
+        face = group["faces"][0]
+        assert client.get(f"/v1/libraries/{d_id}/faces/{face['face_id']}/thumbnail").status_code == 200
+
+
+def test_video_frames_and_exact_copies_count_once(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        res = _arrive(client, downloads, d_id, [("clip.mp4", [_near(STRANGER) for _ in range(3)])], kind="video")
+        assert res["unknown_groups"] == 0
+        other = tmp_path / "Phone"
+        o_id = _register(client, other)
+        res = _arrive(client, other, o_id, [("a.jpg", [_near(STRANGER2)]), ("a (1).jpg", [_near(STRANGER2)])],
+                      same_bytes=True)
+        assert res["unknown_groups"] == 0                              # one file, twice
+        res = _arrive(client, other, o_id, [("b.png", [_near(STRANGER2)])])
+        assert res["unknown_groups"] == 0                              # still only two files
+
+
+def test_naming_and_dismissing_groups(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        _arrive(client, downloads, d_id, [(f"s{i}.png", [_near(STRANGER)]) for i in range(3)]
+                + [(f"t{i}.png", [_near(STRANGER2)]) for i in range(3)])
+        groups = client.get("/v1/inbox").json()["unknown_groups"]
+        assert len(groups) == 2
+        first, second = groups
+
+        res = client.post(f"/v1/inbox/unknown-groups/{first['id']}/name", json={"name": "Nimbus"}).json()
+        assert res["status"] == "started" and _job(client, res["job_id"]).state == "succeeded"
+        gp = gp_store.open_global_db()
+        assert gp.execute("SELECT COUNT(*) FROM example_cache WHERE name = 'Nimbus' AND library_id = ?",
+                          (d_id,)).fetchone()[0] == 3
+        gp.close()
+        conn = open_library_db(downloads)
+        named = {r["id"] for r in conn.execute(
+            "SELECT f.id FROM faces f JOIN persons p ON p.id = f.person_id WHERE p.name = 'Nimbus'")}
+        assert {f["face_id"] for f in first["faces"]} <= named
+        conn.close()
+
+        assert client.post(f"/v1/inbox/unknown-groups/{second['id']}/dismiss").json() == {"status": "ok"}
+        conn = open_library_db(downloads)
+        gone = [f["face_id"] for f in second["faces"]]
+        assert conn.execute("SELECT COUNT(*) FROM faces WHERE id IN (%s)" % ",".join("?" * len(gone)), gone).fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM rejected_face_regions").fetchone()[0] == 3
+        conn.close()
+        assert client.get("/v1/inbox").json()["unknown_groups"] == []
+        assert client.post(f"/v1/inbox/unknown-groups/{second['id']}/dismiss").status_code == 404
+
+
+def test_copy_remove_goes_to_the_recycle_bin_and_refuses_a_changed_file(tmp_path, monkeypatch):
+    trashed = []
+    monkeypatch.setattr("send2trash.send2trash", lambda p: trashed.append(p))
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        a, b = tmp_path / "A", tmp_path / "B"
+        a_id, b_id = _register(client, a), _register(client, b)
+        conn = open_library_db(a)
+        _index(conn, a, _picture(a / "orig.png", 5))
+        conn.close()
+        for name in ("c1.png", "c2.png"):
+            (b / name).write_bytes((a / "orig.png").read_bytes())
+        conn = open_library_db(b)
+        for name in ("c1.png", "c2.png"):
+            _index(conn, b, b / name)
+        conn.close()
+        res = arrivals.run_batch(client.app.state.registry, b_id, [str(b / "c1.png")], P)
+        res2 = arrivals.run_batch(client.app.state.registry, b_id, [str(b / "c2.png")], P)
+        c1, c2 = res["exact_copies"][0]["id"], res2["exact_copies"][0]["id"]
+
+        assert client.post(f"/v1/inbox/copies/{c1}/remove").json() == {"status": "ok"}
+        assert trashed == [str(b / "c1.png")]
+
+        (b / "c2.png").write_bytes(b"changed since")
+        r = client.post(f"/v1/inbox/copies/{c2}/remove")
+        assert r.status_code == 409 and trashed == [str(b / "c1.png")]
+        assert client.post(f"/v1/inbox/copies/{c2}/keep").json() == {"status": "ok"}
+        assert client.get("/v1/inbox").json()["copies"] == []
+
+
+def test_undo_a_filed_batch_puts_it_back_and_it_is_not_filed_again(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        bands, _ = _bands_with_kestrel(client, tmp_path)
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        client.put(f"/v1/libraries/{d_id}/auto-file", json={"enabled": True})
+        res = _arrive(client, downloads, d_id, [("new.png", [_near(KESTREL)])])
+        assert res["filed"] == 1 and (bands / "KESTREL" / "new.png").exists()
+        [filed] = client.get("/v1/inbox").json()["filed"]
+        undo = client.post(f"/v1/inbox/filed/{filed['id']}/undo").json()
+        assert undo["status"] == "started" and _job(client, undo["job_id"]).state == "succeeded"
+        assert (downloads / "new.png").exists() and not (bands / "KESTREL" / "new.png").exists()
+        assert client.get("/v1/inbox").json()["filed"] == []
+
+        # Back in Downloads, the watcher picks it up again: it stays.
+        res = _arrive_again(client, downloads, d_id, "new.png")
+        assert res["filed"] == 0 and (downloads / "new.png").exists()
+
+
+def _arrive_again(client, root, lib_id, name):
+    conn = open_library_db(root)
+    fid = _index(conn, root, root / name)
+    _face(conn, fid, _near(KESTREL))
+    conn.commit()
+    conn.close()
+    return arrivals.run_batch(client.app.state.registry, lib_id, [str(root / name)], P)
+
+
+def test_dismissed_filed_batch_leaves_the_inbox(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        bands, _ = _bands_with_kestrel(client, tmp_path)
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        client.put(f"/v1/libraries/{d_id}/auto-file", json={"enabled": True})
+        client.app.state.registry.set_watched(d_id, True)
+        _arrive(client, downloads, d_id, [("new.png", [_near(KESTREL)])])
+        inbox = client.get("/v1/inbox").json()
+        assert inbox["watching"] == {"count": 1, "names": ["Downloads"]}
+        assert client.post(f"/v1/inbox/filed/{inbox['filed'][0]['id']}/dismiss").json() == {"status": "ok"}
+        assert client.get("/v1/inbox").json()["filed"] == []
+
+
+def test_fingerprints_backfill_and_buffered_flush(tmp_path, monkeypatch):
+    monkeypatch.setattr(fingerprints, "_FLUSH_SECONDS", 3600)
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        lib = tmp_path / "Old"
+        l_id = _register(client, lib)
+        conn = open_library_db(lib)
+        conn.execute("INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES ('x.jpg', 'image', 1, 0, 'hx', 1)")
+        conn.commit()
+        conn.close()
+        assert fingerprints.backfill(client.app.state.registry.list()) == 1
+        gp = gp_store.open_global_db()
+        assert gp.execute("SELECT library_id FROM fingerprints WHERE path = ?", (str(lib / "x.jpg"),)).fetchone()[0] == l_id
+
+        # Hashing writes nothing to the global index until a flush (no commit per file).
+        conn = open_library_db(lib)
+        _index(conn, lib, _picture(lib / "y.png", 8))
+        conn.close()
+        assert gp.execute("SELECT COUNT(*) FROM fingerprints WHERE path = ?", (str(lib / "y.png"),)).fetchone()[0] == 0
+        fingerprints.flush()
+        assert gp.execute("SELECT COUNT(*) FROM fingerprints WHERE path = ?", (str(lib / "y.png"),)).fetchone()[0] == 1
+        gp.close()
