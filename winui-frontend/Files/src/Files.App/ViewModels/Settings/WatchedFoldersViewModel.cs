@@ -7,11 +7,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Files.App.ViewModels.Settings
 {
-	// MediaMind Phase 5 (BLOCK5_UI_BLUEPRINT.md §4, ADR-0009): the watched-root set.
-	// The engine already runs the always-on watcher over registered libraries; this
-	// page is the user-visible list of those roots (add/stop) plus one-tap add of
-	// auto-detected inbox folders (/fs/discovery/*). The bootstrap-from-folders
-	// onboarding wizard is launched from here (BootstrapWizardDialog).
+	// MediaMind Phase 5 (BLOCK5_UI_BLUEPRINT.md §4, ADR-0009): the watched folders. Only folders
+	// the user chose to watch are listed (docs/WATCHDOG_PLAN.md D1); a scanned folder is not
+	// watched until the user says so. Also one-tap watch of auto-detected inbox folders
+	// (/fs/discovery/*). The bootstrap-from-folders onboarding wizard is launched from here.
 	public sealed partial class WatchedFoldersViewModel : ObservableObject
 	{
 		private readonly IMediaMindEngineService engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
@@ -26,6 +25,28 @@ namespace Files.App.ViewModels.Settings
 		{
 			get => watchingSummary;
 			private set => SetProperty(ref watchingSummary, value);
+		}
+
+		// A failed add or stop says so on the page, not only in the log.
+		private string errorText = string.Empty;
+		public string ErrorText
+		{
+			get => errorText;
+			private set
+			{
+				if (SetProperty(ref errorText, value))
+					OnPropertyChanged(nameof(HasError));
+			}
+		}
+
+		public bool HasError
+		{
+			get => ErrorText.Length > 0;
+			set
+			{
+				if (!value)
+					ErrorText = string.Empty;
+			}
 		}
 
 		private bool hasSuggestions;
@@ -58,7 +79,7 @@ namespace Files.App.ViewModels.Settings
 				var libraries = await api.Libraries.ListAsync();
 				var autoFile = (await api.Teach.AutoFileLibrariesAsync()).LibraryIds.ToHashSet();
 				WatchedFolders.Clear();
-				foreach (var library in libraries)
+				foreach (var library in libraries.Where(l => l.Watched))
 					WatchedFolders.Add(new WatchedFolderItem(library.Id, library.Name, library.Path, autoFile.Contains(library.Id)));
 			}
 			catch (Exception ex)
@@ -83,42 +104,33 @@ namespace Files.App.ViewModels.Settings
 
 		public async Task AddFolderAsync()
 		{
-			var api = await GetApiAsync();
-			if (api is null)
-				return;
-
 			if (!Utils.MediaMind.FolderPicker.Pick(out var folderPath))
 				return;
 
 			try
 			{
-				var library = await api.Libraries.AddAsync(Utils.MediaMind.MediaMindPaths.Canonical(folderPath));
-				if (!WatchedFolders.Any(f => f.LibraryId == library.Id))
-					WatchedFolders.Add(new WatchedFolderItem(library.Id, library.Name, library.Path));
-				UpdateDerived();
+				await Utils.MediaMind.WatchedFolders.SetAsync(Utils.MediaMind.MediaMindPaths.Canonical(folderPath), true);
+				await LoadAsync();
 			}
 			catch (Exception ex)
 			{
 				logger.LogWarning(ex, "Failed to add watched folder {FolderPath}.", folderPath);
+				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_WatchFailed.GetLocalizedResource(), Utils.MediaMind.WatchedFolders.FolderName(folderPath), ex.Message);
 			}
 		}
 
 		public async Task StopWatchingAsync(WatchedFolderItem item)
 		{
-			var api = await GetApiAsync();
-			if (api is null)
-				return;
-
 			try
 			{
-				await api.Libraries.RemoveAsync(item.LibraryId);
+				await Utils.MediaMind.WatchedFolders.SetAsync(item.Path, false);
 				WatchedFolders.Remove(item);
 				UpdateDerived();
-				_ = App.PeopleManager.RefreshAsync();
 			}
 			catch (Exception ex)
 			{
 				logger.LogWarning(ex, "Failed to stop watching folder {LibraryId}.", item.LibraryId);
+				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_WatchStopFailed.GetLocalizedResource(), item.Name, ex.Message);
 			}
 		}
 
@@ -130,15 +142,14 @@ namespace Files.App.ViewModels.Settings
 
 			try
 			{
-				var library = await api.Fs.Discovery.RegisterAsync(item.Folder);
+				await api.Fs.Discovery.RegisterAsync(item.Folder);
 				Suggestions.Remove(item);
-				if (!WatchedFolders.Any(f => f.LibraryId == library.Id))
-					WatchedFolders.Add(new WatchedFolderItem(library.Id, library.Name, library.Path));
-				UpdateDerived();
+				_ = LoadAsync();
 			}
 			catch (Exception ex)
 			{
 				logger.LogWarning(ex, "Failed to watch suggested folder {Folder}.", item.Folder);
+				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_WatchFailed.GetLocalizedResource(), item.LeafName, ex.Message);
 			}
 		}
 

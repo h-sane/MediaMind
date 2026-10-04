@@ -132,6 +132,18 @@
 				<FontIcon Glyph="&#xE716;" />
 			</AppBarButton>
 
+			<!--  MediaMind: watch this folder and its subfolders for new pictures and videos  -->
+			<AppBarToggleButton
+				x:Name="WatchFolderButton"
+				Width="Auto"
+				AutomationProperties.Name="{x:Bind Commands.WatchFolder.AutomationName}"
+				IsChecked="{x:Bind Commands.WatchFolder.IsOn, Mode=TwoWay}"
+				IsEnabled="{x:Bind Commands.WatchFolder.IsExecutable, Mode=OneWay}"
+				Label="{x:Bind Commands.WatchFolder.Label}"
+				ToolTipService.ToolTip="{x:Bind Commands.WatchFolder.Description}">
+				<FontIcon Glyph="&#xE890;" />
+			</AppBarToggleButton>
+
 			<!--  MediaMind: name a few faces so the scan sorts people accurately  -->
 			<AppBarToggleButton
 				x:Name="NameFacesButton"

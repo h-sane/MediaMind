@@ -13,6 +13,8 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(Health))]
 	[JsonSerializable(typeof(Library))]
 	[JsonSerializable(typeof(List<Library>))]
+	[JsonSerializable(typeof(WatchStatus))]
+	[JsonSerializable(typeof(WatchBody))]
 	[JsonSerializable(typeof(JobSnapshot))]
 	[JsonSerializable(typeof(DuplicateFile))]
 	[JsonSerializable(typeof(DuplicateGroup))]

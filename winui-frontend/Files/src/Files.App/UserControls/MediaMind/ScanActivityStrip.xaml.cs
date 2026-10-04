@@ -64,5 +64,23 @@ namespace Files.App.UserControls.MediaMind
 			if ((sender as FrameworkElement)?.Tag is ScanJobRowViewModel row)
 				ViewModel.Dismiss(row);
 		}
+
+		private void Watch_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.Tag is WatchPromptViewModel prompt)
+				_ = ViewModel.AnswerAsync(prompt, true);
+		}
+
+		private void NotNow_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.Tag is WatchPromptViewModel prompt)
+				_ = ViewModel.AnswerAsync(prompt, false);
+		}
+
+		private void DismissPrompt_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.Tag is WatchPromptViewModel prompt)
+				ViewModel.Dismiss(prompt);
+		}
 	}
 }

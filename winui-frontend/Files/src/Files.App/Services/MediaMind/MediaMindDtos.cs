@@ -20,7 +20,25 @@ namespace Files.App.Services.MediaMind
 	public sealed record Library(
 		[property: JsonPropertyName("id")] string Id,
 		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("watched")] bool Watched = false);
+
+	public sealed record FolderRef(
+		[property: JsonPropertyName("id")] string Id,
+		[property: JsonPropertyName("path")] string Path,
 		[property: JsonPropertyName("name")] string Name);
+
+	// Whether new files in a folder are checked as they arrive (GET/PUT /v1/libraries/watch).
+	public sealed record WatchStatus(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("library_id")] string? LibraryId,
+		[property: JsonPropertyName("watched")] bool Watched,
+		[property: JsonPropertyName("covered_by")] FolderRef? CoveredBy,
+		[property: JsonPropertyName("watched_inside")] IReadOnlyList<FolderRef> WatchedInside);
+
+	public sealed record WatchBody(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("watched")] bool Watched);
 
 	public sealed record JobSnapshot(
 		[property: JsonPropertyName("id")] string Id,

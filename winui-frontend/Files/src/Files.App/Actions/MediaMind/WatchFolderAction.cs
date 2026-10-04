@@ -1,0 +1,87 @@
+// Copyright (c) Files Community
+// Licensed under the MIT License.
+
+using Files.App.Data.Contracts;
+using Files.App.Services.MediaMind;
+using Files.App.ViewModels.UserControls.MediaMind;
+
+namespace Files.App.Actions
+{
+	// MediaMind: watch the current folder and its subfolders, so new pictures and videos are
+	// checked as they arrive (docs/WATCHDOG_PLAN.md D1). Lit while the folder is watched, itself
+	// or as part of a watched folder above it. The result shows on the activity strip.
+	[GeneratedRichCommand]
+	sealed partial class WatchFolderAction : ObservableObject, IToggleAction
+	{
+		private readonly IContentPageContext _context;
+		private readonly IMediaMindEngineService _engine;
+		private WatchStatus? _status;
+		private int _version;
+
+		public string Label
+			=> Strings.MediaMind_WatchCommand.GetLocalizedResource();
+
+		public string Description
+			=> Strings.MediaMind_WatchCommandDescription.GetLocalizedResource();
+
+		public bool IsOn
+			=> _status != null && (_status.Watched || _status.CoveredBy != null);
+
+		public bool IsExecutable
+			=> _context.Folder != null && _status != null;
+
+		public WatchFolderAction()
+		{
+			_context = Ioc.Default.GetRequiredService<IContentPageContext>();
+			_engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+
+			_context.PropertyChanged += Context_PropertyChanged;
+			Utils.MediaMind.WatchedFolders.Changed += (_, _) => MainWindow.Instance.DispatcherQueue.TryEnqueue(() => _ = RefreshAsync());
+		}
+
+		public async Task ExecuteAsync(object? parameter = null)
+		{
+			var status = _status;
+			if (status == null)
+				return;
+			var strip = Ioc.Default.GetRequiredService<ScanActivityViewModel>();
+			if (status.CoveredBy != null && !status.Watched)
+			{
+				strip.ShowCovered(status);
+				OnPropertyChanged(nameof(IsOn));
+				return;
+			}
+			await strip.SetWatchAsync(status.Path, !status.Watched);
+			OnPropertyChanged(nameof(IsOn));
+		}
+
+		private async Task RefreshAsync()
+		{
+			var version = ++_version;
+			var folderPath = _context.Folder?.ItemPath;
+			WatchStatus? status = null;
+			if (!string.IsNullOrWhiteSpace(folderPath) && await _engine.EnsureStartedAsync(CancellationToken.None) && _engine.Api != null)
+			{
+				try
+				{
+					status = await _engine.Api.Libraries.WatchStatusAsync(Utils.MediaMind.MediaMindPaths.Canonical(folderPath));
+				}
+				// Engine busy or gone: the button stays disabled until the next folder change.
+				catch (Exception)
+				{
+				}
+			}
+			if (version != _version)
+				return;
+			_status = status;
+			OnPropertyChanged(nameof(IsOn));
+			OnPropertyChanged(nameof(IsExecutable));
+		}
+
+		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == nameof(IContentPageContext.Folder))
+				_ = RefreshAsync();
+		}
+	}
+}

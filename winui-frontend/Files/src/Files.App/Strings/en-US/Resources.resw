@@ -4886,10 +4886,10 @@
   </data>
   <data name="MediaMind_StopWatching" xml:space="preserve">
     <value>Stop watching</value>
-    <comment>Row action on the Watched folders page — removes the folder from the watched set (unregisters the library).</comment>
+    <comment>Row action on the Watched folders page — stops watching; the folder stays scanned.</comment>
   </data>
   <data name="MediaMind_NoWatchedFolders" xml:space="preserve">
-    <value>No folders watched yet. Add a folder to have MediaMind keep it organized.</value>
+    <value>No folders watched yet. Add Downloads or a phone-import folder, or press Watch in a folder's toolbar. New pictures and videos there are checked as they arrive.</value>
     <comment>Empty state on the Watched folders settings page.</comment>
   </data>
   <data name="MediaMind_SuggestedFolders" xml:space="preserve">
@@ -6105,5 +6105,53 @@
   </data>
   <data name="MediaMind_ActivityPartNoFaces" xml:space="preserve">
     <value>files with no faces</value>
+  </data>
+  <data name="MediaMind_WatchCommand" xml:space="preserve">
+    <value>Watch</value>
+  </data>
+  <data name="MediaMind_WatchCommandDescription" xml:space="preserve">
+    <value>Watch this folder and its subfolders: new pictures and videos are checked for copies and faces as they arrive</value>
+  </data>
+  <data name="MediaMind_WatchAsk" xml:space="preserve">
+    <value>Watch {0} for new pictures and videos? New files there and in its subfolders are checked for copies and faces as they arrive.</value>
+  </data>
+  <data name="MediaMind_WatchAskRestOne" xml:space="preserve">
+    <value>{0} is already watched. Watch the rest of {1} too?</value>
+  </data>
+  <data name="MediaMind_WatchAskRest" xml:space="preserve">
+    <value>{0} are already watched. Watch the rest of {1} too?</value>
+  </data>
+  <data name="MediaMind_WatchAllOf" xml:space="preserve">
+    <value>Watch all of {0}</value>
+  </data>
+  <data name="MediaMind_WatchNotNow" xml:space="preserve">
+    <value>Not now</value>
+  </data>
+  <data name="MediaMind_WatchWorking" xml:space="preserve">
+    <value>Watching {0}…</value>
+  </data>
+  <data name="MediaMind_WatchStarted" xml:space="preserve">
+    <value>Watching {0}. New pictures and videos there are checked as they arrive.</value>
+  </data>
+  <data name="MediaMind_WatchStopped" xml:space="preserve">
+    <value>Stopped watching {0}.</value>
+  </data>
+  <data name="MediaMind_WatchCovered" xml:space="preserve">
+    <value>{0} is watched as part of {1}. To stop, turn Watch off in {1} or in Settings, Watched folders.</value>
+  </data>
+  <data name="MediaMind_WatchFailed" xml:space="preserve">
+    <value>Couldn't watch {0}: {1}</value>
+  </data>
+  <data name="MediaMind_WatchStopFailed" xml:space="preserve">
+    <value>Couldn't stop watching {0}: {1}</value>
+  </data>
+  <data name="MediaMind_NamesAnd" xml:space="preserve">
+    <value>{0} and {1}</value>
+  </data>
+  <data name="MediaMind_NamesAndMore" xml:space="preserve">
+    <value>{0} and {1} more</value>
+  </data>
+  <data name="MediaMind_EngineUnavailable" xml:space="preserve">
+    <value>The MediaMind engine isn't running. Restart the app and try again.</value>
   </data>
 </root>

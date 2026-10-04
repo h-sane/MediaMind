@@ -23,6 +23,11 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public ObservableCollection<ScanJobRowViewModel> Rows { get; } = [];
 
+		// "Watch this folder?" after a scan, and what a watch change did (docs/WATCHDOG_PLAN.md D1).
+		public ObservableCollection<WatchPromptViewModel> Prompts { get; } = [];
+
+		private readonly HashSet<string> offeredJobs = [];
+
 		// Jobs a page is showing on its own activity card (TeachPage): not doubled here. The page
 		// removes its entry when the user leaves, and the strip takes the job over.
 		public static readonly ConcurrentDictionary<string, bool> ShownOnPage = new();
@@ -30,11 +35,12 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// True while any job is still running (not just finished and lingering on the strip).
 		public bool IsBusy => Rows.Any(r => !r.IsFinished);
 
-		public Visibility StripVisibility => Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+		public Visibility StripVisibility => Rows.Count > 0 || Prompts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		public ScanActivityViewModel(IMediaMindEngineService engine)
 		{
 			engine.JobUpdated += (_, job) => MainWindow.Instance.DispatcherQueue.TryEnqueue(() => OnJobUpdated(job));
+			Prompts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(StripVisibility));
 
 			timer = MainWindow.Instance.DispatcherQueue.CreateTimer();
 			timer.Interval = TimeSpan.FromSeconds(1);
@@ -44,6 +50,10 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		private void OnJobUpdated(JobSnapshot job)
 		{
+			// Every scan the user ran, wherever it was shown, ends with the offer to watch the folder.
+			if (job.State == "succeeded" && job.Type is "faces" or "dedupe" && job.TriggeredBy != "watcher" && offeredJobs.Add(job.Id))
+				_ = OfferWatchAsync(job.LibraryId);
+
 			var row = Rows.FirstOrDefault(r => r.JobId == job.Id);
 			if (ShownOnPage.ContainsKey(job.Id))
 			{
@@ -67,6 +77,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		private void Tick()
 		{
+			foreach (var prompt in Prompts.Where(p => DateTimeOffset.UtcNow > p.CloseAt).ToList())
+				Prompts.Remove(prompt);
+
 			foreach (var row in Rows.ToList())
 			{
 				row.Tick();
@@ -80,6 +93,69 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		{
 			Rows.Remove(row);
 			OnPropertyChanged(nameof(StripVisibility));
+		}
+
+		// Asked only for a folder nothing watches yet; names the subfolders already watched.
+		private async Task OfferWatchAsync(string libraryId)
+		{
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (engine.Api is null)
+					return;
+				var status = await engine.Api.Libraries.WatchStatusOfLibraryAsync(libraryId);
+				if (status.Watched || status.CoveredBy is not null || Prompts.Any(p => p.Path == status.Path))
+					return;
+				Prompts.Add(WatchPromptViewModel.Ask(status));
+			}
+			// Best-effort: the scan's own result is already on screen.
+			catch (Exception)
+			{
+			}
+		}
+
+		public async Task AnswerAsync(WatchPromptViewModel prompt, bool watch)
+		{
+			if (!watch)
+			{
+				Prompts.Remove(prompt);
+				return;
+			}
+			prompt.ShowBusy();
+			await SetWatchAsync(prompt.Path, true, prompt);
+		}
+
+		// The toolbar button: the result shows on the strip, where the scan prompts appear too.
+		public async Task SetWatchAsync(string path, bool watch, WatchPromptViewModel? prompt = null)
+		{
+			if (prompt is null)
+			{
+				foreach (var old in Prompts.Where(p => p.Path == path).ToList())
+					Prompts.Remove(old);
+				prompt = WatchPromptViewModel.Busy(path);
+				Prompts.Add(prompt);
+			}
+			try
+			{
+				var status = await Utils.MediaMind.WatchedFolders.SetAsync(path, watch);
+				prompt.ShowDone(status, watch);
+			}
+			catch (Exception ex)
+			{
+				prompt.ShowError(ex.Message);
+			}
+		}
+
+		public void Dismiss(WatchPromptViewModel prompt)
+			=> Prompts.Remove(prompt);
+
+		public void ShowCovered(WatchStatus status)
+		{
+			foreach (var old in Prompts.Where(p => p.Path == status.Path).ToList())
+				Prompts.Remove(old);
+			var prompt = WatchPromptViewModel.Busy(status.Path);
+			prompt.ShowDone(status, true);
+			Prompts.Add(prompt);
 		}
 
 		private static string JobTitle(string jobType) => jobType switch
@@ -415,6 +491,135 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			HeartbeatText = quiet >= 10 && last.Phase is "hashing" or "detecting" or "retrying"
 				? Utils.MediaMind.Counts.Format("MediaMind_ScanStillWorking".GetLocalizedResource(), (int)quiet)
 				: string.Empty;
+		}
+	}
+}
+
+namespace Files.App.ViewModels.UserControls.MediaMind
+{
+	// One line on the strip: the offer to watch a scanned folder, then what the answer did.
+	public sealed partial class WatchPromptViewModel : ObservableObject
+	{
+		private static readonly TimeSpan DoneLinger = TimeSpan.FromSeconds(8);
+
+		public string Path { get; }
+
+		private WatchPromptViewModel(string path)
+		{
+			Path = path;
+		}
+
+		private static string F(string key, params object?[] args)
+			=> Utils.MediaMind.Counts.Format(key.GetLocalizedResource(), args);
+
+		public static WatchPromptViewModel Ask(WatchStatus status)
+		{
+			var name = Utils.MediaMind.WatchedFolders.FolderName(status.Path);
+			var some = status.WatchedInside.Count > 0;
+			return new(status.Path)
+			{
+				Text = some
+					? F(status.WatchedInside.Count == 1 ? "MediaMind_WatchAskRestOne" : "MediaMind_WatchAskRest", Utils.MediaMind.WatchedFolders.NameList(status.WatchedInside), name)
+					: F("MediaMind_WatchAsk", name),
+				WatchText = some ? F("MediaMind_WatchAllOf", name) : F("MediaMind_Watch"),
+				IsAsking = true,
+			};
+		}
+
+		public static WatchPromptViewModel Busy(string path)
+		{
+			var prompt = new WatchPromptViewModel(path);
+			prompt.ShowBusy();
+			return prompt;
+		}
+
+		// Kept on screen while open: auto-closes only after a result.
+		public DateTimeOffset CloseAt { get; private set; } = DateTimeOffset.MaxValue;
+
+		private string text = string.Empty;
+		public string Text
+		{
+			get => text;
+			private set => SetProperty(ref text, value);
+		}
+
+		public string WatchText { get; private init; } = string.Empty;
+
+		private bool isAsking;
+		public bool IsAsking
+		{
+			get => isAsking;
+			private set
+			{
+				if (SetProperty(ref isAsking, value))
+				{
+					OnPropertyChanged(nameof(AskVisibility));
+					OnPropertyChanged(nameof(CloseVisibility));
+				}
+			}
+		}
+
+		private bool isBusy;
+		public bool IsBusy
+		{
+			get => isBusy;
+			private set
+			{
+				if (SetProperty(ref isBusy, value))
+				{
+					OnPropertyChanged(nameof(BusyVisibility));
+					OnPropertyChanged(nameof(CloseVisibility));
+					OnPropertyChanged(nameof(IconVisibility));
+				}
+			}
+		}
+
+		private bool isError;
+		public bool IsError
+		{
+			get => isError;
+			private set
+			{
+				if (SetProperty(ref isError, value))
+				{
+					OnPropertyChanged(nameof(ErrorVisibility));
+					OnPropertyChanged(nameof(IconVisibility));
+				}
+			}
+		}
+
+		public Visibility ErrorVisibility => IsError ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility IconVisibility => IsError || IsBusy ? Visibility.Collapsed : Visibility.Visible;
+
+		public Visibility AskVisibility => IsAsking ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility BusyVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility CloseVisibility => !IsAsking && !IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+		public void ShowBusy()
+		{
+			IsAsking = false;
+			IsBusy = true;
+			Text = F("MediaMind_WatchWorking", Utils.MediaMind.WatchedFolders.FolderName(Path));
+		}
+
+		public void ShowDone(WatchStatus status, bool watched)
+		{
+			var name = Utils.MediaMind.WatchedFolders.FolderName(status.Path);
+			IsBusy = false;
+			Text = !watched ? F("MediaMind_WatchStopped", name)
+				: status.CoveredBy is not null && !status.Watched ? F("MediaMind_WatchCovered", name, status.CoveredBy.Name)
+				: F("MediaMind_WatchStarted", name);
+			CloseAt = DateTimeOffset.UtcNow + DoneLinger;
+		}
+
+		public void ShowError(string message)
+		{
+			IsBusy = false;
+			IsError = true;
+			Text = F("MediaMind_WatchFailed", Utils.MediaMind.WatchedFolders.FolderName(Path), message);
 		}
 	}
 }
