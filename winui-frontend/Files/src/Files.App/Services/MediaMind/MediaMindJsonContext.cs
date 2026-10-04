@@ -170,6 +170,9 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(PeoplePinBody))]
 	[JsonSerializable(typeof(PeopleKeysBody))]
 	[JsonSerializable(typeof(PeopleCollectionNameBody))]
+	[JsonSerializable(typeof(Inbox))]
+	[JsonSerializable(typeof(InboxNameBody))]
+	[JsonSerializable(typeof(InboxActionResult))]
 	[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
 	internal sealed partial class MediaMindJsonContext : JsonSerializerContext
 	{

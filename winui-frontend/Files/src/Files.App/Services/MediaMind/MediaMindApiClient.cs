@@ -59,6 +59,7 @@ namespace Files.App.Services.MediaMind
 			PeopleView = new(this);
 			Unprocessed = new(this);
 			Teach = new(this);
+			Inbox = new(this);
 		}
 
 		public Task<Health> HealthAsync(CancellationToken ct = default)
@@ -83,6 +84,7 @@ namespace Files.App.Services.MediaMind
 		public PeopleViewApi PeopleView { get; }
 		public UnprocessedApi Unprocessed { get; }
 		public TeachApi Teach { get; }
+		public InboxApi Inbox { get; }
 
 		// -------------------------------------------------------------------
 		// Core request plumbing
@@ -575,6 +577,35 @@ namespace Files.App.Services.MediaMind
 		// -------------------------------------------------------------------
 		// api.duplicateFlags
 		// -------------------------------------------------------------------
+
+		// -------------------------------------------------------------------
+		// api.inbox — what the watched folders picked up (docs/WATCHDOG_PLAN.md §8)
+		// -------------------------------------------------------------------
+
+		public sealed class InboxApi(MediaMindApiClient c)
+		{
+			public Task<Inbox> GetAsync(CancellationToken ct = default)
+				=> c.GetAsync("/v1/inbox", MediaMindJsonContext.Default.Inbox, ct);
+
+			public Task<InboxActionResult> UndoFiledAsync(long id, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/filed/{id}/undo", MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			public Task<InboxActionResult> DismissFiledAsync(long id, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/filed/{id}/dismiss", MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			public Task<InboxActionResult> KeepCopyAsync(long id, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/copies/{id}/keep", MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			// Sends the arrived copy to the Recycle Bin. The caller asks the user first.
+			public Task<InboxActionResult> RemoveCopyAsync(long id, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/copies/{id}/remove", MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			public Task<InboxActionResult> NameUnknownGroupAsync(long id, string name, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/unknown-groups/{id}/name", new InboxNameBody(name), MediaMindJsonContext.Default.InboxNameBody, MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			public Task<InboxActionResult> DismissUnknownGroupAsync(long id, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/unknown-groups/{id}/dismiss", MediaMindJsonContext.Default.InboxActionResult, ct);
+		}
 
 		// -------------------------------------------------------------------
 		// api.unprocessed: files a scan could not process, and hand labels

@@ -962,4 +962,58 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("target_keys")] IReadOnlyList<string> TargetKeys);
 
 	public sealed record PeopleCollectionNameBody([property: JsonPropertyName("name")] string Name);
+
+	// Inbox (docs/WATCHDOG_PLAN.md §8): everything the watched folders picked up.
+	public sealed record Inbox(
+		[property: JsonPropertyName("watching")] InboxWatching Watching,
+		[property: JsonPropertyName("filed")] IReadOnlyList<InboxFiled> Filed,
+		[property: JsonPropertyName("unknown_groups")] IReadOnlyList<InboxUnknownGroup> UnknownGroups,
+		[property: JsonPropertyName("copies")] IReadOnlyList<InboxCopy> Copies,
+		[property: JsonPropertyName("group_pictures")] IReadOnlyList<InboxGroupPictures> GroupPictures);
+
+	public sealed record InboxWatching(
+		[property: JsonPropertyName("count")] int Count,
+		[property: JsonPropertyName("names")] IReadOnlyList<string> Names);
+
+	public sealed record InboxFiled(
+		[property: JsonPropertyName("id")] long Id,
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("person_names")] IReadOnlyList<string> PersonNames,
+		[property: JsonPropertyName("dest_folder")] string DestFolder,
+		[property: JsonPropertyName("count")] int Count,
+		[property: JsonPropertyName("sample_paths")] IReadOnlyList<string> SamplePaths,
+		[property: JsonPropertyName("at")] double At,
+		[property: JsonPropertyName("can_undo")] bool CanUndo);
+
+	public sealed record InboxFaceRef(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("face_id")] long FaceId);
+
+	public sealed record InboxUnknownGroup(
+		[property: JsonPropertyName("id")] long Id,
+		[property: JsonPropertyName("file_count")] int FileCount,
+		[property: JsonPropertyName("faces")] IReadOnlyList<InboxFaceRef> Faces,
+		[property: JsonPropertyName("at")] double At);
+
+	public sealed record InboxCopy(
+		[property: JsonPropertyName("id")] long Id,
+		[property: JsonPropertyName("kind")] string Kind,
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("other_path")] string OtherPath,
+		[property: JsonPropertyName("other_library_id")] string? OtherLibraryId,
+		[property: JsonPropertyName("other_folder")] string OtherFolder,
+		[property: JsonPropertyName("at")] double At);
+
+	public sealed record InboxGroupPictures(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("library_name")] string LibraryName,
+		[property: JsonPropertyName("count")] int Count);
+
+	public sealed record InboxNameBody([property: JsonPropertyName("name")] string Name);
+
+	public sealed record InboxActionResult(
+		[property: JsonPropertyName("status")] string Status,
+		[property: JsonPropertyName("job_id")] string? JobId = null,
+		[property: JsonPropertyName("detail")] string? Detail = null);
 }

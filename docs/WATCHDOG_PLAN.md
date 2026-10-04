@@ -1,7 +1,8 @@
 # Watched folders ("watchdog") and the Suggestions panel — plan
 
 Status: plan, 2026-10-04 (session 104); the maintainer's answers folded in the same day (session 105).
-**W1 (explicit watched folders) is built.** Everything else is not built yet unless a section says so.
+**W1 (explicit watched folders) is built.** W2-W8 were built together in session 106 against the
+contract in §8; see that session's handoff for what was verified.
 Read with `docs/PEOPLE_FOLDERS_AUTOFILE_PLAN.md` (filing into people's folders) and ADR-0009
 (the watcher).
 
@@ -211,3 +212,49 @@ Each phase ends with its tests green and a build; W6-W9 need the running app.
 - Whether start-at-sign-in is on by default (plan: on, with a setting).
 - Whether "File new pictures into people's folders" should be on by default for Downloads (plan: off).
 - Which folders the one-tap suggestions offer.
+
+## 8. Build contract (session 106)
+
+W2-W8 were built in parallel by several implementers; this section is the contract they share.
+
+### Backend: the arrival batch
+
+`IngestWorker.on_batch_done(library_id, paths)` (`api/app.py`) runs the D2 steps after ingest as
+one job, type **`arrivals`**, `triggered_by="watcher"`, on the watched library. Its `result`:
+
+| key | meaning |
+|---|---|
+| `folder` | the watched folder's display name |
+| `new` | files in the batch |
+| `filed`, `filed_to` | files moved to people's folders, and those people's names |
+| `questions` | not-sure matches waiting in Suggestions |
+| `copies`, `exact_copies` | arrivals that already exist; up to 5 `{id, path, other_path, other_folder}` exact ones (absolute paths) for notifications |
+| `unknown_groups` | new "who is this?" groups created by this batch |
+| `group_pictures` | group pictures waiting for a folder answer |
+
+New tables in `global_people.sqlite3`: `fingerprints` (D3), `arrival_copies`, the example cache
+(D5), `unknown_faces` / `unknown_groups` (D4), and `inbox_dismissed` (dismissed filed batches).
+
+### Backend: the inbox API (`api/routes/inbox.py`)
+
+- `GET /v1/inbox` → `{watching: {count, names[≤3]}, filed: [{id, library_id, person_names, dest_folder, count, sample_paths[≤6], at, can_undo}], unknown_groups: [{id, file_count, faces: [{library_id, face_id}] (≤12), at}], copies: [{id, kind: "exact"|"lookalike", library_id, path, other_path, other_library_id, other_folder, at}], group_pictures: [{library_id, library_name, count}]}`. Paths are absolute. Filed batches older than 7 days or dismissed are left out; resolved copies and named or dismissed groups are left out.
+- `POST /v1/inbox/filed/{id}/undo` and `/dismiss`; `POST /v1/inbox/copies/{id}/keep` and `/remove` (Recycle Bin, only after the app asked); `POST /v1/inbox/unknown-groups/{id}/name {name}` and `/dismiss` ("Not someone I know": those faces never come back). All answer `{status, job_id?, detail?}`.
+- "Is this Kestrel?" questions keep their existing route: `GET /v1/libraries/{id}/pending?arrived=true`.
+
+The C# side of this contract is `MediaMindApiClient.Inbox` and the `Inbox*` records in
+`MediaMindDtos.cs`.
+
+### Frontend
+
+- **W6:** start at sign-in on by default (MSIX `StartupTask`), launched hidden; closing the window
+  keeps MediaMind and its engine running in the tray (Files' `LeaveAppRunning` and tray icon,
+  defaulted on); the engine starts on a hidden start too. Settings → Watched folders has the
+  switches.
+- **W7:** on an `arrivals` job: one Windows notification per exact copy (Review opens a small
+  quick-action window: both pictures, Remove this copy (asks first), Keep both, Open folder) and
+  at most one summary notification per 3 minutes for the rest (opens Suggestions). Each kind can
+  be turned off in Settings → Watched folders. The tray menu opens a compact Suggestions window
+  (D12) and its tooltip shows the count waiting.
+- **W8:** the Suggestions panel shows §5's sections in order, each hidden when empty, with §5's
+  empty state; the activity strip shows one summary line per `arrivals` job ("Downloads: 4 new —
+  2 filed to Kestrel, 1 needs an answer, 1 copy") naming Suggestions when something waits there.
