@@ -32,6 +32,9 @@ class Library:
     id: str
     path: str
     name: str
+    # New files here (and in every subfolder) are checked as they arrive. Off for folders that
+    # were only scanned; the user turns it on (docs/WATCHDOG_PLAN.md D1).
+    watched: bool = False
 
     @property
     def root(self) -> Path:
@@ -97,6 +100,29 @@ class LibraryRegistry:
         self._libraries[lib.id] = lib
         self._save()
         return lib
+
+    def set_watched(self, library_id: str, watched: bool) -> Library | None:
+        lib = self._libraries.get(library_id)
+        if lib is not None and lib.watched != watched:
+            lib.watched = watched
+            self._save()
+        return lib
+
+    def find(self, path: Path) -> Library | None:
+        """The library registered at exactly this folder (no filesystem access)."""
+        return next((lib for lib in self._libraries.values() if lib.root == path), None)
+
+    def watched_above(self, path: Path) -> Library | None:
+        """The nearest watched library that contains `path` (not `path` itself)."""
+        above = [lib for lib in self._libraries.values()
+                 if lib.watched and lib.root != path and path.is_relative_to(lib.root)]
+        return max(above, key=lambda lib: len(lib.root.parts), default=None)
+
+    def watched_below(self, path: Path) -> list[Library]:
+        """Watched libraries inside `path` (not `path` itself), by name."""
+        return sorted((lib for lib in self._libraries.values()
+                       if lib.watched and lib.root != path and lib.root.is_relative_to(path)),
+                      key=lambda lib: lib.name.lower())
 
     def remove(self, library_id: str) -> bool:
         """Unregister only. Never touches the folder or its contents."""

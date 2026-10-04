@@ -1,6 +1,8 @@
 """Phase 8 (poll) + Phase 2/V4 (real FS events) — filesystem watcher / auto-ingest.
 
-Watches every registered library and, when its set of media files changes
+Watches the libraries the user marked as watched (`Library.watched`; a watched folder covers
+its subfolders, so a watched library inside another watched one gets no watch of its own) and,
+when its set of media files changes
 (new/modified), fires a callback with the *delta* of changed paths so the app
 can incrementally ingest just those files (`core.ingest_worker.IngestWorker`)
 instead of re-running a whole-folder scan.
@@ -49,7 +51,7 @@ from mediamind.core.scanner import MEDIA_KINDS, is_noise_dir, kind_of, scan_fold
 
 logger = logging.getLogger("mediamind.watcher")
 
-DEFAULT_INTERVAL_SECONDS = 8.0  # poll-fallback cadence
+DEFAULT_INTERVAL_SECONDS = 60.0  # poll-fallback cadence: each poll re-lists the whole folder
 _NATIVE_DEBOUNCE_SECONDS = 1.5  # settle window for native FS events
 _NATIVE_FLUSH_TICK_SECONDS = 1.0  # how often the debounce buffer is checked
 
@@ -64,7 +66,7 @@ class _WatchdogHandler(FileSystemEventHandler):
         self._lib = lib
 
     def _record(self, raw_path: str, is_directory: bool) -> None:
-        if is_directory or not self._watcher._enabled():
+        if is_directory:
             return
         path = Path(raw_path)
         if LIBRARY_DATA_DIRNAME in path.parts or any(is_noise_dir(part) for part in path.parts):
@@ -141,14 +143,12 @@ class LibraryWatcher:
         registry: LibraryRegistry,
         on_change: Callable[[Library, list[str]], None],
         *,
-        enabled: Callable[[], bool],
         mode: Callable[[], str] = lambda: "libraries",
         on_discovery: Callable[[str], None] = lambda folder: None,
         interval: float = DEFAULT_INTERVAL_SECONDS,
     ) -> None:
         self._registry = registry
         self._on_change = on_change
-        self._enabled = enabled
         self._mode = mode
         self._on_discovery = on_discovery
         self._interval = interval
@@ -164,6 +164,7 @@ class LibraryWatcher:
         self._observer: Observer | None = None
         self._attempted_native: set[str] = set()
         self._native_roots: set[str] = set()
+        self._lib_watches: dict[str, object] = {}  # lib_id -> ObservedWatch, for unscheduling
         # Libraries whose native watch could not be scheduled while reachable: polled instead.
         self._poll_roots: set[str] = set()
         self._reported_unreachable: set[str] = set()
@@ -199,21 +200,26 @@ class LibraryWatcher:
     # Native-event scheduling
     # ------------------------------------------------------------------
 
+    def _watched(self) -> list[Library]:
+        """Watched libraries that need a watch of their own: not inside another watched one."""
+        return [lib for lib in self._registry.list()
+                if lib.watched and self._registry.watched_above(lib.root) is None]
+
     def _ensure_watches(self) -> None:
-        # Registered-library watches are scheduled unconditionally (parity
-        # with pre-V3 behavior: `_ensure_watches` never gated scheduling on
-        # the enabled flag — only event *delivery* in `_record`/`poll_once`/
-        # `_flush_native` is gated). Tier-3 drive watches are the new,
-        # mode-gated behavior.
         live_ids = set()
-        for lib in self._registry.list():
+        for lib in self._watched():
             live_ids.add(lib.id)
             if lib.id in self._attempted_native:
                 continue
             if self._schedule_native(lib):
                 self._attempted_native.add(lib.id)
-        gone = self._native_roots - live_ids
-        for lib_id in gone | (self._poll_roots - live_ids):
+        for lib_id in (self._attempted_native | self._native_roots | self._poll_roots) - live_ids:
+            watch = self._lib_watches.pop(lib_id, None)
+            if watch is not None and self._observer is not None:
+                try:
+                    self._observer.unschedule(watch)
+                except Exception:
+                    pass
             self._native_roots.discard(lib_id)
             self._poll_roots.discard(lib_id)
             self._attempted_native.discard(lib_id)
@@ -275,7 +281,7 @@ class LibraryWatcher:
             return False
         self._reported_unreachable.discard(lib.id)
         try:
-            self._observer.schedule(_WatchdogHandler(self, lib), str(lib.root), recursive=True)
+            self._lib_watches[lib.id] = self._observer.schedule(_WatchdogHandler(self, lib), str(lib.root), recursive=True)
             self._native_roots.add(lib.id)
         except Exception:
             logger.warning("watcher: native events unavailable for %s — falling back to polling", lib.path)
@@ -298,10 +304,10 @@ class LibraryWatcher:
                     self._native_dirty.pop(lib_id, None)
                 if settled:
                     ready[lib_id] = settled
-        if ready and self._enabled():
+        if ready:
             for lib_id, paths in ready.items():
                 lib = self._registry.get(lib_id)
-                if lib is not None:
+                if lib is not None and lib.watched:
                     self._on_change(lib, paths)
 
         self._flush_discovery()
@@ -329,7 +335,7 @@ class LibraryWatcher:
         return snap
 
     def poll_once(self) -> list[Library]:
-        """One detection pass over every library that isn't natively watched
+        """One detection pass over every watched library that isn't natively watched
         (or hasn't attempted native scheduling — e.g. driven directly in
         tests without `start()`). Returns the libraries whose media set
         changed and has now settled (debounced) — ready to re-scan. Pure of
@@ -337,7 +343,7 @@ class LibraryWatcher:
         driven deterministically in tests."""
         fired: list[Library] = []
         live_ids = set()
-        for lib in self._registry.list():
+        for lib in self._watched():
             live_ids.add(lib.id)
             if lib.id in self._native_roots:
                 continue  # natively watched — polling it too would be redundant work
@@ -366,7 +372,7 @@ class LibraryWatcher:
                     self._pending[lib.id] = snap  # still moving; wait one more poll
             else:
                 self._pending.pop(lib.id, None)
-        # Drop state for libraries that were unregistered.
+        # Drop state for libraries that were unregistered or are no longer watched.
         for gone in [i for i in self._snapshots if i not in live_ids]:
             self._snapshots.pop(gone, None)
             self._pending.pop(gone, None)
@@ -385,11 +391,10 @@ class LibraryWatcher:
                 now = time.monotonic()
                 if now >= next_poll:
                     next_poll = now + self._interval
-                    if self._enabled():
-                        for lib in self.poll_once():
-                            paths = self._last_delta.get(lib.id, [])
-                            logger.info("watcher: %s changed (%d files) — auto-ingesting", lib.path, len(paths))
-                            self._on_change(lib, paths)
+                    for lib in self.poll_once():
+                        paths = self._last_delta.get(lib.id, [])
+                        logger.info("watcher: %s changed (%d files) — auto-ingesting", lib.path, len(paths))
+                        self._on_change(lib, paths)
                 self._flush_native()
             except Exception:
                 logger.exception("watcher: loop failed")

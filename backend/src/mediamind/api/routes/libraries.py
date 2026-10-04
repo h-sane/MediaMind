@@ -22,6 +22,27 @@ class LibraryOut(BaseModel):
     id: str
     path: str
     name: str
+    watched: bool = False
+
+
+class FolderRef(BaseModel):
+    id: str
+    path: str
+    name: str
+
+
+class WatchStatusOut(BaseModel):
+    """Whether new files in a folder are checked as they arrive (docs/WATCHDOG_PLAN.md D1)."""
+    path: str
+    library_id: str | None
+    watched: bool  # this folder itself is marked
+    covered_by: FolderRef | None  # a watched folder above it already covers it
+    watched_inside: list[FolderRef]  # watched folders inside it
+
+
+class WatchIn(BaseModel):
+    path: str
+    watched: bool
 
 
 @router.get("/libraries", response_model=list[LibraryOut])
@@ -44,6 +65,53 @@ def add_library(body: LibraryIn, request: Request):
         if elapsed > 2.0:
             logger.warning("POST /v1/libraries took %.1fs for %s", elapsed, body.path)
     return LibraryOut(**lib.__dict__)
+
+
+def _ref(lib) -> FolderRef:
+    return FolderRef(id=lib.id, path=lib.path, name=lib.name)
+
+
+def _watch_status(registry, path: Path) -> WatchStatusOut:
+    lib = registry.find(path)
+    above = registry.watched_above(path)
+    return WatchStatusOut(
+        path=str(path),
+        library_id=lib.id if lib else None,
+        watched=bool(lib and lib.watched),
+        covered_by=_ref(above) if above else None,
+        watched_inside=[_ref(x) for x in registry.watched_below(path)],
+    )
+
+
+@router.get("/libraries/watch", response_model=WatchStatusOut)
+def watch_status(request: Request, path: str | None = None, library_id: str | None = None):
+    """By folder path (the folder view) or by library id (a scan that just finished)."""
+    registry = request.app.state.registry
+    if library_id is not None:
+        lib = registry.get(library_id)
+        if lib is None:
+            raise HTTPException(status_code=404, detail="Unknown library")
+        return _watch_status(registry, lib.root)
+    if not path:
+        raise HTTPException(status_code=422, detail="path or library_id is required")
+    return _watch_status(registry, Path(path))
+
+
+@router.put("/libraries/watch", response_model=WatchStatusOut)
+def set_watch(body: WatchIn, request: Request):
+    """Turn watching on (registering the folder if it never was) or off. Off only unmarks the
+    folder; it stays registered with everything it knows."""
+    registry = request.app.state.registry
+    lib = registry.find(Path(body.path))
+    if lib is None and body.watched:
+        try:
+            lib = registry.add(Path(body.path))
+        except NotADirectoryError as e:
+            raise HTTPException(status_code=400, detail=f"Not a folder: {e}")
+    if lib is not None:
+        registry.set_watched(lib.id, body.watched)
+        logger.info("watch %s: %s", "on" if body.watched else "off", lib.path)
+    return _watch_status(registry, lib.root if lib else Path(body.path))
 
 
 @router.delete("/libraries/{library_id}", status_code=204)

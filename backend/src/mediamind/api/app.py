@@ -68,7 +68,7 @@ async def _lifespan(app: FastAPI):
         app.state.providers = ProviderManager(models_dir())
 
     # Performance & Ingest V4: always-on incremental ingest. Idle (no walking,
-    # no model loaded) unless the user has opted in via the auto-scan setting.
+    # no model loaded) unless the user has marked a folder as watched.
     # LibraryWatcher (native FS events, poll fallback) reports just the
     # changed paths; IngestWorker processes only those paths through the
     # shared per-file pipeline (core/ingest.py) instead of re-running a
@@ -144,7 +144,6 @@ async def _lifespan(app: FastAPI):
         app.state.job_manager,
         provider_factory=(lambda: pm.create(_default_entry.id)) if _default_entry else None,
         provider_id=_default_entry.id if _default_entry else None,
-        enabled=lambda: app.state.settings.auto_scan_enabled,
         on_batch_done=_sort_by_named_examples,
     )
     app.state.ingest_worker.start()
@@ -169,7 +168,6 @@ async def _lifespan(app: FastAPI):
     app.state.watcher = LibraryWatcher(
         app.state.registry,
         _on_watcher_change,
-        enabled=lambda: app.state.settings.auto_scan_enabled,
         mode=lambda: app.state.settings.auto_scan_mode,
         on_discovery=_on_discovery,
     )

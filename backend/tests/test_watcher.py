@@ -19,9 +19,10 @@ from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.watcher import LibraryWatcher, Observer, _DiscoveryHandler
 
 
-def _registry(tmp_path: Path) -> LibraryRegistry:
+def _registry(tmp_path: Path, watched: bool = True) -> LibraryRegistry:
     reg = LibraryRegistry(registry_path=tmp_path / "libraries.json")
-    reg.add(tmp_path / "lib")
+    lib = reg.add(tmp_path / "lib")
+    reg.set_watched(lib.id, watched)
     return reg
 
 
@@ -31,7 +32,7 @@ def test_baseline_then_debounced_fire(tmp_path: Path) -> None:
     (lib_dir / "a.jpg").write_bytes(b"x")
 
     reg = _registry(tmp_path)
-    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, enabled=lambda: True)
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None)
 
     # First poll only baselines the pre-existing file — nothing is "new".
     assert w.poll_once() == []
@@ -54,7 +55,7 @@ def test_non_media_change_does_not_fire(tmp_path: Path) -> None:
     lib_dir = tmp_path / "lib"
     lib_dir.mkdir()
     reg = _registry(tmp_path)
-    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, enabled=lambda: True)
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None)
     assert w.poll_once() == []
 
     (lib_dir / "notes.txt").write_text("hi")
@@ -74,7 +75,7 @@ def test_native_schedule_failure_falls_back_to_poll(tmp_path: Path, monkeypatch)
     reg = _registry(tmp_path)
     lib_id = reg.list()[0].id
     fired: list[tuple[str, list[str]]] = []
-    w = LibraryWatcher(reg, on_change=lambda lib, paths: fired.append((lib.id, paths)), enabled=lambda: True)
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: fired.append((lib.id, paths)))
     w._observer = Observer()  # no .start() — no real thread, keeps this deterministic
 
     w._ensure_watches()
@@ -94,7 +95,7 @@ def test_native_flush_debounces_before_delivering(tmp_path: Path) -> None:
     reg = _registry(tmp_path)
     lib = reg.list()[0]
     fired: list[tuple[str, list[str]]] = []
-    w = LibraryWatcher(reg, on_change=lambda l, paths: fired.append((l.id, paths)), enabled=lambda: True)
+    w = LibraryWatcher(reg, on_change=lambda l, paths: fired.append((l.id, paths)))
 
     changed_path = str(lib_dir / "new.jpg")
     w._mark_dirty(lib.id, changed_path)
@@ -108,17 +109,16 @@ def test_native_flush_debounces_before_delivering(tmp_path: Path) -> None:
     assert fired == [(lib.id, [changed_path])]
 
 
-def test_native_flush_drops_silently_when_disabled(tmp_path: Path) -> None:
+def test_native_flush_drops_events_of_a_folder_no_longer_watched(tmp_path: Path) -> None:
     (tmp_path / "lib").mkdir()
     reg = _registry(tmp_path)
     lib = reg.list()[0]
     fired: list[tuple[str, list[str]]] = []
-    w = LibraryWatcher(reg, on_change=lambda l, paths: fired.append((l.id, paths)), enabled=lambda: False)
+    w = LibraryWatcher(reg, on_change=lambda l, paths: fired.append((l.id, paths)))
 
     changed_path = str(tmp_path / "lib" / "new.jpg")
-    w._mark_dirty(lib.id, changed_path)  # _mark_dirty itself isn't reached in
-    # production while disabled (the handler checks `enabled()` first) — this
-    # exercises _flush_native's own gate directly.
+    w._mark_dirty(lib.id, changed_path)
+    reg.set_watched(lib.id, False)  # turned off while the event waited out its debounce
     with w._native_lock:
         w._native_dirty[lib.id][changed_path] = time.monotonic() - 10
     w._flush_native()
@@ -150,26 +150,57 @@ class _FakeObserver:
         self.scheduled = [(p, t) for p, t in self.scheduled if t != watch]
 
 
-def test_mode_off_schedules_no_registered_library_watches_gate_is_on_delivery(tmp_path: Path) -> None:
-    """`_ensure_watches` has never gated *scheduling* of registered-library
-    watches on the enabled flag — only event delivery (`_record`/`poll_once`/
-    `_flush_native`) is gated. That parity is preserved: mode "off" still
-    schedules the registered library's native watch, it just never fires."""
+def test_only_watched_folders_are_watched(tmp_path: Path) -> None:
+    """2026-10-04 (WATCHDOG_PLAN D1): a folder that was only scanned is not watched; 127
+    recursive watches, 52 on the vault, were the cost of watching every scanned folder."""
     (tmp_path / "lib").mkdir()
-    reg = _registry(tmp_path)
-    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, enabled=lambda: False, mode=lambda: "off")
+    reg = _registry(tmp_path, watched=False)
+    lib = reg.list()[0]
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, mode=lambda: "off")
     w._observer = _FakeObserver()
     w._ensure_watches()
-    lib_id = reg.list()[0].id
-    assert lib_id in w._native_roots  # registered-library watch scheduled regardless of mode
-    assert w._drive_watches == {}  # but no drive-root watches in "off"
+    assert w._observer.scheduled == []
+    assert w._drive_watches == {}
+
+    reg.set_watched(lib.id, True)
+    w._ensure_watches()
+    assert [p for p, _ in w._observer.scheduled] == [str(lib.root)]
+
+    reg.set_watched(lib.id, False)  # Stop watching: the OS watch is removed, not just muted
+    w._ensure_watches()
+    assert w._observer.scheduled == []
+    assert lib.id not in w._native_roots
+
+
+def test_a_watched_folder_inside_a_watched_folder_gets_no_second_watch(tmp_path: Path) -> None:
+    (tmp_path / "lib" / "sub").mkdir(parents=True)
+    reg = _registry(tmp_path)
+    parent = reg.list()[0]
+    child = reg.add(tmp_path / "lib" / "sub")
+    reg.set_watched(child.id, True)
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None)
+    w._observer = _FakeObserver()
+    w._ensure_watches()
+    assert [p for p, _ in w._observer.scheduled] == [str(parent.root)]  # the parent's watch covers sub
+
+    reg.set_watched(parent.id, False)  # the child keeps its own mark and is watched on its own
+    w._ensure_watches()
+    assert [p for p, _ in w._observer.scheduled] == [str(child.root)]
+
+
+def test_unwatched_folder_is_never_polled(tmp_path: Path) -> None:
+    (tmp_path / "lib").mkdir()
+    reg = _registry(tmp_path, watched=False)
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None)
+    w.poll_once()
+    assert w._snapshots == {}
 
 
 def test_mode_system_schedules_drive_root_watches(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr("mediamind.core.watcher.fixed_drive_roots", lambda: ["C:\\", "D:\\"])
     (tmp_path / "lib").mkdir()
     reg = _registry(tmp_path)
-    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, enabled=lambda: True, mode=lambda: "system")
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, mode=lambda: "system")
     w._observer = _FakeObserver()
     w._ensure_watches()
     assert set(w._drive_watches.keys()) == {"C:\\", "D:\\"}
@@ -182,7 +213,7 @@ def test_mode_change_away_from_system_unschedules_drive_watches(tmp_path: Path, 
     current_mode = "system"
     (tmp_path / "lib").mkdir()
     reg = _registry(tmp_path)
-    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, enabled=lambda: True, mode=lambda: current_mode)
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, mode=lambda: current_mode)
     w._observer = _FakeObserver()
     w._ensure_watches()
     assert "C:\\" in w._drive_watches
@@ -196,7 +227,7 @@ def test_mode_change_away_from_system_unschedules_drive_watches(tmp_path: Path, 
 def test_discovery_handler_rejects_extra_tier3_exclusions(tmp_path: Path) -> None:
     (tmp_path / "lib").mkdir()
     reg = _registry(tmp_path)
-    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, enabled=lambda: True, mode=lambda: "system")
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, mode=lambda: "system")
     handler = _DiscoveryHandler(w)
 
     noisy = tmp_path / "Users" / "me" / "AppData" / "Local" / "Temp" / "photo.jpg"
@@ -211,7 +242,6 @@ def test_discovery_handler_skips_paths_under_registered_library(tmp_path: Path) 
     w = LibraryWatcher(
         reg,
         on_change=lambda lib, paths: None,
-        enabled=lambda: True,
         mode=lambda: "system",
         on_discovery=lambda folder: fired.append(folder),
     )
@@ -245,7 +275,7 @@ def test_a_root_busy_at_first_is_watched_natively_once_it_answers_never_re_walke
     (tmp_path / "lib" / "a.jpg").write_bytes(b"x")
     reg = _registry(tmp_path)
     lib = reg.list()[0]
-    w = LibraryWatcher(reg, on_change=lambda lib, paths: None, enabled=lambda: True)
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None)
     w._observer = _FakeObserver()
 
     reachability._cache[str(lib.root)] = (time.monotonic(), False)  # the timed-out probe

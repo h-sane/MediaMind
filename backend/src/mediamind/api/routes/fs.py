@@ -663,27 +663,34 @@ class DiscoveryFolderIn(BaseModel):
 
 @router.get("/discovery/suggestions", response_model=list[DiscoverySuggestionOut])
 def discovery_suggestions(request: Request) -> list[DiscoverySuggestionOut]:
-    # Nothing to suggest when the user has opted out of auto-scan entirely.
-    if request.app.state.settings.auto_scan_mode == "off":
-        return []
+    registry = request.app.state.registry
     conn = discovery.connect(discovery_db_path())
     try:
-        # Proactive known inboxes (ADR-0009) in any on-mode; whole-drive tally
-        # rows only exist in "system" mode. Inbox wins on folder collisions.
+        # Proactive known inboxes (ADR-0009) always; whole-drive tally rows only
+        # exist in "system" mode. Inbox wins on folder collisions. A folder that
+        # is already watched (itself or through a parent) is not suggested.
         rows = discovery.list_inbox_suggestions(conn)
         seen = {r["folder"] for r in rows}
         rows += [r for r in discovery.list_suggestions(conn) if r["folder"] not in seen]
-        return [DiscoverySuggestionOut(**row) for row in rows]
+        return [DiscoverySuggestionOut(**row) for row in rows if not _is_watched(registry, Path(row["folder"]))]
     finally:
         conn.close()
 
 
+def _is_watched(registry, folder: Path) -> bool:
+    lib = registry.find(folder)
+    return bool(lib and lib.watched) or registry.watched_above(folder) is not None
+
+
 @router.post("/discovery/register", response_model=LibraryOut, status_code=201)
 def discovery_register(body: DiscoveryFolderIn, request: Request) -> LibraryOut:
+    """The Watch button on a suggested folder: registers it and watches it."""
+    registry = request.app.state.registry
     try:
-        lib = request.app.state.registry.add(Path(body.folder))
+        lib = registry.add(Path(body.folder))
     except NotADirectoryError as e:
         raise HTTPException(status_code=400, detail=f"Not a folder: {e}")
+    registry.set_watched(lib.id, True)
     conn = discovery.connect(discovery_db_path())
     try:
         discovery.mark_registered(conn, body.folder)
