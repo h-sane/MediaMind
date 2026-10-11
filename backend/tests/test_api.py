@@ -60,3 +60,18 @@ def test_add_nonexistent_folder_rejected(client: TestClient, tmp_path: Path):
 
 def test_remove_unknown_library_404(client: TestClient):
     assert client.delete("/v1/libraries/doesnotexist").status_code == 404
+
+
+def test_a_drive_that_drops_mid_request_is_out_of_reach_not_a_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path))
+    app = create_app()
+
+    @app.get("/v1/test-drive/{code}")
+    def boom(code: int):
+        err = OSError("I/O device error")
+        err.winerror = code
+        raise err
+
+    with TestClient(app, raise_server_exceptions=False) as c:
+        assert c.get("/v1/test-drive/1117").status_code == 409
+        assert c.get("/v1/test-drive/5").status_code == 500   # access denied is still a bug to see

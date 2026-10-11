@@ -254,6 +254,18 @@ def create_app(
     async def folder_not_responding_handler(request: Request, exc: FolderNotResponding) -> JSONResponse:
         return JSONResponse(status_code=409, content={"detail": str(exc)})
 
+    # A network drive or vault that drops mid-request: out of reach for now, not a bug. Windows
+    # error codes: 53/67 path or name not found, 59 network error, 64 name deleted, 121 timeout,
+    # 1117 I/O device error, 1231 network unreachable.
+    _DRIVE_GONE = {53, 59, 64, 67, 121, 1117, 1231}
+
+    @app.exception_handler(OSError)
+    async def drive_error_handler(request: Request, exc: OSError) -> JSONResponse:
+        if getattr(exc, "winerror", None) not in _DRIVE_GONE:
+            return await unhandled_exception_handler(request, exc)
+        logger.warning("Drive out of reach on %s %s (WinError %s)", request.method, request.url.path, exc.winerror)
+        return JSONResponse(status_code=409, content={"detail": "The drive is out of reach. Check that it is connected."})
+
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         logger.exception("Unhandled exception on %s %s", request.method, request.url.path)

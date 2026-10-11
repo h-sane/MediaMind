@@ -447,6 +447,8 @@ def face_thumbnail(
 
     status, response = render_face_thumb(library_id, library_root, info, size)
     if response is None:
+        if status == "missing":
+            raise HTTPException(status_code=404, detail="The file is missing or its drive is out of reach")
         detail = "Thumbnail error: empty crop" if status == "crop_failed" else "Could not decode frame for thumbnail"
         raise HTTPException(status_code=422, detail=detail)
     return response
@@ -464,11 +466,15 @@ def render_face_thumb(library_id: str, library_root: Path, info, size: int):
         return "ok", FileResponse(cache_path, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
 
     abs_path = library_root / info.path
-    if not abs_path.exists():
-        return "missing", None
     # Some older rows label a still image "photo"; the decoder only knows "image".
     kind = "image" if info.kind == "photo" else info.kind
-    frame = load_frame(abs_path, kind, info.frame_no)
+    try:
+        if not abs_path.exists():
+            return "missing", None
+        frame = load_frame(abs_path, kind, info.frame_no)
+    # A network drive that drops mid-read (WinError 1117): out of reach for now, like a missing file.
+    except OSError:
+        return "missing", None
     if frame is None:
         return "undecodable", None
 
