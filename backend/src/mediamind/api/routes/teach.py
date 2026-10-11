@@ -40,7 +40,8 @@ router = APIRouter(tags=["teach"])
 BACKGROUND_WIDTH_RATIO = 0.5
 
 # A person in fewer files than 1/GUEST_SHARE of this folder's most-seen person is a guest here
-# (someone from another group in a few shared pictures), unless the user says otherwise.
+# (someone from another group in a few shared pictures), unless the user says otherwise. Someone
+# named here (has examples here) is never a guest by count: just named, nothing is sorted to them yet.
 # ponytail: one share for every folder; a folder of one person plus many one-off friends is the
 # case the manual switch covers.
 GUEST_SHARE = 20
@@ -170,7 +171,7 @@ def teach_people(library_id: str, request: Request):
             person_id=p["id"], name=p["name"] or "Unnamed person",
             examples_here=here.get(p["id"], 0),
             examples_elsewhere=len(elsewhere.get(key, [])) if key else 0, files=p["n"],
-            guest=p["membership"] == "guest" or (p["membership"] is None and p["n"] * GUEST_SHARE < top),
+            guest=p["membership"] == "guest" or (p["membership"] is None and not here.get(p["id"]) and p["n"] * GUEST_SHARE < top),
             membership=p["membership"], primary_location=folders.get(key) if key else None,
         ))
     for key, embs in elsewhere.items():

@@ -98,16 +98,21 @@ def test_people_in_a_few_pictures_are_guests_until_the_user_says_otherwise(tmp_p
         conn = open_library_db(lib)
         conn.execute("INSERT INTO scans (id, type, state, finished_at) VALUES ('s', 'faces', 'done', 1)")
         kestrel = teach.add_examples(conn, [_add_face(conn, i, _unit(rng.normal(size=64))) for i in range(40)], name="Kestrel")
-        yucca = teach.add_examples(conn, [_add_face(conn, 100, _unit(rng.normal(size=64)))], name="Yucca")
+        # Yucca came in by sorting against another folder's examples: a person here, no example here.
+        yucca = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_002', 'Yucca', ?)", (P,)).lastrowid
+        _add_face(conn, 100, _unit(rng.normal(size=64)), person_id=yucca)
+        teach.add_examples(conn, [_add_face(conn, 200, _unit(rng.normal(size=64)))], name="Yarrow")
+        conn.commit()
         conn.close()
 
         def guests():
             return {p["name"]: p["guest"] for p in client.get(f"/v1/libraries/{lib_id}/teach/people").json()}
 
-        assert guests() == {"Kestrel": False, "Yucca": True}   # 1 file against Kestrel's 40
+        # 1 file against Kestrel's 40; Yarrow has as few, but was named here a moment ago.
+        assert guests() == {"Kestrel": False, "Yucca": True, "Yarrow": False}
         url = f"/v1/libraries/{lib_id}/teach/people/{yucca}/membership"
         assert client.put(url, json={"membership": "member"}).status_code == 200
-        assert guests() == {"Kestrel": False, "Yucca": False}  # the switch wins over the file count
+        assert guests()["Yucca"] is False                     # the switch wins over the file count
         client.put(f"/v1/libraries/{lib_id}/teach/people/{kestrel}/membership", json={"membership": "guest"})
         assert guests()["Kestrel"] is True
         client.put(url, json={"membership": None})
