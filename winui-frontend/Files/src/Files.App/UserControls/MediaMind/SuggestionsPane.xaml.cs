@@ -152,6 +152,20 @@ namespace Files.App.UserControls.MediaMind
 			await OpenInMainWindowAsync(item, $"teach:{item.LibraryId}:", typeof(TeachPage));
 		}
 
+		// Home folder
+
+		private void ChooseHome_Click(object sender, RoutedEventArgs e)
+		{
+			if (ItemOf(sender) is SuggestionItem item && Utils.MediaMind.FolderPicker.Pick(out var folder))
+				_ = ViewModel.SetHomeFolderAsync(item, folder);
+		}
+
+		private void NotNowHome_Click(object sender, RoutedEventArgs e)
+		{
+			if (ItemOf(sender) is SuggestionItem item)
+				_ = ViewModel.DismissNeedsHomeAsync(item);
+		}
+
 		// Duplicate flags and consistency cards
 
 		[DynamicWindowsRuntimeCast(typeof(Button))]

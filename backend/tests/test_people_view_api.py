@@ -196,6 +196,43 @@ def test_missing_source_file_is_not_evidence_the_person_is_fake(client, tmp_path
     assert len(client.get("/v1/people-view/overview").json()["entries"]) == 1
 
 
+def test_card_thumbnail_borrows_the_same_persons_face_from_another_folder(client, tmp_path):
+    """A person known in this folder only by name (examples from elsewhere) shows their face
+    from the folder that has it: a person is one set across every folder."""
+    home = tmp_path / "home"
+    home.mkdir()
+    _seed_two_faces(home, bad_first=True)
+    conn = open_library_db(library_data_dir(home).parent)
+    rename_person(conn, conn.execute("SELECT id FROM persons LIMIT 1").fetchone()["id"], "Nettle")
+    conn.close()
+    _register(client, home)
+
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    conn = open_library_db(library_data_dir(inbox).parent)
+    pid = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_001', ' nettle ', ?)",
+                       (PROVIDER,)).lastrowid
+    conn.commit()
+    conn.close()
+    lib = _register(client, inbox)
+
+    res = client.get(f"/v1/people-view/persons/{lib}/{pid}/thumbnail")
+    assert res.status_code == 200 and res.headers["content-type"] == "image/jpeg"
+
+
+def test_named_person_with_no_face_anywhere_is_not_dropped(client, tmp_path):
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    conn = open_library_db(library_data_dir(inbox).parent)
+    pid = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_001', 'Nettle', ?)",
+                       (PROVIDER,)).lastrowid
+    conn.commit()
+    conn.close()
+    lib = _register(client, inbox)
+
+    assert client.get(f"/v1/people-view/persons/{lib}/{pid}/thumbnail").status_code == 404
+
+
 def test_verify_sweep_reports_and_drops_persons_with_no_croppable_face(client, tmp_path):
     root = tmp_path / "lib"
     root.mkdir()

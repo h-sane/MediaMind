@@ -231,6 +231,7 @@ one job, type **`arrivals`**, `triggered_by="watcher"`, on the watched library. 
 | `copies`, `exact_copies` | arrivals that already exist; up to 5 `{id, path, other_path, other_folder}` exact ones (absolute paths) for notifications |
 | `unknown_groups` | new "who is this?" groups created by this batch |
 | `group_pictures` | group pictures waiting for a folder answer |
+| `needs_home` | names in this batch who have no home folder yet (s108) |
 
 New tables in `global_people.sqlite3`: `fingerprints` (D3), `arrival_copies`, the example cache
 (D5), `unknown_faces` / `unknown_groups` (D4), and `inbox_dismissed` (dismissed filed batches).
@@ -240,6 +241,13 @@ New tables in `global_people.sqlite3`: `fingerprints` (D3), `arrival_copies`, th
 - `GET /v1/inbox` → `{watching: {count, names[≤3]}, filed: [{id, library_id, person_names, dest_folder, count, sample_paths[≤6], at, can_undo}], unknown_groups: [{id, file_count, faces: [{library_id, face_id}] (≤12), at}], copies: [{id, kind: "exact"|"lookalike", library_id, path, other_path, other_library_id, other_folder, at}], group_pictures: [{library_id, library_name, count}]}`. Paths are absolute. Filed batches older than 7 days or dismissed are left out; resolved copies and named or dismissed groups are left out.
 - `POST /v1/inbox/filed/{id}/undo` and `/dismiss`; `POST /v1/inbox/copies/{id}/keep` and `/remove` (Recycle Bin, only after the app asked); `POST /v1/inbox/unknown-groups/{id}/name {name}` and `/dismiss` ("Not someone I know": those faces never come back). All answer `{status, job_id?, detail?}`.
 - "Is this Kestrel?" questions keep their existing route: `GET /v1/libraries/{id}/pending?arrived=true`.
+- s108: `GET /v1/inbox` also returns `needs_home: [{name, library_id, person_id, count}]`, one per name across the
+  watched folders' recent arrivals, for named people with no home folder. The folder is set with the existing
+  `PUT /v1/libraries/{id}/teach/people/{person_id}/primary-location`; `POST /v1/inbox/needs-home/dismiss {name}`
+  ("Not now") records the name in `home_prompt_dismissed` and it is not asked again (`core/home_prompts.py`).
+- s108: `GET /v1/people-view/persons/{library}/{person}/thumbnail` falls back to the same person's faces in other
+  folders (same global person, or the same name) when this folder has none; a named person with no face anywhere
+  is a 404, never marked "not a person".
 
 The C# side of this contract is `MediaMindApiClient.Inbox` and the `Inbox*` records in
 `MediaMindDtos.cs`.

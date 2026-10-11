@@ -17,6 +17,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		UnknownGroup,
 		Copy,
 		GroupPictures,
+		NeedsHome,
 	}
 
 	// A single card in the Suggestions inbox. The action buttons in SuggestionsPane call back
@@ -51,6 +52,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public string OtherPath { get; private init; } = string.Empty;
 
+		// Home-folder cards: the person's name, as the user typed it.
+		public string PersonName { get; private init; } = string.Empty;
+
 		// Filed cards: the folder the pictures went to.
 		public string DestFolder { get; private init; } = string.Empty;
 
@@ -82,9 +86,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// into this one card, for the bulk confirm/reject on PendingReviewPage.
 		public IReadOnlyList<long> PendingMatchIds { get; private init; } = [];
 
-		// The "is this the same person?" comparison pair: one face already in the
-		// person's cluster (null if that person has no sample face yet), one
-		// representative face from the uncertain candidates.
+		// The "is this the same person?" comparison pair: the person's own face (from
+		// another folder when this one has none yet), and one representative face from
+		// the uncertain candidates. Home-folder cards show the person's face too.
 		private BitmapImage? personThumbnail;
 		public BitmapImage? PersonThumbnail
 		{
@@ -109,6 +113,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			SuggestionKind.PendingMatch => $"pending:{LibraryId}:{PersonId}",
 			SuggestionKind.Consistency => $"check:{LibraryId}:{FileId}",
 			SuggestionKind.GroupPictures => $"groups:{LibraryId}",
+			SuggestionKind.NeedsHome => $"home:{PersonName.ToLowerInvariant()}",
 			_ => $"{Kind}:{InboxId}",
 		};
 
@@ -124,7 +129,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			SuggestionKind.Copy => 3,
 			SuggestionKind.Duplicate => 3,
 			SuggestionKind.GroupPictures => 4,
-			_ => 5,
+			SuggestionKind.NeedsHome => 5,
+			_ => 6,
 		};
 
 		public string SectionTitle => SectionRank switch
@@ -134,6 +140,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			2 => "MediaMindInbox_SectionUnknown".GetLocalizedResource(),
 			3 => "MediaMindInbox_SectionCopies".GetLocalizedResource(),
 			4 => "MediaMindInbox_SectionGroups".GetLocalizedResource(),
+			5 => "MediaMindInbox_SectionHome".GetLocalizedResource(),
 			_ => "MediaMindInbox_SectionFolderCheck".GetLocalizedResource(),
 		};
 
@@ -326,6 +333,12 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		public static SuggestionItem ForGroupPictures(InboxGroupPictures group) =>
 			new(SuggestionKind.GroupPictures, group.LibraryId, Text("MediaMindInbox_GroupText", group.Count, group.LibraryName), string.Empty);
 
+		public static SuggestionItem ForNeedsHome(InboxNeedsHome home) =>
+			new(SuggestionKind.NeedsHome, home.LibraryId, Text("MediaMindInbox_HomeTitle", home.Name), Text("MediaMindInbox_HomeText", home.Count, home.Name), personId: home.PersonId)
+			{
+				PersonName = home.Name,
+			};
+
 		private static string Text(string key, params object?[] args)
 			=> Utils.MediaMind.Counts.Format(key.GetLocalizedResource(), args);
 
@@ -346,6 +359,26 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				_ = ExistingThumb.LoadAsync();
 			if (Kind == SuggestionKind.PendingMatch)
 				_ = LoadPendingThumbnailsAsync();
+			if (Kind == SuggestionKind.NeedsHome)
+				_ = LoadPersonThumbnailAsync();
+		}
+
+		private async Task LoadPersonThumbnailAsync()
+		{
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (!await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api is null)
+					return;
+
+				var bitmap = await SuggestionThumbnails.DecodeAsync(await engine.Api.PeopleView.PersonThumbnailAsync(LibraryId, PersonId, 128));
+				if (bitmap is not null)
+					PersonThumbnail = bitmap;
+			}
+			// Best-effort: the card keeps the initials.
+			catch (Exception)
+			{
+			}
 		}
 
 		private async Task LoadPendingThumbnailsAsync()
@@ -361,13 +394,13 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				if (candidateBitmap is not null)
 					CandidateThumbnail = candidateBitmap;
 
-				if (pendingSampleFaceId is long sampleFaceId)
-				{
-					var personBytes = await engine.Api.Persons.FaceThumbnailAsync(LibraryId, sampleFaceId, 128);
-					var personBitmap = await SuggestionThumbnails.DecodeAsync(personBytes);
-					if (personBitmap is not null)
-						PersonThumbnail = personBitmap;
-				}
+				// No face of them in this folder yet: the engine takes one from another folder.
+				var personBytes = pendingSampleFaceId is long sampleFaceId
+					? await engine.Api.Persons.FaceThumbnailAsync(LibraryId, sampleFaceId, 128)
+					: await engine.Api.PeopleView.PersonThumbnailAsync(LibraryId, PersonId, 128);
+				var personBitmap = await SuggestionThumbnails.DecodeAsync(personBytes);
+				if (personBitmap is not null)
+					PersonThumbnail = personBitmap;
 			}
 			// Thumbnail loading is best-effort; the card just shows its fallback glyph.
 			catch (Exception)

@@ -133,6 +133,36 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		public Task RemoveCopyAsync(SuggestionItem item)
 			=> RunInboxActionAsync(item, T("MediaMindInbox_Removing"), T("MediaMindInbox_CopyRemoved"), 2500, "MediaMindInbox_CopyRemoveFailed", T("MediaMindInbox_CopyChanged"), api => api.Inbox.RemoveCopyAsync(item.InboxId));
 
+		// Home folder: the folder the user picked becomes this person's folder, for that name in
+		// every folder. Nothing moves now; their next pictures can be filed there.
+
+		public async Task SetHomeFolderAsync(SuggestionItem item, string folder)
+		{
+			var api = engine.Api;
+			if (api is null)
+			{
+				await Ui(() => item.ShowError(T("MediaMind_EngineUnavailable")));
+				return;
+			}
+
+			await Ui(() => item.ShowBusy(T("MediaMindInbox_Saving")));
+			try
+			{
+				var result = await api.Teach.SetPrimaryLocationAsync(item.LibraryId, item.PersonId, folder);
+				Utils.MediaMind.FolderPicker.Remember(result.PrimaryLocation);
+				await Ui(() => item.ShowDone(F("MediaMindInbox_HomeDone", item.PersonName, result.PrimaryLocation ?? folder)));
+				await RemoveAfterAsync(item, 4000);
+			}
+			catch (Exception ex)
+			{
+				logger.LogWarning(ex, "Could not set the home folder of person {PersonId} in {LibraryId}.", item.PersonId, item.LibraryId);
+				await Ui(() => item.ShowError(F("MediaMindInbox_HomeFailed", ex.Message)));
+			}
+		}
+
+		public Task DismissNeedsHomeAsync(SuggestionItem item)
+			=> RunInboxActionAsync(item, T("MediaMindInbox_Working"), string.Empty, 0, "MediaMindInbox_ActionFailed", null, api => api.Inbox.DismissNeedsHomeAsync(item.PersonName));
+
 		// Empty panel: "Watch a folder…"
 
 		public async Task WatchFolderAsync()

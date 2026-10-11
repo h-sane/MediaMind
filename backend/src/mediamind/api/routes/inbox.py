@@ -4,6 +4,8 @@
   POST /v1/inbox/filed/{id}/undo | /dismiss
   POST /v1/inbox/copies/{id}/keep | /remove          (remove: Recycle Bin, the app asked first)
   POST /v1/inbox/unknown-groups/{id}/name {name} | /dismiss
+  POST /v1/inbox/needs-home/dismiss {name}           (the folder itself is set with
+       PUT /v1/libraries/{id}/teach/people/{person_id}/primary-location)
 
 "Is this Kestrel?" questions stay on GET /v1/libraries/{id}/pending?arrived=true.
 """
@@ -20,7 +22,7 @@ from pydantic import BaseModel
 
 from mediamind.api.routes.pending import ARRIVAL_WINDOW_SECONDS
 from mediamind.config import fs_ops_dir
-from mediamind.core import placement, safety, unknown_faces
+from mediamind.core import home_prompts, placement, safety, unknown_faces
 from mediamind.core.arrivals import AUTO_FILE_LABEL
 from mediamind.core.faces import teach
 from mediamind.core.global_people import execute_undo, plan_undo
@@ -68,10 +70,14 @@ def _copies(gp) -> list[dict]:
             for r in gp.execute("SELECT * FROM arrival_copies WHERE resolved IS NULL ORDER BY at DESC, id DESC")]
 
 
-def _group_pictures(gp, watched) -> list[dict]:
-    """Group pictures among recent arrivals of each watched folder, waiting for a folder answer."""
+def _recent_arrivals(gp, watched) -> tuple[list[dict], list[dict]]:
+    """Group pictures among recent arrivals of each watched folder, waiting for a folder answer,
+    and the named people among them who have no home folder yet (one card per name, however
+    many folders they arrived in)."""
     primaries, rules, settled = placement.primary_folders(gp), placement.group_rules(gp), placement.settled_groups(gp)
-    out = []
+    skip = home_prompts.dismissed(gp)
+    groups: list[dict] = []
+    homes: dict[str, dict] = {}
     for lib in watched:
         try:
             conn = open_library_db(lib.root)
@@ -81,13 +87,21 @@ def _group_pictures(gp, watched) -> list[dict]:
             ids = [r["id"] for r in conn.execute(
                 "SELECT fi.id FROM files fi JOIN watch_arrivals wa ON wa.path = fi.path WHERE wa.arrived_at > ?",
                 (time.time() - ARRIVAL_WINDOW_SECONDS,))]
-            _, questions = placement.classify(placement._named_files(conn, lib.id, lib.root, ids), primaries, rules,
-                                              settled=settled)
+            named = placement._named_files(conn, lib.id, lib.root, ids)
+            _, questions = placement.classify(named, primaries, rules, settled=settled)
+            homeless = home_prompts.without_home(named, primaries, skip)
+            person_ids = {teach.name_key(r["name"]): r["id"]
+                          for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL ORDER BY id DESC")}
         finally:
             conn.close()
         if questions:
-            out.append({"library_id": lib.id, "library_name": lib.name, "count": len(questions)})
-    return out
+            groups.append({"library_id": lib.id, "library_name": lib.name, "count": len(questions)})
+        for key, (name, count) in homeless.items():
+            if key not in person_ids:
+                continue
+            entry = homes.setdefault(key, {"name": name, "library_id": lib.id, "person_id": person_ids[key], "count": 0})
+            entry["count"] += count
+    return groups, sorted(homes.values(), key=lambda h: h["name"].casefold())
 
 
 @router.get("/inbox")
@@ -96,12 +110,14 @@ def get_inbox(request: Request) -> dict:
     watched = [lib for lib in registry.list() if lib.watched]
     gp = gp_store.open_global_db()
     try:
+        groups, homes = _recent_arrivals(gp, watched)
         return {
             "watching": {"count": len(watched), "names": [lib.name for lib in watched[:3]]},
             "filed": _filed(gp),
             "unknown_groups": unknown_faces.open_groups(gp),
             "copies": _copies(gp),
-            "group_pictures": _group_pictures(gp, watched),
+            "group_pictures": groups,
+            "needs_home": homes,
         }
     finally:
         gp.close()
@@ -263,6 +279,19 @@ def dismiss_unknown_group(group_id: int, request: Request) -> dict:
     try:
         if not unknown_faces.dismiss_group(gp, request.app.state.registry, group_id):
             raise HTTPException(status_code=404, detail="Unknown group")
+    finally:
+        gp.close()
+    return {"status": "ok"}
+
+
+@router.post("/inbox/needs-home/dismiss")
+def dismiss_needs_home(body: NameIn) -> dict:
+    """"Not now" on "Choose a home folder for X": not asked again for that name."""
+    if not body.name.strip():
+        raise HTTPException(status_code=422, detail="A name is needed.")
+    gp = gp_store.open_global_db()
+    try:
+        home_prompts.dismiss(gp, body.name)
     finally:
         gp.close()
     return {"status": "ok"}

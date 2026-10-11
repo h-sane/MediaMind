@@ -5,6 +5,7 @@ changes only `people_layout.json` in app data — never a file on disk."""
 from __future__ import annotations
 
 import json
+import sqlite3
 import time
 from pathlib import Path
 
@@ -23,9 +24,11 @@ from mediamind.api.models import (
     PeoplePinIn,
     PeoplePinOut,
 )
+from mediamind.core.faces.teach import name_key
 from mediamind.core.global_people import open_library_db, resolve_link_suggestion
 from mediamind.core.people_overview import Entry, Node, load_entries, load_overview
 from mediamind.store import global_people as gp_store
+from mediamind.store.db import LibraryOffline
 from mediamind.api.routes.persons import render_face_thumb
 from mediamind.store.persons import get_face, latest_faces_scan, merge_persons
 from mediamind.store.people_layout import PeopleLayoutStore
@@ -273,20 +276,11 @@ _THUMB_TIME_BUDGET_S = 25.0  # a hung video decode must not stall a card forever
 _VERIFY_BATCH_BUDGET_S = 40.0
 
 
-def _probe_person(request: Request, library_id: str, person_id: int, size: int, deadline: float | None = None):
-    """Try a person's largest faces, in turn, until one can be cropped.
-    Returns ("ok", response), ("unusable", None) or ("unknown", None).
-
-    "unusable": the person has no faces, or every face's file is present but cannot
-    be decoded — not a person, a recognition mistake; it is recorded so it leaves the
-    People view for good. "unknown": missing files or a slow decode are not evidence
-    (drive unplugged, file moved), so nothing is recorded."""
-    lib = request.app.state.registry.get(library_id)
-    if lib is None:
-        return "unknown", None
-    root = Path(lib.path)
+def _person_faces(lib, person_id: int):
+    """(person name, the person's largest faces) in one library."""
     conn = open_library_db(lib)
     try:
+        row = conn.execute("SELECT name FROM persons WHERE id = ?", (person_id,)).fetchone()
         face_ids = [
             r["id"]
             for r in conn.execute(
@@ -295,22 +289,77 @@ def _probe_person(request: Request, library_id: str, person_id: int, size: int, 
                 (person_id, _THUMB_FACES_TRIED),
             ).fetchall()
         ]
-        infos = [i for i in (get_face(conn, fid) for fid in face_ids) if i is not None]
+        return (row["name"] if row else None), [i for i in (get_face(conn, fid) for fid in face_ids) if i is not None]
     finally:
         conn.close()
 
+
+def _same_person_elsewhere(registry, library_id: str, person_id: int, name: str | None) -> list[tuple[str, int]]:
+    """The same person in other folders: linked to the same global person, or carrying the
+    same name. A person is one set across every folder, so their face can come from any."""
+    found: list[tuple[str, int]] = []
+    gp = gp_store.open_global_db()
+    try:
+        gid = gp_store.global_for_local(gp, library_id, person_id)
+        if gid is not None:
+            found = [(l.library_id, l.local_person_id) for l in gp_store.links_for_global(gp, gid)
+                     if l.library_id != library_id]
+    finally:
+        gp.close()
+    if name:
+        key = name_key(name)
+        for lib in registry.list():
+            if lib.id == library_id:
+                continue
+            try:
+                conn = open_library_db(lib)
+                try:
+                    found += [(lib.id, r["id"]) for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL")
+                              if name_key(r["name"]) == key]
+                finally:
+                    conn.close()
+            except (LibraryOffline, OSError, sqlite3.Error):
+                continue  # folder offline or not indexed yet
+    return list(dict.fromkeys(found))
+
+
+def _probe_person(request: Request, library_id: str, person_id: int, size: int, deadline: float | None = None):
+    """Try a person's largest faces, in turn, until one can be cropped; when this folder has
+    none, the same person's faces in other folders.
+    Returns ("ok", response), ("unusable", None) or ("unknown", None).
+
+    "unusable": the person has no faces anywhere and no name, or every local face's file is
+    present but cannot be decoded — not a person, a recognition mistake; it is recorded so it
+    leaves the People view for good. "unknown": missing files or a slow decode are not evidence
+    (drive unplugged, file moved), so nothing is recorded."""
+    registry = request.app.state.registry
+    lib = registry.get(library_id)
+    if lib is None:
+        return "unknown", None
+    name, infos = _person_faces(lib, person_id)
+    sources = [(library_id, Path(lib.path), infos)]
+    if not infos:
+        for other_id, other_pid in _same_person_elsewhere(registry, library_id, person_id, name):
+            other = registry.get(other_id)
+            if other is None:
+                continue
+            try:
+                sources.append((other_id, Path(other.path), _person_faces(other, other_pid)[1]))
+            except (LibraryOffline, OSError, sqlite3.Error):
+                continue
+
     started = time.monotonic()
     inconclusive = False
-    for info in infos:
-        if time.monotonic() - started > _THUMB_TIME_BUDGET_S or (deadline is not None and time.monotonic() > deadline):
-            inconclusive = True
-            break
-        status, response = render_face_thumb(library_id, root, info, size)
-        if response is not None:
-            return "ok", response
-        if status == "missing":
-            inconclusive = True
-    if inconclusive:
+    for source_id, root, faces in sources:
+        for info in faces:
+            if time.monotonic() - started > _THUMB_TIME_BUDGET_S or (deadline is not None and time.monotonic() > deadline):
+                return "unknown", None
+            status, response = render_face_thumb(source_id, root, info, size)
+            if response is not None:
+                return "ok", response
+            if status == "missing":
+                inconclusive = True
+    if inconclusive or (not infos and name):
         return "unknown", None
 
     _layout(request).mark_unusable(f"p:{library_id}:{person_id}")

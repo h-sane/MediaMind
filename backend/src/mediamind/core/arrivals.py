@@ -8,6 +8,7 @@
 4. Faces nobody could name go to the unknown pool (D4).
 5. Sure matches of a person who has a folder are filed there when the folder opted in (D6),
    copy-then-delete through placement.execute_moves (journaled, undoable from Suggestions).
+6. Named people with no folder yet are listed, so Suggestions can ask for one.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from mediamind.core import example_cache, placement, unknown_faces
+from mediamind.core import example_cache, home_prompts, placement, unknown_faces
 from mediamind.core.faces import teach
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import fingerprints
@@ -85,7 +86,7 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
     """The D2 steps for one batch. Returns the `arrivals` job result (§8)."""
     lib = registry.get(library_id)
     result = {"folder": lib.name if lib else "", "new": 0, "filed": 0, "filed_to": [], "questions": 0,
-              "copies": 0, "exact_copies": [], "unknown_groups": 0, "group_pictures": 0}
+              "copies": 0, "exact_copies": [], "unknown_groups": 0, "group_pictures": 0, "needs_home": []}
     if lib is None:
         return result
     step = on_progress or (lambda d, t, phase: None)
@@ -144,9 +145,12 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
             result["unknown_groups"] = unknown_faces.regroup(gp)
 
             named = placement._named_files(conn, library_id, root, ids)
-            moves, questions = placement.classify(named, placement.primary_folders(gp), placement.group_rules(gp),
+            primaries = placement.primary_folders(gp)
+            moves, questions = placement.classify(named, primaries, placement.group_rules(gp),
                                                   settled=placement.settled_groups(gp))
             result["group_pictures"] = len(questions)
+            homeless = home_prompts.without_home(named, primaries, home_prompts.dismissed(gp))
+            result["needs_home"] = sorted((n for n, _ in homeless.values()), key=str.casefold)
         finally:
             conn.close()
 

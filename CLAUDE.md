@@ -47,7 +47,7 @@ for organizing it.
 
 MediaMind is a **media-first, feature-rich** file explorer — not a plain file
 explorer with media features bolted on. The Files-clone shell is only the base.
-Three rules bind every UI change:
+Four rules bind every UI change:
 
 1. **Media-first by default.** Folder views show **media** (images/video) by
    default, with a visible toggle to show all files. Never dump PDFs/Word/markdown
@@ -64,6 +64,11 @@ Three rules bind every UI change:
    main UI, not a hidden status flyout or a swallowed log line. A backend action
    with no visible effect is a broken app, regardless of whether the backend
    "worked."
+4. **A person is one set across every folder.** Physically their pictures live
+   in many folders and libraries; inside MediaMind every face of that person is
+   one set. Faces, avatars, counts and suggestions draw from all folders (the
+   global people store, links and same-name persons), never only the current
+   one. A blank avatar or "unknown" because this folder lacks a sample is a bug.
 
 ## How to work on this project
 

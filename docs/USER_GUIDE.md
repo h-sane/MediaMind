@@ -214,6 +214,15 @@ The Suggestions panel lists new pictures picked up from watched folders that
 may show someone you have already named. Select the ones that are the same
 person and choose **Confirm selected**, or **Reject selected**.
 
+A person is one set across all your folders. When the folder a picture
+arrived in has no face of that person yet, the card shows their face from
+another folder.
+
+When someone you have named arrives but has no folder of their own yet,
+Suggestions shows **"Name has no folder yet"**. **Choose folder…** sets their
+folder, the same as in Who's who: nothing moves now, and their next pictures
+can be filed there. **Not now** stops asking about that name.
+
 ---
 
 ## 5. A folder for each person

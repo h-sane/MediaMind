@@ -264,6 +264,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 						built.Add(SuggestionItem.ForCopy(copy));
 					foreach (var group in inbox.GroupPictures)
 						built.Add(SuggestionItem.ForGroupPictures(group));
+					foreach (var home in inbox.NeedsHome)
+						built.Add(SuggestionItem.ForNeedsHome(home));
 				}
 
 				foreach (var library in libraries)

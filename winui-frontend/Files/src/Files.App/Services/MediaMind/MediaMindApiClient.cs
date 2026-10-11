@@ -608,6 +608,10 @@ namespace Files.App.Services.MediaMind
 
 			public Task<InboxActionResult> DismissUnknownGroupAsync(long id, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/inbox/unknown-groups/{id}/dismiss", MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			// "Not now" on a home-folder card: that name is not asked about again.
+			public Task<InboxActionResult> DismissNeedsHomeAsync(string name, CancellationToken ct = default)
+				=> c.PostAsync("/v1/inbox/needs-home/dismiss", new InboxNameBody(name), MediaMindJsonContext.Default.InboxNameBody, MediaMindJsonContext.Default.InboxActionResult, ct);
 		}
 
 		// -------------------------------------------------------------------
@@ -779,7 +783,8 @@ namespace Files.App.Services.MediaMind
 			public Task<OkResult> UnpinAsync(IReadOnlyList<string> keys, CancellationToken ct = default)
 				=> c.PostAsync("/v1/people-view/unpin", new PeopleKeysBody(keys), MediaMindJsonContext.Default.PeopleKeysBody, MediaMindJsonContext.Default.OkResult, ct);
 
-			// The best croppable face of one person; 410 Gone means the engine found it is not a person at all.
+			// The best croppable face of one person, from another folder when this one has none;
+			// 410 Gone means the engine found it is not a person at all.
 			public Task<byte[]> PersonThumbnailAsync(string libraryId, long personId, int size = 160, CancellationToken ct = default)
 				=> c.GetBytesAsync($"/v1/people-view/persons/{Q(libraryId)}/{personId}/thumbnail?size={size}", ct);
 

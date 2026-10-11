@@ -135,16 +135,16 @@ namespace Files.App.ViewModels.Settings
 
 		private async Task LoadThumbnailAsync()
 		{
-			if (Person.SampleFaceIds.Count == 0)
-				return;
-
 			try
 			{
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 				if (!await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api is null)
 					return;
 
-				var bytes = await engine.Api.Persons.FaceThumbnailAsync(LibraryId, Person.SampleFaceIds[0], 96);
+				// No face of them in this folder: the engine takes one from another folder.
+				var bytes = Person.SampleFaceIds.Count > 0
+					? await engine.Api.Persons.FaceThumbnailAsync(LibraryId, Person.SampleFaceIds[0], 96)
+					: await engine.Api.PeopleView.PersonThumbnailAsync(LibraryId, Person.Id, 96);
 				var bitmap = await bytes.ToBitmapAsync();
 				if (bitmap is null)
 					return;

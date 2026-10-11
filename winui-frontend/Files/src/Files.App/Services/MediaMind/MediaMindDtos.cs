@@ -969,7 +969,8 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("filed")] IReadOnlyList<InboxFiled> Filed,
 		[property: JsonPropertyName("unknown_groups")] IReadOnlyList<InboxUnknownGroup> UnknownGroups,
 		[property: JsonPropertyName("copies")] IReadOnlyList<InboxCopy> Copies,
-		[property: JsonPropertyName("group_pictures")] IReadOnlyList<InboxGroupPictures> GroupPictures);
+		[property: JsonPropertyName("group_pictures")] IReadOnlyList<InboxGroupPictures> GroupPictures,
+		[property: JsonPropertyName("needs_home")] IReadOnlyList<InboxNeedsHome> NeedsHome);
 
 	public sealed record InboxWatching(
 		[property: JsonPropertyName("count")] int Count,
@@ -1008,6 +1009,13 @@ namespace Files.App.Services.MediaMind
 	public sealed record InboxGroupPictures(
 		[property: JsonPropertyName("library_id")] string LibraryId,
 		[property: JsonPropertyName("library_name")] string LibraryName,
+		[property: JsonPropertyName("count")] int Count);
+
+	// A named person whose new pictures arrived but who has no home folder yet (one per name).
+	public sealed record InboxNeedsHome(
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("person_id")] long PersonId,
 		[property: JsonPropertyName("count")] int Count);
 
 	public sealed record InboxNameBody([property: JsonPropertyName("name")] string Name);

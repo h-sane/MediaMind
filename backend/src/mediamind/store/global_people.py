@@ -153,6 +153,12 @@ CREATE TABLE IF NOT EXISTS inbox_dismissed (
 CREATE TABLE IF NOT EXISTS filing_declined (
     content_hash TEXT PRIMARY KEY
 );
+
+-- "Choose a home folder for X?" prompts the user turned down (by name key).
+CREATE TABLE IF NOT EXISTS home_prompt_dismissed (
+    name_key TEXT PRIMARY KEY,
+    created_at REAL NOT NULL
+);
 """
 
 

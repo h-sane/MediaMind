@@ -23,7 +23,7 @@ from mediamind.store.db import open_library_db
 
 P = "fake"
 RESULT_KEYS = {"folder", "new", "filed", "filed_to", "questions", "copies", "exact_copies", "unknown_groups",
-               "group_pictures"}
+               "group_pictures", "needs_home"}
 
 
 @pytest.fixture(autouse=True)
@@ -130,7 +130,7 @@ def test_copies_across_folders_are_found_and_never_filed(tmp_path):
         assert (bands / "KESTREL" / "new.png").exists() and not new.exists()
 
         inbox = client.get("/v1/inbox").json()
-        assert set(inbox) == {"watching", "filed", "unknown_groups", "copies", "group_pictures"}
+        assert set(inbox) == {"watching", "filed", "unknown_groups", "copies", "group_pictures", "needs_home"}
         assert {(c["kind"], c["path"], c["other_library_id"]) for c in inbox["copies"]} == {
             ("exact", str(exact), k_id), ("lookalike", str(look), k_id)}
         [filed] = inbox["filed"]
@@ -384,3 +384,38 @@ def test_fingerprints_backfill_and_buffered_flush(tmp_path, monkeypatch):
         fingerprints.flush()
         assert gp.execute("SELECT COUNT(*) FROM fingerprints WHERE path = ?", (str(lib / "y.png"),)).fetchone()[0] == 1
         gp.close()
+
+
+def test_a_named_person_without_a_home_folder_is_offered_one(tmp_path):
+    """Willow is named in VAULT and has no folder: her arrival asks for one, once per name,
+    until a folder is chosen or the user says not now."""
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        vault = tmp_path / "VAULT"
+        v_id = _register(client, vault)
+        conn = open_library_db(vault)
+        teach.add_examples(conn, [_face(conn, _index(conn, vault, _picture(vault / f"w{i}.png", 200 + i)), _near(WILLOW))
+                                  for i in range(3)], name="Willow")
+        conn.close()
+        example_cache.refresh(client.app.state.registry, [v_id])
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        client.app.state.registry.set_watched(d_id, True)
+
+        res = _arrive(client, downloads, d_id, [("a.png", [_near(WILLOW)]), ("b.png", [_near(WILLOW)])])
+        assert (res["filed"], res["needs_home"]) == (0, ["Willow"])
+        [home] = client.get("/v1/inbox").json()["needs_home"]
+        assert (home["name"], home["library_id"], home["count"]) == ("Willow", d_id, 2)
+
+        willow_home = tmp_path / "People" / "Willow"
+        willow_home.mkdir(parents=True)
+        assert client.put(f"/v1/libraries/{d_id}/teach/people/{home['person_id']}/primary-location",
+                          json={"path": str(willow_home)}).status_code == 200
+        assert client.get("/v1/inbox").json()["needs_home"] == []
+        assert _arrive(client, downloads, d_id, [("c.png", [_near(WILLOW)])])["needs_home"] == []
+
+        # Not now: the same name is not asked about again.
+        client.put(f"/v1/libraries/{d_id}/teach/people/{home['person_id']}/primary-location", json={"path": None})
+        assert len(client.get("/v1/inbox").json()["needs_home"]) == 1
+        assert client.post("/v1/inbox/needs-home/dismiss", json={"name": " willow "}).json() == {"status": "ok"}
+        assert client.get("/v1/inbox").json()["needs_home"] == []
+        assert client.post("/v1/inbox/needs-home/dismiss", json={"name": "  "}).status_code == 422

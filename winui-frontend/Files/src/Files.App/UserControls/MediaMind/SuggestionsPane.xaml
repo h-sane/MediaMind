@@ -235,6 +235,16 @@
 									ProfilePicture="{x:Bind CandidateThumbnail, Mode=OneWay}" />
 							</StackPanel>
 
+							<!--  Home folder: whose folder this is about, their face from any folder  -->
+							<PersonPicture
+								x:Name="NeedsHomePicture"
+								Width="40"
+								Height="40"
+								HorizontalAlignment="Left"
+								x:Load="{x:Bind Kind, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=NeedsHome, Mode=OneTime}"
+								DisplayName="{x:Bind PersonName, Mode=OneTime}"
+								ProfilePicture="{x:Bind PersonThumbnail, Mode=OneWay}" />
+
 							<!--  Copies: the new picture and the one already there, side by side  -->
 							<Grid
 								x:Name="CopyPair"
@@ -412,6 +422,19 @@
 									Click="OpenGroups_Click"
 									Content="{helpers:ResourceString Name=MediaMindInbox_GroupOpen}"
 									Style="{ThemeResource AccentButtonStyle}" />
+
+								<!--  Home folder: pick one, or don't ask again for this name  -->
+								<Button
+									x:Name="ChooseHomeButton"
+									x:Load="{x:Bind Kind, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=NeedsHome, Mode=OneTime}"
+									Click="ChooseHome_Click"
+									Content="{helpers:ResourceString Name=MediaMindInbox_HomeChoose}"
+									Style="{ThemeResource AccentButtonStyle}" />
+								<Button
+									x:Name="NotNowHomeButton"
+									x:Load="{x:Bind Kind, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=NeedsHome, Mode=OneTime}"
+									Click="NotNowHome_Click"
+									Content="{helpers:ResourceString Name=MediaMindInbox_HomeNotNow}" />
 
 								<!--  Consistency: this outlier belongs elsewhere / keep it here  -->
 								<Button

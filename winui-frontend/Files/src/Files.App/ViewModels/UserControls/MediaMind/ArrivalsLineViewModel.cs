@@ -120,7 +120,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		}
 
 		// Built from the batch's result keys: folder, new, filed, filed_to, questions, copies,
-		// unknown_groups, group_pictures. Missing or odd values count as nothing.
+		// unknown_groups, group_pictures, needs_home. Missing or odd values count as nothing.
 		private void ShowSummary(JobSnapshot job, string fallbackName)
 		{
 			var folder = ResultString(job, "folder");
@@ -131,6 +131,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			var copies = ResultInt(job, "copies");
 			var faces = ResultInt(job, "unknown_groups");
 			var groups = ResultInt(job, "group_pictures");
+			var homeless = ResultStrings(job, "needs_home");
 
 			List<string> parts = [];
 			if (filed > 0)
@@ -148,6 +149,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				parts.Add(F("MediaMindInbox_ArrivalsFaces", faces));
 			if (groups > 0)
 				parts.Add(F("MediaMindInbox_ArrivalsGroups", groups));
+			if (homeless.Count > 0)
+				parts.Add(F("MediaMindInbox_ArrivalsNeedsHome", NameList(homeless)));
 
 			IsRunning = false;
 			IsError = false;
@@ -155,8 +158,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				? F("MediaMindInbox_ArrivalsSummary", name, arrived, string.Join(", ", parts))
 				: F("MediaMindInbox_ArrivalsNothing", name, arrived);
 
-			// Something waits in Suggestions when there is an answer, a copy, a new face or a group picture to decide.
-			var waits = questions + copies + faces + groups > 0;
+			// Something waits in Suggestions when there is an answer, a copy, a new face, a group picture or a home folder to decide.
+			var waits = questions + copies + faces + groups + homeless.Count > 0;
 			WaitsForYou = waits;
 			CloseAt = waits ? DateTimeOffset.MaxValue : DateTimeOffset.UtcNow + NothingWaitsLinger;
 		}

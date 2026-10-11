@@ -6169,6 +6169,27 @@
   <data name="MediaMindInbox_SectionGroups" xml:space="preserve">
     <value>Group pictures</value>
   </data>
+  <data name="MediaMindInbox_SectionHome" xml:space="preserve">
+    <value>Folders for people</value>
+  </data>
+  <data name="MediaMindInbox_HomeTitle" xml:space="preserve">
+    <value>{0} has no folder yet</value>
+  </data>
+  <data name="MediaMindInbox_HomeText" xml:space="preserve">
+    <value>{0} photos or videos of {1} just arrived. Choose a folder for {1}, and their next pictures can be filed there.</value>
+  </data>
+  <data name="MediaMindInbox_HomeChoose" xml:space="preserve">
+    <value>Choose folder…</value>
+  </data>
+  <data name="MediaMindInbox_HomeNotNow" xml:space="preserve">
+    <value>Not now</value>
+  </data>
+  <data name="MediaMindInbox_HomeDone" xml:space="preserve">
+    <value>{0}'s folder is now {1}. Nothing has moved; use Move files in Who's who to bring their pictures there.</value>
+  </data>
+  <data name="MediaMindInbox_HomeFailed" xml:space="preserve">
+    <value>Couldn't set the folder: {0}</value>
+  </data>
   <data name="MediaMindInbox_SectionFolderCheck" xml:space="preserve">
     <value>In the right folder?</value>
   </data>
@@ -6288,6 +6309,9 @@
   </data>
   <data name="MediaMindInbox_ArrivalsGroups" xml:space="preserve">
     <value>{0} group pictures</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsNeedsHome" xml:space="preserve">
+    <value>no folder yet for {0}</value>
   </data>
   <data name="MediaMindInbox_ArrivalsSummary" xml:space="preserve">
     <value>{0}: {1} new — {2}</value>
@@ -6468,6 +6492,9 @@
   </data>
   <data name="MediaMindWatchSummaryGroupPictures" xml:space="preserve">
     <value>{0} group pictures</value>
+  </data>
+  <data name="MediaMindWatchSummaryNeedsHome" xml:space="preserve">
+    <value>no folder yet for {0}</value>
   </data>
   <data name="MediaMindWatchBackgroundHeader" xml:space="preserve">
     <value>In the background</value>

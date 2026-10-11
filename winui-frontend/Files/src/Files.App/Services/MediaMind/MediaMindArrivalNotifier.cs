@@ -161,9 +161,10 @@ namespace Files.App.Services.MediaMind
 			var copies = Math.Max(0, IntOf(result, "copies") - copiesTold);
 			var faces = IntOf(result, "unknown_groups");
 			var groupPictures = IntOf(result, "group_pictures");
+			var homeless = StringsOf(result, "needs_home");
 
 			// New files that need nothing and were not filed are only shown in the app
-			if (filed + questions + copies + faces + groupPictures == 0)
+			if (filed + questions + copies + faces + groupPictures + homeless.Count == 0)
 				return;
 
 			lock (gate)
@@ -180,6 +181,11 @@ namespace Files.App.Services.MediaMind
 				{
 					if (!pending.FiledTo.Contains(name))
 						pending.FiledTo.Add(name);
+				}
+				foreach (var name in homeless)
+				{
+					if (!pending.NeedsHome.Contains(name))
+						pending.NeedsHome.Add(name);
 				}
 
 				var wait = lastSummaryAt + SummaryGap - DateTime.UtcNow;
@@ -201,7 +207,7 @@ namespace Files.App.Services.MediaMind
 			lock (gate)
 			{
 				summaryScheduled = false;
-				if (pending.Pictures > 0 || pending.Filed + pending.Questions + pending.Copies + pending.Faces + pending.GroupPictures > 0)
+				if (pending.Pictures > 0 || pending.Filed + pending.Questions + pending.Copies + pending.Faces + pending.GroupPictures + pending.NeedsHome.Count > 0)
 					ShowSummary();
 			}
 		}
@@ -238,6 +244,9 @@ namespace Files.App.Services.MediaMind
 					parts.Add(Counts.Format(Strings.MediaMindWatchSummaryFaces.GetLocalizedResource(), summary.Faces));
 				if (summary.GroupPictures > 0)
 					parts.Add(Counts.Format(Strings.MediaMindWatchSummaryGroupPictures.GetLocalizedResource(), summary.GroupPictures));
+				if (summary.NeedsHome.Count > 0)
+					parts.Add(string.Format(Strings.MediaMindWatchSummaryNeedsHome.GetLocalizedResource(),
+						string.Join(", ", summary.NeedsHome.Take(3)) + (summary.NeedsHome.Count > 3 ? "…" : string.Empty)));
 
 				var body = string.Format(
 					Strings.MediaMindWatchSummaryBody.GetLocalizedResource(),
@@ -318,6 +327,7 @@ namespace Files.App.Services.MediaMind
 		{
 			public List<string> Folders { get; } = [];
 			public List<string> FiledTo { get; } = [];
+			public List<string> NeedsHome { get; } = [];
 			public int Pictures { get; set; }
 			public int Filed { get; set; }
 			public int Questions { get; set; }

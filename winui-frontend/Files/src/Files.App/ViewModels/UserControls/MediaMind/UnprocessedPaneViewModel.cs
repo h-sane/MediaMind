@@ -294,9 +294,6 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		private async Task LoadAsync()
 		{
-			if (Person.SampleFaceIds.Count == 0)
-				return;
-
 			await gate.WaitAsync();
 			try
 			{
@@ -304,7 +301,10 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				if (!await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api is not { } api)
 					return;
 
-				var bytes = await api.Persons.FaceThumbnailAsync(libraryId, Person.SampleFaceIds[0], 96);
+				// No face of them in this folder: the engine takes one from another folder.
+				var bytes = Person.SampleFaceIds.Count > 0
+					? await api.Persons.FaceThumbnailAsync(libraryId, Person.SampleFaceIds[0], 96)
+					: await api.PeopleView.PersonThumbnailAsync(libraryId, Person.Id, 96);
 				if (await bytes.ToBitmapAsync() is { } bitmap)
 					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() => Thumbnail = bitmap);
 			}
