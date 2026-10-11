@@ -62,5 +62,16 @@ namespace Files.App.Utils.MediaMind
 				SetSkipped(settingKey, true);
 			return true;
 		}
+
+		// Removing one copy: to the Recycle Bin where its drive has one, otherwise deleted for good, which
+		// is asked about on its own (a "don't ask" given for the Recycle Bin doesn't cover it).
+		// Returns whether the removal is permanent, or null when the user cancelled.
+		public static async Task<bool?> ConfirmRemoveAsync(XamlRoot xamlRoot, string path, string settingKey)
+		{
+			var toRecycleBin = await Ioc.Default.GetRequiredService<IStorageTrashBinService>().CanGoTrashBin(path);
+			if (!await ConfirmAsync(xamlRoot, [path], toRecycleBin, toRecycleBin ? settingKey : settingKey + ".Permanent"))
+				return null;
+			return !toRecycleBin;
+		}
 	}
 }

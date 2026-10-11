@@ -199,28 +199,42 @@ def keep_copy(copy_id: int) -> dict:
     return {"status": "ok"}
 
 
-def _unchanged(row) -> bool:
-    path = Path(row["path"])
+def _has_hash(path: Path, h: str | None, expected_size: int | None) -> bool:
     try:
         size = path.stat().st_size
-        if row["size"] and size != row["size"]:
+        if expected_size and size != expected_size:
             return False
-        h = row["content_hash"]
         return h is not None and (sampled_hash(path, size) if is_sampled(h) else hash_file(path)) == h
     except OSError:
         return False
 
 
+def _unchanged(row) -> bool:
+    """The arrived file is still the one the copy check saw, and the copy it duplicates is still
+    there (an exact copy still identical), so removing it never removes the last one."""
+    if not _has_hash(Path(row["path"]), row["content_hash"], row["size"]):
+        return False
+    other = Path(row["other_path"])
+    if row["kind"] == "exact":
+        return _has_hash(other, row["content_hash"], row["size"])
+    return other.is_file()
+
+
 @router.post("/inbox/copies/{copy_id}/remove")
-def remove_copy(copy_id: int) -> dict:
-    """Send the arrived copy to the Recycle Bin (never a hard delete), only if it is still the
-    same file the copy check saw."""
+def remove_copy(copy_id: int, permanent: bool = False) -> dict:
+    """Send the arrived copy to the Recycle Bin, only if it is still the same file the copy check
+    saw. Deleted for good only with `permanent`, which the app sends after asking, on a drive with
+    no Recycle Bin (where a Recycle Bin request could otherwise delete it for good unasked)."""
     gp = gp_store.open_global_db()
     try:
         row = _copy_row(gp, copy_id)
         if not _unchanged(row):
-            raise HTTPException(status_code=409, detail="This file changed or is gone since it was checked. Nothing was removed.")
-        report = safety.trash([Path(row["path"])], manifest_path=safety.new_manifest_path(fs_ops_dir(), "inbox-remove-copy"))
+            raise HTTPException(status_code=409, detail="This file or its other copy changed or is gone since it was checked. "
+                                                        "Nothing was removed.")
+        if not permanent and not safety.recycle_bin_supported(Path(row["path"])):
+            raise HTTPException(status_code=409, detail="This drive has no Recycle Bin. Nothing was removed.")
+        report = safety.trash([Path(row["path"])], permanent=permanent,
+                              manifest_path=safety.new_manifest_path(fs_ops_dir(), "inbox-remove-copy"))
         if report.errors:
             raise HTTPException(status_code=409, detail=report.errors[0].error or "Could not move it to the Recycle Bin.")
         fingerprints.forget(gp, row["path"])

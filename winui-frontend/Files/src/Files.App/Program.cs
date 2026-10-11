@@ -56,11 +56,10 @@ namespace Files.App
 				var instance = AppInstance.FindOrRegisterForKey(activePid.ToString());
 
 				// A stale key resolves to this process itself; redirecting to self would drop the activation
+				// The semaphore only marks that a parked instance exists: it never waits on it (it stays awake in
+				// the tray), so releasing it here would wake nothing and throw once the count is full.
 				if (!instance.IsCurrent)
 				{
-					// Resume cached instance
-					pool.Release();
-
 					// Redirect to the main process
 					RedirectActivationTo(instance, AppInstance.GetCurrent().GetActivatedEventArgs());
 

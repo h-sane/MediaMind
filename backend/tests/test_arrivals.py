@@ -292,6 +292,27 @@ def test_naming_and_dismissing_groups(tmp_path):
         assert client.post(f"/v1/inbox/unknown-groups/{second['id']}/dismiss").status_code == 404
 
 
+def test_a_rescan_that_renumbers_faces_does_not_let_a_group_touch_other_faces(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        _arrive(client, downloads, d_id, [(f"s{i}.png", [_near(STRANGER)]) for i in range(3)])
+        [group] = client.get("/v1/inbox").json()["unknown_groups"]
+        ids = [f["face_id"] for f in group["faces"]]
+        conn = open_library_db(downloads)
+        for fid in ids:  # the same ids now hold someone else's faces
+            emb = np.frombuffer(conn.execute("SELECT embedding FROM faces WHERE id = ?", (fid,)).fetchone()[0], np.float32)
+            conn.execute("UPDATE faces SET embedding = ? WHERE id = ?", (np.roll(emb, 7).tobytes(), fid))
+        conn.commit()
+        conn.close()
+
+        assert client.post(f"/v1/inbox/unknown-groups/{group['id']}/dismiss").json() == {"status": "ok"}
+        conn = open_library_db(downloads)
+        assert conn.execute("SELECT COUNT(*) FROM faces WHERE id IN (%s)" % ",".join("?" * len(ids)), ids).fetchone()[0] == 3
+        assert conn.execute("SELECT COUNT(*) FROM rejected_face_regions").fetchone()[0] == 0
+        conn.close()
+
+
 def test_copy_remove_goes_to_the_recycle_bin_and_refuses_a_changed_file(tmp_path, monkeypatch):
     trashed = []
     monkeypatch.setattr("send2trash.send2trash", lambda p: trashed.append(p))
@@ -319,6 +340,19 @@ def test_copy_remove_goes_to_the_recycle_bin_and_refuses_a_changed_file(tmp_path
         assert r.status_code == 409 and trashed == [str(b / "c1.png")]
         assert client.post(f"/v1/inbox/copies/{c2}/keep").json() == {"status": "ok"}
         assert client.get("/v1/inbox").json()["copies"] == []
+
+        (b / "c3.png").write_bytes((a / "orig.png").read_bytes())
+        conn = open_library_db(b)
+        _index(conn, b, b / "c3.png")
+        conn.close()
+        c3 = arrivals.run_batch(client.app.state.registry, b_id, [str(b / "c3.png")], P)["exact_copies"][0]
+        monkeypatch.setattr("mediamind.core.safety.recycle_bin_supported", lambda _p: False)
+        r = client.post(f"/v1/inbox/copies/{c3['id']}/remove")  # a vault: not without asking
+        assert r.status_code == 409 and (b / "c3.png").exists()
+        monkeypatch.setattr("mediamind.core.safety.recycle_bin_supported", lambda _p: True)
+        Path(c3["other_path"]).unlink()  # the other copy went away: this one is now the last
+        r = client.post(f"/v1/inbox/copies/{c3['id']}/remove")
+        assert r.status_code == 409 and trashed == [str(b / "c1.png")]
 
 
 def test_undo_a_filed_batch_puts_it_back_and_it_is_not_filed_again(tmp_path):

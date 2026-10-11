@@ -130,3 +130,25 @@ def test_an_answer_lands_after_a_re_sort_replaced_its_question(lib):
     assert conn.execute("SELECT decision FROM pending_matches WHERE id = ?", (other,)).fetchone()[0] is None
     assert conn.execute("SELECT person_id FROM faces WHERE id = ?", (faces[2],)).fetchone()[0] is None
     assert conn.execute("SELECT COUNT(*) FROM rejected_matches WHERE person_id = ?", (willow,)).fetchone()[0] == 1
+
+
+def test_a_reused_id_for_the_same_face_but_another_person_is_not_confirmed(lib):
+    """The old "Kestrel?" id now asks the same face "Willow?": a Yes to Kestrel must not say Willow."""
+    conn = open_library_db(lib)
+    kestrel, willow = _person(conn, "Kestrel"), _person(conn, "Willow")
+    faces, pending = _video_with_three_frames(conn, kestrel)
+    conn.execute("DELETE FROM pending_matches")
+    reused = conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.8)",
+                          (faces[0], willow)).lastrowid
+    assert reused == pending[0]
+    conn.commit()
+    conn.close()
+
+    with TestClient(create_app()) as client:
+        lib_id = client.post("/v1/libraries", json={"path": str(lib)}).json()["id"]
+        client.post(f"/v1/libraries/{lib_id}/pending/decisions", json={"decisions": [
+            {"pending_id": pending[0], "decision": "confirmed", "face_id": faces[0], "person_id": kestrel}]})
+
+    conn = open_library_db(lib)
+    assert conn.execute("SELECT person_id FROM faces WHERE id = ?", (faces[0],)).fetchone()[0] == kestrel
+    assert conn.execute("SELECT decision FROM pending_matches WHERE id = ?", (reused,)).fetchone()[0] is None

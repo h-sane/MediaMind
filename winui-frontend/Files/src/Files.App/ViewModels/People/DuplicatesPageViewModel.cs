@@ -513,6 +513,17 @@ namespace Files.App.ViewModels.People
 					job = await api.Scans.GetAsync(libraryId, id);
 				}
 			}
+			// Also reached fire-and-forget from LoadAsync: an engine drop must not leave "Checking…" up for good
+			catch (Exception ex)
+			{
+				if (scanJobId == id)
+				{
+					scanJobId = null;
+					IsScanning = false;
+					Failed(Utils.MediaMind.Counts.Format(Strings.MediaMind_DupScanFailed.GetLocalizedResource(), ex.Message));
+				}
+				return;
+			}
 			finally
 			{
 				ScanActivityViewModel.ShownOnPage.TryRemove(id, out _);

@@ -191,6 +191,19 @@ def test_undo_moves_files_back_and_marks_undone(tmp_path: Path) -> None:
     assert gp.latest_undoable_move(gp_conn) is None
 
 
+def test_undo_retry_after_a_partial_undo_finishes(tmp_path: Path) -> None:
+    reg, gp_conn, src, gid, dest = _setup(tmp_path)
+    items = [MoveRequestItem(gid, src.id, fid) for fid in _file_ids(src).values()]
+    execute_move_plan(gp_conn, reg, items, dry_run=False, expected_count=None, expected_plan_hash=None)
+    (dest / "a.jpg").rename(Path(src.path) / "a.jpg")  # an earlier undo got this one back, then failed
+
+    plan = plan_undo(gp_conn, reg)
+    assert plan is not None and len(plan.ops) == 1
+    assert execute_undo(gp_conn, plan)["ok"] is True
+    assert (Path(src.path) / "b.jpg").exists()
+    assert gp.latest_undoable_move(gp_conn) is None
+
+
 def test_list_aggregated_skips_offline_library(tmp_path: Path) -> None:
     """ADR-0004: one library's drive unmounted (and never migrated off-drive)
     must not 409 the whole cross-library People view — the offline library is

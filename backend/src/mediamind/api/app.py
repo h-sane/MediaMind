@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from mediamind import __version__
-from mediamind.api.security import TokenAuthMiddleware
+from mediamind.api.security import TOKEN_HEADER, TokenAuthMiddleware
 from mediamind.api.ws import ConnectionManager
 from mediamind.config import browse_index_db_path, discovery_db_path, folder_stats_db_path, journals_dir, models_dir
 from mediamind.logging_setup import attach_websocket_handler, detach_websocket_handler
@@ -32,6 +32,8 @@ from mediamind.core.scanner import FolderNotResponding
 from mediamind.store.db import LibraryOffline
 
 logger = logging.getLogger("mediamind.api")
+
+_ARRIVALS_WAIT_FOR_BACKFILL_S = 300
 
 
 @asynccontextmanager
@@ -106,6 +108,10 @@ async def _lifespan(app: FastAPI):
             return  # removals only: nothing arrived
 
         def runner(ctx) -> dict:
+            # The first batches after a start (the catch-up) would otherwise see no other folder's
+            # examples or fingerprints yet, and file nobody and miss every copy.
+            if not app.state.example_refresher.ready.wait(timeout=_ARRIVALS_WAIT_FOR_BACKFILL_S):
+                logger.warning("arrivals: startup backfill still running after %d s; going on", _ARRIVALS_WAIT_FOR_BACKFILL_S)
             return arrivals.run_batch(app.state.registry, library_id, paths,
                                       _default_entry.id if _default_entry else None,
                                       lambda d, t, phase: ctx.report_progress(d, t, phase))
@@ -265,9 +271,11 @@ def create_app(
 
     @app.websocket("/v1/progress")
     async def progress_ws(ws: WebSocket, token: str | None = Query(default=None)):
+        # The app sends the token as a header, so it never lands in an access log line; the
+        # query parameter stays for older clients.
         await app.state.connection_manager.handle(
             ws,
-            token=token,
+            token=ws.headers.get(TOKEN_HEADER) or token,
             job_manager=app.state.job_manager,
             app_token=app.state.token,
         )

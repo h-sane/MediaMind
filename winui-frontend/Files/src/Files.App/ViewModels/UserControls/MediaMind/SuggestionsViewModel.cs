@@ -199,22 +199,29 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			// A refresh asked for while one runs is folded into one more pass after it.
 			if (Interlocked.Exchange(ref refreshing, 1) == 1)
 			{
-				refreshAgain = true;
+				Volatile.Write(ref refreshAgain, true);
 				return;
 			}
 
-			try
+			while (true)
 			{
-				do
+				try
 				{
-					refreshAgain = false;
-					await RefreshOnceAsync();
+					do
+					{
+						Volatile.Write(ref refreshAgain, false);
+						await RefreshOnceAsync();
+					}
+					while (Volatile.Read(ref refreshAgain));
 				}
-				while (refreshAgain);
-			}
-			finally
-			{
-				Interlocked.Exchange(ref refreshing, 0);
+				finally
+				{
+					Interlocked.Exchange(ref refreshing, 0);
+				}
+
+				// Asked for between the last check and the release: run it here, unless a new caller took over
+				if (!Volatile.Read(ref refreshAgain) || Interlocked.Exchange(ref refreshing, 1) == 1)
+					return;
 			}
 		}
 

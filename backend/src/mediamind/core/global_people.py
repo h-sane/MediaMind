@@ -560,7 +560,9 @@ def plan_undo(gp_conn: sqlite3.Connection, registry: LibraryRegistry,
     manifest = Path(undoable.manifest_path)
     if not manifest.is_file():
         return None
-    pairs = _read_manifest_moves(manifest)
+    # A file no longer where the move put it was already put back by an earlier, partly failed
+    # undo (or the user moved it on): replaying it again would only fail, forever.
+    pairs = [(src, dest) for src, dest in _read_manifest_moves(manifest) if Path(dest).is_file()]
     if not pairs:
         return None
     ops = [FileOp(source=Path(dest), dest_folder=Path(src).parent, mode="move") for src, dest in pairs]

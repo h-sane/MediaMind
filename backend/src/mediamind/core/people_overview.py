@@ -18,6 +18,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from mediamind.core.faces.teach import name_key
 from mediamind.core.global_people import _load_all_lib_face_data, list_link_suggestions
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.store import global_people as gp_store
@@ -169,13 +170,29 @@ def load_entries(
     finally:
         gp_conn.close()
 
-    grouped: dict[str, list[tuple[str, int]]] = {}
+    # A person is one set across every folder: members join when linked to the same global
+    # person or carrying the same name (the rule placement and avatars use too).
+    parent: dict[str, str] = {}
+
+    def find(k: str) -> str:
+        while parent.setdefault(k, k) != k:
+            k = parent[k]
+        return k
+
+    people: list[tuple[str, int]] = []
     for lib_id, data in lib_data.items():
         for pid, summary in data.summaries.items():
             if summary.face_count == 0 or person_key(lib_id, pid) in exclude:
                 continue
+            people.append((lib_id, pid))
             gid = link_of.get((lib_id, pid))
-            grouped.setdefault(f"g:{gid}" if gid is not None else f"l:{lib_id}:{pid}", []).append((lib_id, pid))
+            key = name_key(summary.name) if summary.name else ""
+            for other in (f"g:{gid}" if gid is not None else "", f"n:{key}" if key else ""):
+                if other:
+                    parent[find(f"l:{lib_id}:{pid}")] = find(other)
+    grouped: dict[str, list[tuple[str, int]]] = {}
+    for lib_id, pid in people:
+        grouped.setdefault(find(f"l:{lib_id}:{pid}"), []).append((lib_id, pid))
 
     entries: list[Entry] = []
     entry_of: dict[tuple[str, int], str] = {}

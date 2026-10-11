@@ -220,6 +220,43 @@ def test_card_thumbnail_borrows_the_same_persons_face_from_another_folder(client
     assert res.status_code == 200 and res.headers["content-type"] == "image/jpeg"
 
 
+def test_card_thumbnail_borrows_from_another_folder_when_local_files_are_gone(client, tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    _seed_two_faces(home, bad_first=True)
+    conn = open_library_db(library_data_dir(home).parent)
+    rename_person(conn, conn.execute("SELECT id FROM persons LIMIT 1").fetchone()["id"], "Nettle")
+    conn.close()
+    _register(client, home)
+
+    moved = tmp_path / "moved"
+    moved.mkdir()
+    _seed_two_faces(moved, bad_first=True)
+    conn = open_library_db(library_data_dir(moved).parent)
+    pid = conn.execute("SELECT id FROM persons LIMIT 1").fetchone()["id"]
+    rename_person(conn, pid, "Nettle")
+    conn.close()
+    for name in ("good.jpg", "bad.jpg"):
+        (moved / name).unlink()
+    lib = _register(client, moved)
+
+    assert client.get(f"/v1/people-view/persons/{lib}/{pid}/thumbnail").status_code == 200
+
+
+def test_same_name_in_two_folders_is_one_person(client, tmp_path):
+    for folder in ("a", "b"):
+        root = tmp_path / folder
+        root.mkdir()
+        _seed_two_faces(root, bad_first=True)
+        conn = open_library_db(library_data_dir(root).parent)
+        rename_person(conn, conn.execute("SELECT id FROM persons LIMIT 1").fetchone()["id"], "Nettle" if folder == "a" else " nettle")
+        conn.close()
+        _register(client, root)
+
+    entries = client.get("/v1/people-view/overview").json()["entries"]
+    assert len(entries) == 1 and len(entries[0]["keys"]) == 2 and entries[0]["face_count"] == 4
+
+
 def test_named_person_with_no_face_anywhere_is_not_dropped(client, tmp_path):
     inbox = tmp_path / "inbox"
     inbox.mkdir()

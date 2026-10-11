@@ -20,6 +20,7 @@ from mediamind.core.faces.clustering import DEFAULT_EPS
 from mediamind.core.faces import teach
 
 SAME_PERSON_SIM = 1.0 - DEFAULT_EPS  # DBSCAN's cosine distance, as a similarity
+SAME_FACE_SIM = 0.99  # one face re-detected by a rescan; different faces are far below this
 MIN_FILES = 3
 _CHUNK = 512
 
@@ -35,15 +36,35 @@ def add(gp: sqlite3.Connection, library_id: str, faces: list[sqlite3.Row]) -> No
     gp.commit()
 
 
+def _still_unknown(conn: sqlite3.Connection, pooled: list[sqlite3.Row]) -> set[int]:
+    """The pooled face ids that are still the same unnamed faces. A people scan deletes and
+    re-inserts every face, so an id alone may now be someone else's: the face must still be in
+    the same file (content hash) with the same embedding."""
+    keep: set[int] = set()
+    for lo in range(0, len(pooled), _CHUNK):
+        part = {r["face_id"]: r for r in pooled[lo:lo + _CHUNK]}
+        for r in conn.execute(
+                """SELECT f.id, f.provider_id, f.embedding, fi.content_hash FROM faces f
+                   JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
+                   WHERE p.name IS NULL AND f.id IN (%s)""" % ",".join("?" * len(part)), list(part)):
+            old = part[r["id"]]
+            if (r["content_hash"] == old["file_key"] and r["provider_id"] == old["provider_id"]
+                    and len(r["embedding"]) == len(old["embedding"])):
+                a, b = _unit([r["embedding"], old["embedding"]])
+                if float(a @ b) >= SAME_FACE_SIM:
+                    keep.add(r["id"])
+    return keep
+
+
 def prune(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Connection) -> None:
-    """Drop this library's pooled faces that are gone or were named some other way."""
-    pooled = [r["face_id"] for r in gp.execute("SELECT face_id FROM unknown_faces WHERE library_id = ?", (library_id,))]
+    """Drop this library's pooled faces that are gone, were named some other way, or whose id
+    a rescan gave to another face."""
+    pooled = gp.execute("SELECT face_id, provider_id, file_key, embedding FROM unknown_faces WHERE library_id = ?",
+                        (library_id,)).fetchall()
     if not pooled:
         return
-    named = {r["id"] for r in conn.execute(
-        "SELECT f.id FROM faces f JOIN persons p ON p.id = f.person_id WHERE p.name IS NOT NULL")}
-    alive = {r["id"] for r in conn.execute("SELECT id FROM faces")}
-    gone = [(library_id, fid) for fid in pooled if fid not in alive or fid in named]
+    keep = _still_unknown(conn, pooled)
+    gone = [(library_id, r["face_id"]) for r in pooled if r["face_id"] not in keep]
     gp.executemany("DELETE FROM unknown_faces WHERE library_id = ? AND face_id = ?", gone)
     gp.commit()
 
@@ -128,13 +149,14 @@ def open_groups(gp: sqlite3.Connection, max_faces: int = 12) -> list[dict]:
     return out
 
 
-def _faces_by_library(gp: sqlite3.Connection, group_id: int) -> dict[str, list[int]] | None:
+def _faces_by_library(gp: sqlite3.Connection, group_id: int) -> dict[str, list[sqlite3.Row]] | None:
     g = gp.execute("SELECT state FROM unknown_groups WHERE id = ?", (group_id,)).fetchone()
     if g is None or g["state"] is not None:
         return None
-    out: dict[str, list[int]] = defaultdict(list)
-    for r in gp.execute("SELECT library_id, face_id FROM unknown_faces WHERE group_id = ?", (group_id,)):
-        out[r["library_id"]].append(r["face_id"])
+    out: dict[str, list[sqlite3.Row]] = defaultdict(list)
+    for r in gp.execute("SELECT library_id, face_id, provider_id, file_key, embedding FROM unknown_faces"
+                        " WHERE group_id = ?", (group_id,)):
+        out[r["library_id"]].append(r)
     return dict(out)
 
 
@@ -155,14 +177,13 @@ def name_group(gp: sqlite3.Connection, registry, group_id: int, name: str) -> li
     if by_lib is None:
         return None
     touched = []
-    for library_id, face_ids in by_lib.items():
+    for library_id, pooled in by_lib.items():
         lib = registry.get(library_id)
         if lib is None:
             continue
         conn = open_library_db(lib.root)
         try:
-            ids = [r["id"] for r in conn.execute(
-                "SELECT id FROM faces WHERE id IN (%s)" % ",".join("?" * len(face_ids)), face_ids)]
+            ids = sorted(_still_unknown(conn, pooled))
             if ids:
                 teach.add_examples(conn, ids, name=name)
                 example_cache.refresh_library(gp, library_id, conn)
@@ -182,13 +203,13 @@ def dismiss_group(gp: sqlite3.Connection, registry, group_id: int) -> bool:
     by_lib = _faces_by_library(gp, group_id)
     if by_lib is None:
         return False
-    for library_id, face_ids in by_lib.items():
+    for library_id, pooled in by_lib.items():
         lib = registry.get(library_id)
         if lib is None:
             continue
         conn = open_library_db(lib.root)
         try:
-            for fid in face_ids:
+            for fid in sorted(_still_unknown(conn, pooled)):
                 reject_face(conn, fid)
         finally:
             conn.close()

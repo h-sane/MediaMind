@@ -231,13 +231,15 @@ namespace Files.App.Services.MediaMind
 		private async Task RunProgressSocketAsync(int port, string token, CancellationToken cancellationToken)
 		{
 			var attempt = 0;
-			var uri = new Uri($"ws://127.0.0.1:{port}/v1/progress?token={Uri.EscapeDataString(token)}");
+			// A header rather than ?token=: the engine logs each WebSocket's URL
+			var uri = new Uri($"ws://127.0.0.1:{port}/v1/progress");
 
 			while (!cancellationToken.IsCancellationRequested)
 			{
 				try
 				{
 					using var socket = new ClientWebSocket();
+					socket.Options.SetRequestHeader(TokenHeaderName, token);
 					await socket.ConnectAsync(uri, cancellationToken);
 					attempt = 0;
 

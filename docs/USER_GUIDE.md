@@ -207,6 +207,8 @@ deletions as they happen.
 - **Possible duplicates** flags two entries that may be one person. Answer
   **Same person** or **Different people**.
 - Open a person to see all their photos and videos.
+- People with the same name in different folders are one tile, with their
+  faces and counts from every folder.
 
 ### Suggestions
 
@@ -307,7 +309,10 @@ MediaMind keeps watching when you are not looking at it:
   your folders lands in a watched folder, Windows shows "Downloads: this
   picture is already in BANDS\KESTREL". **Review** opens a small window with
   both pictures side by side: **Remove this copy** (asks first, then sends the
-  new copy to the Recycle Bin), **Keep both**, or **Open folder**. More than
+  new copy to the Recycle Bin; on a drive with no Recycle Bin it says the copy
+  will be deleted for good and asks separately), **Keep both**, or **Open
+  folder**. It removes nothing if either picture changed or the other copy is
+  gone since the check. More than
   three copies at once give one notification that opens Suggestions.
 - **Everything else is summarised**, at most once every three minutes: "4
   pictures: 2 filed to Kestrel, 1 to check". Clicking it opens MediaMind with

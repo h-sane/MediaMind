@@ -105,7 +105,7 @@ def list_duplicates(library_id: str, request: Request, under: str | None = None)
         if scan is not None and prefix:
             # Every file a check reads gets a files row (core.ingest.store_file_cache).
             checked_here = conn.execute(
-                "SELECT 1 FROM files WHERE replace(path, '\', '/') LIKE ? ESCAPE '!' LIMIT 1",
+                r"SELECT 1 FROM files WHERE replace(path, '\', '/') LIKE ? ESCAPE '!' LIMIT 1",
                 (prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "/%",),
             ).fetchone() is not None
     finally:

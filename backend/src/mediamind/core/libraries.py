@@ -41,6 +41,11 @@ class Library:
         return Path(self.path)
 
 
+def _drive_root(path: Path) -> Path:
+    """ "D:" (as the app sends a whole drive) is the drive itself, not Windows' current folder on it."""
+    return Path(path.drive + "\\") if path.drive and not path.root else path
+
+
 class LibraryRegistry:
     def __init__(self, registry_path: Path | None = None):
         self._path = registry_path or (app_data_dir() / REGISTRY_FILENAME)
@@ -72,6 +77,7 @@ class LibraryRegistry:
         return self._libraries.get(library_id)
 
     def add(self, path: Path) -> Library:
+        path = _drive_root(path)
         # Fast idempotent path: an already-registered folder (the common case
         # when the UI re-scans a known folder) is returned without touching the
         # filesystem at all, so a momentarily-wedged mount can never hang a
@@ -110,16 +116,19 @@ class LibraryRegistry:
 
     def find(self, path: Path) -> Library | None:
         """The library registered at exactly this folder (no filesystem access)."""
+        path = _drive_root(path)
         return next((lib for lib in self._libraries.values() if lib.root == path), None)
 
     def watched_above(self, path: Path) -> Library | None:
         """The nearest watched library that contains `path` (not `path` itself)."""
+        path = _drive_root(path)
         above = [lib for lib in self._libraries.values()
                  if lib.watched and lib.root != path and path.is_relative_to(lib.root)]
         return max(above, key=lambda lib: len(lib.root.parts), default=None)
 
     def watched_below(self, path: Path) -> list[Library]:
         """Watched libraries inside `path` (not `path` itself), by name."""
+        path = _drive_root(path)
         return sorted((lib for lib in self._libraries.values()
                        if lib.watched and lib.root != path and lib.root.is_relative_to(path)),
                       key=lambda lib: lib.name.lower())

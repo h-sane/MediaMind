@@ -4,6 +4,7 @@ changes only `people_layout.json` in app data — never a file on disk."""
 
 from __future__ import annotations
 
+import itertools
 import json
 import sqlite3
 import time
@@ -337,28 +338,32 @@ def _probe_person(request: Request, library_id: str, person_id: int, size: int, 
     if lib is None:
         return "unknown", None
     name, infos = _person_faces(lib, person_id)
-    sources = [(library_id, Path(lib.path), infos)]
-    if not infos:
+
+    def elsewhere():
         for other_id, other_pid in _same_person_elsewhere(registry, library_id, person_id, name):
             other = registry.get(other_id)
             if other is None:
                 continue
             try:
-                sources.append((other_id, Path(other.path), _person_faces(other, other_pid)[1]))
+                yield other_id, Path(other.path), _person_faces(other, other_pid)[1]
             except (LibraryOffline, OSError, sqlite3.Error):
                 continue
 
     started = time.monotonic()
     inconclusive = False
-    for source_id, root, faces in sources:
+    local_done = False
+    # Other folders are only opened once this folder's faces are all used up (none, or their
+    # files moved/unplugged): a person is one set, so any folder's face will do.
+    for source_id, root, faces in itertools.chain([(library_id, Path(lib.path), infos)], elsewhere()):
         for info in faces:
             if time.monotonic() - started > _THUMB_TIME_BUDGET_S or (deadline is not None and time.monotonic() > deadline):
                 return "unknown", None
             status, response = render_face_thumb(source_id, root, info, size)
             if response is not None:
                 return "ok", response
-            if status == "missing":
+            if status == "missing" and not local_done:
                 inconclusive = True
+        local_done = True
     if inconclusive or (not infos and name):
         return "unknown", None
 

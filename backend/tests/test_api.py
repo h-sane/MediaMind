@@ -23,6 +23,11 @@ def test_token_auth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     with TestClient(create_app(token="s3cret")) as c:
         assert c.get("/v1/health").status_code == 401
         assert c.get("/v1/health", headers={"X-MediaMind-Token": "s3cret"}).status_code == 200
+        with c.websocket_connect("/v1/progress", headers={"X-MediaMind-Token": "s3cret"}):
+            pass  # the token as a header keeps it out of the engine's log
+        with pytest.raises(Exception):
+            with c.websocket_connect("/v1/progress", headers={"X-MediaMind-Token": "nope"}) as ws:
+                ws.receive_text()
 
 
 def test_library_lifecycle(client: TestClient, tmp_path: Path):

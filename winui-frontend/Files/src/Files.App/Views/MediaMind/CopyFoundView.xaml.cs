@@ -77,16 +77,14 @@ namespace Files.App.Views.MediaMind
 			if (copy is null || engine.Api is null)
 				return;
 
-			var toBin = DeleteConfirmation.IsSkipped(DeleteWithoutAskingKey)
-				|| await Ioc.Default.GetRequiredService<IStorageTrashBinService>().CanGoTrashBin(copy.Path);
-			if (!await DeleteConfirmation.ConfirmAsync(XamlRoot, [copy.Path], toBin, DeleteWithoutAskingKey))
+			if (await DeleteConfirmation.ConfirmRemoveAsync(XamlRoot, copy.Path, DeleteWithoutAskingKey) is not { } permanent)
 				return;
 
 			var api = engine.Api;
 			var id = copy.Id;
 			await RunAsync(
 				Strings.MediaMindWatchCopyRemoving.GetLocalizedResource(),
-				() => api.Inbox.RemoveCopyAsync(id),
+				() => api.Inbox.RemoveCopyAsync(id, permanent),
 				string.Format(Strings.MediaMindWatchCopyRemoved.GetLocalizedResource(), copy.OtherFolder));
 		}
 

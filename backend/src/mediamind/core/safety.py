@@ -176,7 +176,9 @@ def _execute_body(
             dest = unique_destination(op.dest_folder, source)
             if _same_volume(source, dest.parent):
                 try:
-                    os.replace(str(source), str(dest))
+                    # Windows rename refuses an existing target; replace would overwrite a
+                    # file that appeared there after unique_destination looked.
+                    (os.rename if sys.platform == "win32" else os.replace)(str(source), str(dest))
                     report.entries.append(ManifestEntry(str(source), "moved", str(dest)))
                     report.handled += 1
                 except OSError as exc:

@@ -103,6 +103,7 @@ class Refresher:
         self._lock = threading.Lock()
         self._on_startup = on_startup
         self._stopped = False
+        self.ready = threading.Event()  # set once the startup backfill has finished (or failed)
         self._thread = threading.Thread(target=self._run, name="example-cache", daemon=True)
         self._thread.start()
 
@@ -135,6 +136,7 @@ class Refresher:
                 self._on_startup()
             except Exception:
                 logger.exception("example cache: startup backfill failed")
+        self.ready.set()
         while not self._stopped:
             self._wake.wait()
             self._wake.clear()

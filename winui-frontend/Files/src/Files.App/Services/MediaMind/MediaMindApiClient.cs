@@ -600,8 +600,9 @@ namespace Files.App.Services.MediaMind
 				=> c.PostAsync($"/v1/inbox/copies/{id}/keep", MediaMindJsonContext.Default.InboxActionResult, ct);
 
 			// Sends the arrived copy to the Recycle Bin. The caller asks the user first.
-			public Task<InboxActionResult> RemoveCopyAsync(long id, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/inbox/copies/{id}/remove", MediaMindJsonContext.Default.InboxActionResult, ct);
+			// permanent: the drive has no Recycle Bin and the user agreed to delete it for good
+			public Task<InboxActionResult> RemoveCopyAsync(long id, bool permanent, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/copies/{id}/remove?permanent={(permanent ? "true" : "false")}", MediaMindJsonContext.Default.InboxActionResult, ct);
 
 			public Task<InboxActionResult> NameUnknownGroupAsync(long id, string name, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/inbox/unknown-groups/{id}/name", new InboxNameBody(name), MediaMindJsonContext.Default.InboxNameBody, MediaMindJsonContext.Default.InboxActionResult, ct);

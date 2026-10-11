@@ -130,8 +130,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		public Task KeepCopyAsync(SuggestionItem item)
 			=> RunInboxActionAsync(item, T("MediaMindInbox_Working"), T("MediaMindInbox_CopyKept"), 2000, "MediaMindInbox_ActionFailed", null, api => api.Inbox.KeepCopyAsync(item.InboxId));
 
-		public Task RemoveCopyAsync(SuggestionItem item)
-			=> RunInboxActionAsync(item, T("MediaMindInbox_Removing"), T("MediaMindInbox_CopyRemoved"), 2500, "MediaMindInbox_CopyRemoveFailed", T("MediaMindInbox_CopyChanged"), api => api.Inbox.RemoveCopyAsync(item.InboxId));
+		public Task RemoveCopyAsync(SuggestionItem item, bool permanent)
+			=> RunInboxActionAsync(item, T("MediaMindInbox_Removing"), T("MediaMindInbox_CopyRemoved"), 2500, "MediaMindInbox_CopyRemoveFailed", T("MediaMindInbox_CopyChanged"), api => api.Inbox.RemoveCopyAsync(item.InboxId, permanent));
 
 		// Home folder: the folder the user picked becomes this person's folder, for that name in
 		// every folder. Nothing moves now; their next pictures can be filed there.

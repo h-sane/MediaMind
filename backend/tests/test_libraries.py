@@ -57,3 +57,11 @@ def test_wedged_mount_times_out_fast(tmp_path: Path, monkeypatch: pytest.MonkeyP
     with pytest.raises(NotADirectoryError):
         reg.add(tmp_path / "wedged-share")
     assert time.perf_counter() - t0 < 5.0  # bounded by the probe timeout, not the 30s hang
+
+
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="drive letters are Windows paths")
+def test_a_bare_drive_means_the_drive_root():
+    from mediamind.core.libraries import _drive_root
+
+    assert _drive_root(Path("D:")) == Path("D:\\")  # not Windows' current folder on D:
+    assert _drive_root(Path("D:\Photos")) == Path("D:\Photos")

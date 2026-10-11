@@ -209,16 +209,16 @@ def _named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids
                         AND NOT EXISTS (SELECT 1 FROM face_assignments fa
                                         WHERE fa.content_hash = fi.content_hash AND fa.person_id = p.id
                                           AND fa.source = 'user'))"""
-    params: tuple = ()
-    if file_ids is not None:
-        if not file_ids:
-            return []
-        sql += " AND fi.id IN (%s)" % ",".join("?" * len(file_ids))
-        params = tuple(file_ids)
+    if file_ids is None:
+        queries = [(sql, ())]
+    else:  # chunked: a big import must stay under SQLite's limit on query parameters
+        queries = [(sql + " AND fi.id IN (%s)" % ",".join("?" * len(part)), tuple(part))
+                   for part in (file_ids[i:i + 900] for i in range(0, len(file_ids), 900))]
     by_file: dict[int, NamedFile] = {}
-    for r in conn.execute(sql, params):
-        nf = by_file.setdefault(r["id"], NamedFile(library_id, root, r["id"], r["path"], {}, r["size"] or 0, r["content_hash"], r["kind"]))
-        nf.names.setdefault(name_key(r["name"]), " ".join(r["name"].split()))
+    for q, params in queries:
+        for r in conn.execute(q, params):
+            nf = by_file.setdefault(r["id"], NamedFile(library_id, root, r["id"], r["path"], {}, r["size"] or 0, r["content_hash"], r["kind"]))
+            nf.names.setdefault(name_key(r["name"]), " ".join(r["name"].split()))
     return list(by_file.values())
 
 

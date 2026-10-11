@@ -58,26 +58,36 @@ class SettleTracker:
         """Paths that have settled since the last call, per library; the rest stay held.
         A stat per path per call; the open only once the size has been steady long enough."""
         now = self._clock()
+        # The stats and opens run outside the lock (a network share can take seconds each), so
+        # event threads calling hold() never wait on them. Only this method changes an entry.
+        with self._lock:
+            items = [(lib_id, path, entry) for lib_id, held in self._held.items() for path, entry in held.items()]
+        done: list[tuple[str, str, list, bool]] = []  # (lib, path, entry, settled)
+        for lib_id, path, entry in items:
+            try:
+                size = os.stat(path).st_size
+            except (FileNotFoundError, NotADirectoryError):
+                done.append((lib_id, path, entry, False))  # moved or deleted while waiting
+                continue
+            except OSError:
+                size = None  # drive busy or away: keep waiting
+            if size != entry[0]:
+                entry[0], entry[1] = size, now
+            if size is not None and now - entry[1] >= self._settle and _opens(path):
+                done.append((lib_id, path, entry, True))
+            elif not entry[3] and now - entry[2] >= _STALLED_WARN_SECONDS:
+                entry[3] = True
+                logger.warning("watcher: %s is still not ready to read after %d s; still waiting",
+                               Path(path).name, _STALLED_WARN_SECONDS)
         ready: dict[str, list[str]] = {}
         with self._lock:
-            for lib_id, held in list(self._held.items()):
-                for path, entry in list(held.items()):
-                    try:
-                        size = os.stat(path).st_size
-                    except (FileNotFoundError, NotADirectoryError):
-                        del held[path]  # moved or deleted while waiting
-                        continue
-                    except OSError:
-                        size = None  # drive busy or away: keep waiting
-                    if size != entry[0]:
-                        entry[0], entry[1] = size, now
-                    if size is not None and now - entry[1] >= self._settle and _opens(path):
-                        del held[path]
-                        ready.setdefault(lib_id, []).append(path)
-                    elif not entry[3] and now - entry[2] >= _STALLED_WARN_SECONDS:
-                        entry[3] = True
-                        logger.warning("watcher: %s is still not ready to read after %d s; still waiting",
-                                       Path(path).name, _STALLED_WARN_SECONDS)
+            for lib_id, path, entry, settled in done:
+                held = self._held.get(lib_id)
+                if held is None or held.get(path) is not entry:
+                    continue  # its library stopped being watched meanwhile
+                del held[path]
+                if settled:
+                    ready.setdefault(lib_id, []).append(path)
                 if not held:
                     del self._held[lib_id]
         return ready

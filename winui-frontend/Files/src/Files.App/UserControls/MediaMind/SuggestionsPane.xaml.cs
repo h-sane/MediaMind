@@ -128,11 +128,10 @@ namespace Files.App.UserControls.MediaMind
 			if (ItemOf(sender) is not SuggestionItem item)
 				return;
 
-			var toRecycleBin = !item.Path.StartsWith(@"\\", StringComparison.Ordinal);
-			if (!await Utils.MediaMind.DeleteConfirmation.ConfirmAsync(XamlRoot, [item.Path], toRecycleBin, RemoveCopyAskKey))
+			if (await Utils.MediaMind.DeleteConfirmation.ConfirmRemoveAsync(XamlRoot, item.Path, RemoveCopyAskKey) is not { } permanent)
 				return;
 
-			await ViewModel.RemoveCopyAsync(item);
+			await ViewModel.RemoveCopyAsync(item, permanent);
 		}
 
 		private void KeepCopy_Click(object sender, RoutedEventArgs e)

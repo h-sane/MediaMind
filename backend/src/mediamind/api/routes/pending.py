@@ -152,7 +152,8 @@ def _questions_answered(conn, item, folded: dict[int, list[int]]) -> list:
     says which face and person it asked about, the answer goes to that face's open question for
     that person, or straight to the face when the re-sort no longer asks about it."""
     q = conn.execute(_QUESTION + "WHERE pm.id = ?", (item.pending_id,)).fetchone()
-    if q is not None and item.face_id is not None and q["face_id"] != item.face_id:
+    if q is not None and ((item.face_id is not None and q["face_id"] != item.face_id)
+                          or (item.person_id is not None and q["person_id"] != item.person_id)):
         q = None
     if q is None and item.face_id is not None and item.person_id is not None:
         q = conn.execute(_QUESTION + "WHERE pm.face_id = ? AND pm.person_id = ? AND pm.decision IS NULL",
