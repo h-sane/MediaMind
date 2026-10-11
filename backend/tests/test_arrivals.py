@@ -374,13 +374,32 @@ def test_undo_a_filed_batch_puts_it_back_and_it_is_not_filed_again(tmp_path):
         assert res["filed"] == 0 and (downloads / "new.png").exists()
 
 
-def _arrive_again(client, root, lib_id, name):
+def _arrive_again(client, root, lib_id, name, never_file=frozenset()):
     conn = open_library_db(root)
     fid = _index(conn, root, root / name)
     _face(conn, fid, _near(KESTREL))
     conn.commit()
     conn.close()
-    return arrivals.run_batch(client.app.state.registry, lib_id, [str(root / name)], P)
+    return arrivals.run_batch(client.app.state.registry, lib_id, [str(root / name)], P, never_file=never_file)
+
+
+def test_files_found_by_a_catch_up_are_never_filed_by_themselves(tmp_path):
+    """They may be old files an interrupted first scan never reached, not new arrivals."""
+    import os
+
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        bands, _ = _bands_with_kestrel(client, tmp_path)
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        client.put(f"/v1/libraries/{d_id}/auto-file", json={"enabled": True})
+        _picture(downloads / "old.png", 7)
+        res = _arrive_again(client, downloads, d_id, "old.png", never_file={os.path.normcase(str(downloads / "old.png"))})
+        assert res["filed"] == 0 and (downloads / "old.png").exists()
+
+        w = client.app.state.watcher
+        w._caught_up_paths.add(os.path.normcase(str(downloads / "x.png")))
+        assert w.take_caught_up([str(downloads / "X.png"), str(downloads / "y.png")]) == {os.path.normcase(str(downloads / "x.png"))}
+        assert w.take_caught_up([str(downloads / "x.png")]) == set()  # handed out once
 
 
 def test_dismissed_filed_batch_leaves_the_inbox(tmp_path):

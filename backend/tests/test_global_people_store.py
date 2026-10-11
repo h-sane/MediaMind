@@ -97,3 +97,11 @@ def test_undoable_move_tracking(tmp_path: Path) -> None:
     # Marking it undone flips every row for that manifest, leaving nothing.
     assert gp.mark_manifest_undone(conn, "/m/real.csv") == 2
     assert gp.latest_undoable_move(conn) is None
+
+
+def test_global_db_uses_wal(tmp_path: Path) -> None:
+    conn = gp.open_global_db(tmp_path / "g.sqlite3")
+    try:
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    finally:
+        conn.close()

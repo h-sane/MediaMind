@@ -437,7 +437,10 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			}
 
 			var stats = job.Stats;
-			CountersText = stats is not null && stats.TryGetValue("faces", out var faces)
+			// "0 faces found · 0 not scanned" while files are still being listed or identified read as a
+			// stopped scan (2026-10-11, a slow vault): the counters start with the face search.
+			var countersMeanSomething = job.Phase is not ("" or "scanning" or "reading" or "hashing" or "duplicates");
+			CountersText = countersMeanSomething && stats is not null && stats.TryGetValue("faces", out var faces)
 				? Utils.MediaMind.Counts.Format("MediaMind_ScanCounters".GetLocalizedResource(), faces, stats.GetValueOrDefault("unreadable"))
 				: string.Empty;
 

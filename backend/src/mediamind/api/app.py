@@ -114,7 +114,8 @@ async def _lifespan(app: FastAPI):
                 logger.warning("arrivals: startup backfill still running after %d s; going on", _ARRIVALS_WAIT_FOR_BACKFILL_S)
             return arrivals.run_batch(app.state.registry, library_id, paths,
                                       _default_entry.id if _default_entry else None,
-                                      lambda d, t, phase: ctx.report_progress(d, t, phase))
+                                      lambda d, t, phase: ctx.report_progress(d, t, phase),
+                                      never_file=app.state.watcher.take_caught_up(paths))
 
         app.state.job_manager.run_sync(library_id, "arrivals", runner, triggered_by="watcher")
 

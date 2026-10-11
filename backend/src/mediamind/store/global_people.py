@@ -172,6 +172,13 @@ def open_global_db(db_path: Path | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 30000")
+    # WAL, as the library databases: scans and the watcher write here while Suggestions and the
+    # People view read, and with a rollback journal every reader held a writer's commit back.
+    # Persistent once set; if another connection blocks the switch, the next open tries again.
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+    except sqlite3.OperationalError:
+        pass
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(_SCHEMA)
     # Migration for stores created before the undo feature: add the `undone`

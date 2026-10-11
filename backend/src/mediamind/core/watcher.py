@@ -49,6 +49,7 @@ pass needs — the periodic manual/full scan remains the backstop either way.
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from pathlib import Path
@@ -174,6 +175,10 @@ class LibraryWatcher:
         self._settle = SettleTracker(settle_seconds, clock)
         self._caught_up: set[str] = set()  # watched libraries listed against their index since their root last answered
         self._catching: set[str] = set()  # catch-ups running now
+        # Files a catch-up found (normcased): they may be old files an interrupted first scan never
+        # reached, so they are never filed by themselves (take_caught_up).
+        self._caught_up_paths: set[str] = set()
+        self._caught_up_lock = threading.Lock()
         self._catchup_retry_at: dict[str, float] = {}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -285,6 +290,8 @@ class LibraryWatcher:
             self._caught_up.add(lib.id)
             if delta:
                 logger.info("watcher: %s: %d files arrived while MediaMind was not watching", lib.path, len(delta))
+                with self._caught_up_lock:
+                    self._caught_up_paths.update(os.path.normcase(p) for p in delta)
                 self._settle.hold(lib.id, delta)
         finally:
             self._catching.discard(lib.id)
@@ -370,6 +377,13 @@ class LibraryWatcher:
         self._deliver_settled()
 
         self._flush_discovery()
+
+    def take_caught_up(self, paths: list[str]) -> set[str]:
+        """Which of `paths` a catch-up found (normcased), forgotten as they are handed out."""
+        with self._caught_up_lock:
+            found = {k for k in map(os.path.normcase, paths) if k in self._caught_up_paths}
+            self._caught_up_paths -= found
+        return found
 
     def _deliver_settled(self) -> None:
         for lib_id, paths in self._settle.release().items():
