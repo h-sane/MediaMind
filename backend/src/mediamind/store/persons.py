@@ -397,7 +397,10 @@ def persist_face_scan(
     # durable assignment, folder binding, or route choice still points to
     # (finding F3 scenario 3: an unnamed binding member missing one scan's
     # match used to vanish and cascade out of the binding silently).
-    matched_person_ids = set(cluster_to_person.values())
+    # A person a face is re-attached to (step 2) gets faces this round too, whatever the
+    # clustering did: deleting them here broke step 6's insert (a scan's final save after its
+    # quick-pass save, whose cluster bookkeeping is all that references the person).
+    matched_person_ids = set(cluster_to_person.values()) | set(preassigned.values())
     for p in existing_persons:
         if p["id"] not in matched_person_ids:
             if p["name"] is None and not face_assignments.person_is_referenced(conn, p["id"]):
