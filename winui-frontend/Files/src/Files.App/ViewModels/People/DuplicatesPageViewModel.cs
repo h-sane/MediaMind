@@ -279,18 +279,18 @@ namespace Files.App.ViewModels.People
 
 		public Visibility ContentVisibility => string.IsNullOrEmpty(BlockingText) && !FirstCheck ? Visibility.Visible : Visibility.Collapsed;
 
+		// A failed answer is said in the floating message area: a line appearing under the answer
+		// buttons, which sit at the bottom of the page, pushed them up out from under the pointer.
 		private string errorText = string.Empty;
 		public string ErrorText
 		{
 			get => errorText;
 			private set
 			{
-				if (SetProperty(ref errorText, value))
-					OnPropertyChanged(nameof(ErrorVisibility));
+				if (SetProperty(ref errorText, value) && value.Length > 0)
+					ShowStatus(InfoBarSeverity.Error, value);
 			}
 		}
-
-		public Visibility ErrorVisibility => ErrorText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		// The one message area (InfoBar) for scans and loading.
 		private bool statusOpen;

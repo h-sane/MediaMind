@@ -16,10 +16,12 @@
 			<ItemsControl.ItemTemplate>
 				<DataTemplate x:DataType="mm:ArrivalsLineViewModel">
 					<Grid
-						Padding="16,8,12,8"
-						Background="{ThemeResource LayerFillColorDefaultBrush}"
-						BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-						BorderThickness="0,1,0,0"
+						Padding="16,10,12,10"
+						Margin="0,8,0,0"
+						Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+						BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+						BorderThickness="1"
+						CornerRadius="{StaticResource OverlayCornerRadius}"
 						ColumnSpacing="10">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="Auto" />
@@ -90,10 +92,12 @@
 			<ItemsControl.ItemTemplate>
 				<DataTemplate x:DataType="mm:WatchPromptViewModel">
 					<Grid
-						Padding="16,8,12,8"
-						Background="{ThemeResource LayerFillColorDefaultBrush}"
-						BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-						BorderThickness="0,1,0,0"
+						Padding="16,10,12,10"
+						Margin="0,8,0,0"
+						Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+						BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+						BorderThickness="1"
+						CornerRadius="{StaticResource OverlayCornerRadius}"
 						ColumnSpacing="10">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="Auto" />
@@ -172,10 +176,12 @@
 			<ItemsControl.ItemTemplate>
 				<DataTemplate x:DataType="mm:ScanJobRowViewModel">
 					<Grid
-						Padding="16,8,12,10"
-						Background="{ThemeResource LayerFillColorDefaultBrush}"
-						BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-						BorderThickness="0,1,0,0"
+						Padding="16,10,12,12"
+						Margin="0,8,0,0"
+						Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+						BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+						BorderThickness="1"
+						CornerRadius="{StaticResource OverlayCornerRadius}"
 						RowSpacing="2">
 						<Grid.RowDefinitions>
 							<RowDefinition Height="Auto" />

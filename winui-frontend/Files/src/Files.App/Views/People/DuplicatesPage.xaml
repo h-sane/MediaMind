@@ -522,19 +522,16 @@
 						Style="{StaticResource CaptionTextBlockStyle}"
 						Text="{helpers:ResourceString Name=MediaMind_DupKeysHint}"
 						TextWrapping="Wrap" />
+					<!--  Keeps its line when hidden, so the buttons above never move when it comes or goes  -->
 					<HyperlinkButton
 						x:Name="AskAgainLink"
 						Margin="-12,-6,0,0"
 						Click="AskAgain_Click"
 						Content="{helpers:ResourceString Name=MediaMind_ReviewAskAgain}"
 						FontSize="12"
-						Visibility="Collapsed" />
-					<TextBlock
-						Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-						Style="{StaticResource CaptionTextBlockStyle}"
-						Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
-						TextWrapping="Wrap"
-						Visibility="{x:Bind ViewModel.ErrorVisibility, Mode=OneWay}" />
+						IsEnabled="False"
+						IsTabStop="False"
+						Opacity="0" />
 				</StackPanel>
 			</Grid>
 		</Grid>

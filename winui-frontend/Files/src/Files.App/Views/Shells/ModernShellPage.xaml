@@ -172,9 +172,15 @@
 			x:Name="UnprocessedPaneHost"
 			Grid.Row="3" />
 
-		<!--  MediaMind: what the engine is doing right now  -->
+		<!--  MediaMind: what the engine is doing right now. Floats over the bottom of the page rather than
+		      taking a row: a row made the page shorter each time a job card came or went, so whatever the
+		      user was about to click jumped up and back down  -->
 		<ucm:ScanActivityStrip
-			Grid.Row="4" />
+			Grid.Row="2"
+			MaxWidth="560"
+			Margin="16,0,16,16"
+			HorizontalAlignment="Right"
+			VerticalAlignment="Bottom" />
 
 		<!--  Status Bar  -->
 		<uc:StatusBar

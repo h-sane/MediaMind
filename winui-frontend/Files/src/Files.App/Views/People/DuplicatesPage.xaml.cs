@@ -256,7 +256,12 @@ namespace Files.App.Views.People
 			});
 
 		private void UpdateAskAgainLink()
-			=> AskAgainLink.Visibility = Utils.MediaMind.DeleteConfirmation.IsSkipped(DeleteWithoutAskingKey) ? Visibility.Visible : Visibility.Collapsed;
+		{
+			var shown = Utils.MediaMind.DeleteConfirmation.IsSkipped(DeleteWithoutAskingKey);
+			AskAgainLink.Opacity = shown ? 1 : 0;
+			AskAgainLink.IsEnabled = shown;
+			AskAgainLink.IsTabStop = shown;
+		}
 
 		private void AskAgain_Click(object sender, RoutedEventArgs e)
 		{
@@ -329,6 +334,7 @@ namespace Files.App.Views.People
 				});
 				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(member.AbsPath));
 				element.SetMediaPlayer(player);
+				Utils.MediaMind.OnScreenPlayback.Watch(element, player);
 				element.Visibility = Visibility.Visible;
 				players[card] = (player, member.AbsPath);
 			}

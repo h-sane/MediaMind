@@ -105,6 +105,7 @@ namespace Files.App.Views.People
 			PlayerElement.SetMediaPlayer(player);
 			if (player is null)
 				return;
+			Utils.MediaMind.OnScreenPlayback.Watch(PlayerElement, player);
 			UpdateVideoBar();
 			void Update(MediaPlaybackSession s, object _) => DispatcherQueue.TryEnqueue(() => { if (Player == player) UpdateVideoBar(); });
 			player.PlaybackSession.PositionChanged += Update;
