@@ -22,9 +22,10 @@ def _file(conn, root, rel, kind="image"):
                         (rel, kind, "h" + rel)).lastrowid
 
 
-def _face(conn, fid, x=0):
+def _face(conn, fid, x=0, emb=None):
+    emb = np.ones(4, np.float32) if emb is None else np.asarray(emb, np.float32)
     return conn.execute("INSERT INTO faces (file_id, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
-                        " VALUES (?, ?, ?, 0, ?, 100, ?)", (fid, P, x, x + 100, np.ones(4, np.float32).tobytes())).lastrowid
+                        " VALUES (?, ?, ?, 0, ?, 100, ?)", (fid, P, x, x + 100, emb.tobytes())).lastrowid
 
 
 def test_people_folders_end_to_end(tmp_path, monkeypatch):
@@ -214,9 +215,10 @@ def test_suggestions_only_ask_about_what_the_watcher_picked_up(tmp_path, monkeyp
         conn = open_library_db(lib)
         scanned, arrived = _file(conn, lib, "scanned.jpg"), _file(conn, lib, "new/arrived.jpg")
         kestrel = teach.add_examples(conn, [_face(conn, _file(conn, lib, "example.jpg"))], name="Kestrel")
-        for fid in (scanned, arrived):
+        # Other pictures of her, not copies of the example (that would be the same frame).
+        for fid, emb in ((scanned, [1, 1, 0, 0]), (arrived, [0, 1, 1, 0])):
             conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.7)",
-                         (_face(conn, fid, 300), kestrel))
+                         (_face(conn, fid, 300, emb), kestrel))
         conn.execute("INSERT INTO watch_arrivals (path, arrived_at) VALUES ('new/arrived.jpg', ?)", (time.time(),))
         conn.execute("INSERT INTO watch_arrivals (path, arrived_at) VALUES ('scanned.jpg', 0)")  # long ago
         conn.commit()

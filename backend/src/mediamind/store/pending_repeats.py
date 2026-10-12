@@ -8,13 +8,20 @@ Every open pending match is checked against the user's durable answers first. It
     (rejected_matches, which survives rescans). Asking the next frame after a No read as the
     same question again (2026-09-27); a second real face of that person in the file is the
     rarer loss. "It's someone else" and naming the face as someone new record that No too
-    (2026-10-04: the video's other frames kept coming back as the first suggestion).
+    (2026-10-04: the video's other frames kept coming back as the first suggestion);
+  - the file already has a face of that person, put there by the sort or by the user: the
+    file is theirs whatever this frame shows (2026-10-12: a third of the queue was "Maple?" on
+    videos already filed under Maple, one sure frame matched and a blurry one asked);
+  - the face is the same frame (cosine >= SAME_FRAME_SIM) as a face of a file already
+    settled for that person (above): a re-saved copy of the clip, a few bytes apart and so
+    with another content hash, inherits the answer.
 Answers are keyed by content hash (+ bbox), so all of this survives rescans and rebuilds.
 
 The rest are bucketed by file content and suggested person, and one question per bucket is
 shown: the most confident. Faces in the bucket that look like the same individual (cosine >=
 SAME_FACE_SIM to it) are folded into it and decided with it. Any answer to it settles the
-bucket.
+bucket. Buckets of one person whose questions show the same frame (re-saved copies of one
+clip) are one question too, and its answer lands in every copy.
 
 SAME_FACE_SIM comes from the bands library (2026-09-27): 99.9% of pairs of different named
 people score <= 0.44, so 0.45 folds frames of one person without folding lookalikes.
@@ -31,6 +38,10 @@ from mediamind.store.face_assignments import ASSIGNMENT_IOU_THRESHOLD
 from mediamind.store.rejected_faces import _iou
 
 SAME_FACE_SIM = 0.45
+
+# The same frame, re-encoded or re-saved: two copies of one clip scored 1.00 in the bands
+# library, while two different pictures of one person score 0.44 at the median (2026-10-12).
+SAME_FRAME_SIM = 0.95
 
 _ROWS = """
     SELECT pm.id, pm.person_id, pm.confidence, f.embedding, f.provider_id,
@@ -64,10 +75,17 @@ def fold(rows: list[sqlite3.Row]) -> dict[int, list[int]]:
         buckets[(r["file_key"], r["person_id"])].append(r)
 
     folded: dict[int, list[int]] = {}
-    for bucket in buckets.values():
+    kept: dict[int, list[tuple[int, np.ndarray]]] = defaultdict(list)  # person -> (question, its face)
+    for bucket in sorted(buckets.values(), key=lambda b: -max(r["confidence"] for r in b)):
         rep, *rest = sorted(bucket, key=lambda r: -r["confidence"])
         v = _unit(rep["embedding"])
-        folded[rep["id"]] = [r["id"] for r in rest if float(v @ _unit(r["embedding"])) >= SAME_FACE_SIM]
+        mine = [r["id"] for r in rest if float(v @ _unit(r["embedding"])) >= SAME_FACE_SIM]
+        copy_of = next((q for q, w in kept[rep["person_id"]] if float(v @ w) >= SAME_FRAME_SIM), None)
+        if copy_of is not None:
+            folded[copy_of] += [rep["id"], *mine]
+            continue
+        folded[rep["id"]] = mine
+        kept[rep["person_id"]].append((rep["id"], v))
     return folded
 
 
@@ -89,6 +107,33 @@ def _answered(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> set[int]:
         if (any(pid == r["person_id"] for _, pid in answers)
                 or any(_iou(b, bbox) >= ASSIGNMENT_IOU_THRESHOLD for b, _ in answers)
                 or (ch, r["person_id"]) in said_no):
+            done.add(r["id"])
+
+    # Files settled for a person: one of their faces is in it, or the user said No to them in it.
+    people = {r["person_id"] for r in rows}
+    no_hashes: dict[int, set[str]] = defaultdict(set)
+    for ch, pid in said_no:
+        no_hashes[pid].add(ch)
+    settled_files: set[tuple[str, int]] = set()
+    settled_faces: dict[int, list[np.ndarray]] = defaultdict(list)
+    for f in conn.execute(
+        "SELECT f.person_id, f.embedding, COALESCE(fi.content_hash, 'file:' || fi.id) AS file_key, fi.content_hash"
+        " FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.embedding IS NOT NULL"
+    ):
+        if f["person_id"] in people:
+            settled_files.add((f["file_key"], f["person_id"]))
+        for pid in people:
+            if f["person_id"] == pid or f["content_hash"] in no_hashes[pid]:
+                settled_faces[pid].append(_unit(f["embedding"]))
+    copies = {pid: np.stack(v) for pid, v in settled_faces.items()}
+    for r in rows:
+        if r["id"] in done:
+            continue
+        if (r["file_key"], r["person_id"]) in settled_files:
+            done.add(r["id"])
+            continue
+        m = copies.get(r["person_id"])
+        if m is not None and float((m @ _unit(r["embedding"])).max()) >= SAME_FRAME_SIM:
             done.add(r["id"])
     return done
 

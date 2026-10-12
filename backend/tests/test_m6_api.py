@@ -390,7 +390,8 @@ def test_persons_endpoint_includes_pending_count(client, tmp_path):
     data_dir = library_data_dir(lib_dir)
     conn = open_library_db(data_dir.parent)
     pid = conn.execute("SELECT id FROM persons WHERE provider_id = ? ORDER BY id LIMIT 1", (PROVIDER,)).fetchone()["id"]
-    face_id = conn.execute("SELECT id FROM faces WHERE person_id = ? LIMIT 1", (pid,)).fetchone()["id"]
+    # A face of someone else suggested as this person (one already theirs is never asked about).
+    face_id = conn.execute("SELECT id FROM faces WHERE person_id IS NOT ? LIMIT 1", (pid,)).fetchone()["id"]
     conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)", (face_id, pid, 0.9))
     conn.commit()
     conn.close()

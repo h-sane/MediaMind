@@ -152,3 +152,73 @@ def test_a_reused_id_for_the_same_face_but_another_person_is_not_confirmed(lib):
     conn = open_library_db(lib)
     assert conn.execute("SELECT person_id FROM faces WHERE id = ?", (faces[0],)).fetchone()[0] == kestrel
     assert conn.execute("SELECT decision FROM pending_matches WHERE id = ?", (reused,)).fetchone()[0] is None
+
+
+# --- 2026-10-12: still asked twice about one video and person ------------------------------
+
+
+def _file(conn, path: str, content_hash: str, faces: list[tuple[np.ndarray, int | None]]) -> list[int]:
+    fid = conn.execute("INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES (?, 'video', 1, 0, ?, 1)",
+                       (path, content_hash)).lastrowid
+    return [conn.execute("INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
+                         " VALUES (?, ?, ?, 0, 0, 100, 100, ?, ?)", (fid, P, i, emb.tobytes(), person)).lastrowid
+            for i, (emb, person) in enumerate(faces)]
+
+
+def _ask(conn, face: int, person: int, confidence: float = 0.4) -> int:
+    return conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)",
+                        (face, person, confidence)).lastrowid
+
+
+def test_a_file_already_given_to_that_person_is_not_asked_about_them(lib):
+    """One frame of the video was matched to Maple by the sort; a blurrier frame of her is not
+    a question: the video is Maple's either way."""
+    conn = open_library_db(lib)
+    maple = _person(conn, "Maple")
+    rng = np.random.default_rng(1)
+    sure, blurry = _file(conn, "v.mp4", "hv", [(_unit(rng.normal(size=64)), maple), (_unit(rng.normal(size=64)), None)])
+    _ask(conn, blurry, maple)
+    conn.commit()
+    assert open_folded(conn) == {}
+
+
+def test_a_re_saved_copy_is_one_question_and_one_answer_settles_both(lib):
+    """The same clip saved twice under other names (a few bytes apart, so another content hash):
+    its faces are the same frames. One question; the answer lands in both files."""
+    conn = open_library_db(lib)
+    maple = _person(conn, "Maple")
+    rng = np.random.default_rng(2)
+    face = _unit(rng.normal(size=64))
+    a = _file(conn, "video_2026-03-22.mp4", "ha", [(face, None)])[0]
+    b = _file(conn, "video_2026-08-06 (29).mp4", "hb", [(_unit(face + rng.normal(scale=0.005, size=64)), None)])[0]
+    qa, qb = _ask(conn, a, maple, 0.41), _ask(conn, b, maple, 0.40)
+    # Another picture of Maple, not a copy: still its own question.
+    other = _file(conn, "photo.jpg", "hc", [(_unit(face + rng.normal(scale=0.08, size=64)), None)])[0]
+    qc = _ask(conn, other, maple, 0.39)
+    conn.commit()
+    asked = open_folded(conn)
+    assert sorted(asked) == [qa, qc] and asked[qa] == [qb]
+    conn.close()
+
+    with TestClient(create_app()) as client:
+        lib_id = client.post("/v1/libraries", json={"path": str(lib)}).json()["id"]
+        assert [q["id"] for q in client.get(f"/v1/libraries/{lib_id}/pending").json()] == [qa, qc]
+        client.post(f"/v1/libraries/{lib_id}/pending/decisions", json={"decisions": [
+            {"pending_id": qa, "decision": "confirmed", "face_id": a, "person_id": maple}]})
+        assert [q["id"] for q in client.get(f"/v1/libraries/{lib_id}/pending").json()] == [qc]
+    conn = open_library_db(lib)
+    assert [r[0] for r in conn.execute("SELECT person_id FROM faces WHERE id IN (?, ?)", (a, b))] == [maple, maple]
+
+
+def test_a_copy_of_a_file_already_answered_is_not_asked(lib):
+    conn = open_library_db(lib)
+    maple = _person(conn, "Maple")
+    rng = np.random.default_rng(3)
+    face = _unit(rng.normal(size=64))
+    _file(conn, "first.mp4", "ha", [(face, None)])
+    from mediamind.store import rejected_matches
+    rejected_matches.record(conn, "ha", P, (0, 0, 100, 100), maple)   # No, not Maple
+    b = _file(conn, "copy.mp4", "hb", [(_unit(face + rng.normal(scale=0.005, size=64)), None)])[0]
+    _ask(conn, b, maple)
+    conn.commit()
+    assert open_folded(conn) == {}

@@ -32,7 +32,7 @@ Steps 2 to 4 repeat in seconds. This is how digiKam (confirmed faces train recog
 For every face that is not already user-assigned:
 
 - Score each named person by **mean of the top-3 similarities to that person's examples** (nearest examples, not the centroid; a centroid of stage and selfie photos looks like neither).
-- **Auto-assign** if best score >= `AUTO_SIM` (start 0.45) **and** best minus second-best >= `MARGIN` (start 0.08). The margin stops a face that is half-Kestrel, half-Willow from being silently given to either.
+- **Auto-assign** if best score >= `AUTO_SIM` (started at 0.45; 0.42 since 2026-10-12, when 759 answered questions scoring 0.42-0.45 had been a Yes 99.7% of the time) **and** best minus second-best >= `MARGIN` (start 0.08). The margin stops a face that is half-Kestrel, half-Willow from being silently given to either.
 - **Pending review** if best >= `SUGGEST_SIM` (start 0.32) but it fails either test. This reuses `pending_matches` and the existing Suggestions panel, so the "review before commit" safety rule is kept.
 - **Unknown** otherwise. Run the old DBSCAN **only on the unknowns** to find unnamed people. That becomes the "Who is this?" list.
 

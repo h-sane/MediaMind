@@ -18,7 +18,9 @@ from typing import Hashable
 import numpy as np
 
 # Calibration knobs — measured on the bands library, not fixed laws.
-AUTO_SIM = 0.45
+# AUTO_SIM from 1955 answered review questions (2026-10-12): scores 0.42-0.45 were a Yes 99.7% of
+# the time (759 asked), as sure as the 0.45+ band (99.0%); 0.40-0.42 drops to 96.8%.
+AUTO_SIM = 0.42
 SUGGEST_SIM = 0.32
 MARGIN = 0.08
 TOP_K = 3

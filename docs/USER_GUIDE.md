@@ -131,7 +131,14 @@ mouse. The list keeps its order while you work through it: answered
 questions leave and new ones join at the end.
 
 A file is asked about once per person. Answering one frame of a video (Yes,
-No, Ignore, or another name) settles that video for that person.
+No, Ignore, or another name) settles that video for that person. A file that
+already shows someone (another frame was matched to them) is not asked about
+them again. The same clip saved twice under different names is one question,
+and your answer counts for both copies.
+
+Every Yes is a new example, so the next sort recognises more by itself. What
+stays here is what MediaMind cannot tell on its own yet: small, turned or
+blurry faces.
 
 | Key | Answer |
 |---|---|
