@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Data.Contracts;
+using Files.App.Services.MediaMind;
 using Files.App.ViewModels.People;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -29,7 +30,7 @@ namespace Files.App.Views.People
 			StopNoFaceVideo();
 			try
 			{
-				await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(item.File.AbsPath));
+				await Launcher.LaunchFileAsync(await Utils.MediaMind.MediaMindPaths.FileAsync(item.File.AbsPath));
 			}
 			// The drive may be offline; the page already shows what it can.
 			catch (Exception)
@@ -37,9 +38,15 @@ namespace Files.App.Views.People
 			}
 		}
 
-		// Keep it where it is: nothing changes on disk, the next one shows.
-		private void NoFaceKeep_Click(object sender, RoutedEventArgs e)
-			=> ViewModel.SelectNextNoFace(1);
+		// Keep it where it is: nothing changes on disk, it leaves the list and the next one shows.
+		private async void NoFaceKeep_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.KeepNoFaceAsync();
+
+		private async void NoFaceAdd_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.AddNoFaceToPersonAsync(false);
+
+		private async void NoFaceAddAll_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.AddNoFaceToPersonAsync(true);
 
 		private async void NoFaceMove_Click(object sender, RoutedEventArgs e)
 		{
@@ -50,6 +57,15 @@ namespace Files.App.Views.People
 			// A playing file can't be moved.
 			StopNoFaceVideo();
 			await ViewModel.MoveNoFaceAsync(item, folder);
+		}
+
+		// One click into a person's folder: it moves there and is added to them.
+		private async void NoFacePersonFolder_Click(object sender, RoutedEventArgs e)
+		{
+			if (ViewModel.CurrentNoFace is not { } item || (sender as FrameworkElement)?.DataContext is not GroupFolderOption folder)
+				return;
+			StopNoFaceVideo();
+			await ViewModel.MoveNoFaceAsync(item, folder.Path, folder.Name);
 		}
 
 		private async void NoFaceDelete_Click(object sender, RoutedEventArgs e)
@@ -92,7 +108,7 @@ namespace Files.App.Views.People
 					StopNoFaceVideo();
 					vm.ReportNoFaceVideoFailed();
 				});
-				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(item.File.AbsPath));
+				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(item.File.AbsPath));
 				NoFaceMedia.SetPlayer(player);
 			}
 			catch (Exception)
@@ -124,7 +140,8 @@ namespace Files.App.Views.People
 				NoFaceList.ScrollIntoView(item);
 		}
 
-		// Up/Down walk the list, F = full screen, Esc = leave it, 0 = fit, Del = delete (asks first).
+		// Up/Down walk the list, A = add to the folder's person, K = keep, F = full screen, Esc = leave it,
+		// 0 = fit, Del = delete (asks first).
 		private bool NoFaceKey(VirtualKey key, bool handledByList)
 		{
 			switch (key)
@@ -146,6 +163,12 @@ namespace Files.App.Views.People
 					return true;
 				case VirtualKey.Delete:
 					_ = DeleteNoFaceAsync();
+					return true;
+				case VirtualKey.K:
+					_ = ViewModel.KeepNoFaceAsync();
+					return true;
+				case VirtualKey.A:
+					_ = ViewModel.AddNoFaceToPersonAsync(false);
 					return true;
 			}
 			return false;

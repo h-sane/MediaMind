@@ -669,6 +669,15 @@ namespace Files.App.Services.MediaMind
 			public Task<List<NoFaceFile>> NoFacesAsync(string libraryId, string? under = null, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/no-faces" + (string.IsNullOrEmpty(under) ? string.Empty : $"?under={Q(under)}"), MediaMindJsonContext.Default.ListNoFaceFile, ct);
 
+			public Task<OkResult> AnswerNoFacesAsync(string libraryId, NoFaceAnswerBody body, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/no-faces/answer", body, MediaMindJsonContext.Default.NoFaceAnswerBody, MediaMindJsonContext.Default.OkResult, ct);
+
+			public Task<OkResult> NoFacesMovedAsync(string libraryId, NoFaceMovedBody body, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/no-faces/moved", body, MediaMindJsonContext.Default.NoFaceMovedBody, MediaMindJsonContext.Default.OkResult, ct);
+
+			public Task<List<GroupFolderOption>> NoFaceFoldersAsync(string libraryId, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/no-faces/folders", MediaMindJsonContext.Default.ListGroupFolderOption, ct);
+
 			public Task<List<GroupQuestion>> GroupsAsync(string libraryId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/groups", MediaMindJsonContext.Default.ListGroupQuestion, ct);
 

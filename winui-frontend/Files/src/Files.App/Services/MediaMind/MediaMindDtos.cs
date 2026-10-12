@@ -516,7 +516,15 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("path")] string Path,
 		[property: JsonPropertyName("abs_path")] string AbsPath,
 		[property: JsonPropertyName("kind")] string Kind,
-		[property: JsonPropertyName("size")] long Size);
+		[property: JsonPropertyName("size")] long Size,
+		[property: JsonPropertyName("folder_person")] string? FolderPerson = null);
+
+	public sealed record NoFaceAnswerBody(
+		[property: JsonPropertyName("paths")] List<string> Paths,
+		[property: JsonPropertyName("person")] string? Person = null);
+
+	public sealed record NoFaceMovedBody(
+		[property: JsonPropertyName("destinations")] List<string> Destinations);
 
 	public sealed record GroupPlaceBody(
 		[property: JsonPropertyName("file_id")] long FileId,

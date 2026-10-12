@@ -152,12 +152,12 @@ namespace Files.App.Utils.MediaMind
 			{
 				try
 				{
-					var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+					var file = await MediaMindPaths.FileAsync(path);
 					await Windows.System.Launcher.LaunchFileAsync(file, new Windows.System.LauncherOptions { DisplayApplicationPicker = true });
 				}
 				catch (Exception)
 				{
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("rundll32.exe", $"shell32.dll,OpenAs_RunDLL {path}"));
+					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("rundll32.exe", $"shell32.dll,OpenAs_RunDLL {MediaMindPaths.OnMappedDrive(path)}"));
 				}
 			};
 			failed.Children.Add(otherApp);
@@ -181,7 +181,7 @@ namespace Files.App.Utils.MediaMind
 				{
 					player = new Windows.Media.Playback.MediaPlayer { AutoPlay = true, IsLoopingEnabled = true };
 					player.MediaFailed += (_, _) => window.DispatcherQueue.TryEnqueue(Failed);
-					player.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(path));
+					player.Source = Windows.Media.Core.MediaSource.CreateFromUri(MediaMindPaths.FileUri(path));
 					view.ImageVisibility = Visibility.Collapsed;
 					view.PlayerVisibility = Visibility.Visible;
 					view.SetPlayer(player);
@@ -190,7 +190,7 @@ namespace Files.App.Utils.MediaMind
 				{
 					var picture = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
 					picture.ImageFailed += (_, _) => Failed();
-					picture.UriSource = new Uri(path);
+					picture.UriSource = MediaMindPaths.FileUri(path);
 					view.ImageSource = picture;
 				}
 			}

@@ -170,7 +170,7 @@ namespace Files.App.Views.People
 
 			try
 			{
-				var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(thumb.AbsPath);
+				var file = await Utils.MediaMind.MediaMindPaths.FileAsync(thumb.AbsPath);
 				await Launcher.LaunchFileAsync(file);
 			}
 			// The photo may have been moved or deleted since the scan.

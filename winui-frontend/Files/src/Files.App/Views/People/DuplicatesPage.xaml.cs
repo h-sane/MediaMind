@@ -281,7 +281,7 @@ namespace Files.App.Views.People
 				return;
 			try
 			{
-				var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(member.AbsPath);
+				var file = await Utils.MediaMind.MediaMindPaths.FileAsync(member.AbsPath);
 				await Launcher.LaunchFileAsync(file);
 			}
 			// The drive may be offline; the card stays as it is.
@@ -332,7 +332,7 @@ namespace Files.App.Views.People
 					Ioc.Default.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App>>()
 						.LogWarning("Duplicates: a video copy can't play here ({Error}); showing its still frame", args.Error);
 				});
-				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(member.AbsPath));
+				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(member.AbsPath));
 				element.SetMediaPlayer(player);
 				Utils.MediaMind.OnScreenPlayback.Watch(element, player);
 				element.Visibility = Visibility.Visible;

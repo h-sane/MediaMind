@@ -173,7 +173,7 @@ namespace Files.App.ViewModels.People
 					if (IsVideo)
 						_ = LoadFaceAsync();
 					else
-						image = new BitmapImage { DecodePixelWidth = 240, UriSource = new Uri(item.AbsPath) };
+						image = new BitmapImage { DecodePixelWidth = 240, UriSource = Utils.MediaMind.MediaMindPaths.FileUri(item.AbsPath) };
 				}
 
 				return image;

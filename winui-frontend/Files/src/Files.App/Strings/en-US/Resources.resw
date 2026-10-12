@@ -6092,13 +6092,28 @@
     <value>{0} pictures and videos</value>
   </data>
   <data name="MediaMind_NoFacesIntro" xml:space="preserve">
-    <value>Pictures and videos in which the scan found no face. Look at each one, then keep it where it is, move it into a folder, or delete it.</value>
+    <value>Pictures and videos in which the scan found no face. Look at each one, then add it to the person whose folder it is in, keep it where it is, move it into a folder, or delete it.</value>
   </data>
   <data name="MediaMind_NoFaceMove" xml:space="preserve">
     <value>Move to a folder…</value>
   </data>
   <data name="MediaMind_NoFaceKeep" xml:space="preserve">
     <value>Keep it here</value>
+  </data>
+  <data name="MediaMind_NoFaceAddTo" xml:space="preserve">
+    <value>Add to {0}</value>
+  </data>
+  <data name="MediaMind_NoFaceAddAllTo" xml:space="preserve">
+    <value>Add all {0} files from {1}'s folder</value>
+  </data>
+  <data name="MediaMind_NoFaceMovedToTitle" xml:space="preserve">
+    <value>Moved {0} into {1}'s folder</value>
+  </data>
+  <data name="MediaMind_NoFacePeopleFolders" xml:space="preserve">
+    <value>Move into a person's folder</value>
+  </data>
+  <data name="MediaMind_NoFaceAddedTitle" xml:space="preserve">
+    <value>Added {0} files to {1}</value>
   </data>
   <data name="MediaMind_NoFaceDelete" xml:space="preserve">
     <value>Delete</value>
@@ -6107,7 +6122,7 @@
     <value>Video</value>
   </data>
   <data name="MediaMind_NoFaceKeysHint" xml:space="preserve">
-    <value>Up and Down move through the list. F shows it full screen, Esc goes back, 0 fits the picture again, Del deletes (asks first).</value>
+    <value>Up and Down move through the list. A adds it to the person whose folder it is in, K keeps it here. F shows it full screen, Esc goes back, 0 fits the picture again, Del deletes (asks first).</value>
   </data>
   <data name="MediaMind_NoFaceMoving" xml:space="preserve">
     <value>Moving {0}</value>

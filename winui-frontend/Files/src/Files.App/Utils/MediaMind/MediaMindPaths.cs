@@ -53,6 +53,14 @@ namespace Files.App.Utils.MediaMind
 			return path;
 		}
 
+		// Engine paths of a vault library carry its network name, which StorageFile, the media
+		// player and the launcher reject; these open the same file on its drive.
+		public static Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFile> FileAsync(string path)
+			=> Windows.Storage.StorageFile.GetFileFromPathAsync(OnMappedDrive(path));
+
+		public static Uri FileUri(string path)
+			=> new(OnMappedDrive(path));
+
 		public static bool IsUnder(string path, string root)
 		{
 			path = Canonical(path);

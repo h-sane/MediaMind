@@ -1032,6 +1032,7 @@
 								TextTrimming="CharacterEllipsis"
 								ToolTipService.ToolTip="{x:Bind ViewModel.NoFaceFileName, Mode=OneWay}" />
 							<TextBlock
+								Margin="0,0,0,8"
 								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 								Style="{StaticResource CaptionTextBlockStyle}"
 								MaxLines="1"
@@ -1039,8 +1040,74 @@
 								TextTrimming="CharacterEllipsis"
 								ToolTipService.ToolTip="{x:Bind ViewModel.NoFaceDetail, Mode=OneWay}" />
 							<Button
+								x:Name="NoFaceAddButton"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								AutomationProperties.Name="{x:Bind ViewModel.NoFaceAddLabel, Mode=OneWay}"
+								Click="NoFaceAdd_Click"
+								Style="{StaticResource AccentButtonStyle}"
+								Visibility="{x:Bind ViewModel.NoFaceAddVisibility, Mode=OneWay}">
+								<StackPanel Orientation="Horizontal" Spacing="10">
+									<FontIcon FontSize="14" Glyph="&#xE8FA;" />
+									<TextBlock
+										MaxWidth="240"
+										Text="{x:Bind ViewModel.NoFaceAddLabel, Mode=OneWay}"
+										TextTrimming="CharacterEllipsis" />
+								</StackPanel>
+							</Button>
+							<Button
+								x:Name="NoFaceAddAllButton"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								AutomationProperties.Name="{x:Bind ViewModel.NoFaceAddAllLabel, Mode=OneWay}"
+								Click="NoFaceAddAll_Click"
+								Visibility="{x:Bind ViewModel.NoFaceAddAllVisibility, Mode=OneWay}">
+								<StackPanel Orientation="Horizontal" Spacing="10">
+									<FontIcon FontSize="14" Glyph="&#xE8B3;" />
+									<TextBlock
+										MaxWidth="240"
+										Text="{x:Bind ViewModel.NoFaceAddAllLabel, Mode=OneWay}"
+										TextTrimming="CharacterEllipsis" />
+								</StackPanel>
+							</Button>
+							<StackPanel
+								x:Name="NoFacePeopleFolders"
+								Margin="0,4,0,4"
+								Spacing="8"
+								Visibility="{x:Bind ViewModel.NoFaceFoldersVisibility, Mode=OneWay}">
+								<TextBlock
+									Opacity="0.8"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{helpers:ResourceString Name=MediaMind_NoFacePeopleFolders}" />
+								<!--  Two to a row: a library has a handful of people, and the column stays short  -->
+								<ItemsControl ItemsSource="{x:Bind ViewModel.NoFaceFolders, Mode=OneWay}">
+									<ItemsControl.ItemsPanel>
+										<ItemsPanelTemplate>
+											<toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8" />
+										</ItemsPanelTemplate>
+									</ItemsControl.ItemsPanel>
+									<ItemsControl.ItemTemplate>
+										<DataTemplate x:DataType="services:GroupFolderOption">
+											<Button
+												Width="144"
+												HorizontalContentAlignment="Left"
+												AutomationProperties.Name="{x:Bind Name}"
+												Click="NoFacePersonFolder_Click"
+												ToolTipService.ToolTip="{x:Bind Path}">
+												<StackPanel Orientation="Horizontal" Spacing="8">
+													<FontIcon FontSize="14" Glyph="&#xE8B7;" />
+													<TextBlock
+														MaxWidth="96"
+														Text="{x:Bind Name}"
+														TextTrimming="CharacterEllipsis" />
+												</StackPanel>
+											</Button>
+										</DataTemplate>
+									</ItemsControl.ItemTemplate>
+								</ItemsControl>
+							</StackPanel>
+							<Button
 								x:Name="NoFaceMoveButton"
-								Margin="0,8,0,0"
 								HorizontalAlignment="Stretch"
 								HorizontalContentAlignment="Left"
 								AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_NoFaceMove}"

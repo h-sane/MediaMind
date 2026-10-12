@@ -297,7 +297,7 @@ namespace Files.App.Views.People
 						StopVideo();
 						review.ReportVideoFailed();
 					});
-				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(item.Match.AbsPath));
+				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(item.Match.AbsPath));
 				PreviewMedia.SetPlayer(player);
 			}
 			// A bad path: show the frame the face came from instead.
@@ -337,7 +337,7 @@ namespace Files.App.Views.People
 				return;
 			try
 			{
-				var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(item.Match.AbsPath);
+				var file = await Utils.MediaMind.MediaMindPaths.FileAsync(item.Match.AbsPath);
 				await Launcher.LaunchFileAsync(file);
 			}
 			// The drive may be offline; the preview already says so.

@@ -23,13 +23,39 @@ namespace Files.App.ViewModels.People
 		{
 			try
 			{
-				return await api.Teach.NoFacesAsync(LibraryId, SelectedFolder?.Path);
+				var files = await api.Teach.NoFacesAsync(LibraryId, SelectedFolder?.Path);
+				try
+				{
+					peopleFolders = files.Count > 0 ? await api.Teach.NoFaceFoldersAsync(LibraryId) : [];
+				}
+				// Without them, Move to a folder… still works.
+				catch (Exception)
+				{
+					peopleFolders = [];
+				}
+				return files;
 			}
 			// The page works without it: the tab just doesn't show.
 			catch (Exception)
 			{
 				return [];
 			}
+		}
+
+		private List<GroupFolderOption> peopleFolders = [];
+
+		// The people's folders in this library, one click each; not the one the file is already in.
+		public ObservableCollection<GroupFolderOption> NoFaceFolders { get; } = [];
+
+		public Visibility NoFaceFoldersVisibility => NoFaceFolders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		private void FillNoFaceFolders()
+		{
+			NoFaceFolders.Clear();
+			if (CurrentNoFace is { } item)
+				foreach (var f in peopleFolders.Where(f => !string.Equals(f.Name, item.File.FolderPerson, StringComparison.OrdinalIgnoreCase)))
+					NoFaceFolders.Add(f);
+			OnPropertyChanged(nameof(NoFaceFoldersVisibility));
 		}
 
 		private void SetNoFaces(IEnumerable<NoFaceFile> files)
@@ -55,6 +81,11 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(NoFaceFileName));
 				OnPropertyChanged(nameof(NoFaceDetail));
 				OnPropertyChanged(nameof(NoFaceAnswerVisibility));
+				OnPropertyChanged(nameof(NoFaceAddLabel));
+				OnPropertyChanged(nameof(NoFaceAddVisibility));
+				OnPropertyChanged(nameof(NoFaceAddAllLabel));
+				OnPropertyChanged(nameof(NoFaceAddAllVisibility));
+				FillNoFaceFolders();
 				RaiseNoFaceMedia();
 				_ = LoadNoFacePreviewAsync(value);
 			}
@@ -63,6 +94,24 @@ namespace Files.App.ViewModels.People
 		public string NoFaceFileName => CurrentNoFace?.FileName ?? string.Empty;
 
 		public string NoFaceDetail => CurrentNoFace?.Detail ?? string.Empty;
+
+		// In someone's folder: adding it to them is the likely answer, so it comes first.
+		public string NoFaceAddLabel => CurrentNoFace?.File.FolderPerson is { } name
+			? Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceAddTo.GetLocalizedResource(), name)
+			: string.Empty;
+
+		public Visibility NoFaceAddVisibility => CurrentNoFace?.File.FolderPerson is null ? Visibility.Collapsed : Visibility.Visible;
+
+		private List<TeachNoFaceItem> NoFacesOfSamePerson()
+			=> CurrentNoFace?.File.FolderPerson is { } name
+				? NoFaceFiles.Where(f => string.Equals(f.File.FolderPerson, name, StringComparison.OrdinalIgnoreCase)).ToList()
+				: [];
+
+		public string NoFaceAddAllLabel => CurrentNoFace?.File.FolderPerson is { } name
+			? Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceAddAllTo.GetLocalizedResource(), NoFacesOfSamePerson().Count, name)
+			: string.Empty;
+
+		public Visibility NoFaceAddAllVisibility => NoFacesOfSamePerson().Count > 1 ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility NoFaceAnswerVisibility => CurrentNoFace is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -150,18 +199,100 @@ namespace Files.App.ViewModels.People
 			CurrentNoFace = NoFaceFiles[Math.Clamp(index + step, 0, NoFaceFiles.Count - 1)];
 		}
 
-		// Into a folder the user picked; the engine moves it copy-then-delete, never overwriting.
-		public Task MoveNoFaceAsync(TeachNoFaceItem item, string folder)
-			=> RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceMoving.GetLocalizedResource(), item.FileName), async api =>
+		public Task KeepNoFaceAsync() => AnswerNoFacesAsync(CurrentNoFace is { } item ? [item] : [], null);
+
+		public Task AddNoFaceToPersonAsync(bool all)
+			=> CurrentNoFace?.File.FolderPerson is { } name
+				? AnswerNoFacesAsync(all ? NoFacesOfSamePerson() : [CurrentNoFace], name)
+				: Task.CompletedTask;
+
+		// Nothing on disk changes, so the list answers at once instead of reloading the page; the
+		// engine remembers it, so the file isn't asked about again.
+		private async Task AnswerNoFacesAsync(List<TeachNoFaceItem> items, string? person)
+		{
+			if (items.Count == 0 || IsBusy)
+				return;
+			IsBusy = true;
+			try
 			{
+				if (await ApiAsync() is not { } api)
+				{
+					ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachEngineDown.GetLocalizedResource(), string.Empty);
+					return;
+				}
+				await api.Teach.AnswerNoFacesAsync(LibraryId, new NoFaceAnswerBody(items.Select(i => i.File.Path).ToList(), person));
+			}
+			catch (Exception ex)
+			{
+				ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachActionFailed.GetLocalizedResource(), ex.Message);
+				return;
+			}
+			finally
+			{
+				IsBusy = false;
+			}
+			if (person is not null)
+				ShowStatus(InfoBarSeverity.Success,
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceAddedTitle.GetLocalizedResource(), items.Count, person), string.Empty);
+			await DropNoFacesAsync(items);
+		}
+
+		// Answered files leave the list and the next one shows; the tab goes with its last file.
+		private async Task DropNoFacesAsync(List<TeachNoFaceItem> items)
+		{
+			var index = CurrentNoFace is { } current ? NoFaceFiles.IndexOf(current) : 0;
+			foreach (var item in items)
+				NoFaceFiles.Remove(item);
+			if (NoFaceFiles.Count == 0)
+			{
+				await LoadAsync(quiet: true);
+				return;
+			}
+			CurrentNoFace = NoFaceFiles[Math.Clamp(index, 0, NoFaceFiles.Count - 1)];
+			Filters.FirstOrDefault(f => f.Kind == TeachFilterKind.NoFaces)?.SetNoFaceCount(NoFaceFiles.Count);
+		}
+
+		// Into a folder the user picked; the engine moves it copy-then-delete, never overwriting.
+		// Where it lands answers it: in someone's folder it is added to them, anywhere else kept, so it
+		// isn't asked about again once the watcher indexes it there. `person` names a person's folder.
+		public async Task MoveNoFaceAsync(TeachNoFaceItem item, string folder, string? person = null)
+		{
+			if (IsBusy)
+				return;
+			IsBusy = true;
+			BeginActivity(Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceMoving.GetLocalizedResource(), item.FileName));
+			try
+			{
+				if (await ApiAsync() is not { } api)
+				{
+					ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachEngineDown.GetLocalizedResource(), string.Empty);
+					return;
+				}
 				var report = await api.FsOps.MoveAsync([item.File.AbsPath], folder);
 				if (!report.Ok)
 					throw new InvalidOperationException(report.Entries.FirstOrDefault(e => !string.IsNullOrEmpty(e.Error))?.Error ?? string.Empty);
-				// Its old place drops from this folder's list now; the watcher indexes the new one.
+				var landed = report.Entries.Select(e => e.Destination).Where(d => !string.IsNullOrEmpty(d)).ToList();
+				if (landed.Count > 0)
+					await api.Teach.NoFacesMovedAsync(LibraryId, new NoFaceMovedBody(landed));
+				// Its old place leaves the index now; the watcher indexes the new one.
 				await api.Teach.ForgetMissingAsync(LibraryId);
-				ShowStatus(InfoBarSeverity.Success,
-					Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceMovedTitle.GetLocalizedResource(), item.FileName), folder);
-			});
+				ShowStatus(InfoBarSeverity.Success, person is null
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceMovedTitle.GetLocalizedResource(), item.FileName)
+					: Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceMovedToTitle.GetLocalizedResource(), item.FileName, person),
+					Utils.MediaMind.MediaMindPaths.OnMappedDrive(folder));
+			}
+			catch (Exception ex)
+			{
+				ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachActionFailed.GetLocalizedResource(), ex.Message);
+				return;
+			}
+			finally
+			{
+				IsBusy = false;
+				EndActivity();
+			}
+			await DropNoFacesAsync([item]);
+		}
 
 		// After the page deleted it (Recycle Bin where the drive has one): the counts and list follow.
 		public Task AfterNoFaceDeletedAsync(TeachNoFaceItem item)

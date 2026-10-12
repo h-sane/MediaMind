@@ -171,8 +171,21 @@ you leave the page.
 
 ### No faces found
 
-Pictures and videos in which the scan found no face. Look at each one, then
-keep it where it is, move it into a folder, or delete it.
+Pictures and videos in which the scan found no face. Look at each one, then:
+
+- **Add to (name)**: shown when the file is inside someone's folder (the one
+  you chose with **Choose folder…**). It then appears in that person's
+  pictures. **Add all N files from (name)'s folder** does the same for every
+  file of that folder still on the list. Key: **A**.
+- **Move into a person's folder**: a button for each person whose folder is
+  inside this folder (ORBIT shows its members). One click moves the file there
+  and adds it to that person.
+- **Keep it here**: it stays where it is and is not asked about again. Key: **K**.
+- **Move to a folder…**, or **Delete** (asks first, Recycle Bin where the drive has one).
+
+Nothing on disk changes when you add or keep a file. A file you move is
+settled by where it lands: in someone's folder it is added to them, anywhere
+else it counts as kept, so it never comes back to the list.
 
 ---
 

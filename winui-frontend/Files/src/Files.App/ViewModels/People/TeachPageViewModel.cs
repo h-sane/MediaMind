@@ -900,6 +900,9 @@ namespace Files.App.ViewModels.People
 			return item;
 		}
 
+		public void SetNoFaceCount(int count)
+			=> Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFacesDetail.GetLocalizedResource(), count);
+
 		public void SetCount(int count)
 			=> Detail = count > 0
 				? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFaceCount.GetLocalizedResource(), count)

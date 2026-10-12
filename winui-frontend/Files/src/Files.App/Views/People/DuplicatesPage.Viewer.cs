@@ -159,7 +159,7 @@ namespace Files.App.Views.People
 					StopViewerVideo();
 					ShowStill(member, load);
 				});
-				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(member.AbsPath));
+				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(member.AbsPath));
 				CopyMedia.ImageVisibility = Visibility.Collapsed;
 				CopyMedia.PlayerVisibility = Visibility.Visible;
 				CopyMedia.SetPlayer(player);
@@ -213,7 +213,7 @@ namespace Files.App.Views.People
 			StopViewerVideo();
 			try
 			{
-				await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(copies[viewerIndex].AbsPath));
+				await Launcher.LaunchFileAsync(await Utils.MediaMind.MediaMindPaths.FileAsync(copies[viewerIndex].AbsPath));
 			}
 			// The drive may be offline; the viewer already shows what it can.
 			catch (Exception)

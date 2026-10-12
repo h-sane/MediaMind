@@ -134,7 +134,7 @@ namespace Files.App.Views.People
 			StopGroupVideo();
 			try
 			{
-				await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(item.Question.AbsPath));
+				await Launcher.LaunchFileAsync(await Utils.MediaMind.MediaMindPaths.FileAsync(item.Question.AbsPath));
 			}
 			// The drive may be offline; the page already shows what it can.
 			catch (Exception)
@@ -185,7 +185,7 @@ namespace Files.App.Views.People
 					StopGroupVideo();
 					vm.ReportGroupVideoFailed();
 				});
-				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(item.Question.AbsPath));
+				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(item.Question.AbsPath));
 				GroupMedia.SetPlayer(player);
 			}
 			catch (Exception)
