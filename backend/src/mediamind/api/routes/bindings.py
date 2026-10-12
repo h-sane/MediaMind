@@ -246,7 +246,7 @@ def merge_suggestion(library_id: str, suggestion_id: int, body: SuggestionMergeI
     the DB from disk — it just leaves some files unmoved and reports them.
     """
     jm = _job_manager(request)
-    running = jm.running_for(library_id)
+    running = jm.blocking_for(library_id)
     if running:
         raise HTTPException(
             status_code=409,

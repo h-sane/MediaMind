@@ -191,3 +191,23 @@ def test_active_jobs_excludes_terminal():
     job = jm.start("lib1", "dedupe", lambda ctx: {})
     _wait_for(job, {"succeeded"})
     assert job not in jm.active_jobs()
+
+
+def test_user_action_waits_out_background_ingest_but_not_a_user_job():
+    jm = JobManager()
+
+    def background():
+        with jm.mark_busy("lib", "ingest"):
+            time.sleep(0.5)
+
+    t = threading.Thread(target=background)
+    t.start()
+    time.sleep(0.05)
+    assert jm.running_for("lib") is not None
+    assert jm.blocking_for("lib", timeout=5) is None  # waited for the ingest to end
+    t.join()
+
+    with jm.mark_busy("lib", "people-move"):
+        start = time.monotonic()
+        assert jm.blocking_for("lib", timeout=5).type == "people-move"
+        assert time.monotonic() - start < 0.5  # a user's job blocks at once

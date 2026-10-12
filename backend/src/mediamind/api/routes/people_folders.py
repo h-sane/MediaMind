@@ -185,7 +185,7 @@ def move_person_files(library_id: str, person_id: int, body: MoveIn, request: Re
 
     name, _ = _person(request, library_id, person_id)
     registry, jm = request.app.state.registry, request.app.state.job_manager
-    running = jm.running_for(library_id)
+    running = jm.blocking_for(library_id)
     if running:
         raise HTTPException(status_code=409, detail=f"A {running.type} job is still running here. Try again when it's done.")
 
@@ -245,7 +245,7 @@ def place_group_picture(library_id: str, body: PlaceIn, request: Request):
     lib = _library(request, library_id)
     root = Path(lib.path)
     registry, jm = request.app.state.registry, request.app.state.job_manager
-    if jm.running_for(library_id):
+    if jm.blocking_for(library_id):
         raise HTTPException(status_code=409, detail="A job is still running here. Try again when it's done.")
     conn = open_library_db(root)
     gp = gp_store.open_global_db()

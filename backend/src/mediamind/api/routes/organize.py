@@ -385,7 +385,7 @@ def organize_execute(library_id: str, body: OrganizeExecuteIn, request: Request)
             ],
         )
 
-    running = jm.running_for(library_id)
+    running = jm.blocking_for(library_id)
     if running:
         raise HTTPException(
             status_code=409,
@@ -416,7 +416,7 @@ def organize_execute_job(library_id: str, body: OrganizeExecuteIn, request: Requ
     large batch shows progress and can be cancelled instead of blocking the
     confirm dialog."""
     jm = _job_manager(request)
-    running = jm.running_for(library_id)
+    running = jm.blocking_for(library_id)
     if running:
         raise HTTPException(
             status_code=409,
@@ -441,7 +441,7 @@ def organize_execute_job(library_id: str, body: OrganizeExecuteIn, request: Requ
 @router.post("/libraries/{library_id}/organize/undo")
 def organize_undo(library_id: str, request: Request):
     """Undo the most recent non-dry-run organize action."""
-    running = _job_manager(request).running_for(library_id)
+    running = _job_manager(request).blocking_for(library_id)
     if running:
         raise HTTPException(
             status_code=409,

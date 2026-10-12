@@ -147,6 +147,20 @@ class JobManager:
                 return job
         return None
 
+    def blocking_for(self, library_id: str, timeout: float = 60.0) -> Job | None:
+        """`running_for(library_id)` for a user's action: the watcher's background work (an
+        ingest of new arrivals, often set off by the user's own last move) is waited out
+        instead of refusing the action. Only a job the user started, or background work
+        still running after `timeout`, is returned as blocking."""
+        deadline = time.monotonic() + timeout
+        while True:
+            job = self.running_for(library_id)
+            if job is None or not (job.type == "ingest" or job.triggered_by == "watcher"):
+                return job
+            if time.monotonic() >= deadline:
+                return job
+            time.sleep(0.2)
+
     def active_jobs(self) -> list[Job]:
         """Non-terminal jobs — sent as a snapshot to newly connected WS clients."""
         with self._lock:

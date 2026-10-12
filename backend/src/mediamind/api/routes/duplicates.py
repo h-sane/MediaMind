@@ -208,7 +208,7 @@ def confirm_duplicates(library_id: str, request: Request):
     rescan of this library won't surface it again, unless its membership
     changes (see core.dedupe.group_signature and routes/scans.py's dedupe
     runner, which filters against these signatures)."""
-    running = _job_manager(request).running_for(library_id)
+    running = _job_manager(request).blocking_for(library_id)
     if running:
         raise HTTPException(
             status_code=409,
@@ -276,7 +276,7 @@ def reset_dismissals(library_id: str, request: Request):
     un-hide the groups they were hiding, so a user who saved the wrong
     configuration (or just wants a clean slate) can start review over —
     takes effect immediately, no rescan required."""
-    running = _job_manager(request).running_for(library_id)
+    running = _job_manager(request).blocking_for(library_id)
     if running:
         raise HTTPException(
             status_code=409,
@@ -361,7 +361,7 @@ def _trashed_ids(report: ExecutionReport, attempted: list[tuple[int, Path]]) -> 
 
 @router.post("/libraries/{library_id}/duplicates/execute", response_model=ExecutionReportOut)
 def execute_duplicates(library_id: str, body: ExecuteIn, request: Request):
-    running = _job_manager(request).running_for(library_id)
+    running = _job_manager(request).blocking_for(library_id)
     if running:
         raise HTTPException(
             status_code=409,
@@ -465,7 +465,7 @@ def _make_execute_runner(
 )
 def start_execute_job(library_id: str, body: ExecuteJobIn, request: Request):
     jm = _job_manager(request)
-    running = jm.running_for(library_id)
+    running = jm.blocking_for(library_id)
     if running:
         raise HTTPException(
             status_code=409,

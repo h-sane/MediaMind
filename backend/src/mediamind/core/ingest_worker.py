@@ -29,6 +29,18 @@ from mediamind.store.db import open_library_db
 logger = logging.getLogger("mediamind.ingest_worker")
 
 
+class _LazyProvider:
+    """Loads the face model only when a file actually needs detection. A file the app just
+    moved (faces cached by content hash) then costs no model load, so the library is busy for
+    a moment instead of the ~10 s a load takes."""
+
+    def __init__(self, get: Callable[[], FaceProvider | None]) -> None:
+        self._get = get
+
+    def __getattr__(self, name: str):
+        return getattr(self._get(), name)
+
+
 class IngestWorker:
     _MAX_QUEUE = 20_000  # backpressure ceiling; overflow drops-with-warn — the
     # next full/manual scan is the backstop that catches anything dropped.
@@ -153,7 +165,7 @@ class IngestWorker:
         lib = self._registry.get(library_id)
         if lib is None:
             return  # library was removed after these paths were enqueued
-        provider = self._get_provider() if self._provider_factory else None
+        provider = _LazyProvider(self._get_provider) if self._provider_factory else None
         ingest_fn = self._resolve_ingest_fn()
         with self._jm.mark_busy(library_id, "ingest"):
             conn = open_library_db(lib.root)

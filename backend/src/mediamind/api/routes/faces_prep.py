@@ -49,7 +49,7 @@ def get_faces_prep(library_id: str, request: Request):
     response_model=ExecutionReportOut,
 )
 def create_unsorted(library_id: str, body: CreateUnsortedIn, request: Request):
-    running = _job_manager(request).running_for(library_id)
+    running = _job_manager(request).blocking_for(library_id)
     if running:
         raise HTTPException(
             status_code=409,

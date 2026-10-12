@@ -86,7 +86,7 @@ def preview_materialize(library_id: str, person_id: int, request: Request):
 )
 def materialize(library_id: str, person_id: int, body: MaterializeIn, request: Request):
     jm = _job_manager(request)
-    running = jm.running_for(library_id)
+    running = jm.blocking_for(library_id)
     if running:
         raise HTTPException(
             status_code=409,

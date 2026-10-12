@@ -342,7 +342,7 @@ def execute_move_suggestions(body: GlobalMoveExecuteIn, request: Request):
     jm = request.app.state.job_manager
     source_libs = {i.library_id for i in body.items}
     for library_id in source_libs:
-        if jm.running_for(library_id) is not None:
+        if jm.blocking_for(library_id) is not None:
             raise HTTPException(
                 status_code=409,
                 detail=f"Library {library_id} has a job already running — try again shortly",
@@ -412,7 +412,7 @@ def undo_move(request: Request):
 
         jm = request.app.state.job_manager
         for library_id in plan.involved_libraries:
-            if jm.running_for(library_id) is not None:
+            if jm.blocking_for(library_id) is not None:
                 raise HTTPException(
                     status_code=409,
                     detail=f"Library {library_id} has a job already running — try again shortly",

@@ -144,7 +144,7 @@ def undo_filed(move_id: int, request: Request) -> dict:
     if plan is None:
         raise HTTPException(status_code=409, detail="This batch can't be undone any more.")
     for library_id in plan.involved_libraries:
-        if jm.running_for(library_id) is not None:
+        if jm.blocking_for(library_id) is not None:
             raise HTTPException(status_code=409, detail="A job is still running there. Try again when it's done.")
 
     def runner(ctx) -> dict:
