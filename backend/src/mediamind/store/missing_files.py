@@ -38,6 +38,10 @@ def forget_missing(conn: sqlite3.Connection, root: Path) -> int:
         gone += [fid for fid, name in files if name not in present]
 
     if gone:
+        # Answers kept by path go too, so a person's pictures never list a file that isn't there.
+        for table in ("manual_tags", "no_face_kept"):
+            conn.executemany(f"DELETE FROM {table} WHERE path = (SELECT path FROM files WHERE id = ?)",
+                             [(fid,) for fid in gone])
         conn.executemany("DELETE FROM files WHERE id = ?", [(fid,) for fid in gone])
         conn.commit()
     return len(gone)

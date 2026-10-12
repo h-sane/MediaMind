@@ -228,3 +228,71 @@ def test_suggestions_only_ask_about_what_the_watcher_picked_up(tmp_path, monkeyp
         just_arrived = client.get(f"/v1/libraries/{lib_id}/pending?arrived=true").json()
         assert sorted(p["path"] for p in everything) == ["new/arrived.jpg", "scanned.jpg"]
         assert [p["path"] for p in just_arrived] == ["new/arrived.jpg"]
+
+
+def test_no_faces_keep_or_add_to_the_person_whose_folder_it_is_in(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
+    lib = tmp_path / "ORBIT"
+    lib.mkdir()
+    with TestClient(create_app()) as client:
+        lib_id = client.post("/v1/libraries", json={"path": str(lib)}).json()["id"]
+        conn = open_library_db(lib)
+        tansy = teach.add_examples(conn, [_face(conn, _file(conn, lib, "TANSY/face.jpg"))], name="Tansy")
+        _file(conn, lib, "TANSY/back.mp4", kind="video")
+        _file(conn, lib, "TANSY/edits/sky.jpg")
+        _file(conn, lib, "landscape.jpg")
+        conn.commit()
+        conn.close()
+        client.put(f"/v1/libraries/{lib_id}/teach/people/{tansy}/primary-location", json={"path": str(lib / "TANSY")})
+
+        listed = {f["path"]: f["folder_person"] for f in client.get(f"/v1/libraries/{lib_id}/teach/no-faces").json()}
+        assert listed == {"landscape.jpg": None, "TANSY/back.mp4": "Tansy", "TANSY/edits/sky.jpg": "Tansy"}
+
+        assert client.post(f"/v1/libraries/{lib_id}/teach/no-faces/answer", json={"paths": ["landscape.jpg"]}).status_code == 200
+        assert client.post(f"/v1/libraries/{lib_id}/teach/no-faces/answer",
+                           json={"paths": ["TANSY/back.mp4"], "person": "tansy"}).status_code == 200
+        assert client.post(f"/v1/libraries/{lib_id}/teach/no-faces/answer",
+                           json={"paths": ["TANSY/sky.jpg"], "person": "Tansy"}).status_code == 404
+        assert client.post(f"/v1/libraries/{lib_id}/teach/no-faces/answer",
+                           json={"paths": ["TANSY/edits/sky.jpg"], "person": "Nettle"}).status_code == 404
+
+        assert [f["path"] for f in client.get(f"/v1/libraries/{lib_id}/teach/no-faces").json()] == ["TANSY/edits/sky.jpg"]
+        assert client.get(f"/v1/libraries/{lib_id}/teach/stats").json() == {"total": 4, "sorted": 2, "unsorted": 0, "no_faces": 2}
+        media = client.get(f"/v1/libraries/{lib_id}/persons/{tansy}/media").json()
+        assert sorted(m["path"] for m in media) == ["TANSY/back.mp4", "TANSY/face.jpg"]
+
+        # Gone from disk: the answer goes with it, so her pictures never list a missing file.
+        (lib / "TANSY" / "back.mp4").unlink()
+        client.post(f"/v1/libraries/{lib_id}/files/forget-missing")
+        assert [m["path"] for m in client.get(f"/v1/libraries/{lib_id}/persons/{tansy}/media").json()] == ["TANSY/face.jpg"]
+
+
+def test_a_moved_file_with_no_face_is_answered_by_where_it_landed(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
+    lib = tmp_path / "ORBIT"
+    lib.mkdir()
+    with TestClient(create_app()) as client:
+        lib_id = client.post("/v1/libraries", json={"path": str(lib)}).json()["id"]
+        conn = open_library_db(lib)
+        tansy = teach.add_examples(conn, [_face(conn, _file(conn, lib, "TANSY/face.jpg"))], name="Tansy")
+        conn.commit()
+        conn.close()
+        client.put(f"/v1/libraries/{lib_id}/teach/people/{tansy}/primary-location", json={"path": str(lib / "TANSY")})
+
+        assert client.get(f"/v1/libraries/{lib_id}/teach/no-faces/folders").json() == [
+            {"name": "Tansy", "path": str((lib / "TANSY").resolve())}]
+
+        # Moved before the watcher has indexed them at their new place.
+        (lib / "Trips").mkdir()
+        res = client.post(f"/v1/libraries/{lib_id}/teach/no-faces/moved", json={"destinations": [
+            str(lib / "TANSY" / "stage.mp4"), str(lib / "Trips" / "sea.jpg"), str(tmp_path / "Elsewhere" / "x.jpg")]})
+        assert res.status_code == 200, res.text
+
+        conn = open_library_db(lib)
+        _file(conn, lib, "TANSY/stage.mp4", kind="video")
+        _file(conn, lib, "Trips/sea.jpg")
+        conn.commit()
+        conn.close()
+        assert client.get(f"/v1/libraries/{lib_id}/teach/no-faces").json() == []
+        media = client.get(f"/v1/libraries/{lib_id}/persons/{tansy}/media").json()
+        assert sorted(m["path"] for m in media) == ["TANSY/face.jpg", "TANSY/stage.mp4"]

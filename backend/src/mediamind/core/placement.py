@@ -46,7 +46,8 @@ def file_stats(conn: sqlite3.Connection, under: str | None = None) -> dict:
         """
         SELECT fi.path,
                EXISTS(SELECT 1 FROM faces f JOIN persons p ON p.id = f.person_id
-                      WHERE f.file_id = fi.id AND p.name IS NOT NULL) AS named,
+                      WHERE f.file_id = fi.id AND p.name IS NOT NULL)
+               OR EXISTS(SELECT 1 FROM manual_tags t WHERE t.path = fi.path) AS named,
                EXISTS(SELECT 1 FROM faces f WHERE f.file_id = fi.id) AS has_faces
         FROM files fi WHERE fi.kind IN ('image', 'video')
         """
@@ -64,18 +65,37 @@ def file_stats(conn: sqlite3.Connection, under: str | None = None) -> dict:
 
 
 def no_face_files(conn: sqlite3.Connection, under: str | None = None) -> list[dict]:
-    """The pictures and videos in which the scan found no face (the "no faces" count), so the
-    user can look at them and keep, move or delete each one."""
+    """The pictures and videos in which the scan found no face (the "no faces" count) and that
+    the user hasn't answered yet: kept where they are, or added to a person."""
     prefix = under.strip("/").replace("\\", "/") + "/" if under and under.strip("/") else None
     rows = conn.execute(
         """
         SELECT fi.id, fi.path, fi.kind, fi.size FROM files fi
         WHERE fi.kind IN ('image', 'video') AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.file_id = fi.id)
+          AND NOT EXISTS (SELECT 1 FROM no_face_kept k WHERE k.path = fi.path)
+          AND NOT EXISTS (SELECT 1 FROM manual_tags t WHERE t.path = fi.path)
         ORDER BY fi.path COLLATE NOCASE
         """
     ).fetchall()
     return [{"file_id": r["id"], "path": r["path"], "kind": r["kind"], "size": r["size"]}
             for r in rows if not prefix or r["path"].replace("\\", "/").startswith(prefix)]
+
+
+def folder_owner(primaries: dict[str, str], abs_path: Path) -> str | None:
+    """The name key of the person whose primary folder holds this file (at any depth; the
+    deepest folder wins when one person's folder sits inside another's)."""
+    folder = os.path.normcase(str(abs_path.parent))
+    best, best_len = None, -1
+    for key, primary in primaries.items():
+        p = os.path.normcase(primary.rstrip("\\/"))
+        if (folder == p or folder.startswith(p + os.sep)) and len(p) > best_len:
+            best, best_len = key, len(p)
+    return best
+
+
+def keep_no_face(conn: sqlite3.Connection, path: str) -> None:
+    conn.execute("INSERT OR REPLACE INTO no_face_kept (path, kept_at) VALUES (?, ?)", (path, time.time()))
+    conn.commit()
 
 
 # --- primary folders (by name) --------------------------------------------------------------

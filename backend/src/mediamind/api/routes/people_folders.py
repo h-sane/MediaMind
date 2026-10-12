@@ -2,6 +2,9 @@
 
   GET  /v1/libraries/{id}/teach/stats?under=                 {total, sorted, unsorted, no_faces}
   GET  /v1/libraries/{id}/teach/no-faces?under=              the files behind no_faces
+  POST /v1/libraries/{id}/teach/no-faces/answer              {paths, person?} keep them, or add them to them
+  POST /v1/libraries/{id}/teach/no-faces/moved               {destinations} where moved ones landed
+  GET  /v1/libraries/{id}/teach/no-faces/folders            {name, path} people's folders inside it
   PUT  /v1/libraries/{id}/teach/people/{pid}/primary-location  {path | null}
   GET  /v1/libraries/{id}/teach/people/{pid}/move-plan       what "Move files" would do
   POST /v1/libraries/{id}/teach/people/{pid}/move-plan       the same, as a job with progress
@@ -28,6 +31,7 @@ from mediamind.core import placement
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
+from mediamind.store.unprocessed import tag_file
 
 router = APIRouter(tags=["people-folders"])
 
@@ -47,6 +51,15 @@ class PlaceIn(BaseModel):
     folder_name: str | None = None  # for "new"
     folder_path: str | None = None  # for "existing": a folder that is already there
     remember: bool = True           # also for every picture of exactly these people
+
+
+class NoFaceAnswerIn(BaseModel):
+    paths: list[str]                # library-relative
+    person: str | None = None       # a name: add them to them; None: keep them where they are
+
+
+class NoFaceMovedIn(BaseModel):
+    destinations: list[str]         # absolute, where each file landed
 
 
 class AutoFileIn(BaseModel):
@@ -102,9 +115,114 @@ def no_faces(library_id: str, request: Request, under: str | None = Query(defaul
     conn = open_library_db(root)
     try:
         files = placement.no_face_files(conn, under)
+        local = _local_names(conn)
     finally:
         conn.close()
-    return [{**f, "abs_path": str(root / f["path"])} for f in files]
+    folders = _folders_here(root, local)
+    resolved = root.resolve()
+    out = []
+    for f in files:
+        owner = placement.folder_owner(folders, resolved / f["path"]) if folders else None
+        out.append({**f, "abs_path": str(root / f["path"]), "folder_person": local[owner][1] if owner else None})
+    return out
+
+
+def _local_names(conn) -> dict[str, tuple[int, str]]:
+    """name key -> (this library's person id, name), for every named person."""
+    out: dict[str, tuple[int, str]] = {}
+    for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL ORDER BY id"):
+        out.setdefault(placement.name_key(r["name"]), (r["id"], r["name"]))
+    return out
+
+
+def _folders_here(root: Path, local: dict[str, tuple[int, str]]) -> dict[str, str]:
+    """name key -> primary folder, for the people of this library whose folder is inside it. Only
+    a name this library knows, since a file's label is kept on this library's person. Resolved,
+    as some folders were saved with the vault's drive letter and the library with its network name."""
+    gp = gp_store.open_global_db()
+    try:
+        primaries = placement.primary_folders(gp)
+    finally:
+        gp.close()
+    resolved = root.resolve()
+    out: dict[str, str] = {}
+    for key in local:
+        if key in primaries:
+            folder = Path(primaries[key]).resolve()
+            if folder != resolved and folder.is_relative_to(resolved):
+                out[key] = str(folder)
+    return out
+
+
+@router.post("/libraries/{library_id}/teach/no-faces/answer")
+def answer_no_face(library_id: str, body: NoFaceAnswerIn, request: Request):
+    """Keep files with no face where they are, or add them to a person (they then show in their
+    pictures). Either way "No faces found" stops asking about them. Nothing on disk changes."""
+    conn = open_library_db(Path(_library(request, library_id).path))
+    try:
+        known = {r["path"] for r in conn.execute("SELECT path FROM files")}
+        missing = [p for p in body.paths if p not in known]
+        if missing:
+            raise HTTPException(status_code=404, detail=f"{Path(missing[0]).name} isn't in this folder's index any more.")
+        person = None
+        if body.person is not None:
+            person = _local_names(conn).get(placement.name_key(body.person))
+            if person is None:
+                raise HTTPException(status_code=404, detail=f"Nobody here is named {body.person}.")
+        for path in body.paths:
+            if person is None:
+                placement.keep_no_face(conn, path)
+            else:
+                tag_file(conn, path, person[0])
+    finally:
+        conn.close()
+    if person is not None:
+        _invalidate_people_cache()
+    return {"ok": True, "answered": len(body.paths)}
+
+
+@router.get("/libraries/{library_id}/teach/no-faces/folders")
+def no_faces_folders(library_id: str, request: Request):
+    """The people's folders inside this library, so a file can go into one with one click."""
+    root = Path(_library(request, library_id).path)
+    conn = open_library_db(root)
+    try:
+        local = _local_names(conn)
+    finally:
+        conn.close()
+    folders = [{"name": local[k][1], "path": p} for k, p in _folders_here(root, local).items() if Path(p).is_dir()]
+    return sorted(folders, key=lambda f: f["name"].casefold())
+
+
+@router.post("/libraries/{library_id}/teach/no-faces/moved")
+def no_faces_moved(library_id: str, body: NoFaceMovedIn, request: Request):
+    """The user moved files with no face out of the list: where they landed answers them, so the
+    watcher indexing them there doesn't ask again. In someone's folder they are added to that
+    person; anywhere else in this library they are kept. Works before the watcher has seen them."""
+    root = Path(_library(request, library_id).path)
+    resolved = root.resolve()
+    conn = open_library_db(root)
+    try:
+        local = _local_names(conn)
+        folders = _folders_here(root, local)
+        added = False
+        for dest in body.destinations:
+            target = Path(dest).resolve()
+            try:
+                rel = target.relative_to(resolved).as_posix()
+            except ValueError:
+                continue  # another library: its own list asks, if anyone's
+            owner = placement.folder_owner(folders, target)
+            if owner:
+                tag_file(conn, rel, local[owner][0])
+                added = True
+            else:
+                placement.keep_no_face(conn, rel)
+    finally:
+        conn.close()
+    if added:
+        _invalidate_people_cache()
+    return {"ok": True}
 
 
 @router.put("/libraries/{library_id}/teach/people/{person_id}/primary-location")
