@@ -186,11 +186,14 @@ namespace Files.App.ViewModels.People
 		private GroupExistingFolder? ExactMatch
 			=> GroupFolderMatches.FirstOrDefault(f => string.Equals(f.Display, GroupFolderQuery.Trim(), StringComparison.CurrentCultureIgnoreCase));
 
-		public bool CanCreateGroupFolder => GroupFolderQuery.Trim().Length > 0 && ExactMatch is null;
+		// Disabled only while the box is empty; its text then says what to type.
+		public bool CanCreateGroupFolder => GroupFolderQuery.Trim().Length > 0;
 
 		public string GroupCreateText => GroupFolderQuery.Trim().Length == 0
 			? Strings.MediaMind_TeachGroupNewCreate.GetLocalizedResource()
-			: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupCreateNamed.GetLocalizedResource(), GroupFolderQuery.Trim());
+			: ExactMatch is { } folder
+				? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupMoveNamed.GetLocalizedResource(), folder.Display)
+				: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupCreateNamed.GetLocalizedResource(), GroupFolderQuery.Trim());
 
 		// Enter in the box: the folder with that name if there is one, else a new one.
 		public Task SubmitGroupFolderAsync()

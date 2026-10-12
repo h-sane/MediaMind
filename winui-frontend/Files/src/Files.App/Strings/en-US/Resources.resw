@@ -5829,7 +5829,7 @@
     <value>Folder name, like OT4</value>
   </data>
   <data name="MediaMind_TeachGroupNewCreate" xml:space="preserve">
-    <value>Create and move</value>
+    <value>Type a name above to make a new folder</value>
   </data>
   <data name="MediaMind_TeachGroupStay" xml:space="preserve">
     <value>Leave it where it is</value>
@@ -5996,7 +5996,7 @@
     <value>Group folder</value>
   </data>
   <data name="MediaMind_TeachGroupFolderSearch" xml:space="preserve">
-    <value>Find a folder, or type a new name</value>
+    <value>Find a folder, or type a new name (e.g. MV)</value>
   </data>
   <data name="MediaMind_TeachGroupFoldersLoading" xml:space="preserve">
     <value>Looking for folders already there…</value>
@@ -6005,7 +6005,10 @@
     <value>No folder matches. Type a name to make a new one.</value>
   </data>
   <data name="MediaMind_TeachGroupCreateNamed" xml:space="preserve">
-    <value>Create “{0}”</value>
+    <value>Create “{0}” and move</value>
+  </data>
+  <data name="MediaMind_TeachGroupMoveNamed" xml:space="preserve">
+    <value>Move to “{0}”</value>
   </data>
   <data name="MediaMind_DupViewFull" xml:space="preserve">
     <value>View full screen</value>
