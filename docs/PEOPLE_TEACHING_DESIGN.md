@@ -38,6 +38,10 @@ For every face that is not already user-assigned:
 
 The thresholds are calibration knobs. Set them from the bands library itself: hold out a few of each person's examples and measure. They are not fixed laws.
 
+- **Members before guests** (2026-10-12). A member is someone with 3 or more examples named in the folder being sorted. Everyone else is a guest, named only in other folders, and scores `GUEST_PENALTY` (0.10) lower. Of 58 answered faces in ORBIT and COMET whose best guess was a guest, 2 were right. A folder with no members of its own (a watched Downloads folder) sorts everyone alike.
+- **Frames of one video vote** (2026-10-12). Two or more frames whose best guess is the same person, each at 0.36 or more and clear of the runner-up by `MARGIN`, file the video under that person. A single frame or a photo at that score is still a question.
+- **Measured before choosing:** the sort was replayed on the faces the user had answered, with those faces held out of the examples. On ORBIT, auto-filed faces went from 160 (0.45 alone) to 305, with no wrong ones. On COMET they went from 122 to 187, with 1 wrong (the same one 0.42 alone gets wrong). Self-training was rejected: adding auto-filed faces as examples raised COMET's mistakes to 1.4%, and a wrong example spreads to later sorts.
+
 ### 3.3 Background people (the "filler faces" worry)
 Several signals, all cheap and already available (bbox size, detector confidence, file id):
 

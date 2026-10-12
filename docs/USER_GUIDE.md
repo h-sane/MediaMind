@@ -136,6 +136,10 @@ already shows someone (another frame was matched to them) is not asked about
 them again. The same clip saved twice under different names is one question,
 and your answer counts for both copies.
 
+In a group's folder, the people named there come first. Someone named only in
+another folder is suggested only when the match is clearly better. Two or more
+frames of a video that agree on a person file the video without asking.
+
 Every Yes is a new example, so the next sort recognises more by itself. What
 stays here is what MediaMind cannot tell on its own yet: small, turned or
 blurry faces.

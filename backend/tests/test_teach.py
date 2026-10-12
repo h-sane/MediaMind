@@ -118,3 +118,66 @@ def test_people_in_a_few_pictures_are_guests_until_the_user_says_otherwise(tmp_p
         client.put(url, json={"membership": None})
         assert guests()["Yucca"] is True                      # back to automatic
         assert client.put(f"/v1/libraries/{lib_id}/teach/people/999/membership", json={"membership": "guest"}).status_code == 404
+
+
+
+# --- 2026-10-12: sorting files more by itself, measured on the user's answered questions ----
+
+
+def _at(rng, direction, cos):
+    """A face whose similarity to `direction` is `cos`."""
+    w = rng.normal(size=direction.shape)
+    w = _unit(w - (w @ direction) * direction)
+    return _unit(cos * direction + np.sqrt(1 - cos * cos) * w)
+
+
+def _video_frames(conn, name, embs):
+    fid = conn.execute("INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES (?, 'video', 1, 0, ?, 1)",
+                       (f"A/{name}.mp4", f"h{name}")).lastrowid
+    return [conn.execute("INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
+                         " VALUES (?, ?, ?, 0, 0, 100, 100, ?)", (fid, P, i, e.tobytes())).lastrowid for i, e in enumerate(embs)]
+
+
+def _person_of(conn, face):
+    r = conn.execute("SELECT p.name FROM faces f LEFT JOIN persons p ON p.id = f.person_id WHERE f.id = ?", (face,)).fetchone()
+    return r["name"]
+
+
+def test_members_of_this_folder_come_before_guests(tmp_path):
+    """In a group's folder a guest from another folder was the best guess for 33 answered faces,
+    and right once. A member scoring a little lower wins; the guest needs a clearly better match."""
+    rng = np.random.default_rng(5)
+    maple, kestrel = _unit(rng.normal(size=256)), _unit(rng.normal(size=256))
+    (tmp_path / "orbit").mkdir(); (tmp_path / "prism").mkdir()
+    twice = open_library_db(tmp_path / "orbit")
+    teach.add_examples(twice, [_add_face(twice, i, _at(rng, maple, 0.97)) for i in range(4)], name="Maple")
+    prism = open_library_db(tmp_path / "prism")
+    teach.add_examples(prism, [_add_face(prism, i, _at(rng, kestrel, 0.97)) for i in range(4)], name="Kestrel")
+    prism.commit()
+    both = _unit(0.62 * kestrel + 0.55 * maple)       # leans Kestrel, a bit
+    face = _add_face(twice, 50, both)
+    twice.commit()
+    foreign, display = teach.pool_foreign_examples([lambda: open_library_db(tmp_path / "prism")], P)
+    teach.apply_teaching(twice, P, foreign, display)
+    asked = [r["name"] for r in twice.execute(
+        "SELECT p.name FROM pending_matches pm JOIN persons p ON p.id = pm.person_id WHERE pm.face_id = ?", (face,))]
+    assert _person_of(twice, face) != "Kestrel" and asked != ["Kestrel"], asked
+
+
+def test_frames_of_one_video_that_agree_file_it(tmp_path):
+    """Two frames of a video that both lean to Maple file the video under her; one such frame
+    alone, or a photo, is still a question."""
+    rng = np.random.default_rng(6)
+    maple, sorrel = _unit(rng.normal(size=256)), _unit(rng.normal(size=256))
+    (tmp_path / "orbit").mkdir()
+    conn = open_library_db(tmp_path / "orbit")
+    teach.add_examples(conn, [_add_face(conn, i, _at(rng, maple, 0.97)) for i in range(4)], name="Maple")
+    teach.add_examples(conn, [_add_face(conn, 10 + i, _at(rng, sorrel, 0.97)) for i in range(4)], name="Sorrel")
+    agreeing = _video_frames(conn, "v1", [_at(rng, maple, 0.39), _at(rng, maple, 0.40)])
+    alone = _video_frames(conn, "v2", [_at(rng, maple, 0.39)])
+    photo = _add_face(conn, 60, _at(rng, maple, 0.39))
+    conn.commit()
+    teach.apply_teaching(conn, P)
+    assert [_person_of(conn, f) for f in agreeing] == ["Maple", "Maple"]
+    assert _person_of(conn, alone[0]) is None and _person_of(conn, photo) is None
+    assert conn.execute("SELECT COUNT(*) FROM pending_matches WHERE face_id IN (?, ?)", (alone[0], photo)).fetchone()[0] == 2

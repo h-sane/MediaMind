@@ -44,7 +44,7 @@ def _faces_with_hash(conn: sqlite3.Connection, provider_id: str):
     return conn.execute(
         """
         SELECT f.id, f.file_id, f.person_id, f.embedding,
-               f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+               f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash, fi.kind
         FROM faces f JOIN files fi ON fi.id = f.file_id
         WHERE f.provider_id = ?
         """,
@@ -177,6 +177,25 @@ def remove_examples(conn: sqlite3.Connection, face_ids: list[int]) -> None:
     conn.commit()
 
 
+MEMBER_EXAMPLES = 3
+
+
+def _video_votes(rows, verdicts: list) -> list:
+    """Frames of one video that agree on a person file it under them (clf.VIDEO_VOTE_*): each
+    alone is a question, together they are the answer."""
+    agree: dict = defaultdict(list)
+    for i, (r, v) in enumerate(zip(rows, verdicts)):
+        if (r["kind"] == "video" and v.decision != clf.UNKNOWN and v.score >= clf.VIDEO_VOTE_SIM
+                and v.score - v.runner_up >= clf.MARGIN):
+            agree[(r["file_id"], v.person)].append(i)
+    out = list(verdicts)
+    for frames in agree.values():
+        if len(frames) >= clf.VIDEO_VOTE_FRAMES:
+            for i in frames:
+                out[i] = clf.Verdict(out[i].person, out[i].score, out[i].runner_up, clf.AUTO)
+    return out
+
+
 def apply_teaching(
     conn: sqlite3.Connection,
     provider_id: str,
@@ -203,11 +222,21 @@ def apply_teaching(
         return {"people": [], "attached": 0, "pending": 0, "detached": 0}
     examples = {k: np.asarray(v, dtype=np.float32) for k, v in pool.items()}
 
+    # Members: people with a few examples named here. Everyone else is a guest from another
+    # folder, asked about only on a clearly better match. A folder with no members of its own
+    # (a watched Downloads) sorts everyone alike.
+    local_count = defaultdict(int)
+    for e in local:
+        local_count[name_key(e.name) if e.name else ("pid", e.person_id)] += 1
+    members = {k for k, n in local_count.items() if n >= MEMBER_EXAMPLES}
+    guests = frozenset(k for k in examples if k not in members) if members else frozenset()
+
     todo = [r for r in rows if r["id"] not in example_ids]
     verdicts = clf.classify(
         np.asarray([np.frombuffer(r["embedding"], dtype=np.float32) for r in todo], dtype=np.float32).reshape(len(todo), -1),
-        examples,
+        examples, guests=guests,
     ) if todo else []
+    verdicts = _video_votes(todo, verdicts)
 
     def person_for(key) -> int:
         if key not in key_person:

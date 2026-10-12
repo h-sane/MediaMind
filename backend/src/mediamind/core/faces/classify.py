@@ -25,6 +25,17 @@ SUGGEST_SIM = 0.32
 MARGIN = 0.08
 TOP_K = 3
 
+# A guest (named only in other folders) is scored this much lower than a member of the folder
+# being sorted. Of 58 answered faces in ORBIT and COMET whose best guess was a guest, 2 were
+# right (2026-10-12); with the penalty, more faces were filed and none wrongly.
+GUEST_PENALTY = 0.10
+
+# Frames of one video that agree: VIDEO_VOTE_FRAMES or more frames whose best guess is the same
+# person at VIDEO_VOTE_SIM or more (with the margin) file those frames under them. On the
+# answered faces this filed ORBIT 233 -> 305 and COMET 158 -> 187 with no new mistakes.
+VIDEO_VOTE_FRAMES = 2
+VIDEO_VOTE_SIM = 0.36
+
 AUTO = "auto"
 PENDING = "pending"
 UNKNOWN = "unknown"
@@ -65,11 +76,17 @@ def classify(
     suggest_sim: float = SUGGEST_SIM,
     margin: float = MARGIN,
     top_k: int = TOP_K,
+    guests: frozenset | set = frozenset(),
+    guest_penalty: float = GUEST_PENALTY,
 ) -> list[Verdict]:
+    """`guests`: people not of this folder; they must beat its members by `guest_penalty`.
+    Scores in the verdicts are after the penalty."""
     faces = np.asarray(faces, dtype=np.float32).reshape(-1, faces.shape[-1] if len(faces) else 1)
     keys, S = person_scores(faces, examples, top_k) if len(faces) else ([], None)
     if not keys:
         return [Verdict(None, 0.0, 0.0, UNKNOWN) for _ in range(len(faces))]
+    if guests:
+        S = S - np.asarray([guest_penalty if k in guests else 0.0 for k in keys], dtype=np.float32)
     order = np.argsort(S, axis=1)
     verdicts = []
     for i in range(len(faces)):
