@@ -272,7 +272,7 @@ namespace Files.App.ViewModels.People
 			LibraryId = libraryId;
 			initialUnder = under;
 			UnscannedFolder = unscannedFolder;
-			Review = new TeachReviewViewModel(libraryId, ExamplesOf, OnReviewDecided, OnFileDeleted, OnFaceIgnored);
+			Review = new TeachReviewViewModel(libraryId, ExamplesOf, NamedIn, OnReviewDecided, OnFileDeleted, OnFaceIgnored);
 			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync);
 			Viewer.PropertyChanged += (_, e) =>
 			{
@@ -542,6 +542,13 @@ namespace Files.App.ViewModels.People
 
 		private IEnumerable<TeachFaceTileViewModel> ExamplesOf(long? personId)
 			=> allFaces.Where(f => f.Face.PersonId == personId && f.IsExample).OrderByDescending(f => f.Face.Width);
+
+		// The clearest face of each person named in a file (library-relative path).
+		private IEnumerable<TeachFaceTileViewModel> NamedIn(string path)
+			=> allFaces.Where(f => f.Face.PersonId is not null && string.Equals(f.Face.Path, path, StringComparison.OrdinalIgnoreCase))
+				.GroupBy(f => f.Face.PersonId)
+				.Select(g => g.OrderByDescending(f => f.IsExample).ThenByDescending(f => f.Face.Width).First())
+				.OrderBy(f => f.Face.PersonName, StringComparer.CurrentCultureIgnoreCase);
 
 		// A decision in the review tab: the face joins a person (and becomes an example) or stays unnamed.
 		private int answersSinceSort;

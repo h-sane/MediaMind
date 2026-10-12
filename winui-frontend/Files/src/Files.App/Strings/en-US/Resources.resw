@@ -5465,6 +5465,12 @@
   <data name="MediaMind_ReviewExamplesOf" xml:space="preserve">
     <value>{0}'s examples</value>
   </data>
+  <data name="MediaMind_ReviewInFile" xml:space="preserve">
+    <value>Already named in this file</value>
+  </data>
+  <data name="MediaMind_ReviewInFileNone" xml:space="preserve">
+    <value>No one is named in this file yet</value>
+  </data>
   <data name="MediaMind_ReviewRemaining" xml:space="preserve">
     <value>{0} faces to check, likeliest matches first</value>
   </data>

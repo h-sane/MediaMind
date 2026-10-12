@@ -16,6 +16,7 @@ namespace Files.App.ViewModels.People
 	{
 		private readonly string libraryId;
 		private readonly Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf;
+		private readonly Func<string, IEnumerable<TeachFaceTileViewModel>> namedIn;
 		private readonly Action<long, long?, string?> onDecided;
 		private readonly Action<string> onFileDeleted;
 		private readonly Action<long> onFaceIgnored;
@@ -24,6 +25,18 @@ namespace Files.App.ViewModels.People
 		public ObservableCollection<TeachReviewItemViewModel> Items { get; } = [];
 
 		public ObservableCollection<TeachFaceTileViewModel> CandidateExamples { get; } = [];
+
+		// One face per person already named in the card's file (other frames of a video, other faces
+		// of a photo), so a blurry frame of someone already there can be ignored instead of named.
+		public ObservableCollection<TeachFaceTileViewModel> FilePeople { get; } = [];
+
+		public string FilePeopleHeader => Current is null
+			? string.Empty
+			: FilePeople.Count > 0
+				? Strings.MediaMind_ReviewInFile.GetLocalizedResource()
+				: Strings.MediaMind_ReviewInFileNone.GetLocalizedResource();
+
+		public Visibility FilePeopleVisibility => FilePeople.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		private TeachReviewItemViewModel? current;
 		public TeachReviewItemViewModel? Current
@@ -161,8 +174,9 @@ namespace Files.App.ViewModels.People
 
 		public Visibility ErrorVisibility => ErrorText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public TeachReviewViewModel(string libraryId, Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf, Action<long, long?, string?> onDecided, Action<string> onFileDeleted, Action<long> onFaceIgnored)
+		public TeachReviewViewModel(string libraryId, Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf, Func<string, IEnumerable<TeachFaceTileViewModel>> namedIn, Action<long, long?, string?> onDecided, Action<string> onFileDeleted, Action<long> onFaceIgnored)
 		{
+			this.namedIn = namedIn;
 			this.onFaceIgnored = onFaceIgnored;
 			this.libraryId = libraryId;
 			this.examplesOf = examplesOf;
@@ -245,7 +259,11 @@ namespace Files.App.ViewModels.People
 			if (current is not null && Items.Contains(current))
 			{
 				if (current.Match.FaceId == askedFace && current.Match.PersonId == askedPerson)
+				{
+					// A sort may have named more faces of this file meanwhile.
+					FillFilePeople();
 					return;
+				}
 				// Same card, a new question about it: show its picture, name and colour afresh.
 				Current = null;
 				Select([current]);
@@ -275,7 +293,23 @@ namespace Files.App.ViewModels.People
 					CandidateExamples.Add(e);
 				}
 			}
+			FillFilePeople();
 			_ = LoadPreviewAsync(next, false);
+		}
+
+		private void FillFilePeople()
+		{
+			FilePeople.Clear();
+			if (Current is not null)
+			{
+				foreach (var f in namedIn(Current.Match.Path).Where(f => !Current.FaceIds.Contains(f.Face.FaceId)).Take(12))
+				{
+					f.EnsureThumbnail();
+					FilePeople.Add(f);
+				}
+			}
+			OnPropertyChanged(nameof(FilePeopleHeader));
+			OnPropertyChanged(nameof(FilePeopleVisibility));
 		}
 
 		private async Task LoadPreviewAsync(TeachReviewItemViewModel? item, bool videoFrame)

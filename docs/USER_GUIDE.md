@@ -140,6 +140,12 @@ In a group's folder, the people named there come first. Someone named only in
 another folder is suggested only when the match is clearly better. Two or more
 frames of a video that agree on a person file the video without asking.
 
+Under the answers, **Already named in this file** shows a round picture of
+each person already found in the same video or photo. If the question is a
+blurry frame of someone who is already there (it asks "Is this YARROW?" but
+NETTLE is already in the list), press **Ignore face**: the file stays with
+NETTLE and the blurry face never becomes an example.
+
 Every Yes is a new example, so the next sort recognises more by itself. What
 stays here is what MediaMind cannot tell on its own yet: small, turned or
 blurry faces.

@@ -1335,6 +1335,45 @@
 							Content="{helpers:ResourceString Name=MediaMind_ReviewSkip}" />
 					</StackPanel>
 
+					<!--  Who this file already holds: a blurry frame of someone named here can be ignored  -->
+					<StackPanel x:Name="FilePeoplePanel" Spacing="6">
+						<TextBlock
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind ViewModel.Review.FilePeopleHeader, Mode=OneWay}" />
+						<ItemsControl
+							x:Name="FilePeopleStrip"
+							ItemsSource="{x:Bind ViewModel.Review.FilePeople, Mode=OneWay}"
+							Visibility="{x:Bind ViewModel.Review.FilePeopleVisibility, Mode=OneWay}">
+							<ItemsControl.ItemsPanel>
+								<ItemsPanelTemplate>
+									<toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8" />
+								</ItemsPanelTemplate>
+							</ItemsControl.ItemsPanel>
+							<ItemsControl.ItemTemplate>
+								<DataTemplate x:DataType="vm:TeachFaceTileViewModel">
+									<StackPanel
+										Width="60"
+										Spacing="4"
+										ToolTipService.ToolTip="{x:Bind NameText, Mode=OneWay}">
+										<PersonPicture
+											Width="44"
+											Height="44"
+											HorizontalAlignment="Center"
+											DisplayName="{x:Bind NameText, Mode=OneWay}"
+											ProfilePicture="{x:Bind Thumbnail, Mode=OneWay}" />
+										<TextBlock
+											HorizontalAlignment="Center"
+											MaxLines="1"
+											Style="{StaticResource CaptionTextBlockStyle}"
+											Text="{x:Bind NameText, Mode=OneWay}"
+											TextTrimming="CharacterEllipsis" />
+									</StackPanel>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</StackPanel>
+
 					<!--  What the candidate looks like: their named examples, to compare against  -->
 					<StackPanel x:Name="ExamplesPanel" Spacing="4">
 						<TextBlock
