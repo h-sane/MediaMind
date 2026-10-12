@@ -352,7 +352,9 @@ namespace Files.App.ViewModels.People
 			return await engine.EnsureStartedAsync(CancellationToken.None) ? engine.Api : null;
 		}
 
-		public async Task LoadAsync(bool firstLoad = false)
+		// `quiet`: a refresh after an action, without the activity card (2026-10-12: the card came up
+		// after nearly every answer, naming the page's parts as they arrived).
+		public async Task LoadAsync(bool firstLoad = false, bool quiet = false)
 		{
 			if (UnscannedFolder.Length > 0)
 			{
@@ -363,7 +365,8 @@ namespace Files.App.ViewModels.People
 			}
 
 			IsLoading = true;
-			BeginActivity(Strings.MediaMind_ActivityLoading.GetLocalizedResource());
+			if (!quiet)
+				BeginActivity(Strings.MediaMind_ActivityLoading.GetLocalizedResource());
 			try
 			{
 				var api = await ApiAsync();
@@ -396,7 +399,7 @@ namespace Files.App.ViewModels.People
 							left = waiting.Count;
 							still = string.Join(", ", waiting);
 						}
-						if (left > 0)
+						if (left > 0 && !quiet)
 							ReportActivity(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityStillLoading.GetLocalizedResource(), still), parts - left, parts, Strings.MediaMind_Activity_parts.GetLocalizedResource());
 						return t;
 					}, TaskScheduler.Default).Unwrap();
@@ -450,7 +453,8 @@ namespace Files.App.ViewModels.People
 					lastPending = pending;
 					if (firstLoad)
 						BuildFolders();
-					LoadReview();
+					LoadReview(keepOrder: !regroupReview);
+					regroupReview = false;
 					LoadViewerPeople();
 					BuildFilters(people);
 					ApplyFilter();
@@ -470,7 +474,8 @@ namespace Files.App.ViewModels.People
 			finally
 			{
 				IsLoading = false;
-				EndActivity();
+				if (!quiet)
+					EndActivity();
 			}
 		}
 
@@ -530,6 +535,9 @@ namespace Files.App.ViewModels.People
 		private TeachFilterItem? reviewFilter;
 		private bool openReviewNext;
 
+		// Set by a finished sort: the next load regroups Needs your check by person.
+		private bool regroupReview;
+
 		private IEnumerable<TeachFaceTileViewModel> ExamplesOf(long? personId)
 			=> allFaces.Where(f => f.Face.PersonId == personId && f.IsExample).OrderByDescending(f => f.Face.Width);
 
@@ -563,6 +571,7 @@ namespace Files.App.ViewModels.People
 				if (job.State != "succeeded")
 					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
 				answersSinceSort = 0;
+				regroupReview = true;
 				ShowStatus(InfoBarSeverity.Success, Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachResortedWith.GetLocalizedResource(), name),
 					Strings.MediaMind_TeachResortedWithMessage.GetLocalizedResource());
 				_ = App.PeopleManager.RefreshAsync();
@@ -728,6 +737,7 @@ namespace Files.App.ViewModels.People
 				if (job.State != "succeeded" || ResultAs(job, MediaMindJsonContext.Default.TeachApplyResult) is not { } result)
 					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
 				openReviewNext = result.Pending > 0;
+				regroupReview = true;
 				var people = string.Join(", ", result.People.Where(p => p.Files > 0).Select(p =>
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSortedPerson.GetLocalizedResource(), p.Name, p.Files)));
 				var review = result.Pending > 0
@@ -747,6 +757,7 @@ namespace Files.App.ViewModels.People
 				return false;
 			IsBusy = true;
 			BeginActivity(activity);
+			var ended = false;
 			try
 			{
 				var api = await ApiAsync();
@@ -756,7 +767,10 @@ namespace Files.App.ViewModels.People
 					return false;
 				}
 				await action(api);
-				await LoadAsync();
+				// The action is done and its result shown; refreshing the page is not news.
+				EndActivity();
+				ended = true;
+				await LoadAsync(quiet: true);
 				return true;
 			}
 			catch (MediaMindApiException ex)
@@ -770,7 +784,8 @@ namespace Files.App.ViewModels.People
 			finally
 			{
 				IsBusy = false;
-				EndActivity();
+				if (!ended)
+					EndActivity();
 			}
 			return false;
 		}
@@ -790,7 +805,8 @@ namespace Files.App.ViewModels.People
 				var version = ++statusVersion;
 				if (severity is InfoBarSeverity.Error or InfoBarSeverity.Warning)
 					return;
-				await Task.Delay(TimeSpan.FromSeconds(8));
+				// Long enough to read, then gone (2026-10-12: 8 seconds per answer piled up).
+				await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(1.5 + (title.Length + message.Length) / 30.0, 2.5, 6)));
 				if (version == statusVersion)
 					StatusOpen = false;
 			});

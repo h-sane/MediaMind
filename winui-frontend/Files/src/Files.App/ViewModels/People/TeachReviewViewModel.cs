@@ -196,8 +196,9 @@ namespace Files.App.ViewModels.People
 
 		// A fresh queue is grouped by person, the person with the most questions first, so answers
 		// come in long runs of one name; within a person the likeliest match comes first (the
-		// server's order). Reloads while the user works through it (after a sort, a new name, a
-		// delete) keep that order and the card on screen: settled questions leave, a question about
+		// server's order). A finished sort regroups it (it changes who many questions suggest; 2026-10-11:
+		// kept order mixed the runs). Other reloads (an answer, a delete) keep that order and the card
+		// on screen: settled questions leave, a question about
 		// the same face is updated where it stands (a new name can change who it suggests), and
 		// new questions join at the end (2026-10-04: re-grouping on every reload moved the list).
 		public void Load(IEnumerable<PendingMatch> matches, IReadOnlyList<long> people, bool keepOrder = true)
@@ -207,11 +208,14 @@ namespace Files.App.ViewModels.People
 			var fresh = list.OrderByDescending(m => counts[m.PersonId]).ThenBy(m => m.PersonId).ToList();
 			if (!keepOrder || Items.Count == 0)
 			{
+				// Regrouped after a sort: the card on screen stays on screen.
+				var shownFace = Current?.Match.FaceId;
 				Items.Clear();
 				foreach (var m in fresh)
 					Items.Add(new TeachReviewItemViewModel(libraryId, m, TintOf(m.PersonId, people)));
 				OnPropertyChanged(nameof(CountText));
-				Select(Items.Count > 0 ? [Items[0]] : []);
+				var shown = shownFace is long face ? Items.FirstOrDefault(i => i.FaceIds.Contains(face)) : null;
+				Select(shown is not null ? [shown] : Items.Count > 0 ? [Items[0]] : []);
 				return;
 			}
 
@@ -458,9 +462,22 @@ namespace Files.App.ViewModels.People
 					await engine.Api.Pending.DecideAsync(libraryId,
 						targets.Select(t => new PendingDecisionItem(t.Match.Id, decision, reassignTo, t.Match.FaceId, t.Match.PersonId)).ToList());
 
+				// One answer settles every question about that file and person (store/pending_repeats.py),
+				// including the person it went to. Cards for them left on screen since the last load
+				// (other frames, a question a re-sort moved) go now, not on the next reload.
+				var settled = new HashSet<(string, long)>();
+				foreach (var t in targets)
+				{
+					settled.Add((t.Match.Path, t.Match.PersonId));
+					if (decision == "confirmed" && reassignTo.HasValue)
+						settled.Add((t.Match.Path, reassignTo.Value));
+				}
+				var gone = Items.Where(i => targets.Contains(i) || settled.Contains((i.Match.Path, i.Match.PersonId))).ToList();
 				var nextIndex = Items.IndexOf(targets[^1]) + 1;
-				var next = Items.Skip(nextIndex).FirstOrDefault(i => !targets.Contains(i))
-					?? Items.FirstOrDefault(i => !targets.Contains(i));
+				var next = Items.Skip(nextIndex).FirstOrDefault(i => !gone.Contains(i))
+					?? Items.FirstOrDefault(i => !gone.Contains(i));
+				foreach (var g in gone.Except(targets))
+					Items.Remove(g);
 				foreach (var t in targets)
 				{
 					Items.Remove(t);
