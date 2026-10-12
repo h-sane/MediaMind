@@ -147,7 +147,9 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(BelongsHere));
 		}
 
-		public bool CanSort => !IsBusy && !IsLoading && string.IsNullOrEmpty(BlockingText) && Filters.Any(f => f.PersonId is not null || f.IsElsewhereOnly);
+		// Not held back by a background refresh (2026-10-12: it looked randomly disabled, with no
+		// spinner); only an action running (the spinner shows) or nobody named yet.
+		public bool CanSort => !IsBusy && string.IsNullOrEmpty(BlockingText) && Filters.Any(f => f.PersonId is not null || f.IsElsewhereOnly);
 
 		// Set when the page cannot work at all (not scanned, engine down): replaces the whole body.
 		private string blockingText = string.Empty;

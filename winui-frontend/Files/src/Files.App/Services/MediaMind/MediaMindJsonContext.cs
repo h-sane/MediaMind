@@ -162,6 +162,7 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(List<NoFaceFile>))]
 	[JsonSerializable(typeof(GroupPlaceBody))]
 	[JsonSerializable(typeof(GroupPlaceResult))]
+	[JsonSerializable(typeof(GroupFolderList))]
 	[JsonSerializable(typeof(AutoFileBody))]
 	[JsonSerializable(typeof(AutoFileLibraries))]
 	[JsonSerializable(typeof(Dictionary<string, long>))]

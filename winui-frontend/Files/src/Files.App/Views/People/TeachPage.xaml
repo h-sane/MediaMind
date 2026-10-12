@@ -789,6 +789,19 @@
 													</DataTemplate>
 												</ListView.ItemTemplate>
 											</ListView>
+											<StackPanel
+												Orientation="Horizontal"
+												Spacing="8"
+												Visibility="{x:Bind ViewModel.GroupFoldersLoadingVisibility, Mode=OneWay}">
+												<ProgressRing
+													Width="14"
+													Height="14"
+													IsActive="True" />
+												<TextBlock
+													Opacity="0.7"
+													Style="{StaticResource CaptionTextBlockStyle}"
+													Text="{helpers:ResourceString Name=MediaMind_TeachGroupFoldersLoading}" />
+											</StackPanel>
 											<TextBlock
 												Opacity="0.7"
 												Style="{StaticResource CaptionTextBlockStyle}"

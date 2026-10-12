@@ -196,7 +196,37 @@ namespace Files.App.ViewModels.People
 		public bool IsVideo => Question.Kind == "video";
 
 		// Folders already where a new group folder would go, shown relative to that place ("OT4").
-		public IReadOnlyList<GroupExistingFolder> ExistingFolders { get; }
+		// Read for the picture on screen only (EnsureFoldersAsync): listing them for every picture
+		// held the whole page for over a minute on a NAS (2026-10-12).
+		public IReadOnlyList<GroupExistingFolder> ExistingFolders { get; private set; } = [];
+
+		public bool FoldersLoaded { get; private set; }
+
+		private Task? foldersTask;
+
+		public Task EnsureFoldersAsync()
+			=> foldersTask ??= LoadFoldersAsync();
+
+		private async Task LoadFoldersAsync()
+		{
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (engine.Api is not null)
+				{
+					var parent = Question.NewFolderParent.TrimEnd('\\', '/');
+					ExistingFolders = (await engine.Api.Teach.GroupFoldersAsync(libraryId, Question.FileId)).Folders
+						.Select(p => new GroupExistingFolder(
+							p.StartsWith(parent + SystemIO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? p[(parent.Length + 1)..] : p, p))
+						.ToList();
+				}
+			}
+			// Offline drive, or answered meanwhile: a new folder can still be typed.
+			catch (Exception)
+			{
+			}
+			FoldersLoaded = true;
+		}
 
 		// A copy WinUI can bind: an IReadOnlyList from JSON as ItemsSource threw ArgumentException
 		// (0x80070057) the moment the Group pictures list drew its first row (2026-09-27).
@@ -207,11 +237,6 @@ namespace Files.App.ViewModels.People
 			this.libraryId = libraryId;
 			Question = question;
 			Folders = new(question.Folders);
-			var parent = question.NewFolderParent.TrimEnd('\\', '/');
-			ExistingFolders = (question.ExistingFolders ?? [])
-				.Select(p => new GroupExistingFolder(
-					p.StartsWith(parent + SystemIO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? p[(parent.Length + 1)..] : p, p))
-				.ToList();
 		}
 
 		public async void EnsureThumbnail()

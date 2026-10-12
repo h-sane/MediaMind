@@ -7,6 +7,7 @@
   POST /v1/libraries/{id}/teach/people/{pid}/move-plan       the same, as a job with progress
   POST /v1/libraries/{id}/teach/people/{pid}/move            {expected_plan_hash} -> job
   GET  /v1/libraries/{id}/teach/groups                       group pictures waiting for a choice
+  GET  /v1/libraries/{id}/teach/groups/{file_id}/folders     {folders} already where it could go
   POST /v1/libraries/{id}/teach/groups/place                 answer one (and maybe remember it)
   GET  /v1/auto-file                                         {library_ids} opted in
   GET  /v1/libraries/{id}/auto-file                          {enabled}
@@ -121,17 +122,16 @@ def set_primary_location(library_id: str, person_id: int, body: PrimaryLocationI
     return {"ok": True, "primary_location": path}
 
 
-def _question_out(q: placement.GroupQuestion, folders_under: dict[str, list[str]]) -> dict:
+def _question_out(q: placement.GroupQuestion) -> dict:
     f = q.file
     parent = str(q.new_folder_parent)
-    if parent not in folders_under:
-        folders_under[parent] = placement.existing_group_folders(q.new_folder_parent)
     return {
         "library_id": f.library_id, "file_id": f.file_id, "path": f.path, "abs_path": str(f.abs_path), "kind": f.kind,
         "people": sorted(f.names.values(), key=str.casefold),
         "folders": [{"name": f.names[k], "path": p} for k, p in sorted(q.primaries.items())],
         "new_folder_parent": parent,
-        "existing_folders": folders_under[parent],
+        # Listing them can take a minute on a NAS: GET .../teach/groups/{file_id}/folders, for the picture on screen.
+        "existing_folders": None,
     }
 
 
@@ -214,11 +214,27 @@ def group_pictures(library_id: str, request: Request):
     conn = open_library_db(Path(lib.path))
     gp = gp_store.open_global_db()
     try:
-        folders_under: dict[str, list[str]] = {}  # listed once per parent, not once per picture
-        return [_question_out(q, folders_under) for q in placement.library_questions(gp, conn, library_id, Path(lib.path))]
+        return [_question_out(q) for q in placement.library_questions(gp, conn, library_id, Path(lib.path))]
     finally:
         gp.close()
         conn.close()
+
+
+@router.get("/libraries/{library_id}/teach/groups/{file_id}/folders")
+def group_folders(library_id: str, file_id: int, request: Request):
+    """Folders already where a group picture could go (an OT4 made earlier), for the picture on
+    screen: they are read from the disk, which can take seconds on a NAS."""
+    lib = _library(request, library_id)
+    conn = open_library_db(Path(lib.path))
+    gp = gp_store.open_global_db()
+    try:
+        q = next((q for q in placement.library_questions(gp, conn, library_id, Path(lib.path)) if q.file.file_id == file_id), None)
+    finally:
+        gp.close()
+        conn.close()
+    if q is None:
+        raise HTTPException(status_code=404, detail="This picture doesn't need a choice any more.")
+    return {"folders": placement.existing_group_folders(q.new_folder_parent, list(q.primaries.values()))}
 
 
 @router.post("/libraries/{library_id}/teach/groups/place")
@@ -262,6 +278,8 @@ def place_group_picture(library_id: str, body: PlaceIn, request: Request):
         placement.settle_groups(gp, [o.file for o in same])
         if dest is None:
             return {"moved": 0, "remembered": body.remember}
+        if body.choice == "new":
+            placement.forget_group_folders()
         moves, _ = placement.already_there([placement.Placement(o.file, dest) for o in same])
     finally:
         gp.close()

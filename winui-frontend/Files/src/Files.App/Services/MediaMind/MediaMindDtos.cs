@@ -527,6 +527,9 @@ namespace Files.App.Services.MediaMind
 		// For "existing": a folder that is already there.
 		[property: JsonPropertyName("folder_path")] string? FolderPath = null);
 
+	public sealed record GroupFolderList(
+		[property: JsonPropertyName("folders")] IReadOnlyList<string> Folders);
+
 	public sealed record GroupPlaceResult(
 		[property: JsonPropertyName("moved")] int Moved,
 		[property: JsonPropertyName("remembered")] bool Remembered);

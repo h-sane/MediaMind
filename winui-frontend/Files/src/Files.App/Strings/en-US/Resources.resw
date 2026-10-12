@@ -5992,6 +5992,9 @@
   <data name="MediaMind_TeachGroupFolderSearch" xml:space="preserve">
     <value>Find a folder, or type a new name</value>
   </data>
+  <data name="MediaMind_TeachGroupFoldersLoading" xml:space="preserve">
+    <value>Looking for folders already there…</value>
+  </data>
   <data name="MediaMind_TeachGroupNoFolders" xml:space="preserve">
     <value>No folder matches. Type a name to make a new one.</value>
   </data>

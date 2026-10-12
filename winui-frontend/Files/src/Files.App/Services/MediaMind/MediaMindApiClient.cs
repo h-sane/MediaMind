@@ -672,6 +672,10 @@ namespace Files.App.Services.MediaMind
 			public Task<List<GroupQuestion>> GroupsAsync(string libraryId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/groups", MediaMindJsonContext.Default.ListGroupQuestion, ct);
 
+			// Folders already where this group picture could go; read from the disk, seconds on a NAS.
+			public Task<GroupFolderList> GroupFoldersAsync(string libraryId, long fileId, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/groups/{fileId}/folders", MediaMindJsonContext.Default.GroupFolderList, ct);
+
 			public Task<GroupPlaceResult> PlaceGroupAsync(string libraryId, GroupPlaceBody body, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/groups/place", body, MediaMindJsonContext.Default.GroupPlaceBody, MediaMindJsonContext.Default.GroupPlaceResult, ct);
 

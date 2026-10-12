@@ -142,7 +142,11 @@ def test_move_skips_copies_answered_groups_and_ignored_faces(tmp_path, monkeypat
         (prism / "OT4").mkdir()
         (prism / ".mediamind").mkdir(exist_ok=True)
         q = client.get(f"/v1/libraries/{a_id}/teach/groups").json()[0]
-        names = [Path(f).name for f in q["existing_folders"]]
+        assert q["existing_folders"] is None  # listed on demand: a minute on a NAS
+        from mediamind.core import placement
+        placement.forget_group_folders()
+        folders = client.get(f"/v1/libraries/{a_id}/teach/groups/{q['file_id']}/folders").json()
+        names = [Path(f).name for f in folders["folders"]]
         assert "OT4" in names and "KESTREL" in names and ".mediamind" not in names, names
         assert client.post(f"/v1/libraries/{a_id}/teach/groups/place", json={
             "file_id": group, "choice": "existing", "folder_path": str(prism / "nope"), "remember": False}).status_code == 422

@@ -31,7 +31,17 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(GroupFolders));
 				RaiseGroupMedia();
 				_ = LoadGroupPreviewAsync(value);
+				_ = LoadGroupFoldersAsync(value);
 			}
+		}
+
+		private async Task LoadGroupFoldersAsync(TeachGroupItem? item)
+		{
+			if (item is null || item.FoldersLoaded)
+				return;
+			await item.EnsureFoldersAsync();
+			if (CurrentGroup == item)
+				FilterGroupFolders();
 		}
 
 		public string GroupFileName => CurrentGroup?.FileName ?? string.Empty;
@@ -163,11 +173,14 @@ namespace Files.App.ViewModels.People
 				if (query.Length == 0 || folder.Display.Contains(query, StringComparison.CurrentCultureIgnoreCase))
 					GroupFolderMatches.Add(folder);
 			OnPropertyChanged(nameof(GroupNoFoldersVisibility));
+			OnPropertyChanged(nameof(GroupFoldersLoadingVisibility));
 			OnPropertyChanged(nameof(CanCreateGroupFolder));
 			OnPropertyChanged(nameof(GroupCreateText));
 		}
 
-		public Visibility GroupNoFoldersVisibility => GroupFolderMatches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+		public Visibility GroupNoFoldersVisibility => GroupFolderMatches.Count == 0 && CurrentGroup is { FoldersLoaded: true } ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility GroupFoldersLoadingVisibility => CurrentGroup is { FoldersLoaded: false } ? Visibility.Visible : Visibility.Collapsed;
 
 		// The typed name, when no folder already has it (a folder that has it is picked from the list).
 		private GroupExistingFolder? ExactMatch

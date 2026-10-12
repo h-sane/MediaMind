@@ -143,28 +143,48 @@ def set_group_rule(gp_conn: sqlite3.Connection, names: list[str], dest: str | No
     gp_conn.commit()
 
 
-def existing_group_folders(parent: Path, depth: int = 2, limit: int = 300) -> list[str]:
-    """Folders that already exist under `parent` (two levels down), so a group picture can go
-    into one made earlier (PRISM\\OT4) instead of only a new one. Hidden and system folders
-    (".mediamind", "$RECYCLE.BIN") are left out."""
-    out: list[str] = []
-    level = [str(parent)]
-    for _ in range(depth):
-        below: list[str] = []
-        for folder in level:
-            try:
-                with os.scandir(folder) as it:
-                    for e in it:
-                        if e.name.startswith((".", "$")) or not e.is_dir(follow_symlinks=False):
-                            continue
-                        below.append(e.path)
-            except OSError:
-                continue
-        out.extend(below)
-        if len(out) >= limit:
-            break
-        level = below
-    return sorted(out[:limit], key=str.casefold)
+def _subfolders(folder: str) -> list[str]:
+    try:
+        with os.scandir(folder) as it:
+            return [e.path for e in it if not e.name.startswith((".", "$")) and e.is_dir(follow_symlinks=False)]
+    except OSError:
+        return []
+
+
+_folders_cache: dict[str, tuple[float, list[str]]] = {}
+FOLDERS_CACHE_SECONDS = 300.0
+
+
+def existing_group_folders(parent: Path, near: list[str] | tuple[str, ...] = (), limit: int = 300) -> list[str]:
+    """Folders that already exist under `parent`, so a group picture can go into one made
+    earlier (PRISM\OT4) instead of only a new one, plus the folders inside those of them that
+    hold one of the pictured people's own folders (`near`): under BANDS, everything in ORBIT and
+    COMET for a picture of TANSY and YUCCA. Hidden and system folders are left out.
+
+    Only those second-level folders are read: a listing also returns every file, and reading
+    all 34 group folders under a BANDS folder on a NAS took over a minute (2026-10-12)."""
+    key = os.path.normcase(str(parent)) + "|" + "|".join(sorted(os.path.normcase(n) for n in near))
+    hit = _folders_cache.get(key)
+    if hit is not None and time.monotonic() - hit[0] < FOLDERS_CACHE_SECONDS:
+        return hit[1]
+    first = _subfolders(str(parent))
+    homes = [_real(n) for n in near]
+
+    def holds_someone(folder: str) -> bool:
+        d = _real(folder).rstrip(os.sep) + os.sep
+        return any(h.startswith(d) and h != d.rstrip(os.sep) for h in homes)
+
+    deeper = [f for f in first if holds_someone(f)]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        second = [p for sub in pool.map(_subfolders, deeper) for p in sub]
+    result = sorted((first + second)[:limit], key=str.casefold)
+    _folders_cache[key] = (time.monotonic(), result)
+    return result
+
+
+def forget_group_folders() -> None:
+    """A folder was made or filled through MediaMind: the next listing reads the disk again."""
+    _folders_cache.clear()
 
 
 def default_group_parent(primaries: list[str], file_abs: Path) -> Path:
