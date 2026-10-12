@@ -5,7 +5,6 @@ using Files.App.ViewModels.UserControls.MediaMind;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Windows.System;
 
 namespace Files.App.UserControls.MediaMind
 {
@@ -29,30 +28,21 @@ namespace Files.App.UserControls.MediaMind
 		private static UnprocessedItemViewModel? ItemOf(object sender)
 			=> (sender as FrameworkElement)?.Tag as UnprocessedItemViewModel;
 
-		private async void Open_Click(object sender, RoutedEventArgs e)
+		private void Open_Click(object sender, RoutedEventArgs e)
 		{
 			if (ItemOf(sender) is { } item)
-				await OpenAsync(item);
+				Open(item);
 		}
 
-		private async void Item_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+		private void Item_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
 		{
 			if (ItemOf(sender) is { } item && e.OriginalSource is not Button)
-				await OpenAsync(item);
+				Open(item);
 		}
 
-		private static async Task OpenAsync(UnprocessedItemViewModel item)
-		{
-			try
-			{
-				var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(item.AbsPath);
-				await Launcher.LaunchFileAsync(file);
-			}
-			// The file may be exactly why it was not scanned (unreadable right now); nothing to do here.
-			catch (Exception)
-			{
-			}
-		}
+		// In MediaMind's own viewer, so the user sees who is in it before tagging it.
+		private static void Open(UnprocessedItemViewModel item)
+			=> Utils.MediaMind.MediaMindWindows.ShowMedia(item.AbsPath, item.IsVideo);
 
 		private async void Tag_Click(object sender, RoutedEventArgs e)
 		{

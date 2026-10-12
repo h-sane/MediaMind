@@ -18,6 +18,7 @@ namespace Files.App.Utils.MediaMind
 	{
 		private static WindowEx? suggestionsWindow;
 		private static readonly Dictionary<long, WindowEx> copyWindows = [];
+		private static readonly List<WindowEx> mediaWindows = [];
 
 		public static async Task ShowMainWindowAsync(bool openSuggestions)
 		{
@@ -126,10 +127,98 @@ namespace Files.App.Utils.MediaMind
 			await view.LoadAsync(copyId);
 		}
 
+		// A file the scan could not read, opened from the "Not scanned" list: its picture, or its video
+		// playing with sound, in a window of its own, so Tag in the main window stays at hand while the
+		// user looks. When Windows can't play it either, the window says so and offers another app.
+		public static void ShowMedia(string path, bool isVideo)
+		{
+			var view = new Views.People.MediaZoomView();
+			var failed = new StackPanel
+			{
+				MaxWidth = 420,
+				Spacing = 12,
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+				Visibility = Visibility.Collapsed,
+			};
+			failed.Children.Add(new TextBlock
+			{
+				Text = Strings.MediaMind_ViewerCantPlay.GetLocalizedResource(),
+				TextAlignment = TextAlignment.Center,
+				TextWrapping = TextWrapping.Wrap,
+			});
+			var otherApp = new Button { Content = Strings.ChooseAnotherApp.GetLocalizedResource(), HorizontalAlignment = HorizontalAlignment.Center };
+			otherApp.Click += async (_, _) =>
+			{
+				try
+				{
+					var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+					await Windows.System.Launcher.LaunchFileAsync(file, new Windows.System.LauncherOptions { DisplayApplicationPicker = true });
+				}
+				catch (Exception)
+				{
+					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("rundll32.exe", $"shell32.dll,OpenAs_RunDLL {path}"));
+				}
+			};
+			failed.Children.Add(otherApp);
+
+			var content = new Grid { Padding = new Thickness(8, 0, 8, 8) };
+			content.Children.Add(view);
+			content.Children.Add(failed);
+
+			var name = SystemIO.Path.GetFileName(path);
+			var window = CreateWindow(content, name, name, 960, 640, 480, 360);
+			void Failed()
+			{
+				view.Visibility = Visibility.Collapsed;
+				failed.Visibility = Visibility.Visible;
+			}
+
+			Windows.Media.Playback.MediaPlayer? player = null;
+			try
+			{
+				if (isVideo)
+				{
+					player = new Windows.Media.Playback.MediaPlayer { AutoPlay = true, IsLoopingEnabled = true };
+					player.MediaFailed += (_, _) => window.DispatcherQueue.TryEnqueue(Failed);
+					player.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(path));
+					view.ImageVisibility = Visibility.Collapsed;
+					view.PlayerVisibility = Visibility.Visible;
+					view.SetPlayer(player);
+				}
+				else
+				{
+					var picture = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+					picture.ImageFailed += (_, _) => Failed();
+					picture.UriSource = new Uri(path);
+					view.ImageSource = picture;
+				}
+			}
+			catch (Exception)
+			{
+				Failed();
+			}
+			mediaWindows.Add(window);
+			window.Closed += (_, _) =>
+			{
+				mediaWindows.Remove(window);
+				if (player is null)
+					return;
+				view.SetPlayer(null);
+				player.Pause();
+				(player.Source as IDisposable)?.Dispose();
+				player.Dispose();
+			};
+
+			Place(window, nearTray: false);
+			window.AppWindow.Show();
+			window.Activate();
+		}
+
 		// Quit: nothing of MediaMind may keep the process alive without its tray icon.
 		public static void CloseAll()
 		{
-			var windows = copyWindows.Values.ToList();
+			var windows = copyWindows.Values.Concat(mediaWindows).ToList();
 			if (suggestionsWindow is not null)
 				windows.Add(suggestionsWindow);
 			foreach (var window in windows)

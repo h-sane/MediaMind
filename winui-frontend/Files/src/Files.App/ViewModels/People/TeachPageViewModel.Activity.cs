@@ -19,7 +19,7 @@ namespace Files.App.ViewModels.People
 	// (ScanActivityViewModel.ShownOnPage) and go back to it when the user leaves the page.
 	public sealed partial class TeachPageViewModel
 	{
-		private static readonly TimeSpan ActivityDelay = TimeSpan.FromMilliseconds(400);
+		private static readonly TimeSpan ActivityDelay = TimeSpan.FromSeconds(1);
 
 		private DispatcherQueueTimer? activityTimer;
 		private DateTimeOffset activityStarted;
@@ -176,7 +176,9 @@ namespace Files.App.ViewModels.People
 			}
 			finally
 			{
-				ScanActivityViewModel.ShownOnPage.TryRemove(job.Id, out _);
+				// A finished job stays claimed: its result is on this page, not the strip as well.
+				if (job.State is not ("succeeded" or "failed" or "cancelled"))
+					ScanActivityViewModel.ShownOnPage.TryRemove(job.Id, out _);
 				activityJobId = null;
 			}
 		}

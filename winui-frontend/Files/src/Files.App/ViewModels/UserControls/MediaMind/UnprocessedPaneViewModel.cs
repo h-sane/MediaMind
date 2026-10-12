@@ -215,7 +215,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public string AbsPath => File.AbsPath;
 
-		public string Glyph => File.Kind == "video" ? "" : "";
+		public bool IsVideo => File.Kind == "video";
+
+		public string Glyph => IsVideo ? "" : "";
 
 		// "reason · size · tried N times", plus the sub-folder when it is not the one being viewed.
 		public string Detail

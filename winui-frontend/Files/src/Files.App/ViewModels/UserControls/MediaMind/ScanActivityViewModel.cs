@@ -16,7 +16,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 	// the file being processed, and — when one file takes long — that it is still alive.
 	public sealed partial class ScanActivityViewModel : ObservableObject
 	{
-		private static readonly TimeSpan FinishedLinger = TimeSpan.FromSeconds(12);
+		// A plain "done" line is read at a glance and goes (2026-10-12: a dozen 12-second cards piled up
+		// over half the window while the user worked quickly). Failures and found copies stay.
+		private static readonly TimeSpan FinishedLinger = TimeSpan.FromSeconds(3);
 
 		private readonly ConcurrentDictionary<string, string> libraryNames = new();
 		private readonly DispatcherQueueTimer? timer;
@@ -84,6 +86,14 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			}
 
 			row.Update(job);
+
+			// The same action again while its last result is still up (deleting copies one set at a
+			// time): one line with the running total, not a card per click.
+			if (Rows.FirstOrDefault(row.CanMergeWith) is { } earlier)
+			{
+				row.Absorb(earlier);
+				Rows.Remove(earlier);
+			}
 		}
 
 		private void UpdateArrivals(JobSnapshot job)
@@ -125,6 +135,13 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 			foreach (var row in Rows.ToList())
 			{
+				// A page that followed the job showed its result itself (its last update can beat the
+				// page's claim on it, so the row may exist already).
+				if (ShownOnPage.ContainsKey(row.JobId))
+				{
+					Dismiss(row);
+					continue;
+				}
 				row.Tick();
 				// A finished scan that found duplicates stays until the user reviews or closes it.
 				if (row.IsFinished && !row.IsFailed && row.DuplicateGroups == 0 && DateTimeOffset.UtcNow - row.FinishedAt > FinishedLinger)
@@ -413,11 +430,50 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			{
 				"faces" => F("MediaMind_ScanFinished", stats?.GetValueOrDefault("files") ?? 0, stats?.GetValueOrDefault("faces") ?? 0, stats?.GetValueOrDefault("unreadable") ?? 0),
 				"dedupe" => F("MediaMind_JobDoneDuplicates", ResultInt(job, "groups")),
-				"dedupe-execute" => F(ResultTrue(job, "permanent") ? "MediaMind_JobDoneDeleted" : "MediaMind_JobDoneRecycled", ResultInt(job, "handled")),
-				"people-move" or "global-move-execute" or "auto-file" => F("MediaMind_JobDoneMoved", ResultInt(job, "moved")),
-				_ => "MediaMind_JobDone".GetLocalizedResource(),
+				_ => DoneKeyOf(job) is { } key ? F(key, DoneCountOf(job)) : "MediaMind_JobDone".GetLocalizedResource(),
 			};
 		}
+
+		// Results that are a plain count, so repeats of the same action can add up on one line.
+		private static string? DoneKeyOf(JobSnapshot job) => job.Type switch
+		{
+			"dedupe-execute" => ResultTrue(job, "permanent") ? "MediaMind_JobDoneDeleted" : "MediaMind_JobDoneRecycled",
+			"people-move" or "global-move-execute" or "auto-file" => "MediaMind_JobDoneMoved",
+			_ => null,
+		};
+
+		private static int DoneCountOf(JobSnapshot job)
+			=> ResultInt(job, job.Type == "dedupe-execute" ? "handled" : "moved");
+
+		private string? doneKey;
+		private int doneCount;
+
+		private bool CanMerge => IsFinished && !IsFailed && !cancelRequested && doneKey is not null;
+
+		public bool CanMergeWith(ScanJobRowViewModel other)
+			=> other != this && CanMerge && other.CanMerge && other.JobType == JobType && other.LibraryId == LibraryId && other.doneKey == doneKey;
+
+		public void Absorb(ScanJobRowViewModel earlier)
+		{
+			doneCount += earlier.doneCount;
+			PhaseText = Utils.MediaMind.Counts.Format(doneKey!.GetLocalizedResource(), doneCount);
+			FinishedAt = DateTimeOffset.UtcNow;
+			OnPropertyChanged(nameof(CompactText));
+		}
+
+		// A finished, successful row is one small line at the edge; a running or failed one is a card.
+		public bool IsCompact => IsFinished && !IsFailed && DuplicateGroups == 0;
+
+		public Thickness RowPadding => IsCompact ? new(12, 6, 12, 6) : new(16, 10, 12, 12);
+
+		public HorizontalAlignment RowAlignment => IsCompact ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+
+		public Visibility DoneIconVisibility => IsCompact ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility FullTitleVisibility => IsCompact ? Visibility.Collapsed : Visibility.Visible;
+
+		// The result and the folder it happened in; the full title is the tooltip.
+		public string CompactText => string.IsNullOrEmpty(LibraryName) ? PhaseText : $"{PhaseText} ({LibraryName})";
 
 		public void Update(JobSnapshot job)
 		{
@@ -448,6 +504,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			{
 				case "succeeded":
 					DuplicateGroups = DuplicateGroupsIn(job);
+					doneKey = DoneKeyOf(job);
+					doneCount = DoneCountOf(job);
 					Finish(false, FinishedMessage(job, stats));
 					OnPropertyChanged(nameof(ReviewDuplicatesVisibility));
 					OnPropertyChanged(nameof(ReviewDuplicatesText));
@@ -496,6 +554,11 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			OnPropertyChanged(nameof(ProgressVisibility));
 			OnPropertyChanged(nameof(DismissVisibility));
 			OnPropertyChanged(nameof(CancelVisibility));
+			OnPropertyChanged(nameof(RowPadding));
+			OnPropertyChanged(nameof(RowAlignment));
+			OnPropertyChanged(nameof(DoneIconVisibility));
+			OnPropertyChanged(nameof(FullTitleVisibility));
+			OnPropertyChanged(nameof(CompactText));
 		}
 
 		private static string PhaseSentence(JobSnapshot job)

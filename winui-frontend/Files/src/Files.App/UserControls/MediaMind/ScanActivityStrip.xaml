@@ -175,14 +175,17 @@
 		<ItemsControl ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}">
 			<ItemsControl.ItemTemplate>
 				<DataTemplate x:DataType="mm:ScanJobRowViewModel">
+					<!--  Running or failed: a card. Done: one small line at the right edge, gone in seconds  -->
 					<Grid
-						Padding="16,10,12,12"
+						Padding="{x:Bind RowPadding, Mode=OneWay}"
 						Margin="0,8,0,0"
+						HorizontalAlignment="{x:Bind RowAlignment, Mode=OneWay}"
 						Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
 						BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
 						BorderThickness="1"
 						CornerRadius="{StaticResource OverlayCornerRadius}"
-						RowSpacing="2">
+						RowSpacing="2"
+						ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}">
 						<Grid.RowDefinitions>
 							<RowDefinition Height="Auto" />
 							<RowDefinition Height="Auto" />
@@ -199,7 +202,8 @@
 							Grid.Column="0"
 							VerticalAlignment="Center"
 							MaxLines="1"
-							TextTrimming="CharacterEllipsis">
+							TextTrimming="CharacterEllipsis"
+							Visibility="{x:Bind FullTitleVisibility, Mode=OneWay}">
 							<Run
 								FontWeight="SemiBold"
 								Text="{x:Bind Title, Mode=OneWay}" />
@@ -208,6 +212,22 @@
 								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 								Text="{x:Bind PhaseText, Mode=OneWay}" />
 						</TextBlock>
+						<StackPanel
+							Grid.Row="0"
+							Grid.Column="0"
+							Orientation="Horizontal"
+							Spacing="8"
+							Visibility="{x:Bind DoneIconVisibility, Mode=OneWay}">
+							<FontIcon
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+								Glyph="&#xE73E;" />
+							<TextBlock
+								VerticalAlignment="Center"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{x:Bind CompactText, Mode=OneWay}" />
+						</StackPanel>
 
 						<StackPanel
 							Grid.Row="0"

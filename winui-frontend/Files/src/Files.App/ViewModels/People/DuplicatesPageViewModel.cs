@@ -526,7 +526,9 @@ namespace Files.App.ViewModels.People
 			}
 			finally
 			{
-				ScanActivityViewModel.ShownOnPage.TryRemove(id, out _);
+				// A finished check stays claimed: its result is on this page, not the strip as well.
+				if (job.State is not ("succeeded" or "failed" or "cancelled"))
+					ScanActivityViewModel.ShownOnPage.TryRemove(id, out _);
 			}
 			if (scanJobId != id)
 				return; // the user left the page
@@ -619,7 +621,7 @@ namespace Files.App.ViewModels.People
 			var version = ++statusVersion;
 			if (severity is InfoBarSeverity.Error or InfoBarSeverity.Warning)
 				return;
-			await Task.Delay(TimeSpan.FromSeconds(8));
+			await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(1.5 + message.Length / 30.0, 2.5, 6)));
 			if (version == statusVersion)
 				StatusOpen = false;
 		}

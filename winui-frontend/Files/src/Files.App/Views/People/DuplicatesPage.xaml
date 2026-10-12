@@ -625,8 +625,9 @@
 		<StackPanel
 			x:Name="MessageLayer"
 			Grid.Row="2"
-			MaxWidth="640"
+			MaxWidth="480"
 			Margin="24,0,24,20"
+			HorizontalAlignment="Left"
 			VerticalAlignment="Bottom"
 			Spacing="8">
 			<Border

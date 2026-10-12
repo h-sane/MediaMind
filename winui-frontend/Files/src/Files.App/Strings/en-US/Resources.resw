@@ -5215,6 +5215,9 @@
     <value>These files could not be read or decoded. Open one to see who is in it, then tag it to a person.</value>
     <comment>Explanation under the Not scanned pane header.</comment>
   </data>
+  <data name="MediaMind_ViewerCantPlay" xml:space="preserve">
+    <value>Windows can't play this file either. It may be damaged, still being copied, or in a format this PC has no codec for.</value>
+  </data>
   <data name="MediaMind_UnprocessedOpen" xml:space="preserve">
     <value>Open</value>
     <comment>Opens a not-scanned file in its default app.</comment>
