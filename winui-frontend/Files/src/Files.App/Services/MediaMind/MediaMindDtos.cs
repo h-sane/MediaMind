@@ -532,7 +532,8 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record GroupPlaceResult(
 		[property: JsonPropertyName("moved")] int Moved,
-		[property: JsonPropertyName("remembered")] bool Remembered);
+		[property: JsonPropertyName("remembered")] bool Remembered,
+		[property: JsonPropertyName("dest")] string? Dest = null);
 
 	public sealed record AutoFileLibraries(
 		[property: JsonPropertyName("library_ids")] IReadOnlyList<string> LibraryIds);

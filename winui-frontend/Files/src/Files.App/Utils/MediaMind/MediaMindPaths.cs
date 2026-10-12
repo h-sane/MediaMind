@@ -35,6 +35,24 @@ namespace Files.App.Utils.MediaMind
 			return path;
 		}
 
+		// The reverse: a network path back on the drive it is mapped to. The shell can't open some
+		// network names (a vault's \\cryptomator-vault\... fails to parse) while its drive opens fine.
+		public static string OnMappedDrive(string path)
+		{
+			if (!path.StartsWith(@"\\", StringComparison.Ordinal))
+				return path;
+			path = path.Replace('/', '\\').TrimEnd('\\');
+			foreach (var letter in "DEFGHIJKLMNOPQRSTUVWXYZ")
+			{
+				var drive = letter + ":";
+				var remote = RemoteNameOf(drive);
+				if (remote.Length > 0 && (path.Equals(remote, StringComparison.OrdinalIgnoreCase)
+					|| path.StartsWith(remote + "\\", StringComparison.OrdinalIgnoreCase)))
+					return drive + path[remote.Length..] + (path.Length == remote.Length ? "\\" : string.Empty);
+			}
+			return path;
+		}
+
 		public static bool IsUnder(string path, string root)
 		{
 			path = Canonical(path);

@@ -142,6 +142,22 @@ namespace Files.App.Views.People
 			}
 		}
 
+		private async void GroupDelete_Click(object sender, RoutedEventArgs e)
+			=> await DeleteGroupAsync();
+
+		// The same confirmation and delete as Needs your check: the Recycle Bin where the drive has one.
+		private async Task DeleteGroupAsync()
+		{
+			if (ViewModel.CurrentGroup is not { } item)
+				return;
+			string[] paths = [item.Question.AbsPath];
+			if (!await ConfirmDeleteAsync(paths))
+				return;
+			StopGroupVideo();
+			if (await DeleteFilesAsync(paths))
+				await ViewModel.AfterGroupDeletedAsync(item);
+		}
+
 		private void GroupFullScreen_Click(object sender, RoutedEventArgs e)
 			=> SetFocusMode(!focusMode);
 
@@ -202,7 +218,7 @@ namespace Files.App.Views.People
 				GroupList.ScrollIntoView(item);
 		}
 
-		// Up/Down walk the list, F = full screen, Esc = leave it, 0 = fit the picture again.
+		// Up/Down walk the list, F = full screen, Esc = leave it, 0 = fit the picture again, Del = delete (asks first).
 		private bool GroupKey(VirtualKey key, bool handledByList)
 		{
 			switch (key)
@@ -221,6 +237,9 @@ namespace Files.App.Views.People
 					return true;
 				case VirtualKey.Number0 or VirtualKey.NumberPad0:
 					GroupMedia.ResetZoom(false);
+					return true;
+				case VirtualKey.Delete:
+					_ = DeleteGroupAsync();
 					return true;
 			}
 			return false;

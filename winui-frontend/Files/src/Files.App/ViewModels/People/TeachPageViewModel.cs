@@ -273,7 +273,7 @@ namespace Files.App.ViewModels.People
 			initialUnder = under;
 			UnscannedFolder = unscannedFolder;
 			Review = new TeachReviewViewModel(libraryId, ExamplesOf, NamedIn, OnReviewDecided, OnFileDeleted, OnFaceIgnored);
-			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync);
+			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync, NamedIn);
 			Viewer.PropertyChanged += (_, e) =>
 			{
 				if (e.PropertyName == nameof(TeachViewerViewModel.IsOpen))
@@ -442,7 +442,6 @@ namespace Files.App.ViewModels.People
 				var noFaces = await noFacesTask;
 				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
 				{
-					SetGroups(groups);
 					SetNoFaces(noFaces);
 					if (library is not null)
 						Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachTitleFor.GetLocalizedResource(), library.Name);
@@ -453,6 +452,8 @@ namespace Files.App.ViewModels.People
 						.Select(f => keep.TryGetValue(f.FaceId, out var old) ? old.Update(f) : new TeachFaceTileViewModel(LibraryId, f)).ToList();
 					lastPeople = people;
 					lastPending = pending;
+					// After the faces: a group picture shows the faces of the people in it.
+					SetGroups(groups);
 					if (firstLoad)
 						BuildFolders();
 					LoadReview(keepOrder: !regroupReview);

@@ -16,17 +16,43 @@ namespace Files.App.ViewModels.People
 	{
 		private readonly string libraryId;
 		private readonly Func<TeachFaceTileViewModel, string, Task<bool>> name;
+		private readonly Func<string, IEnumerable<TeachFaceTileViewModel>> namedIn;
 		private IReadOnlyList<TeachFaceTileViewModel> faces = [];
 		private long previewFaceId;
 		private bool videoFailed;
 
-		public TeachViewerViewModel(string libraryId, Func<TeachFaceTileViewModel, string, Task<bool>> name)
+		public TeachViewerViewModel(string libraryId, Func<TeachFaceTileViewModel, string, Task<bool>> name, Func<string, IEnumerable<TeachFaceTileViewModel>> namedIn)
 		{
 			this.libraryId = libraryId;
 			this.name = name;
+			this.namedIn = namedIn;
 		}
 
 		public ObservableCollection<TeachViewerPerson> People { get; } = [];
+
+		// One round face per person named in this file, as in Needs your check.
+		public ObservableCollection<TeachFaceTileViewModel> FilePeople { get; } = [];
+
+		public string FilePeopleHeader => FilePeople.Count > 0
+			? Strings.MediaMind_ReviewInFile.GetLocalizedResource()
+			: Strings.MediaMind_ReviewInFileNone.GetLocalizedResource();
+
+		public Visibility FilePeopleVisibility => FilePeople.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		private void FillFilePeople()
+		{
+			FilePeople.Clear();
+			if (Current is not null)
+			{
+				foreach (var f in namedIn(Current.Face.Path).Where(f => f.Face.FaceId != Current.Face.FaceId).Take(12))
+				{
+					f.EnsureThumbnail();
+					FilePeople.Add(f);
+				}
+			}
+			OnPropertyChanged(nameof(FilePeopleHeader));
+			OnPropertyChanged(nameof(FilePeopleVisibility));
+		}
 
 		private TeachFaceTileViewModel? current;
 		public TeachFaceTileViewModel? Current
@@ -48,6 +74,7 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(VideoNoteVisibility));
 				OnPropertyChanged(nameof(CanGoBack));
 				OnPropertyChanged(nameof(CanGoForward));
+				FillFilePeople();
 				_ = LoadPreviewAsync(value, false);
 			}
 		}
@@ -160,6 +187,8 @@ namespace Files.App.ViewModels.People
 			faces = list;
 			if (IndexOf(Current) < 0)
 				Current = list.Count == 0 ? null : list[Math.Min(at, list.Count - 1)];
+			else
+				FillFilePeople();
 			OnPropertyChanged(nameof(NowText));
 			OnPropertyChanged(nameof(PositionText));
 			OnPropertyChanged(nameof(CanGoBack));

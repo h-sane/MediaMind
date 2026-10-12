@@ -162,7 +162,7 @@ namespace Files.App.ViewModels.People
 			=> RunAsync(Strings.MediaMind_ActivityPlacingGroup.GetLocalizedResource(), async api =>
 			{
 				var result = await api.Teach.PlaceGroupAsync(LibraryId, new GroupPlaceBody(item.Question.FileId, choice, person, folderName, remember, folderPath));
-				Utils.MediaMind.FolderPicker.Remember(folderPath ?? (folderName is not null ? SystemIO.Path.Combine(item.Question.NewFolderParent, folderName) : null));
+				Utils.MediaMind.FolderPicker.Remember(result.Dest);
 				var title = choice == "stay"
 					? Strings.MediaMind_TeachGroupStayed.GetLocalizedResource()
 					: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupMoved.GetLocalizedResource(), result.Moved);

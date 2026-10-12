@@ -60,7 +60,11 @@ namespace Files.App.Utils.MediaMind
 		{
 			try
 			{
-				return !string.IsNullOrWhiteSpace(folder) && SystemIO.Directory.Exists(folder) ? folder : null;
+				if (string.IsNullOrWhiteSpace(folder))
+					return null;
+				// Folders the engine stored as network paths open on their mapped drive.
+				folder = MediaMindPaths.OnMappedDrive(folder);
+				return SystemIO.Directory.Exists(folder) ? folder : null;
 			}
 			catch (Exception)
 			{

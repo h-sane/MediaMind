@@ -6038,7 +6038,7 @@
     <value>Put it in</value>
   </data>
   <data name="MediaMind_TeachGroupKeysHint" xml:space="preserve">
-    <value>Up and Down move through the list. F shows it full screen, Esc goes back, 0 fits the picture again.</value>
+    <value>Up and Down move through the list. F shows it full screen, Esc goes back, 0 fits the picture again, Delete deletes the file (asks first).</value>
   </data>
   <data name="MediaMind_DupViewKeysHint" xml:space="preserve">
     <value>Left and Right show the other copies. 1 to 9 keep that copy, 0 fits the picture again, Esc closes.</value>

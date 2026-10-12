@@ -38,8 +38,14 @@ namespace Files.App.Services
 				// MediaMind: a caller can open the dialog where the user last worked (startFolder).
 				var startPath = !string.IsNullOrEmpty(startFolder) ? startFolder : Environment.GetFolderPath(defaultFolder);
 				hr = PInvoke.SHCreateItemFromParsingName(startPath, null, out IShellItem defaultFolderShellItem);
+				// A folder the shell can't open starts at the nearest one above it that it can.
+				for (var up = SystemIO.Path.GetDirectoryName(startPath); hr.Failed && !string.IsNullOrEmpty(startFolder) && !string.IsNullOrEmpty(up); up = SystemIO.Path.GetDirectoryName(up))
+					hr = PInvoke.SHCreateItemFromParsingName(up, null, out defaultFolderShellItem);
 				if (hr.Failed && !string.IsNullOrEmpty(startFolder))
+				{
+					App.Logger.LogWarning("The folder dialog could not open its start folder (HRESULT 0x{0:X8}); it opens at the default.", hr.Value);
 					hr = PInvoke.SHCreateItemFromParsingName(Environment.GetFolderPath(defaultFolder), null, out defaultFolderShellItem);
+				}
 
 				// Handle shell item creation failure gracefully
 				if (hr.Failed)

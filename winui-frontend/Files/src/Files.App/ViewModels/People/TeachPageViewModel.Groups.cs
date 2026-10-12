@@ -3,6 +3,7 @@
 
 using Files.App.Services.MediaMind;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Files.App.ViewModels.People
@@ -29,6 +30,7 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(GroupNewFolderHint));
 				OnPropertyChanged(nameof(GroupAnswerVisibility));
 				OnPropertyChanged(nameof(GroupFolders));
+				FillGroupFaces();
 				RaiseGroupMedia();
 				_ = LoadGroupPreviewAsync(value);
 				_ = LoadGroupFoldersAsync(value);
@@ -49,6 +51,34 @@ namespace Files.App.ViewModels.People
 		public string GroupPeopleText => CurrentGroup?.PeopleText ?? string.Empty;
 
 		public string GroupNewFolderHint => CurrentGroup?.NewFolderHint ?? string.Empty;
+
+		// The people in the picture as round faces, as in Needs your check.
+		public ObservableCollection<TeachFaceTileViewModel> GroupFaces { get; } = [];
+
+		public Visibility GroupFacesVisibility => GroupFaces.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		private void FillGroupFaces()
+		{
+			GroupFaces.Clear();
+			if (CurrentGroup is { } item)
+			{
+				foreach (var f in NamedIn(item.Question.Path).Take(12))
+				{
+					f.EnsureThumbnail();
+					GroupFaces.Add(f);
+				}
+			}
+			OnPropertyChanged(nameof(GroupFacesVisibility));
+		}
+
+		// Deleted from Group pictures: the index forgets it and the list moves on to the next one.
+		public Task AfterGroupDeletedAsync(TeachGroupItem item)
+			=> RunAsync(Strings.MediaMind_ActivityLoading.GetLocalizedResource(), async api =>
+			{
+				await api.Teach.ForgetMissingAsync(LibraryId);
+				ShowStatus(InfoBarSeverity.Success,
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceDeletedTitle.GetLocalizedResource(), item.FileName), string.Empty);
+			});
 
 		public ObservableCollection<GroupFolderOption>? GroupFolders => CurrentGroup?.Folders;
 
