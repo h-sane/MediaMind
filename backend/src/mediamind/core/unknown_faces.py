@@ -69,6 +69,13 @@ def prune(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Connection) -> 
     gp.commit()
 
 
+def forget_library(gp: sqlite3.Connection, library_id: str) -> None:
+    """The folder no longer looks for faces in arrivals: its pooled faces go. A group left with
+    fewer than MIN_FILES files is no longer asked about (open_groups)."""
+    gp.execute("DELETE FROM unknown_faces WHERE library_id = ?", (library_id,))
+    gp.commit()
+
+
 def _unit(blobs: list[bytes]) -> np.ndarray:
     e = np.asarray([np.frombuffer(b, dtype=np.float32) for b in blobs], dtype=np.float32)
     return e / np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-12)

@@ -86,6 +86,12 @@ namespace Files.App.UserControls.MediaMind
 				_ = ViewModel.AnswerAsync(prompt, true);
 		}
 
+		private void AddFaces_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.Tag is WatchPromptViewModel prompt)
+				_ = ViewModel.AddFacesAsync(prompt);
+		}
+
 		private void NotNow_Click(object sender, RoutedEventArgs e)
 		{
 			if ((sender as FrameworkElement)?.Tag is WatchPromptViewModel prompt)

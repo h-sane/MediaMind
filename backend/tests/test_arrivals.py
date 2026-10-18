@@ -106,6 +106,7 @@ def test_copies_across_folders_are_found_and_never_filed(tmp_path):
         bands, k_id = _bands_with_kestrel(client, tmp_path)
         downloads = tmp_path / "Downloads"
         d_id = _register(client, downloads)
+        client.put("/v1/libraries/watch", json={"path": str(downloads), "watched": True, "faces": True})
         client.put(f"/v1/libraries/{d_id}/auto-file", json={"enabled": True})
 
         exact = downloads / "k0 copy.png"
@@ -472,3 +473,79 @@ def test_a_named_person_without_a_home_folder_is_offered_one(tmp_path):
         assert client.post("/v1/inbox/needs-home/dismiss", json={"name": " willow "}).json() == {"status": "ok"}
         assert client.get("/v1/inbox").json()["needs_home"] == []
         assert client.post("/v1/inbox/needs-home/dismiss", json={"name": "  "}).status_code == 422
+
+
+def _watcher_batch(client, root: Path, lib_id: str, files: list[tuple[str, np.ndarray]]) -> dict:
+    """Index pictures with one face each and hand them to the watcher's own arrivals runner."""
+    conn = open_library_db(root)
+    paths = []
+    for name, emb in files:
+        p = _picture(root / name, hash(name) % 10_000)
+        _face(conn, _index(conn, root, p), emb)
+        paths.append(str(p))
+    conn.commit()
+    conn.close()
+    client.app.state.ingest_worker._on_batch_done(lib_id, paths)
+    return [j for j in client.app.state.job_manager._jobs.values() if j.type == "arrivals"][-1].result
+
+
+def test_a_copies_only_watched_folder_checks_copies_and_leaves_faces_alone(tmp_path):
+    """Watching starts copies-only: strangers in Downloads never reach Suggestions, nothing is
+    matched or filed, and a copy of a picture from BANDS is still caught."""
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        bands, _ = _bands_with_kestrel(client, tmp_path)
+        downloads = tmp_path / "Downloads"
+        downloads.mkdir()
+        status = client.put("/v1/libraries/watch", json={"path": str(downloads), "watched": True}).json()
+        assert (status["watched"], status["faces"]) == (True, False)
+        d_id = status["library_id"]
+        client.put(f"/v1/libraries/{d_id}/auto-file", json={"enabled": True})
+
+        copy = downloads / "k0 copy.png"
+        copy.write_bytes((bands / "KESTREL" / "k0.png").read_bytes())
+        conn = open_library_db(downloads)
+        _index(conn, downloads, copy)
+        conn.close()
+        client.app.state.ingest_worker._on_batch_done(d_id, [str(copy)])
+        res = _watcher_batch(client, downloads, d_id, [("kestrel.png", _near(KESTREL))] +
+                             [(f"s{i}.png", _near(STRANGER)) for i in range(3)])
+        assert (res["new"], res["filed"], res["questions"], res["unknown_groups"]) == (4, 0, 0, 0)
+        assert len(client.get("/v1/inbox").json()["copies"]) == 1
+        assert client.get("/v1/inbox").json()["unknown_groups"] == []
+        assert (downloads / "kestrel.png").exists()
+        conn = open_library_db(downloads)
+        assert conn.execute("SELECT COUNT(*) FROM faces WHERE person_id IS NOT NULL").fetchone()[0] == 0
+        conn.close()
+
+
+def test_turning_faces_off_forgets_the_folder_s_strangers(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        downloads = tmp_path / "Downloads"
+        downloads.mkdir()
+        body = {"path": str(downloads), "watched": True, "faces": True}
+        d_id = client.put("/v1/libraries/watch", json=body).json()["library_id"]
+        res = _watcher_batch(client, downloads, d_id, [(f"s{i}.png", _near(STRANGER)) for i in range(3)])
+        assert res["unknown_groups"] == 1 and len(client.get("/v1/inbox").json()["unknown_groups"]) == 1
+
+        status = client.put("/v1/libraries/watch", json={**body, "faces": False}).json()
+        assert (status["watched"], status["faces"]) == (True, False)
+        assert client.get("/v1/inbox").json()["unknown_groups"] == []
+        # Stopping and watching again keeps the folder's choice.
+        client.put("/v1/libraries/watch", json={"path": str(downloads), "watched": False})
+        assert client.put("/v1/libraries/watch", json={"path": str(downloads), "watched": True}).json()["faces"] is False
+        # A subfolder follows the folder that covers it.
+        (downloads / "sub").mkdir()
+        client.put("/v1/libraries/watch", json=body)
+        assert client.get("/v1/libraries/watch", params={"path": str(downloads / "sub")}).json()["faces"] is True
+
+
+def test_folders_watched_before_the_faces_switch_keep_faces_on(tmp_path):
+    from mediamind.core.libraries import LibraryRegistry
+
+    reg_path = tmp_path / "libraries.json"
+    reg_path.write_text('{"libraries": [{"id": "a", "path": "A", "name": "A", "watched": true},'
+                        ' {"id": "b", "path": "B", "name": "B"}]}', encoding="utf-8")
+    reg = LibraryRegistry(reg_path)
+    assert (reg.get("a").watch_faces, reg.get("b").watch_faces) == (True, False)
+    reg.set_watched("b", True)
+    assert LibraryRegistry(reg_path).get("b").watch_faces is False

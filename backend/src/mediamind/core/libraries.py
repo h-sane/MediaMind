@@ -35,6 +35,9 @@ class Library:
     # New files here (and in every subfolder) are checked as they arrive. Off for folders that
     # were only scanned; the user turns it on (docs/WATCHDOG_PLAN.md D1).
     watched: bool = False
+    # Arrivals here also get their faces found, matched and filed. Off: copies only, so strangers
+    # in a Downloads folder never reach Suggestions. Only the after-scan prompt starts it on.
+    watch_faces: bool = False
 
     @property
     def root(self) -> Path:
@@ -61,6 +64,8 @@ class LibraryRegistry:
             # A corrupt registry must never block the app; folders can be re-added.
             return
         for item in data.get("libraries", []):
+            # Folders watched before the faces switch existed had faces on; they keep it.
+            item.setdefault("watch_faces", bool(item.get("watched")))
             lib = Library(**item)
             self._libraries[lib.id] = lib
 
@@ -107,10 +112,14 @@ class LibraryRegistry:
         self._save()
         return lib
 
-    def set_watched(self, library_id: str, watched: bool) -> Library | None:
+    def set_watched(self, library_id: str, watched: bool, faces: bool | None = None) -> Library | None:
+        """`faces` None keeps the folder's faces setting as it was."""
         lib = self._libraries.get(library_id)
-        if lib is not None and lib.watched != watched:
-            lib.watched = watched
+        if lib is None:
+            return None
+        faces = lib.watch_faces if faces is None else faces
+        if lib.watched != watched or lib.watch_faces != faces:
+            lib.watched, lib.watch_faces = watched, faces
             self._save()
         return lib
 

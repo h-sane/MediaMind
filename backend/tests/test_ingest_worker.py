@@ -16,6 +16,8 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 from mediamind.core.ingest_worker import IngestWorker
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry
@@ -63,6 +65,23 @@ def test_batch_of_n_calls_ingest_fn_n_times(tmp_path: Path) -> None:
         w._process_batch(library_id, group)
 
     assert len(calls) == 5
+
+
+def test_a_copies_only_folder_never_loads_or_passes_the_face_model(tmp_path: Path) -> None:
+    reg, lib_id = _registry(tmp_path)
+    seen: list[tuple] = []
+
+    def fake_ingest(conn, root, path, *, provider, provider_id, warm_thumbnail):
+        seen.append((provider, provider_id))
+
+    w = IngestWorker(reg, JobManager(), provider_factory=lambda: pytest.fail("model loaded"),
+                     provider_id="fake", ingest_fn=fake_ingest)
+    reg.set_watched(lib_id, True)
+    w._process_batch(lib_id, ["a.jpg"])
+    reg.set_watched(lib_id, True, faces=True)
+    w._process_batch(lib_id, ["b.jpg"])
+    assert seen[0] == (None, None)
+    assert seen[1][0] is not None and seen[1][1] == "fake"
 
 
 def test_batch_size_caps_a_single_drain(tmp_path: Path) -> None:

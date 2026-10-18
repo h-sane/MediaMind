@@ -5852,6 +5852,12 @@
   <data name="MediaMind_JobType_AutoFile" xml:space="preserve">
     <value>Filed new pictures into people's folders</value>
   </data>
+  <data name="MediaMind_WatchedFaces" xml:space="preserve">
+    <value>Look for faces</value>
+  </data>
+  <data name="MediaMind_WatchedFacesTip" xml:space="preserve">
+    <value>New pictures and videos are sorted by the people you've named, and faces you haven't named are asked about in Suggestions. When this is off, new files are only checked for copies.</value>
+  </data>
   <data name="MediaMind_WatchedAutoFile" xml:space="preserve">
     <value>File new pictures into people's folders</value>
   </data>
@@ -6140,7 +6146,7 @@
     <value>Watch</value>
   </data>
   <data name="MediaMind_WatchCommandDescription" xml:space="preserve">
-    <value>Watch this folder and its subfolders: new pictures and videos are checked for copies and faces as they arrive</value>
+    <value>Watch this folder and its subfolders: new pictures and videos are checked for copies as they arrive. Faces too, if you turn that on</value>
   </data>
   <data name="MediaMind_WatchAsk" xml:space="preserve">
     <value>Watch {0} for new pictures and videos? New files there and in its subfolders are checked for copies and faces as they arrive.</value>
@@ -6161,7 +6167,16 @@
     <value>Watching {0}…</value>
   </data>
   <data name="MediaMind_WatchStarted" xml:space="preserve">
-    <value>Watching {0}. New pictures and videos there are checked as they arrive.</value>
+    <value>Watching {0}. New pictures and videos there are checked for copies and faces.</value>
+  </data>
+  <data name="MediaMind_WatchStartedCopies" xml:space="preserve">
+    <value>Watching {0}. New pictures and videos there are checked for copies.</value>
+  </data>
+  <data name="MediaMind_WatchAddFaces" xml:space="preserve">
+    <value>Look for faces too</value>
+  </data>
+  <data name="MediaMind_WatchAddFacesTip" xml:space="preserve">
+    <value>Also sort new pictures by the people you've named, and ask about faces you haven't named</value>
   </data>
   <data name="MediaMind_WatchStopped" xml:space="preserve">
     <value>Stopped watching {0}.</value>

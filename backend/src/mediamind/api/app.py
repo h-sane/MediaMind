@@ -104,7 +104,8 @@ async def _lifespan(app: FastAPI):
         # notifications show what happened; waited for, so the next batch never races it.
         from mediamind.core import arrivals
 
-        if app.state.registry.get(library_id) is None or not any(os.path.isfile(p) for p in paths):
+        lib = app.state.registry.get(library_id)
+        if lib is None or not any(os.path.isfile(p) for p in paths):
             return  # removals only: nothing arrived
 
         def runner(ctx) -> dict:
@@ -115,7 +116,8 @@ async def _lifespan(app: FastAPI):
             return arrivals.run_batch(app.state.registry, library_id, paths,
                                       _default_entry.id if _default_entry else None,
                                       lambda d, t, phase: ctx.report_progress(d, t, phase),
-                                      never_file=app.state.watcher.take_caught_up(paths))
+                                      never_file=app.state.watcher.take_caught_up(paths),
+                                      faces=lib.watch_faces)
 
         app.state.job_manager.run_sync(library_id, "arrivals", runner, triggered_by="watcher")
 

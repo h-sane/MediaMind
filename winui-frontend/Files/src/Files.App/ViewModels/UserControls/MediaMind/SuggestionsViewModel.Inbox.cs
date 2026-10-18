@@ -176,9 +176,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			try
 			{
 				var status = await Utils.MediaMind.WatchedFolders.SetAsync(folder, true);
-				WatchMessage = status.CoveredBy is not null && !status.Watched
-					? F("MediaMind_WatchCovered", name, status.CoveredBy.Name)
-					: F("MediaMind_WatchStarted", name);
+				WatchMessage = Utils.MediaMind.WatchedFolders.StartedText(status);
 			}
 			catch (Exception ex)
 			{

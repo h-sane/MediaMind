@@ -300,9 +300,27 @@ when that folder is on a mapped network drive or a vault.
 ## 6. Watched folders
 
 A watched folder is one MediaMind keeps an eye on: new pictures and videos
-that land in it, or in any of its subfolders, are checked as they arrive and
-sorted against the people you have named. Scanning a folder does not watch it;
-you choose which folders to watch.
+that land in it, or in any of its subfolders, are checked as they arrive.
+Scanning a folder does not watch it; you choose which folders to watch.
+
+Every watched folder is checked for **copies**. Looking for **faces** is a
+separate choice per folder, so you can catch duplicates everywhere and keep
+strangers' faces out of MediaMind:
+
+- **Copies only** (the start for a folder you watch from the toolbar,
+  Settings or the Suggestions panel): new files are checked against every
+  picture you already have. No faces are found, nothing is sorted or filed,
+  and nobody new is asked about.
+- **Copies and faces**: new pictures are also sorted against the people you
+  have named, faces you haven't named are asked about in Suggestions, and
+  filing works if you turn it on. Watching from the prompt after Scan for
+  People starts here.
+
+To add faces, press **Look for faces too** on the line that says the folder is
+watched, or tick **Look for faces** for the folder in **Settings → Watched
+folders**. Unticking it there stops looking for faces and drops that folder's
+waiting "who is this?" faces. Turning faces on later applies to pictures that
+arrive from then on; run Scan for People for the ones already there.
 
 Three ways to watch a folder:
 
@@ -321,7 +339,8 @@ the watching. The folder stays scanned, with every name and answer kept. A
 watched folder on a network or vault drive that is not available is watched
 as soon as it appears.
 
-Tick **File new pictures into people's folders** on a watched folder to have
+Tick **File new pictures into people's folders** on a watched folder that
+looks for faces to have
 confident matches moved into each person's folder by themselves. Group
 pictures still wait for your answer in Who's who (Suggestions → **Choose
 folders** opens it, even for a folder that was only watched, never scanned).

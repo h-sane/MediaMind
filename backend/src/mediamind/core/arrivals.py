@@ -83,10 +83,11 @@ def _record_copies(gp: sqlite3.Connection, registry, library_id: str, copies: li
 
 def run_batch(registry, library_id: str, paths: list[str], provider_id: str | None,
               on_progress: Callable[[int, int, str], None] | None = None,
-              never_file: set[str] = frozenset()) -> dict:
+              never_file: set[str] = frozenset(), faces: bool = True) -> dict:
     """The D2 steps for one batch. Returns the `arrivals` job result (§8). `never_file`
     (normcased paths): found by a catch-up after a restart, so possibly old files an interrupted
-    first scan never reached; checked and asked about like the rest, never moved by themselves."""
+    first scan never reached; checked and asked about like the rest, never moved by themselves.
+    `faces` False (a copies-only watched folder): the copy check alone."""
     lib = registry.get(library_id)
     result = {"folder": lib.name if lib else "", "new": 0, "filed": 0, "filed_to": [], "questions": 0,
               "copies": 0, "exact_copies": [], "unknown_groups": 0, "group_pictures": 0, "needs_home": []}
@@ -112,7 +113,7 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
                 rels).fetchall() if rels else []
             result["new"] = len(rows)
 
-            step(1, 4, "checking for copies")
+            step(1, 4 if faces else 1, "checking for copies")
             arrivals = [fingerprints.Arrival(str(root / r["path"]), r["content_hash"], r["size"] or 0, r["phash"])
                         for r in rows if r["content_hash"]]
             copies = fingerprints.find_copies(gp, arrivals, _exists_check(registry))
@@ -122,6 +123,8 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
                                       for c in recorded if c["kind"] == "exact"][:MAX_EXACT_IN_RESULT]
             copy_paths = {c["path"] for c in recorded}
             ids = [r["id"] for r in rows if str(root / r["path"]) not in copy_paths]
+            if not faces:
+                return result
 
             step(2, 4, "matching faces")
             if provider_id:

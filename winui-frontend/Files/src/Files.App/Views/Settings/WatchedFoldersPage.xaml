@@ -94,13 +94,19 @@
 												Text="{x:Bind Path}"
 												TextTrimming="CharacterEllipsis" />
 										</StackPanel>
-										<CheckBox
-											Grid.Column="1"
-											MinWidth="0"
-											VerticalAlignment="Center"
-											Content="{helpers:ResourceString Name=MediaMind_WatchedAutoFile}"
-											IsChecked="{x:Bind AutoFile, Mode=TwoWay}"
-											ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_WatchedAutoFileTip}" />
+										<StackPanel Grid.Column="1" VerticalAlignment="Center">
+											<CheckBox
+												MinWidth="0"
+												Content="{helpers:ResourceString Name=MediaMind_WatchedFaces}"
+												IsChecked="{x:Bind Faces, Mode=TwoWay}"
+												ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_WatchedFacesTip}" />
+											<CheckBox
+												MinWidth="0"
+												Content="{helpers:ResourceString Name=MediaMind_WatchedAutoFile}"
+												IsChecked="{x:Bind AutoFile, Mode=TwoWay}"
+												IsEnabled="{x:Bind Faces, Mode=OneWay}"
+												ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_WatchedAutoFileTip}" />
+										</StackPanel>
 										<Button
 											Grid.Column="2"
 											Click="StopWatching_Click"

@@ -168,6 +168,18 @@ available is left alone and checked again every minute; when it appears it is wa
 caught up (D7). Built in W1 for the watch itself (a root that does not answer is retried, never
 polled meanwhile); the catch-up is W2.
 
+**D14. Copies everywhere, faces where chosen (the maintainer, 2026-10-18).** Each watched folder has a
+faces switch (`Library.watch_faces`). Off, an arrival is hashed and copy-checked only: the ingest
+worker passes no face model, and the arrivals batch stops after the copy check (no matching,
+no unknown pool, no filing). Copies can turn up anywhere; faces of strangers in Downloads should
+never reach Suggestions. A newly watched folder starts with faces off; the Watch answer to the
+after-scan prompt turns them on (the user just scanned it for people). Folders watched before
+D14 keep faces on, so nothing changed under the user. Turning faces off forgets the folder's
+waiting unknown faces; already-detected faces in its index stay (a people scan uses them).
+Turning faces on later does not reach back to arrivals that came in copies-only; Scan for
+People does. Rejected: one global switch (the user wants both kinds at once), and a separate
+"duplicate watch" list (two lists of folders for one watcher).
+
 ## 5. The Suggestions panel: what it shows
 
 It is the inbox for everything that happened **without the user starting it**: arrivals in

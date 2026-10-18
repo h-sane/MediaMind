@@ -81,7 +81,7 @@ namespace Files.App.ViewModels.Settings
 				var autoFile = (await api.Teach.AutoFileLibrariesAsync()).LibraryIds.ToHashSet();
 				WatchedFolders.Clear();
 				foreach (var library in libraries.Where(l => l.Watched))
-					WatchedFolders.Add(new WatchedFolderItem(library.Id, library.Name, library.Path, autoFile.Contains(library.Id)));
+					WatchedFolders.Add(new WatchedFolderItem(library.Id, library.Name, library.Path, autoFile.Contains(library.Id), library.WatchFaces));
 			}
 			catch (Exception ex)
 			{
@@ -185,13 +185,39 @@ namespace Files.App.ViewModels.Settings
 			=> await engine.EnsureStartedAsync(CancellationToken.None) ? engine.Api : null;
 	}
 
-	public sealed partial class WatchedFolderItem(string libraryId, string name, string path, bool autoFile = false) : ObservableObject
+	public sealed partial class WatchedFolderItem(string libraryId, string name, string path, bool autoFile = false, bool faces = false) : ObservableObject
 	{
 		public string LibraryId { get; } = libraryId;
 
 		public string Name { get; } = name;
 
 		public string Path { get; } = path;
+
+		// Off: new files here are only checked for copies; no faces are found, sorted or filed.
+		// Flips back if the engine refuses.
+		private bool faces = faces;
+		public bool Faces
+		{
+			get => faces;
+			set
+			{
+				if (SetProperty(ref faces, value))
+					_ = SaveFacesAsync(value);
+			}
+		}
+
+		private async Task SaveFacesAsync(bool on)
+		{
+			try
+			{
+				await Utils.MediaMind.WatchedFolders.SetAsync(Path, true, on);
+			}
+			catch (Exception)
+			{
+				faces = !on;
+				MainWindow.Instance.DispatcherQueue.TryEnqueue(() => OnPropertyChanged(nameof(Faces)));
+			}
+		}
 
 		// New pictures of named people move into their folders by themselves (the engine's
 		// placement rules; group pictures wait in Who's who). Flips back if the engine refuses.

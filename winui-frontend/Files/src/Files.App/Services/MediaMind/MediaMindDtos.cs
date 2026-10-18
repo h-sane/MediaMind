@@ -21,7 +21,8 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("id")] string Id,
 		[property: JsonPropertyName("path")] string Path,
 		[property: JsonPropertyName("name")] string Name,
-		[property: JsonPropertyName("watched")] bool Watched = false);
+		[property: JsonPropertyName("watched")] bool Watched = false,
+		[property: JsonPropertyName("watch_faces")] bool WatchFaces = false);
 
 	public sealed record FolderRef(
 		[property: JsonPropertyName("id")] string Id,
@@ -34,11 +35,14 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("library_id")] string? LibraryId,
 		[property: JsonPropertyName("watched")] bool Watched,
 		[property: JsonPropertyName("covered_by")] FolderRef? CoveredBy,
-		[property: JsonPropertyName("watched_inside")] IReadOnlyList<FolderRef> WatchedInside);
+		[property: JsonPropertyName("watched_inside")] IReadOnlyList<FolderRef> WatchedInside,
+		[property: JsonPropertyName("faces")] bool Faces = false);
 
+	// Faces null keeps the folder's faces setting (off for a folder never watched).
 	public sealed record WatchBody(
 		[property: JsonPropertyName("path")] string Path,
-		[property: JsonPropertyName("watched")] bool Watched);
+		[property: JsonPropertyName("watched")] bool Watched,
+		[property: JsonPropertyName("faces")] bool? Faces = null);
 
 	public sealed record JobSnapshot(
 		[property: JsonPropertyName("id")] string Id,

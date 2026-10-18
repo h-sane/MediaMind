@@ -190,8 +190,8 @@ namespace Files.App.Services.MediaMind
 				=> c.GetAsync($"/v1/libraries/watch?library_id={Q(libraryId)}", MediaMindJsonContext.Default.WatchStatus, ct);
 
 			// Watching on registers a never-scanned folder; off only unmarks it.
-			public Task<WatchStatus> SetWatchAsync(string path, bool watched, CancellationToken ct = default)
-				=> c.PutAsync("/v1/libraries/watch", new WatchBody(path, watched), MediaMindJsonContext.Default.WatchBody, MediaMindJsonContext.Default.WatchStatus, ct);
+			public Task<WatchStatus> SetWatchAsync(string path, bool watched, bool? faces = null, CancellationToken ct = default)
+				=> c.PutAsync("/v1/libraries/watch", new WatchBody(path, watched, faces), MediaMindJsonContext.Default.WatchBody, MediaMindJsonContext.Default.WatchStatus, ct);
 		}
 
 		// -------------------------------------------------------------------

@@ -13,14 +13,25 @@ namespace Files.App.Utils.MediaMind
 	{
 		public static event EventHandler? Changed;
 
-		public static async Task<WatchStatus> SetAsync(string path, bool watched)
+		// Faces: arrivals also get faces found and sorted, not only the copy check. Null keeps the
+		// folder's own choice; a folder never watched starts copies only.
+		public static async Task<WatchStatus> SetAsync(string path, bool watched, bool? faces = null)
 		{
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 			if (!await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api == null)
 				throw new InvalidOperationException(Strings.MediaMind_EngineUnavailable.GetLocalizedResource());
-			var status = await engine.Api.Libraries.SetWatchAsync(path, watched);
+			var status = await engine.Api.Libraries.SetWatchAsync(path, watched, faces);
 			Changed?.Invoke(null, EventArgs.Empty);
 			return status;
+		}
+
+		// What turning watching on did: covered by a folder above, copies only, or copies and faces.
+		public static string StartedText(WatchStatus status)
+		{
+			var name = FolderName(status.Path);
+			if (status.CoveredBy is not null && !status.Watched)
+				return Counts.Format(Strings.MediaMind_WatchCovered.GetLocalizedResource(), name, status.CoveredBy.Name);
+			return Counts.Format((status.Faces ? Strings.MediaMind_WatchStarted : Strings.MediaMind_WatchStartedCopies).GetLocalizedResource(), name);
 		}
 
 		public static string FolderName(string path)

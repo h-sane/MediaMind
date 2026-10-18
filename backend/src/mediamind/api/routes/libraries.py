@@ -23,6 +23,7 @@ class LibraryOut(BaseModel):
     path: str
     name: str
     watched: bool = False
+    watch_faces: bool = False
 
 
 class FolderRef(BaseModel):
@@ -38,11 +39,13 @@ class WatchStatusOut(BaseModel):
     watched: bool  # this folder itself is marked
     covered_by: FolderRef | None  # a watched folder above it already covers it
     watched_inside: list[FolderRef]  # watched folders inside it
+    faces: bool = False  # arrivals get faces found, not only the copy check (its own, or covered_by's)
 
 
 class WatchIn(BaseModel):
     path: str
     watched: bool
+    faces: bool | None = None  # None: as it was (off for a folder never watched)
 
 
 @router.get("/libraries", response_model=list[LibraryOut])
@@ -74,12 +77,14 @@ def _ref(lib) -> FolderRef:
 def _watch_status(registry, path: Path) -> WatchStatusOut:
     lib = registry.find(path)
     above = registry.watched_above(path)
+    watched = bool(lib and lib.watched)
     return WatchStatusOut(
         path=str(path),
         library_id=lib.id if lib else None,
-        watched=bool(lib and lib.watched),
+        watched=watched,
         covered_by=_ref(above) if above else None,
         watched_inside=[_ref(x) for x in registry.watched_below(path)],
+        faces=lib.watch_faces if watched else bool(above and above.watch_faces),
     )
 
 
@@ -109,9 +114,25 @@ def set_watch(body: WatchIn, request: Request):
         except NotADirectoryError as e:
             raise HTTPException(status_code=400, detail=f"Not a folder: {e}")
     if lib is not None:
-        registry.set_watched(lib.id, body.watched)
-        logger.info("watch %s: %s", "on" if body.watched else "off", lib.path)
+        had_faces = lib.watched and lib.watch_faces
+        registry.set_watched(lib.id, body.watched, body.faces)
+        if had_faces and lib.watched and not lib.watch_faces:
+            _forget_unknown_faces(lib.id)
+        logger.info("watch %s (faces %s): %s", "on" if body.watched else "off",
+                    "on" if lib.watch_faces else "off", lib.path)
     return _watch_status(registry, lib.root if lib else Path(body.path))
+
+
+def _forget_unknown_faces(library_id: str) -> None:
+    """Faces stop being looked for here: its strangers leave the "Who is this?" groups."""
+    from mediamind.core import unknown_faces
+    from mediamind.store import global_people as gp_store
+
+    gp = gp_store.open_global_db()
+    try:
+        unknown_faces.forget_library(gp, library_id)
+    finally:
+        gp.close()
 
 
 @router.delete("/libraries/{library_id}", status_code=204)
