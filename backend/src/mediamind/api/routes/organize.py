@@ -13,6 +13,7 @@ Flow:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Callable
 
@@ -631,7 +632,7 @@ def list_duplicate_locations(library_id: str, request: Request):
         if source_rel is None:
             continue
         locations: list[DuplicateLocationOut] = []
-        if Path(source_abs).is_file():
+        if os.path.isfile(source_abs):
             locations.append(
                 DuplicateLocationOut(path=source_rel, kind=kind_of(Path(source_abs)), is_source=True)
             )
@@ -641,7 +642,7 @@ def list_duplicate_locations(library_id: str, request: Request):
                 continue
             seen.add(dest_abs)
             dest_rel = _rel(library_root, dest_abs)
-            if dest_rel is not None and Path(dest_abs).is_file():
+            if dest_rel is not None and os.path.isfile(dest_abs):
                 locations.append(
                     DuplicateLocationOut(path=dest_rel, kind=kind_of(Path(dest_abs)), is_source=False)
                 )

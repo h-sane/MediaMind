@@ -75,6 +75,26 @@ def test_live_dropout_when_match_path_deleted(tmp_path: Path, conn):
     assert list_flags(conn, tmp_path) == []
 
 
+def test_unreachable_file_hides_its_flag_instead_of_failing_the_list(tmp_path: Path, conn, monkeypatch):
+    """A locked vault makes stat raise (WinError 1326), not report the file missing."""
+    import os
+
+    for name in ("a.jpg", "b.jpg", "c.jpg", "d.jpg"):
+        _touch(tmp_path, name)
+    flag_duplicate(conn, "b.jpg", "a.jpg", "exact", "h")
+    flag_duplicate(conn, "d.jpg", "c.jpg", "exact", "h2")
+
+    real_stat = os.stat
+
+    def stat(p, *a, **k):
+        if str(p).endswith("b.jpg"):
+            raise PermissionError(13, "credentials conflict")
+        return real_stat(p, *a, **k)
+
+    monkeypatch.setattr(os, "stat", stat)
+    assert [f.path for f in list_flags(conn, tmp_path)] == ["d.jpg"]
+
+
 def test_dismiss_hides_flag_by_default(tmp_path: Path, conn):
     _touch(tmp_path, "a.jpg")
     _touch(tmp_path, "b.jpg")

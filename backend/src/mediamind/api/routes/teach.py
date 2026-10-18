@@ -2,6 +2,7 @@
 
   GET  /v1/libraries/{id}/teach/faces       face tiles to pick examples from
   GET  /v1/libraries/{id}/teach/people      people with example counts (here + other libraries)
+  GET  /v1/libraries/{id}/teach/examples-elsewhere?name=   a person's example faces in other libraries
   PUT  /v1/libraries/{id}/teach/people/{person_id}/membership   {membership: member | guest | null}
   POST /v1/libraries/{id}/teach/examples    {face_ids, person_id | name}
   POST /v1/libraries/{id}/teach/examples/remove   {face_ids}
@@ -14,6 +15,7 @@ See core/faces/teach.py.
 
 from __future__ import annotations
 
+import sqlite3
 from collections import defaultdict
 from pathlib import Path
 
@@ -26,6 +28,7 @@ from mediamind.api.models import (
     TeachExamplesRemoveIn,
     TeachFaceOut,
     TeachFacesOut,
+    TeachForeignExampleOut,
     TeachMembershipIn,
     TeachPersonOut,
 )
@@ -180,6 +183,59 @@ def teach_people(library_id: str, request: Request):
                                       examples_elsewhere=len(embs), files=0, guest=True))
     out.sort(key=lambda p: p.name.casefold())
     return out
+
+
+@router.get("/libraries/{library_id}/teach/examples-elsewhere", response_model=list[TeachForeignExampleOut])
+def examples_elsewhere(
+    library_id: str,
+    request: Request,
+    name: str = Query(min_length=1),
+    limit: int = Query(default=6, ge=1, le=50),
+):
+    """A person's named examples in the other libraries, clearest first: what a guest looks like
+    when this folder has none of their examples. Only libraries the global example cache lists for
+    the name are opened; an offline one is skipped."""
+    from mediamind.store import global_people as gp_store
+
+    key = teach.name_key(name)
+    gp = gp_store.open_global_db()
+    try:
+        holders = {r["library_id"] for r in gp.execute(
+            "SELECT DISTINCT library_id FROM example_cache WHERE name_key = ? AND library_id != ?", (key, library_id))}
+    finally:
+        gp.close()
+
+    out: list[TeachForeignExampleOut] = []
+    for lib in request.app.state.registry.list():
+        if lib.id not in holders:
+            continue
+        root = Path(lib.path)
+        try:
+            conn = open_library_db(root)
+        except Exception:  # LibraryOffline and friends
+            continue
+        try:
+            row = conn.execute("SELECT provider_id FROM faces LIMIT 1").fetchone()
+            ids = [e.face_id for e in teach.library_examples(conn, row["provider_id"])
+                   if e.name and teach.name_key(e.name) == key] if row else []
+            rows = conn.execute(
+                f"""SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.person_id,
+                          p.name, fi.path, fi.kind
+                   FROM faces f JOIN files fi ON fi.id = f.file_id
+                   LEFT JOIN persons p ON p.id = f.person_id
+                   WHERE f.id IN ({",".join("?" * len(ids))})""", ids).fetchall() if ids else []
+        except sqlite3.Error:
+            rows = []
+        finally:
+            conn.close()
+        for r in rows:
+            path = r["path"].replace("\\", "/")
+            out.append(TeachForeignExampleOut(library_id=lib.id, face=TeachFaceOut(
+                face_id=r["id"], file_id=r["file_id"], path=path, abs_path=str(root / path), kind=r["kind"],
+                frame_no=r["frame_no"], width=r["w"], person_id=r["person_id"], person_name=r["name"],
+                is_example=True, background=False)))
+    out.sort(key=lambda e: -e.face.width)
+    return out[:limit]
 
 
 @router.put("/libraries/{library_id}/teach/people/{person_id}/membership")

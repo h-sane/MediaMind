@@ -21,6 +21,7 @@ See core/placement.py and docs/PEOPLE_FOLDERS_AUTOFILE_PLAN.md.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -190,7 +191,7 @@ def no_faces_folders(library_id: str, request: Request):
         local = _local_names(conn)
     finally:
         conn.close()
-    folders = [{"name": local[k][1], "path": p} for k, p in _folders_here(root, local).items() if Path(p).is_dir()]
+    folders = [{"name": local[k][1], "path": p} for k, p in _folders_here(root, local).items() if os.path.isdir(p)]
     return sorted(folders, key=lambda f: f["name"].casefold())
 
 

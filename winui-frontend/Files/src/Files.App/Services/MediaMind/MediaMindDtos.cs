@@ -458,6 +458,11 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("is_example")] bool IsExample,
 		[property: JsonPropertyName("background")] bool Background);
 
+	// A person's example face in another library; its thumbnail comes from that library.
+	public sealed record TeachForeignExample(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("face")] TeachFace Face);
+
 	public sealed record TeachFacesResult(
 		[property: JsonPropertyName("total")] int Total,
 		[property: JsonPropertyName("faces")] IReadOnlyList<TeachFace> Faces);

@@ -10,6 +10,7 @@ Dedupe tool from a flag's deep link.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import time
 from dataclasses import dataclass
@@ -60,9 +61,11 @@ def list_flags(
 
     out: list[DuplicateFlag] = []
     for r in conn.execute(query):
-        if not (library_root / r["path"]).is_file():
+        # os.path.isfile is False on any OSError (a locked vault raises WinError 1326 from
+        # Path.is_file), so one unreachable file hides its flag instead of failing the list.
+        if not os.path.isfile(library_root / r["path"]):
             continue
-        if not (library_root / r["match_path"]).is_file():
+        if not os.path.isfile(library_root / r["match_path"]):
             continue
         out.append(
             DuplicateFlag(

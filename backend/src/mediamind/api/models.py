@@ -902,6 +902,11 @@ class TeachFacesOut(BaseModel):
     faces: list[TeachFaceOut]
 
 
+class TeachForeignExampleOut(BaseModel):
+    library_id: str           # the library the face lives in (its thumbnail comes from there)
+    face: TeachFaceOut
+
+
 class TeachPersonOut(BaseModel):
     person_id: int | None     # None: named only in another library so far
     name: str

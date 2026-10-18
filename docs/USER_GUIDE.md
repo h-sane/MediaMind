@@ -147,6 +147,10 @@ NETTLE is already in the list), press **Ignore face**: the file stays with
 NETTLE and the blurry face never becomes an example. The same row shows under
 the names when you open a single face full size, and in Group pictures.
 
+On the same card, **(name)'s examples** shows up to six faces you named as that
+person, to compare against. For someone named in another folder (a guest
+here), they come from that folder.
+
 Every Yes is a new example, so the next sort recognises more by itself. What
 stays here is what MediaMind cannot tell on its own yet: small, turned or
 blurry faces.

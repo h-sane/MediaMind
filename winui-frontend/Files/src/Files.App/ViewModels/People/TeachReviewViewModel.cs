@@ -287,14 +287,49 @@ namespace Files.App.ViewModels.People
 			CandidateExamples.Clear();
 			if (next is not null)
 			{
-				foreach (var e in examplesOf(next.Match.PersonId).Take(6))
+				foreach (var e in examplesOf(next.Match.PersonId).Take(ExampleCount))
 				{
 					e.EnsureThumbnail();
 					CandidateExamples.Add(e);
 				}
+				if (CandidateExamples.Count < ExampleCount && next.Match.PersonName is { } name)
+					_ = AddExamplesElsewhereAsync(next, name);
 			}
 			FillFilePeople();
 			_ = LoadPreviewAsync(next, false);
+		}
+
+		private const int ExampleCount = 6;
+
+		private readonly Dictionary<string, List<TeachFaceTileViewModel>> examplesElsewhere = new(StringComparer.CurrentCultureIgnoreCase);
+
+		// A guest's examples usually live in the library that named them, not this one.
+		private async Task AddExamplesElsewhereAsync(TeachReviewItemViewModel item, string name)
+		{
+			if (!examplesElsewhere.TryGetValue(name, out var tiles))
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (engine.Api is null)
+					return;
+				try
+				{
+					tiles = (await engine.Api.Teach.ExamplesElsewhereAsync(libraryId, name, ExampleCount))
+						.Select(e => new TeachFaceTileViewModel(e.LibraryId, e.Face)).ToList();
+				}
+				catch (Exception)
+				{
+					// Not cached: the next card of this person asks again.
+					return;
+				}
+				examplesElsewhere[name] = tiles;
+			}
+			if (Current != item)
+				return;
+			foreach (var t in tiles.Take(ExampleCount - CandidateExamples.Count))
+			{
+				t.EnsureThumbnail();
+				CandidateExamples.Add(t);
+			}
 		}
 
 		private void FillFilePeople()

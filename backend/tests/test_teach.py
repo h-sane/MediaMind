@@ -120,6 +120,41 @@ def test_people_in_a_few_pictures_are_guests_until_the_user_says_otherwise(tmp_p
         assert client.put(f"/v1/libraries/{lib_id}/teach/people/999/membership", json={"membership": "guest"}).status_code == 404
 
 
+def test_a_guests_examples_come_from_the_library_that_named_them(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mediamind.api.app import create_app
+    from mediamind.core import example_cache
+    from mediamind.store import global_people as gp_store
+
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
+    here, there = tmp_path / "orbit", tmp_path / "comet"
+    here.mkdir(); there.mkdir()
+    rng = np.random.default_rng(3)
+    with TestClient(create_app()) as client:
+        here_id = client.post("/v1/libraries", json={"path": str(here)}).json()["id"]
+        there_id = client.post("/v1/libraries", json={"path": str(there)}).json()["id"]
+        conn = open_library_db(there)
+        faces = [_add_face(conn, i, _unit(rng.normal(size=64))) for i in range(3)]
+        for f, w in zip(faces, (40, 160, 90)):
+            conn.execute("UPDATE faces SET bbox_x2 = ? WHERE id = ?", (w, f))
+        teach.add_examples(conn, faces, name="Yarrow")
+        teach.add_examples(conn, [_add_face(conn, 9, _unit(rng.normal(size=64)))], name="Lantern")
+        conn.commit()
+        gp = gp_store.open_global_db()
+        example_cache.refresh_library(gp, there_id, conn)
+        gp.close(); conn.close()
+
+        url = f"/v1/libraries/{here_id}/teach/examples-elsewhere"
+        got = client.get(url, params={"name": " yarrow ", "limit": 2}).json()
+        assert [g["library_id"] for g in got] == [there_id, there_id]
+        assert [g["face"]["face_id"] for g in got] == [faces[1], faces[2]]   # clearest first, Lantern never
+        assert got[0]["face"]["path"] == "A/1.jpg"
+        assert client.get(url, params={"name": "Nobody"}).json() == []
+        # The library asking is never its own "elsewhere".
+        assert client.get(f"/v1/libraries/{there_id}/teach/examples-elsewhere", params={"name": "Yarrow"}).json() == []
+
+
 
 # --- 2026-10-12: sorting files more by itself, measured on the user's answered questions ----
 
