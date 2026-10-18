@@ -9,307 +9,314 @@
 	xmlns:mm="using:Files.App.ViewModels.UserControls.MediaMind"
 	mc:Ignorable="d">
 
-	<StackPanel Visibility="{x:Bind ViewModel.StripVisibility, Mode=OneWay}">
+	<!--  Many cards at once scroll inside the page's height instead of growing off its top, out of
+	      reach; anchored to the end so a new card at the bottom stays in view  -->
+	<ScrollViewer
+		HorizontalScrollMode="Disabled"
+		VerticalAnchorRatio="1"
+		VerticalScrollBarVisibility="Auto">
+		<StackPanel Visibility="{x:Bind ViewModel.StripVisibility, Mode=OneWay}">
 
-		<!--  What a watched folder picked up: one line per batch, naming Suggestions when something waits there  -->
-		<ItemsControl ItemsSource="{x:Bind ViewModel.Arrivals, Mode=OneWay}">
-			<ItemsControl.ItemTemplate>
-				<DataTemplate x:DataType="mm:ArrivalsLineViewModel">
-					<Grid
-						Padding="16,10,12,10"
-						Margin="0,8,0,0"
-						Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-						BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-						BorderThickness="1"
-						CornerRadius="{StaticResource OverlayCornerRadius}"
-						ColumnSpacing="10">
-						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="Auto" />
-							<ColumnDefinition Width="*" />
-							<ColumnDefinition Width="Auto" />
-						</Grid.ColumnDefinitions>
+			<!--  What a watched folder picked up: one line per batch, naming Suggestions when something waits there  -->
+			<ItemsControl ItemsSource="{x:Bind ViewModel.Arrivals, Mode=OneWay}">
+				<ItemsControl.ItemTemplate>
+					<DataTemplate x:DataType="mm:ArrivalsLineViewModel">
+						<Grid
+							Padding="16,10,12,10"
+							Margin="0,8,0,0"
+							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+							BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+							BorderThickness="1"
+							CornerRadius="{StaticResource OverlayCornerRadius}"
+							ColumnSpacing="10">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="*" />
+								<ColumnDefinition Width="Auto" />
+							</Grid.ColumnDefinitions>
 
-						<Grid Grid.Column="0" Width="16">
-							<FontIcon
-								FontSize="16"
-								Glyph="&#xE890;"
-								Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
-							<FontIcon
-								FontSize="16"
-								Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-								Glyph="&#xE783;"
-								Visibility="{x:Bind ErrorVisibility, Mode=OneWay}" />
-							<ProgressRing
-								Width="16"
-								Height="16"
-								IsActive="True"
-								Visibility="{x:Bind BusyVisibility, Mode=OneWay}" />
-						</Grid>
-
-						<TextBlock
-							Grid.Column="1"
-							VerticalAlignment="Center"
-							MaxLines="2"
-							Text="{x:Bind Text, Mode=OneWay}"
-							TextTrimming="CharacterEllipsis"
-							TextWrapping="Wrap"
-							ToolTipService.ToolTip="{x:Bind Text, Mode=OneWay}" />
-
-						<StackPanel
-							Grid.Column="2"
-							VerticalAlignment="Center"
-							Orientation="Horizontal"
-							Spacing="8">
-							<Button
-								Padding="12,3"
-								Click="OpenSuggestions_Click"
-								Content="{helpers:ResourceString Name=MediaMindInbox_OpenSuggestions}"
-								Style="{StaticResource AccentButtonStyle}"
-								Tag="{x:Bind}"
-								Visibility="{x:Bind OpenVisibility, Mode=OneWay}" />
-							<Button
-								Width="24"
-								Height="24"
-								Padding="0"
-								Background="Transparent"
-								BorderThickness="0"
-								Click="DismissArrivals_Click"
-								Tag="{x:Bind}"
-								ToolTipService.ToolTip="{helpers:ResourceString Name=Close}"
-								Visibility="{x:Bind CloseVisibility, Mode=OneWay}">
+							<Grid Grid.Column="0" Width="16">
 								<FontIcon
-									FontSize="10"
-									Glyph="&#xE711;" />
-							</Button>
-						</StackPanel>
-					</Grid>
-				</DataTemplate>
-			</ItemsControl.ItemTemplate>
-		</ItemsControl>
+									FontSize="16"
+									Glyph="&#xE890;"
+									Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
+								<FontIcon
+									FontSize="16"
+									Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+									Glyph="&#xE783;"
+									Visibility="{x:Bind ErrorVisibility, Mode=OneWay}" />
+								<ProgressRing
+									Width="16"
+									Height="16"
+									IsActive="True"
+									Visibility="{x:Bind BusyVisibility, Mode=OneWay}" />
+							</Grid>
 
-		<!--  "Watch this folder?" after a scan, then what watching on or off did  -->
-		<ItemsControl ItemsSource="{x:Bind ViewModel.Prompts, Mode=OneWay}">
-			<ItemsControl.ItemTemplate>
-				<DataTemplate x:DataType="mm:WatchPromptViewModel">
-					<Grid
-						Padding="16,10,12,10"
-						Margin="0,8,0,0"
-						Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-						BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-						BorderThickness="1"
-						CornerRadius="{StaticResource OverlayCornerRadius}"
-						ColumnSpacing="10">
-						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="Auto" />
-							<ColumnDefinition Width="*" />
-							<ColumnDefinition Width="Auto" />
-						</Grid.ColumnDefinitions>
+							<TextBlock
+								Grid.Column="1"
+								VerticalAlignment="Center"
+								MaxLines="2"
+								Text="{x:Bind Text, Mode=OneWay}"
+								TextTrimming="CharacterEllipsis"
+								TextWrapping="Wrap"
+								ToolTipService.ToolTip="{x:Bind Text, Mode=OneWay}" />
 
-						<Grid Grid.Column="0" Width="16">
-							<FontIcon
-								FontSize="16"
-								Glyph="&#xE890;"
-								Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
-							<FontIcon
-								FontSize="16"
-								Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-								Glyph="&#xE783;"
-								Visibility="{x:Bind ErrorVisibility, Mode=OneWay}" />
-							<ProgressRing
-								Width="16"
-								Height="16"
-								IsActive="{x:Bind IsBusy, Mode=OneWay}"
-								Visibility="{x:Bind BusyVisibility, Mode=OneWay}" />
-						</Grid>
-
-						<TextBlock
-							Grid.Column="1"
-							VerticalAlignment="Center"
-							MaxLines="2"
-							Text="{x:Bind Text, Mode=OneWay}"
-							TextTrimming="CharacterEllipsis"
-							TextWrapping="Wrap" />
-
-						<StackPanel
-							Grid.Column="2"
-							VerticalAlignment="Center"
-							Orientation="Horizontal"
-							Spacing="8">
 							<StackPanel
+								Grid.Column="2"
+								VerticalAlignment="Center"
+								Orientation="Horizontal"
+								Spacing="8">
+								<Button
+									Padding="12,3"
+									Click="OpenSuggestions_Click"
+									Content="{helpers:ResourceString Name=MediaMindInbox_OpenSuggestions}"
+									Style="{StaticResource AccentButtonStyle}"
+									Tag="{x:Bind}"
+									Visibility="{x:Bind OpenVisibility, Mode=OneWay}" />
+								<Button
+									Width="24"
+									Height="24"
+									Padding="0"
+									Background="Transparent"
+									BorderThickness="0"
+									Click="DismissArrivals_Click"
+									Tag="{x:Bind}"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=Close}"
+									Visibility="{x:Bind CloseVisibility, Mode=OneWay}">
+									<FontIcon
+										FontSize="10"
+										Glyph="&#xE711;" />
+								</Button>
+							</StackPanel>
+						</Grid>
+					</DataTemplate>
+				</ItemsControl.ItemTemplate>
+			</ItemsControl>
+
+			<!--  "Watch this folder?" after a scan, then what watching on or off did  -->
+			<ItemsControl ItemsSource="{x:Bind ViewModel.Prompts, Mode=OneWay}">
+				<ItemsControl.ItemTemplate>
+					<DataTemplate x:DataType="mm:WatchPromptViewModel">
+						<Grid
+							Padding="16,10,12,10"
+							Margin="0,8,0,0"
+							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+							BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+							BorderThickness="1"
+							CornerRadius="{StaticResource OverlayCornerRadius}"
+							ColumnSpacing="10">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="*" />
+								<ColumnDefinition Width="Auto" />
+							</Grid.ColumnDefinitions>
+
+							<Grid Grid.Column="0" Width="16">
+								<FontIcon
+									FontSize="16"
+									Glyph="&#xE890;"
+									Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
+								<FontIcon
+									FontSize="16"
+									Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+									Glyph="&#xE783;"
+									Visibility="{x:Bind ErrorVisibility, Mode=OneWay}" />
+								<ProgressRing
+									Width="16"
+									Height="16"
+									IsActive="{x:Bind IsBusy, Mode=OneWay}"
+									Visibility="{x:Bind BusyVisibility, Mode=OneWay}" />
+							</Grid>
+
+							<TextBlock
+								Grid.Column="1"
+								VerticalAlignment="Center"
+								MaxLines="2"
+								Text="{x:Bind Text, Mode=OneWay}"
+								TextTrimming="CharacterEllipsis"
+								TextWrapping="Wrap" />
+
+							<StackPanel
+								Grid.Column="2"
+								VerticalAlignment="Center"
+								Orientation="Horizontal"
+								Spacing="8">
+								<StackPanel
+									Orientation="Horizontal"
+									Spacing="8"
+									Visibility="{x:Bind AskVisibility, Mode=OneWay}">
+									<Button
+										Padding="12,3"
+										Click="Watch_Click"
+										Content="{x:Bind WatchText}"
+										Style="{StaticResource AccentButtonStyle}"
+										Tag="{x:Bind}" />
+									<Button
+										Padding="12,3"
+										Click="NotNow_Click"
+										Content="{helpers:ResourceString Name=MediaMind_WatchNotNow}"
+										Tag="{x:Bind}" />
+								</StackPanel>
+								<Button
+									Padding="12,3"
+									Click="AddFaces_Click"
+									Content="{helpers:ResourceString Name=MediaMind_WatchAddFaces}"
+									Tag="{x:Bind}"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_WatchAddFacesTip}"
+									Visibility="{x:Bind AddFacesVisibility, Mode=OneWay}" />
+								<Button
+									Width="24"
+									Height="24"
+									Padding="0"
+									Background="Transparent"
+									BorderThickness="0"
+									Click="DismissPrompt_Click"
+									Tag="{x:Bind}"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=Close}"
+									Visibility="{x:Bind CloseVisibility, Mode=OneWay}">
+									<FontIcon
+										FontSize="10"
+										Glyph="&#xE711;" />
+								</Button>
+							</StackPanel>
+						</Grid>
+					</DataTemplate>
+				</ItemsControl.ItemTemplate>
+			</ItemsControl>
+
+			<!--  What the engine is doing right now. Collapsed when nothing runs; one row per job.  -->
+			<ItemsControl ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}">
+				<ItemsControl.ItemTemplate>
+					<DataTemplate x:DataType="mm:ScanJobRowViewModel">
+						<!--  Running or failed: a card. Done: one small line at the right edge, gone in seconds  -->
+						<Grid
+							Padding="{x:Bind RowPadding, Mode=OneWay}"
+							Margin="0,8,0,0"
+							HorizontalAlignment="{x:Bind RowAlignment, Mode=OneWay}"
+							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+							BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+							BorderThickness="1"
+							CornerRadius="{StaticResource OverlayCornerRadius}"
+							RowSpacing="2"
+							ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}">
+							<Grid.RowDefinitions>
+								<RowDefinition Height="Auto" />
+								<RowDefinition Height="Auto" />
+								<RowDefinition Height="Auto" />
+								<RowDefinition Height="Auto" />
+							</Grid.RowDefinitions>
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="*" />
+								<ColumnDefinition Width="Auto" />
+							</Grid.ColumnDefinitions>
+
+							<TextBlock
+								Grid.Row="0"
+								Grid.Column="0"
+								VerticalAlignment="Center"
+								MaxLines="1"
+								TextTrimming="CharacterEllipsis"
+								Visibility="{x:Bind FullTitleVisibility, Mode=OneWay}">
+								<Run
+									FontWeight="SemiBold"
+									Text="{x:Bind Title, Mode=OneWay}" />
+								<Run Text="   " />
+								<Run
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									Text="{x:Bind PhaseText, Mode=OneWay}" />
+							</TextBlock>
+							<StackPanel
+								Grid.Row="0"
+								Grid.Column="0"
 								Orientation="Horizontal"
 								Spacing="8"
-								Visibility="{x:Bind AskVisibility, Mode=OneWay}">
-								<Button
-									Padding="12,3"
-									Click="Watch_Click"
-									Content="{x:Bind WatchText}"
-									Style="{StaticResource AccentButtonStyle}"
-									Tag="{x:Bind}" />
-								<Button
-									Padding="12,3"
-									Click="NotNow_Click"
-									Content="{helpers:ResourceString Name=MediaMind_WatchNotNow}"
-									Tag="{x:Bind}" />
+								Visibility="{x:Bind DoneIconVisibility, Mode=OneWay}">
+								<FontIcon
+									VerticalAlignment="Center"
+									FontSize="14"
+									Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+									Glyph="&#xE73E;" />
+								<TextBlock
+									VerticalAlignment="Center"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind CompactText, Mode=OneWay}" />
 							</StackPanel>
-							<Button
-								Padding="12,3"
-								Click="AddFaces_Click"
-								Content="{helpers:ResourceString Name=MediaMind_WatchAddFaces}"
-								Tag="{x:Bind}"
-								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_WatchAddFacesTip}"
-								Visibility="{x:Bind AddFacesVisibility, Mode=OneWay}" />
-							<Button
-								Width="24"
-								Height="24"
-								Padding="0"
-								Background="Transparent"
-								BorderThickness="0"
-								Click="DismissPrompt_Click"
-								Tag="{x:Bind}"
-								ToolTipService.ToolTip="{helpers:ResourceString Name=Close}"
-								Visibility="{x:Bind CloseVisibility, Mode=OneWay}">
-								<FontIcon
-									FontSize="10"
-									Glyph="&#xE711;" />
-							</Button>
-						</StackPanel>
-					</Grid>
-				</DataTemplate>
-			</ItemsControl.ItemTemplate>
-		</ItemsControl>
 
-		<!--  What the engine is doing right now. Collapsed when nothing runs; one row per job.  -->
-		<ItemsControl ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}">
-			<ItemsControl.ItemTemplate>
-				<DataTemplate x:DataType="mm:ScanJobRowViewModel">
-					<!--  Running or failed: a card. Done: one small line at the right edge, gone in seconds  -->
-					<Grid
-						Padding="{x:Bind RowPadding, Mode=OneWay}"
-						Margin="0,8,0,0"
-						HorizontalAlignment="{x:Bind RowAlignment, Mode=OneWay}"
-						Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-						BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-						BorderThickness="1"
-						CornerRadius="{StaticResource OverlayCornerRadius}"
-						RowSpacing="2"
-						ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}">
-						<Grid.RowDefinitions>
-							<RowDefinition Height="Auto" />
-							<RowDefinition Height="Auto" />
-							<RowDefinition Height="Auto" />
-							<RowDefinition Height="Auto" />
-						</Grid.RowDefinitions>
-						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="*" />
-							<ColumnDefinition Width="Auto" />
-						</Grid.ColumnDefinitions>
+							<StackPanel
+								Grid.Row="0"
+								Grid.Column="1"
+								Orientation="Horizontal"
+								Spacing="12">
+								<TextBlock
+									VerticalAlignment="Center"
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind CountersText, Mode=OneWay}" />
+								<!--  Stop it: a scan saves nothing, a move puts back what it moved (asks first)  -->
+								<Button
+									Padding="10,2"
+									Click="Cancel_Click"
+									Content="{helpers:ResourceString Name=Cancel}"
+									Tag="{x:Bind}"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_JobCancelTip}"
+									Visibility="{x:Bind CancelVisibility, Mode=OneWay}" />
+								<!--  The scan found copies: straight to reviewing them  -->
+								<HyperlinkButton
+									Padding="6,2"
+									Click="ReviewDuplicates_Click"
+									Content="{x:Bind ReviewDuplicatesText, Mode=OneWay}"
+									Tag="{x:Bind}"
+									Visibility="{x:Bind ReviewDuplicatesVisibility, Mode=OneWay}" />
+								<Button
+									Width="24"
+									Height="24"
+									Padding="0"
+									Background="Transparent"
+									BorderThickness="0"
+									Click="Dismiss_Click"
+									Tag="{x:Bind}"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=Close}"
+									Visibility="{x:Bind DismissVisibility, Mode=OneWay}">
+									<FontIcon
+										FontSize="10"
+										Glyph="&#xE711;" />
+								</Button>
+							</StackPanel>
 
-						<TextBlock
-							Grid.Row="0"
-							Grid.Column="0"
-							VerticalAlignment="Center"
-							MaxLines="1"
-							TextTrimming="CharacterEllipsis"
-							Visibility="{x:Bind FullTitleVisibility, Mode=OneWay}">
-							<Run
-								FontWeight="SemiBold"
-								Text="{x:Bind Title, Mode=OneWay}" />
-							<Run Text="   " />
-							<Run
-								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-								Text="{x:Bind PhaseText, Mode=OneWay}" />
-						</TextBlock>
-						<StackPanel
-							Grid.Row="0"
-							Grid.Column="0"
-							Orientation="Horizontal"
-							Spacing="8"
-							Visibility="{x:Bind DoneIconVisibility, Mode=OneWay}">
-							<FontIcon
-								VerticalAlignment="Center"
-								FontSize="14"
-								Foreground="{ThemeResource SystemFillColorSuccessBrush}"
-								Glyph="&#xE73E;" />
 							<TextBlock
-								VerticalAlignment="Center"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind CompactText, Mode=OneWay}" />
-						</StackPanel>
-
-						<StackPanel
-							Grid.Row="0"
-							Grid.Column="1"
-							Orientation="Horizontal"
-							Spacing="12">
-							<TextBlock
-								VerticalAlignment="Center"
+								Grid.Row="1"
+								Grid.ColumnSpan="2"
 								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+								MaxLines="1"
 								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind CountersText, Mode=OneWay}" />
-							<!--  Stop it: a scan saves nothing, a move puts back what it moved (asks first)  -->
-							<Button
-								Padding="10,2"
-								Click="Cancel_Click"
-								Content="{helpers:ResourceString Name=Cancel}"
-								Tag="{x:Bind}"
-								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_JobCancelTip}"
-								Visibility="{x:Bind CancelVisibility, Mode=OneWay}" />
-							<!--  The scan found copies: straight to reviewing them  -->
-							<HyperlinkButton
-								Padding="6,2"
-								Click="ReviewDuplicates_Click"
-								Content="{x:Bind ReviewDuplicatesText, Mode=OneWay}"
-								Tag="{x:Bind}"
-								Visibility="{x:Bind ReviewDuplicatesVisibility, Mode=OneWay}" />
-							<Button
-								Width="24"
-								Height="24"
-								Padding="0"
-								Background="Transparent"
-								BorderThickness="0"
-								Click="Dismiss_Click"
-								Tag="{x:Bind}"
-								ToolTipService.ToolTip="{helpers:ResourceString Name=Close}"
-								Visibility="{x:Bind DismissVisibility, Mode=OneWay}">
-								<FontIcon
-									FontSize="10"
-									Glyph="&#xE711;" />
-							</Button>
-						</StackPanel>
+								TextTrimming="CharacterEllipsis"
+								Visibility="{x:Bind DetailVisibility, Mode=OneWay}">
+								<Run Text="{x:Bind DetailText, Mode=OneWay}" />
+							</TextBlock>
 
-						<TextBlock
-							Grid.Row="1"
-							Grid.ColumnSpan="2"
-							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-							MaxLines="1"
-							Style="{StaticResource CaptionTextBlockStyle}"
-							TextTrimming="CharacterEllipsis"
-							Visibility="{x:Bind DetailVisibility, Mode=OneWay}">
-							<Run Text="{x:Bind DetailText, Mode=OneWay}" />
-						</TextBlock>
+							<TextBlock
+								Grid.Row="2"
+								Grid.ColumnSpan="2"
+								Foreground="{ThemeResource SystemFillColorCautionBrush}"
+								MaxLines="2"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								TextWrapping="Wrap"
+								Visibility="{x:Bind HeartbeatVisibility, Mode=OneWay}"
+								Text="{x:Bind HeartbeatText, Mode=OneWay}" />
 
-						<TextBlock
-							Grid.Row="2"
-							Grid.ColumnSpan="2"
-							Foreground="{ThemeResource SystemFillColorCautionBrush}"
-							MaxLines="2"
-							Style="{StaticResource CaptionTextBlockStyle}"
-							TextWrapping="Wrap"
-							Visibility="{x:Bind HeartbeatVisibility, Mode=OneWay}"
-							Text="{x:Bind HeartbeatText, Mode=OneWay}" />
+							<ProgressBar
+								Grid.Row="3"
+								Grid.ColumnSpan="2"
+								Margin="0,6,0,0"
+								IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
+								Maximum="100"
+								Visibility="{x:Bind ProgressVisibility, Mode=OneWay}"
+								Value="{x:Bind Progress, Mode=OneWay}" />
+						</Grid>
+					</DataTemplate>
+				</ItemsControl.ItemTemplate>
+			</ItemsControl>
 
-						<ProgressBar
-							Grid.Row="3"
-							Grid.ColumnSpan="2"
-							Margin="0,6,0,0"
-							IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
-							Maximum="100"
-							Visibility="{x:Bind ProgressVisibility, Mode=OneWay}"
-							Value="{x:Bind Progress, Mode=OneWay}" />
-					</Grid>
-				</DataTemplate>
-			</ItemsControl.ItemTemplate>
-		</ItemsControl>
-
-	</StackPanel>
+		</StackPanel>
+	</ScrollViewer>
 </UserControl>

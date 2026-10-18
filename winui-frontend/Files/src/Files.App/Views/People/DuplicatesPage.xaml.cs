@@ -261,6 +261,9 @@ namespace Files.App.Views.People
 			AskAgainLink.Opacity = shown ? 1 : 0;
 			AskAgainLink.IsEnabled = shown;
 			AskAgainLink.IsTabStop = shown;
+			// Hidden, it only holds its line: screen readers must not find it
+			Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(AskAgainLink,
+				shown ? Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content : Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
 		}
 
 		private void AskAgain_Click(object sender, RoutedEventArgs e)

@@ -79,10 +79,11 @@ a scan of tens of thousands can take hours.
 The first scan downloads the face-recognition model (about 300 MB). Its
 license is shown before the download starts.
 
-While a scan runs, a strip at the bottom of the window shows what it is
-doing: finding files, reading file details, identifying files, looking for
-faces, looking for duplicates, grouping faces into people, saving. You can
-keep browsing. Long videos on a slow or network drive can take a while per
+While a scan runs, a card in the bottom-right corner of the page shows what
+it is doing: finding files, reading file details, identifying files, looking
+for faces, looking for duplicates, grouping faces into people, saving. The
+card floats over the page, so nothing you are about to click moves when it
+comes or goes. You can keep browsing. Long videos on a slow or network drive can take a while per
 file; the strip says so when one file is taking long.
 
 A scan only reads your files. You can **stop** it from the strip; nothing on
@@ -223,7 +224,7 @@ For each set, click the copy to keep, or press its number. Then:
 
 Removed copies go to the Recycle Bin. On a drive that has no Recycle Bin the
 page tells you the delete is permanent before you confirm. **Select all**
-lets you clear many sets in one go; the strip at the bottom counts the
+lets you clear many sets in one go; a card in the corner counts the
 deletions as they happen.
 
 ---
@@ -328,7 +329,7 @@ arrive from then on; run Scan for People for the ones already there.
 
 Three ways to watch a folder:
 
-- **After a scan.** When Scan for People finishes, the strip at the bottom
+- **After a scan.** When Scan for People finishes, a card in the corner
   asks "Watch BANDS for new pictures and videos?". Choose **Watch** or **Not
   now**. If some subfolders are already watched, it names them ("Kestrel and
   Xylo are already watched. Watch the rest of BANDS too?").
@@ -351,7 +352,7 @@ folders** opens it, even for a folder that was only watched, never scanned).
 A copy of a picture you already have is never filed; it waits under Copies.
 This is off until you turn it on for a folder.
 
-While the window is open, the strip at the bottom keeps one line per watched
+While the window is open, the corner cards keep one line per watched
 folder for what it last picked up: "Downloads: 2 new — 1 filed to Kestrel, 1
 copy". **Open Suggestions** on it shows what waits for you.
 
@@ -386,14 +387,18 @@ says so, and it can only be turned back on there.
 
 ---
 
-## Long tasks and the strip at the bottom
+## Long tasks and the cards in the corner
 
 Scans, sorts, moves, and duplicate removal show their progress in two
-places: a card on the page where you started them, and the strip at the
-bottom of the window when you go elsewhere. Both say what is happening, how
-far along it is, and which file is being worked on. Tasks that can be
+places: a card on the page where you started them, and cards in the
+bottom-right corner when you go elsewhere. Both say what is happening, how
+far along it is, and which file is being worked on. The corner cards float
+over the page; when there are more than fit, they scroll. Tasks that can be
 stopped safely have a **Stop** button, and it tells you what stopping will
 and will not change before you confirm.
+
+Videos play only while you can see them. One in another tab, scrolled out of
+view, or in a minimised window pauses, and carries on when it is back.
 
 ---
 

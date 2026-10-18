@@ -287,8 +287,14 @@ namespace Files.App.ViewModels.People
 			get => errorText;
 			private set
 			{
-				if (SetProperty(ref errorText, value) && value.Length > 0)
+				var shown = errorText;
+				if (!SetProperty(ref errorText, value))
+					return;
+				if (value.Length > 0)
 					ShowStatus(InfoBarSeverity.Error, value);
+				// The next answer clears the last one's failure
+				else if (StatusSeverity == InfoBarSeverity.Error && StatusMessage == shown)
+					StatusOpen = false;
 			}
 		}
 
@@ -615,6 +621,9 @@ namespace Files.App.ViewModels.People
 		// seconds; an error stays until the user closes it.
 		private async void ShowStatus(InfoBarSeverity severity, string message)
 		{
+			// A result that closes by itself never replaces an error still on screen
+			if (StatusOpen && StatusSeverity == InfoBarSeverity.Error && severity != InfoBarSeverity.Error && severity != InfoBarSeverity.Warning)
+				return;
 			StatusSeverity = severity;
 			StatusMessage = message;
 			StatusOpen = true;

@@ -6,6 +6,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 using Windows.Media.Playback;
 
 namespace Files.App.Utils.MediaMind
@@ -22,6 +23,10 @@ namespace Files.App.Utils.MediaMind
 			public required WeakReference<MediaPlayerElement> Element { get; init; }
 			public required WeakReference<MediaPlayer> Player { get; init; }
 			public bool PausedHere { get; set; }
+
+			// AutoPlay as the page set it, held off while paused here: a player paused while still
+			// opening would otherwise start by itself once open, unseen.
+			public bool AutoPlay { get; set; }
 		}
 
 		private static readonly List<Entry> entries = [];
@@ -58,6 +63,8 @@ namespace Files.App.Utils.MediaMind
 					{
 						if (playing)
 						{
+							entry.AutoPlay = player.AutoPlay;
+							player.AutoPlay = false;
 							player.Pause();
 							entry.PausedHere = true;
 						}
@@ -65,6 +72,7 @@ namespace Files.App.Utils.MediaMind
 					else if (entry.PausedHere)
 					{
 						entry.PausedHere = false;
+						player.AutoPlay = entry.AutoPlay;
 						player.Play();
 					}
 				}
@@ -90,6 +98,13 @@ namespace Files.App.Utils.MediaMind
 			{
 				if (node is UIElement ui && (ui.Visibility != Visibility.Visible || ui.Opacity == 0))
 					return false;
+				// Scrolled out of a list's view (a set of copies taller than the page)
+				if (node is ScrollViewer viewer && node != element)
+				{
+					var box = element.TransformToVisual(viewer).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+					if (box.Bottom <= 0 || box.Right <= 0 || box.Top >= viewer.ActualHeight || box.Left >= viewer.ActualWidth)
+						return false;
+				}
 				if (node == root.Content)
 					return true;
 				node = VisualTreeHelper.GetParent(node);
