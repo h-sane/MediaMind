@@ -323,9 +323,12 @@ strangers' faces out of MediaMind:
 
 To add faces, press **Look for faces too** on the line that says the folder is
 watched, or tick **Look for faces** for the folder in **Settings → Watched
-folders**. Unticking it there stops looking for faces and drops that folder's
-waiting "who is this?" faces. Turning faces on later applies to pictures that
-arrive from then on; run Scan for People for the ones already there.
+folders**. Unticking it there, or no longer watching the folder, stops looking
+for faces and drops that folder's waiting "who is this?" faces. Turning faces
+on later applies to pictures that arrive from then on; run Scan for People for
+the ones already there. A watched folder inside another watched folder keeps
+its own choice: Family can look for faces while the Photos folder around it
+checks copies only.
 
 Three ways to watch a folder:
 

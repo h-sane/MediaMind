@@ -76,6 +76,15 @@ def is_root_reachable(root: Path) -> bool:
         return reachable
 
 
+def resolve_or_keep(path: Path) -> Path:
+    """`path.resolve()`, or `path` made absolute when its drive won't answer: a locked vault raises
+    WinError 1326, which `resolve()` lets through, and a list must not fail over one such path."""
+    try:
+        return path.resolve()
+    except OSError:
+        return path.absolute()
+
+
 def mark_reachable(root: Path) -> None:
     """Record that `root` was just read successfully. A probe that timed out while the drive
     was busy (a vault serving another scan) is otherwise cached as offline for a minute, and a

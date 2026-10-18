@@ -23,6 +23,7 @@ import numpy as np
 
 from mediamind.config import global_moves_dir
 from mediamind.core.libraries import Library, LibraryRegistry
+from mediamind.core.reachability import resolve_or_keep
 from mediamind.core.safety import FileOp
 from mediamind.core.safety import execute as safety_execute
 from mediamind.store import fingerprints
@@ -248,7 +249,7 @@ def list_move_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry
     for gperson in gp_store.list_global_persons(gp_conn):
         if not gperson.primary_location:
             continue
-        primary = Path(gperson.primary_location).resolve()
+        primary = resolve_or_keep(Path(gperson.primary_location))
         dismissed = gp_store.dismissed_move_hashes(gp_conn, gperson.id)
 
         items: list[dict] = []
@@ -260,11 +261,13 @@ def list_move_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry
                 conn = open_library_db(lib)
             except (LibraryOffline, OSError, sqlite3.Error):
                 continue
+            # Resolved once per library, not per file: each resolve is a round-trip on a NAS.
+            root = resolve_or_keep(Path(lib.path))
             try:
                 for pf in persons_store.files_for_person(conn, plink.local_person_id):
                     if pf.content_hash and pf.content_hash in dismissed:
                         continue
-                    abs_path = (Path(lib.path) / pf.path).resolve()
+                    abs_path = root / pf.path
                     try:
                         already_there = abs_path.is_relative_to(primary)
                     except ValueError:

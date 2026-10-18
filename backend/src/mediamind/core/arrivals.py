@@ -83,11 +83,12 @@ def _record_copies(gp: sqlite3.Connection, registry, library_id: str, copies: li
 
 def run_batch(registry, library_id: str, paths: list[str], provider_id: str | None,
               on_progress: Callable[[int, int, str], None] | None = None,
-              never_file: set[str] = frozenset(), faces: bool = True) -> dict:
+              never_file: set[str] = frozenset(), faces: bool | Callable[[str], bool] = True) -> dict:
     """The D2 steps for one batch. Returns the `arrivals` job result (§8). `never_file`
     (normcased paths): found by a catch-up after a restart, so possibly old files an interrupted
     first scan never reached; checked and asked about like the rest, never moved by themselves.
-    `faces` False (a copies-only watched folder): the copy check alone."""
+    `faces`: for the whole batch, or per absolute path (a watched folder nested in another has its
+    own switch). Files without it (a copies-only watched folder) get the copy check alone."""
     lib = registry.get(library_id)
     result = {"folder": lib.name if lib else "", "new": 0, "filed": 0, "filed_to": [], "questions": 0,
               "copies": 0, "exact_copies": [], "unknown_groups": 0, "group_pictures": 0, "needs_home": []}
@@ -112,8 +113,14 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
                 "SELECT id, path, kind, size, content_hash, phash FROM files WHERE path IN (%s)" % ",".join("?" * len(rels)),
                 rels).fetchall() if rels else []
             result["new"] = len(rows)
+            if callable(faces):
+                face_ids = {r["id"] for r in rows if faces(str(root / r["path"]))}
+                looks = bool(face_ids)
+            else:
+                face_ids = {r["id"] for r in rows} if faces else set()
+                looks = faces
 
-            step(1, 4 if faces else 1, "checking for copies")
+            step(1, 4 if looks else 1, "checking for copies")
             arrivals = [fingerprints.Arrival(str(root / r["path"]), r["content_hash"], r["size"] or 0, r["phash"])
                         for r in rows if r["content_hash"]]
             copies = fingerprints.find_copies(gp, arrivals, _exists_check(registry))
@@ -122,8 +129,8 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
             result["exact_copies"] = [{k: c[k] for k in ("id", "path", "other_path", "other_folder")}
                                       for c in recorded if c["kind"] == "exact"][:MAX_EXACT_IN_RESULT]
             copy_paths = {c["path"] for c in recorded}
-            ids = [r["id"] for r in rows if str(root / r["path"]) not in copy_paths]
-            if not faces:
+            ids = [r["id"] for r in rows if r["id"] in face_ids and str(root / r["path"]) not in copy_paths]
+            if not looks:
                 return result
 
             step(2, 4, "matching faces")

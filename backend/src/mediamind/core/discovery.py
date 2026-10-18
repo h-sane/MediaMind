@@ -9,6 +9,7 @@ delete this file at any time, it just resets the tally to zero.
 from __future__ import annotations
 
 import ctypes
+import os
 import sqlite3
 import sys
 import time
@@ -62,7 +63,9 @@ def list_suggestions(conn: sqlite3.Connection, threshold: int = 10) -> list[dict
     return [
         {"folder": r["folder"], "media_count": r["media_count"], "first_seen": r["first_seen"], "last_seen": r["last_seen"]}
         for r in rows
-        if Path(r["folder"]).is_dir()  # filesystem is the source of truth — never suggest a folder that's gone
+        # Filesystem is the source of truth: never suggest a folder that's gone. os.path.isdir, as
+        # Path.is_dir raises for a folder on a locked vault (WinError 1326) and fails every suggestion.
+        if os.path.isdir(r["folder"])
     ]
 
 
@@ -116,7 +119,7 @@ def list_inbox_suggestions(conn: sqlite3.Connection) -> list[dict]:
         st = state.get(key)
         if st is not None and (st["dismissed"] or st["registered"]):
             continue
-        if not folder.is_dir():
+        if not os.path.isdir(folder):
             continue
         count = _shallow_media_count(folder)
         if count == 0:

@@ -75,6 +75,16 @@ def _other_library_openers(request: Request, library_id: str):
             yield lambda p=Path(lib.path): open_library_db(p)
 
 
+def _tile(r, root: Path, *, is_example: bool, background: bool) -> TeachFaceOut:
+    """A face row (id, file_id, frame_no, w, person_id, name, path, kind) as a tile."""
+    path = r["path"].replace("\\", "/")
+    return TeachFaceOut(
+        face_id=r["id"], file_id=r["file_id"], path=path, abs_path=str(root / path),
+        kind=r["kind"], frame_no=r["frame_no"], width=r["w"], person_id=r["person_id"],
+        person_name=r["name"], is_example=is_example, background=background,
+    )
+
+
 @router.get("/libraries/{library_id}/teach/faces", response_model=TeachFacesOut)
 def teach_faces(
     library_id: str,
@@ -115,8 +125,7 @@ def teach_faces(
     for r in rows:
         ws = frames[(r["file_id"], r["frame_no"])]
         background = r["w"] < BACKGROUND_WIDTH_RATIO * ws[0] or (len(ws) > 2 and r["w"] < ws[1])
-        path = r["path"].replace("\\", "/")
-        if prefix and not path.startswith(prefix):
+        if prefix and not r["path"].replace("\\", "/").startswith(prefix):
             continue
         if person_id is not None and r["person_id"] != person_id:
             continue
@@ -124,11 +133,7 @@ def teach_faces(
             continue
         if background and not include_background and r["id"] not in example_ids:
             continue
-        out.append(TeachFaceOut(
-            face_id=r["id"], file_id=r["file_id"], path=path, abs_path=str(root / path),
-            kind=r["kind"], frame_no=r["frame_no"], width=r["w"], person_id=r["person_id"],
-            person_name=r["name"], is_example=r["id"] in example_ids, background=background,
-        ))
+        out.append(_tile(r, root, is_example=r["id"] in example_ids, background=background))
     # Examples first, then biggest (clearest) faces.
     out.sort(key=lambda f: (not f.is_example, -f.width))
     return TeachFacesOut(total=len(out), faces=out[offset:offset + limit])
@@ -191,49 +196,50 @@ def examples_elsewhere(
     request: Request,
     name: str = Query(min_length=1),
     limit: int = Query(default=6, ge=1, le=50),
-):
+) -> list[TeachForeignExampleOut]:
     """A person's named examples in the other libraries, clearest first: what a guest looks like
-    when this folder has none of their examples. Only libraries the global example cache lists for
-    the name are opened; an offline one is skipped."""
+    when this folder has none of their examples. Only the libraries (and face models) the global
+    example cache lists for the name are read. One that can't be reached is skipped, as its
+    pictures couldn't be shown; one with a damaged row is skipped rather than failing the rest."""
+    from mediamind.core.reachability import is_root_reachable
     from mediamind.store import global_people as gp_store
 
     key = teach.name_key(name)
     gp = gp_store.open_global_db()
     try:
-        holders = {r["library_id"] for r in gp.execute(
-            "SELECT DISTINCT library_id FROM example_cache WHERE name_key = ? AND library_id != ?", (key, library_id))}
+        holders = gp.execute(
+            "SELECT DISTINCT library_id, provider_id FROM example_cache WHERE name_key = ? AND library_id != ?",
+            (key, library_id)).fetchall()
     finally:
         gp.close()
 
     out: list[TeachForeignExampleOut] = []
-    for lib in request.app.state.registry.list():
-        if lib.id not in holders:
+    for h in holders:
+        lib = request.app.state.registry.get(h["library_id"])
+        if lib is None or not is_root_reachable(lib.root):
             continue
-        root = Path(lib.path)
         try:
-            conn = open_library_db(root)
+            conn = open_library_db(lib.root)
         except Exception:  # LibraryOffline and friends
             continue
         try:
-            row = conn.execute("SELECT provider_id FROM faces LIMIT 1").fetchone()
-            ids = [e.face_id for e in teach.library_examples(conn, row["provider_id"])
-                   if e.name and teach.name_key(e.name) == key] if row else []
+            persons = [r["id"] for r in conn.execute(
+                "SELECT id, name FROM persons WHERE name IS NOT NULL AND provider_id = ?", (h["provider_id"],))
+                if teach.name_key(r["name"]) == key]
+            # Only this person's faces, not the whole library's embeddings.
             rows = conn.execute(
-                f"""SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.person_id,
-                          p.name, fi.path, fi.kind
-                   FROM faces f JOIN files fi ON fi.id = f.file_id
-                   LEFT JOIN persons p ON p.id = f.person_id
-                   WHERE f.id IN ({",".join("?" * len(ids))})""", ids).fetchall() if ids else []
-        except sqlite3.Error:
-            rows = []
+                f"""SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.person_id, p.name,
+                          fi.path, fi.kind, f.embedding, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+                   FROM faces f JOIN files fi ON fi.id = f.file_id JOIN persons p ON p.id = f.person_id
+                   WHERE f.provider_id = ? AND f.person_id IN ({",".join("?" * len(persons))})""",
+                (h["provider_id"], *persons)).fetchall() if persons else []
+            examples = {e.face_id for e in teach.library_examples(conn, h["provider_id"], rows)}
+        except (sqlite3.Error, ValueError):
+            continue
         finally:
             conn.close()
-        for r in rows:
-            path = r["path"].replace("\\", "/")
-            out.append(TeachForeignExampleOut(library_id=lib.id, face=TeachFaceOut(
-                face_id=r["id"], file_id=r["file_id"], path=path, abs_path=str(root / path), kind=r["kind"],
-                frame_no=r["frame_no"], width=r["w"], person_id=r["person_id"], person_name=r["name"],
-                is_example=True, background=False)))
+        out += [TeachForeignExampleOut(library_id=lib.id, face=_tile(r, lib.root, is_example=True, background=False))
+                for r in rows if r["id"] in examples]
     out.sort(key=lambda e: -e.face.width)
     return out[:limit]
 

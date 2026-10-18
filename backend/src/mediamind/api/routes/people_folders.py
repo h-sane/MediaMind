@@ -30,6 +30,7 @@ from pydantic import BaseModel
 
 from mediamind.core import placement
 from mediamind.core.organize_plan import safe_folder_name
+from mediamind.core.reachability import resolve_or_keep
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.unprocessed import tag_file
@@ -120,7 +121,7 @@ def no_faces(library_id: str, request: Request, under: str | None = Query(defaul
     finally:
         conn.close()
     folders = _folders_here(root, local)
-    resolved = root.resolve()
+    resolved = resolve_or_keep(root)
     out = []
     for f in files:
         owner = placement.folder_owner(folders, resolved / f["path"]) if folders else None
@@ -145,11 +146,11 @@ def _folders_here(root: Path, local: dict[str, tuple[int, str]]) -> dict[str, st
         primaries = placement.primary_folders(gp)
     finally:
         gp.close()
-    resolved = root.resolve()
+    resolved = resolve_or_keep(root)
     out: dict[str, str] = {}
     for key in local:
         if key in primaries:
-            folder = Path(primaries[key]).resolve()
+            folder = resolve_or_keep(Path(primaries[key]))
             if folder != resolved and folder.is_relative_to(resolved):
                 out[key] = str(folder)
     return out
@@ -201,14 +202,14 @@ def no_faces_moved(library_id: str, body: NoFaceMovedIn, request: Request):
     watcher indexing them there doesn't ask again. In someone's folder they are added to that
     person; anywhere else in this library they are kept. Works before the watcher has seen them."""
     root = Path(_library(request, library_id).path)
-    resolved = root.resolve()
+    resolved = resolve_or_keep(root)
     conn = open_library_db(root)
     try:
         local = _local_names(conn)
         folders = _folders_here(root, local)
         added = False
         for dest in body.destinations:
-            target = Path(dest).resolve()
+            target = resolve_or_keep(Path(dest))
             try:
                 rel = target.relative_to(resolved).as_posix()
             except ValueError:

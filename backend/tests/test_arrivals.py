@@ -2,6 +2,7 @@
 the global cache, the unknown-face pool, and the inbox API."""
 
 import time
+import zlib  # a stable picture seed per name; hash() changes every run
 from pathlib import Path
 
 import numpy as np
@@ -206,7 +207,7 @@ def _arrive(client, root: Path, lib_id: str, files: list[tuple[str, list[np.ndar
         elif kind == "video":
             p.write_bytes(name.encode() * 100)
         else:
-            _picture(p, hash(name) % 10_000)
+            _picture(p, zlib.crc32(name.encode()))
         fid = _index(conn, root, p, kind=kind)
         for frame, e in enumerate(embs):
             _face(conn, fid, e, frame=frame)
@@ -477,10 +478,11 @@ def test_a_named_person_without_a_home_folder_is_offered_one(tmp_path):
 
 def _watcher_batch(client, root: Path, lib_id: str, files: list[tuple[str, np.ndarray]]) -> dict:
     """Index pictures with one face each and hand them to the watcher's own arrivals runner."""
+    client.app.state.watcher.stop()  # the real one would ingest these too, racing this batch
     conn = open_library_db(root)
     paths = []
     for name, emb in files:
-        p = _picture(root / name, hash(name) % 10_000)
+        p = _picture(root / name, zlib.crc32(name.encode()))
         _face(conn, _index(conn, root, p), emb)
         paths.append(str(p))
     conn.commit()
@@ -537,6 +539,31 @@ def test_turning_faces_off_forgets_the_folder_s_strangers(tmp_path):
         (downloads / "sub").mkdir()
         client.put("/v1/libraries/watch", json=body)
         assert client.get("/v1/libraries/watch", params={"path": str(downloads / "sub")}).json()["faces"] is True
+
+
+def test_unwatching_a_folder_that_looked_for_faces_forgets_its_strangers(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        downloads = tmp_path / "Downloads"
+        downloads.mkdir()
+        body = {"path": str(downloads), "watched": True, "faces": True}
+        d_id = client.put("/v1/libraries/watch", json=body).json()["library_id"]
+        _watcher_batch(client, downloads, d_id, [(f"s{i}.png", _near(STRANGER)) for i in range(3)])
+        assert len(client.get("/v1/inbox").json()["unknown_groups"]) == 1
+        client.put("/v1/libraries/watch", json={"path": str(downloads), "watched": False})
+        assert client.get("/v1/inbox").json()["unknown_groups"] == []
+
+
+def test_a_nested_watched_folder_s_arrivals_follow_its_own_faces_switch(tmp_path):
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        photos = tmp_path / "Photos"
+        family = photos / "Family"
+        family.mkdir(parents=True)
+        p_id = client.put("/v1/libraries/watch", json={"path": str(photos), "watched": True}).json()["library_id"]
+        status = client.put("/v1/libraries/watch", json={"path": str(family), "watched": True, "faces": True}).json()
+        assert status["faces"] is True
+        # The watcher reports Family's arrivals under Photos, the folder it actually watches.
+        res = _watcher_batch(client, photos, p_id, [(f"Family/s{i}.png", _near(STRANGER)) for i in range(3)])
+        assert res["unknown_groups"] == 1
 
 
 def test_folders_watched_before_the_faces_switch_keep_faces_on(tmp_path):

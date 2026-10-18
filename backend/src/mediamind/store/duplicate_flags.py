@@ -16,6 +16,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from mediamind.core.reachability import is_root_reachable
+
 
 @dataclass(frozen=True)
 class DuplicateFlag:
@@ -59,6 +61,10 @@ def list_flags(
         query += " WHERE dismissed = 0"
     query += " ORDER BY flagged_at DESC"
 
+    # A locked vault or unplugged drive: every file would be unreachable, and checking each one
+    # can wait out a network timeout. One cached probe instead.
+    if not is_root_reachable(library_root):
+        return []
     out: list[DuplicateFlag] = []
     for r in conn.execute(query):
         # os.path.isfile is False on any OSError (a locked vault raises WinError 1326 from

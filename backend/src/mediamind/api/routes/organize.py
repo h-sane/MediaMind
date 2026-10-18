@@ -40,6 +40,7 @@ from mediamind.core.organize_plan import (
     build_organize_plan_with_stats,
     plan_hash as compute_plan_hash,
 )
+from mediamind.core.reachability import is_root_reachable
 from mediamind.core.safety import FileOp, execute as safety_execute, new_manifest_path, trash as safety_trash
 from mediamind.core.scanner import kind_of
 from mediamind.store.audit import last_undoable, list_actions, list_export_copies, mark_undone, record_action
@@ -616,6 +617,8 @@ def list_duplicate_locations(library_id: str, request: Request):
     Only groups with 2+ still-existing locations are returned.
     """
     library_root = _get_library_root(request, library_id)
+    if not is_root_reachable(library_root):
+        return []  # a locked vault: no copy can be checked, and each check could wait out a timeout
     conn = _open_db(library_root)
     try:
         rows = list_export_copies(conn)

@@ -155,6 +155,38 @@ def test_a_guests_examples_come_from_the_library_that_named_them(tmp_path, monke
         assert client.get(f"/v1/libraries/{there_id}/teach/examples-elsewhere", params={"name": "Yarrow"}).json() == []
 
 
+def test_a_guests_examples_use_the_cached_face_model_and_skip_an_unreachable_library(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mediamind.api.app import create_app
+    from mediamind.core import example_cache
+    from mediamind.store import global_people as gp_store
+
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
+    here, there = tmp_path / "orbit", tmp_path / "comet"
+    here.mkdir(); there.mkdir()
+    rng = np.random.default_rng(4)
+    with TestClient(create_app()) as client:
+        here_id = client.post("/v1/libraries", json={"path": str(here)}).json()["id"]
+        there_id = client.post("/v1/libraries", json={"path": str(there)}).json()["id"]
+        conn = open_library_db(there)
+        # A face left by an earlier model comes first in the table.
+        old = _add_face(conn, 50, _unit(rng.normal(size=64)))
+        conn.execute("UPDATE faces SET provider_id = 'old-model' WHERE id = ?", (old,))
+        faces = [_add_face(conn, i, _unit(rng.normal(size=64))) for i in range(2)]
+        teach.add_examples(conn, faces, name="Yarrow")
+        conn.commit()
+        gp = gp_store.open_global_db()
+        example_cache.refresh_library(gp, there_id, conn)
+        gp.close(); conn.close()
+
+        url = f"/v1/libraries/{here_id}/teach/examples-elsewhere"
+        assert sorted(g["face"]["face_id"] for g in client.get(url, params={"name": "Yarrow"}).json()) == faces
+        # Its vault locked: its pictures couldn't be shown, so none are offered.
+        monkeypatch.setattr("mediamind.core.reachability.is_root_reachable", lambda root: root.name != "comet")
+        assert client.get(url, params={"name": "Yarrow"}).json() == []
+
+
 
 # --- 2026-10-12: sorting files more by itself, measured on the user's answered questions ----
 

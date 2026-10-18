@@ -84,6 +84,26 @@ def test_a_copies_only_folder_never_loads_or_passes_the_face_model(tmp_path: Pat
     assert seen[1][0] is not None and seen[1][1] == "fake"
 
 
+def test_a_watched_folder_inside_another_keeps_its_own_faces_switch(tmp_path: Path) -> None:
+    """The watcher reports Family's files under the outer folder; Family's switch still decides."""
+    reg, lib_id = _registry(tmp_path)
+    family = tmp_path / "lib" / "Family"
+    family.mkdir()
+    child = reg.add(family)
+    reg.set_watched(lib_id, True)  # copies only
+    reg.set_watched(child.id, True, faces=True)
+    seen: dict[str, str | None] = {}
+
+    def fake_ingest(conn, root, path, *, provider, provider_id, warm_thumbnail):
+        seen[path.name] = provider_id
+
+    w = IngestWorker(reg, JobManager(), provider_factory=lambda: pytest.fail("model loaded"),
+                     provider_id="fake", ingest_fn=fake_ingest)
+    w._process_batch(lib_id, [str(tmp_path / "lib" / "a.jpg"), str(family / "b.jpg")])
+    assert seen == {"a.jpg": None, "b.jpg": "fake"}
+    assert (reg.faces_watched(family / "x" / "c.jpg"), reg.faces_watched(tmp_path / "elsewhere.jpg")) == (True, False)
+
+
 def test_batch_size_caps_a_single_drain(tmp_path: Path) -> None:
     reg, lib_id = _registry(tmp_path)
     w = IngestWorker(reg, JobManager())

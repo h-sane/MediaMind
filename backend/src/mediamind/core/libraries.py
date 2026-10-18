@@ -135,6 +135,15 @@ class LibraryRegistry:
                  if lib.watched and lib.root != path and path.is_relative_to(lib.root)]
         return max(above, key=lambda lib: len(lib.root.parts), default=None)
 
+    def faces_watched(self, path: Path) -> bool:
+        """Whether a file arriving at `path` gets its faces found: the switch of the nearest
+        watched folder holding it (itself included). The watcher reports a nested watched folder's
+        files under the outermost one, so this, not that library's own switch, decides."""
+        path = _drive_root(path)
+        holders = [lib for lib in self._libraries.values() if lib.watched and path.is_relative_to(lib.root)]
+        nearest = max(holders, key=lambda lib: len(lib.root.parts), default=None)
+        return bool(nearest and nearest.watch_faces)
+
     def watched_below(self, path: Path) -> list[Library]:
         """Watched libraries inside `path` (not `path` itself), by name."""
         path = _drive_root(path)

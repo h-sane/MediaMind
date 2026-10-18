@@ -165,22 +165,21 @@ class IngestWorker:
         lib = self._registry.get(library_id)
         if lib is None:
             return  # library was removed after these paths were enqueued
-        # A copies-only folder never loads the model: hashing and the copy check need none.
-        faces = lib.watch_faces
-        provider = _LazyProvider(self._get_provider) if self._provider_factory and faces else None
-        provider_id = self._provider_id if faces else None
+        # A copies-only folder never loads the model (lazy): hashing and the copy check need none.
+        provider = _LazyProvider(self._get_provider) if self._provider_factory else None
         ingest_fn = self._resolve_ingest_fn()
         with self._jm.mark_busy(library_id, "ingest"):
             conn = open_library_db(lib.root)
             try:
                 for path in paths:
+                    faces = self._registry.faces_watched(lib.root / path)
                     try:
                         ingest_fn(
                             conn,
                             lib.root,
                             Path(path),
-                            provider=provider,
-                            provider_id=provider_id,
+                            provider=provider if faces else None,
+                            provider_id=self._provider_id if faces else None,
                             warm_thumbnail=True,
                         )
                     except Exception:

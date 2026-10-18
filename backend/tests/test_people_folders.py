@@ -267,6 +267,34 @@ def test_no_faces_keep_or_add_to_the_person_whose_folder_it_is_in(tmp_path, monk
         assert [m["path"] for m in client.get(f"/v1/libraries/{lib_id}/persons/{tansy}/media").json()] == ["TANSY/face.jpg"]
 
 
+def test_no_faces_lists_still_answer_when_the_vault_cannot_resolve_paths(tmp_path, monkeypatch):
+    """A locked vault: resolve() raises WinError 1326 instead of returning the path."""
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
+    lib = tmp_path / "ORBIT"
+    lib.mkdir()
+    with TestClient(create_app()) as client:
+        lib_id = client.post("/v1/libraries", json={"path": str(lib)}).json()["id"]
+        conn = open_library_db(lib)
+        tansy = teach.add_examples(conn, [_face(conn, _file(conn, lib, "TANSY/face.jpg"))], name="Tansy")
+        _file(conn, lib, "TANSY/back.mp4", kind="video")
+        conn.commit()
+        conn.close()
+        client.put(f"/v1/libraries/{lib_id}/teach/people/{tansy}/primary-location", json={"path": str(lib / "TANSY")})
+
+        real_resolve = Path.resolve
+
+        def resolve(self, strict=False):
+            if str(self).startswith(str(lib)):
+                raise OSError(22, "The user name or password is incorrect", None, 1326)
+            return real_resolve(self, strict)
+
+        monkeypatch.setattr(Path, "resolve", resolve)
+        res = client.get(f"/v1/libraries/{lib_id}/teach/no-faces")
+        assert res.status_code == 200, res.text
+        assert [(f["path"], f["folder_person"]) for f in res.json()] == [("TANSY/back.mp4", "Tansy")]
+        assert client.get(f"/v1/libraries/{lib_id}/teach/no-faces/folders").status_code == 200
+
+
 def test_a_moved_file_with_no_face_is_answered_by_where_it_landed(tmp_path, monkeypatch):
     monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
     lib = tmp_path / "ORBIT"

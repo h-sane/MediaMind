@@ -117,7 +117,7 @@ async def _lifespan(app: FastAPI):
                                       _default_entry.id if _default_entry else None,
                                       lambda d, t, phase: ctx.report_progress(d, t, phase),
                                       never_file=app.state.watcher.take_caught_up(paths),
-                                      faces=lib.watch_faces)
+                                      faces=lambda p: app.state.registry.faces_watched(Path(p)))
 
         app.state.job_manager.run_sync(library_id, "arrivals", runner, triggered_by="watcher")
 

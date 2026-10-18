@@ -84,7 +84,7 @@ def _watch_status(registry, path: Path) -> WatchStatusOut:
         watched=watched,
         covered_by=_ref(above) if above else None,
         watched_inside=[_ref(x) for x in registry.watched_below(path)],
-        faces=lib.watch_faces if watched else bool(above and above.watch_faces),
+        faces=registry.faces_watched(path),
     )
 
 
@@ -116,7 +116,7 @@ def set_watch(body: WatchIn, request: Request):
     if lib is not None:
         had_faces = lib.watched and lib.watch_faces
         registry.set_watched(lib.id, body.watched, body.faces)
-        if had_faces and lib.watched and not lib.watch_faces:
+        if had_faces and not (lib.watched and lib.watch_faces):  # faces off, or no longer watched
             _forget_unknown_faces(lib.id)
         logger.info("watch %s (faces %s): %s", "on" if body.watched else "off",
                     "on" if lib.watch_faces else "off", lib.path)
