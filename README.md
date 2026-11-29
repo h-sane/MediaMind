@@ -99,6 +99,21 @@ cd backend
 python -m pytest -m "not integration and not real_media"   # model-free, fast
 ```
 
+**Command line (for people and AI agents):** installing the engine also
+installs a `mediamind` command. Every step prints a short summary (`--json`
+for one JSON object), and nothing changes without `--yes`.
+
+```bash
+mediamind dupes scan "D:\Photos" --plan dupes.json   # read-only: find duplicates
+mediamind dupes apply dupes.json                     # dry run: what would move
+mediamind dupes apply dupes.json --yes               # move exact copies to quarantine
+mediamind dupes undo  "<manifest.csv from apply>" --yes
+```
+
+Only byte-identical copies are moved, into `.mediamind\duplicates\<date>\`
+inside the scanned folder. Delete that folder yourself once you are happy.
+See the [User Guide](docs/USER_GUIDE.md#the-command-line).
+
 ## Releases
 
 Releases are a sideload package (`MediaMind-<version>-WinUI-x64.zip`) on

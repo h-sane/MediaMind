@@ -263,7 +263,7 @@ def test_has_media_endpoint_polls_only_given_paths(client, tmp_path):
     deadline = time.time() + 2.0
     resp = client.get("/v1/fs/has-media", params={"paths": [album, junk]})
     assert resp.status_code == 200
-    while resp.json()["statuses"][album] is None and time.time() < deadline:
+    while None in resp.json()["statuses"].values() and time.time() < deadline:
         time.sleep(0.02)
         resp = client.get("/v1/fs/has-media", params={"paths": [album, junk]})
     body = resp.json()

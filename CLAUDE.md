@@ -140,6 +140,12 @@ installed (see `backend/pyproject.toml` for exact dependencies).
   folder's `AGENTS.md` needs a full Visual Studio install.
 - **The dev app's engine runs straight from `backend/src`**, so every backend
   edit must leave the package importable while the app is open.
+- **Command line:** `backend/src/mediamind/cli.py` is the `mediamind` command
+  (`mediamind dupes scan|apply|undo`), meant for the maintainer and for AI agents
+  working on real folders. It calls the engine's core modules directly, with
+  no server. Re-run `pip install -e backend --no-deps` in the venv after
+  adding an entry point. New features get a CLI command alongside the UI so
+  they can be tried on real data early.
 - **Backend tests:** from `backend/`, with the venv's Python,
   `python -m pytest -m "not integration and not real_media"`.
 

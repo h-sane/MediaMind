@@ -34,6 +34,7 @@ dev = [
 
 [project.scripts]
 mediamind-server = "mediamind.__main__:main"
+mediamind = "mediamind.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

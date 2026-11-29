@@ -169,15 +169,16 @@ def _is_generic_folder(name: str) -> bool:
     return n.startswith(_GENERIC_FOLDER_PREFIXES)
 
 
-def _pick_best(files: list[DuplicateFile]) -> None:
-    """Mark the keeper: most pixels, then largest file, then a named folder
+def keeper_key(f: DuplicateFile) -> tuple:
+    """Higher is better: most pixels, then largest file, then a named folder
     over a generic one (TEST*/TEMP*/Unknown/Unnamed/...), then oldest (PRD F1.4)."""
+    named_folder = not _is_generic_folder(f.path.parent.name)
+    return (f.pixels, f.size, named_folder, -f.mtime)
 
-    def key(f: DuplicateFile) -> tuple:
-        named_folder = not _is_generic_folder(f.path.parent.name)
-        return (f.pixels, f.size, named_folder, -f.mtime)
 
-    best = max(files, key=key)
+def _pick_best(files: list[DuplicateFile]) -> None:
+    """Mark the keeper (see keeper_key)."""
+    best = max(files, key=keeper_key)
     for f in files:
         f.is_best = f is best
 

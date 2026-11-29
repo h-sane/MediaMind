@@ -405,6 +405,47 @@ view, or in a minimised window pauses, and carries on when it is back.
 
 ---
 
+## The command line
+
+MediaMind also works from a terminal, so you or an AI agent can run it on a
+folder without opening the app. It is installed with the engine as the
+`mediamind` command (in the development setup it lives in the engine's
+Python environment, for example `C:\Users\<you>\faces-env\Scripts\mediamind.exe`).
+
+**Removing duplicates** takes three steps:
+
+1. `mediamind dupes scan "D:\Photos" --plan dupes.json` reads the folder and
+   its subfolders and changes nothing. It prints how many exact copies it
+   found and how much space they take, and writes every group to
+   `dupes.json`. For each set of identical files it keeps the best one: the
+   largest picture, then the one in a named folder rather than "New folder"
+   or "Unknown", then the oldest.
+2. `mediamind dupes apply dupes.json` shows what would move, still changing
+   nothing. Add `--yes` to do it.
+3. The copies move into `.mediamind\duplicates\<date and time>\` inside the
+   scanned folder, keeping their folder layout. On the same drive this is
+   instant, and later scans skip that folder. Look through it, then delete it
+   yourself to free the space.
+
+To put everything back, run the `undo` line that `apply` prints, for example
+`mediamind dupes undo "D:\Photos\.mediamind\duplicates\20261129-185328\manifest.csv" --yes`.
+
+What it will not do:
+
+- It moves only byte-identical copies. Pictures that merely look alike (an
+  edit, a resize, the next shot in a burst) are counted as "lookalike groups
+  to review" in the plan and left alone.
+- If a file or the copy being kept changed after the scan, it is skipped and
+  listed in the manifest. Scan again to include it.
+- It never uses the Recycle Bin, because Windows silently deletes files too
+  big for it.
+
+Add `--json` to any command to get its summary as one line of JSON. The
+command exits with 0 when everything worked, 1 when some files failed (the
+manifest says which), and 2 when the input was wrong.
+
+---
+
 ## Keyboard shortcuts
 
 Everyday File Explorer shortcuts work as you expect (tabs, copy and paste,
