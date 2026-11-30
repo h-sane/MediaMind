@@ -114,6 +114,7 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(CanAct));
 					OnPropertyChanged(nameof(CanSort));
 					OnPropertyChanged(nameof(CanMoveFiles));
+					OnPropertyChanged(nameof(CanMoveAll));
 				}
 			}
 		}
@@ -421,6 +422,7 @@ namespace Files.App.ViewModels.People
 				var duplicatesTask = Observed(Part(api.Duplicates.ListAsync(LibraryId), Strings.MediaMind_ActivityPartCopies.GetLocalizedResource()));
 				var noFacesTask = Observed(Part(LoadNoFacesAsync(api), Strings.MediaMind_ActivityPartNoFaces.GetLocalizedResource()));
 				var groupsTask = Observed(Part(LoadGroupsAsync(api), Strings.MediaMind_ActivityPartGroups.GetLocalizedResource()));
+				var inboxTask = LoadInboxAsync(api, library);
 				_ = LoadStatsAsync();
 				var faces = await facesTask;
 				var people = await peopleTask;
@@ -440,6 +442,7 @@ namespace Files.App.ViewModels.People
 
 				var groups = await groupsTask;
 				var noFaces = await noFacesTask;
+				await inboxTask;
 				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
 				{
 					SetNoFaces(noFaces);
@@ -452,6 +455,7 @@ namespace Files.App.ViewModels.People
 						.Select(f => keep.TryGetValue(f.FaceId, out var old) ? old.Update(f) : new TeachFaceTileViewModel(LibraryId, f)).ToList();
 					lastPeople = people;
 					lastPending = pending;
+					OnInboxChanged();
 					// After the faces: a group picture shows the faces of the people in it.
 					SetGroups(groups);
 					if (firstLoad)
@@ -500,9 +504,12 @@ namespace Files.App.ViewModels.People
 			TeachFilterItem ForPerson(TeachPerson p) => TeachFilterItem.ForPerson(p, p.PersonId is long id
 				? here.Where(f => f.Face.PersonId == id).Select(f => f.Face.FileId).Distinct().Count()
 				: 0);
-			foreach (var p in people.Where(p => !p.Guest))
-				Filters.Add(ForPerson(p));
-			if (people.Any(p => p.Guest))
+			if (IsInbox)
+				AddInboxPeople(people, ForPerson);
+			else
+				foreach (var p in people.Where(p => !p.Guest))
+					Filters.Add(ForPerson(p));
+			if (!IsInbox && people.Any(p => p.Guest))
 			{
 				Filters.Add(TeachFilterItem.GuestsHeader());
 				foreach (var p in people.Where(p => p.Guest))
@@ -804,16 +811,19 @@ namespace Files.App.ViewModels.People
 
 		// The message floats over the bottom of the page, so a result closes by itself after a few
 		// seconds; an error stays until the user closes it.
-		private void ShowStatus(InfoBarSeverity severity, string title, string message)
+		// With `undo`, the message offers Undo for the move it reports and stays until closed.
+		private void ShowStatus(InfoBarSeverity severity, string title, string message, bool undo = false)
 		{
 			MainWindow.Instance.DispatcherQueue.TryEnqueue(async () =>
 			{
 				StatusSeverity = severity;
 				StatusTitle = title;
 				StatusMessage = message;
+				statusUndo = undo;
+				OnPropertyChanged(nameof(StatusUndoVisibility));
 				StatusOpen = true;
 				var version = ++statusVersion;
-				if (severity is InfoBarSeverity.Error or InfoBarSeverity.Warning)
+				if (undo || severity is InfoBarSeverity.Error or InfoBarSeverity.Warning)
 					return;
 				// Long enough to read, then gone (2026-10-12: 8 seconds per answer piled up).
 				await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(1.5 + (title.Length + message.Length) / 30.0, 2.5, 6)));
@@ -870,6 +880,25 @@ namespace Files.App.ViewModels.People
 			Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupsDetail.GetLocalizedResource(), count),
 			Glyph = "",
 		};
+
+		// A label row in the people list ("Ready to move", "Needs a folder"): not a filter.
+		public static TeachFilterItem Header(string name, string detail) => new()
+		{
+			Kind = TeachFilterKind.GuestsHeader,
+			Key = "h" + name,
+			Name = name,
+			Detail = detail,
+			Glyph = string.Empty,
+		};
+
+		public TeachFilterItem WithDetail(string value)
+		{
+			Detail = value;
+			return this;
+		}
+
+		// Screen readers (and the automation channel) name a list row by this.
+		public override string ToString() => Name;
 
 		public static TeachFilterItem GuestsHeader() => new()
 		{

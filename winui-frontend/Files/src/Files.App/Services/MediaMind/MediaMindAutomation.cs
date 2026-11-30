@@ -310,6 +310,12 @@ namespace Files.App.Services.MediaMind
 				expand.Expand();
 				return "expanded";
 			}
+			// A list row's own peer has no selection pattern (its data item's has): select the row.
+			if (element is Microsoft.UI.Xaml.Controls.Primitives.SelectorItem row)
+			{
+				row.IsSelected = true;
+				return "selected";
+			}
 			throw new InvalidOperationException($"'{Id(element)}' can't be pressed.");
 		}
 

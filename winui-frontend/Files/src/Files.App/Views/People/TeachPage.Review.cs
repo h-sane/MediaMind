@@ -265,6 +265,35 @@ namespace Files.App.Views.People
 		// picture keeps its room; the answers stay in their column on the right.
 		private const double NarrowPageWidth = 1100;
 
+		private void PersonBar_SizeChanged(object sender, SizeChangedEventArgs e)
+			=> LayoutPersonBar();
+
+		// The person bar on one row when everything fits with room for the folder line; else the
+		// folder line drops to its own row; on a very narrow page every control gets its own row,
+		// so no button is ever cut off. Measured from the controls, whose text changes per person.
+		private void LayoutPersonBar()
+		{
+			const double gap = 12, folderRoom = 200;
+			var available = PersonBar.ActualWidth - PersonBar.Padding.Left - PersonBar.Padding.Right - 2;
+			if (available <= 0)
+				return;
+			// The grid keeps its three column gaps even around a hidden switch.
+			var row = (MembershipSwitch.Visibility == Visibility.Visible ? MembershipSwitch.ActualWidth : 0)
+				+ ChooseFolderButton.ActualWidth + MoveFilesButton.ActualWidth + 3 * gap;
+			var mode = row + folderRoom <= available ? 0 : row <= available ? 1 : 2;
+			void Place(FrameworkElement e, int row, int column, int span)
+			{
+				Grid.SetRow(e, row);
+				Grid.SetColumn(e, column);
+				Grid.SetColumnSpan(e, span);
+				e.HorizontalAlignment = mode == 2 ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+			}
+			Place(MembershipSwitch, 0, 0, mode == 2 ? 4 : 1);
+			Place(PersonFolderPanel, mode == 0 ? 0 : mode == 1 ? 1 : 3, mode == 0 ? 1 : 0, mode == 0 ? 1 : 4);
+			Place(ChooseFolderButton, mode == 2 ? 2 : 0, mode == 2 ? 0 : 2, mode == 2 ? 4 : 1);
+			Place(MoveFilesButton, mode == 2 ? 1 : 0, mode == 2 ? 0 : 3, mode == 2 ? 4 : 1);
+		}
+
 		private void ApplyColumns(double width)
 		{
 			var narrow = width < NarrowPageWidth;
@@ -283,11 +312,17 @@ namespace Files.App.Views.People
 			NoFaceListColumn.Width = new GridLength(narrow ? 96 : 300);
 			NoFacesIntroText.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
 			NoFaceAnswersColumn.Width = new GridLength(width < 1400 ? 220 : 300);
-			// The person bar's folder line gets its own row when the buttons would squeeze it out.
-			var stacked = width < 1400;
-			Grid.SetRow(PersonFolderPanel, stacked ? 1 : 0);
-			Grid.SetColumn(PersonFolderPanel, stacked ? 0 : 1);
-			Grid.SetColumnSpan(PersonFolderPanel, stacked ? 4 : 1);
+			LayoutPersonBar();
+			// The header's buttons go under the title when they would squeeze it (an inbox has three).
+			var under = HeaderActions.ActualWidth + 340 > width;
+			Grid.SetRow(HeaderActions, under ? 1 : 0);
+			Grid.SetColumn(HeaderActions, under ? 0 : 1);
+			Grid.SetColumnSpan(HeaderActions, under ? 2 : 1);
+			HeaderActions.HorizontalAlignment = under ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+			HeaderActions.Margin = new Thickness(0, under ? 12 : 0, 0, 0);
+			// The inbox question's answers go under it when they would squeeze the question.
+			Grid.SetRow(RoleAnswers, narrow ? 1 : 0);
+			Grid.SetColumn(RoleAnswers, narrow ? 0 : 1);
 		}
 	}
 }

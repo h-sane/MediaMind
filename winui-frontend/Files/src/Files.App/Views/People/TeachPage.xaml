@@ -49,6 +49,11 @@
 			Grid.Row="0"
 			Margin="24,16,24,8"
 			ColumnSpacing="16">
+			<Grid.RowDefinitions>
+				<RowDefinition Height="Auto" />
+				<RowDefinition Height="Auto" />
+				<RowDefinition Height="Auto" />
+			</Grid.RowDefinitions>
 			<Grid.ColumnDefinitions>
 				<ColumnDefinition Width="*" />
 				<ColumnDefinition Width="Auto" />
@@ -76,15 +81,57 @@
 					TextTrimming="CharacterEllipsis"
 					ToolTipService.ToolTip="{x:Bind ViewModel.StatsText, Mode=OneWay}" />
 			</StackPanel>
+			<!--  Beside the title, or under it when they would squeeze it (TeachPage.ApplyColumns)  -->
 			<StackPanel
+				x:Name="HeaderActions"
 				Grid.Column="1"
 				VerticalAlignment="Center"
 				Orientation="Horizontal"
+				SizeChanged="HeaderActions_SizeChanged"
 				Spacing="12">
-				<ProgressRing
-					Width="20"
-					Height="20"
-					IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+				<!--  What kind of folder this is, once the user has said; switchable  -->
+				<DropDownButton
+					x:Name="RoleChip"
+					AutomationProperties.Name="{x:Bind ViewModel.RoleChipText, Mode=OneWay}"
+					Content="{x:Bind ViewModel.RoleChipText, Mode=OneWay}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_RoleChipTip}"
+					Visibility="{x:Bind ViewModel.RoleChipVisibility, Mode=OneWay}">
+					<DropDownButton.Flyout>
+						<MenuFlyout Placement="BottomEdgeAlignedRight">
+							<RadioMenuFlyoutItem
+								x:Name="RoleInboxItem"
+								Click="RoleInbox_Click"
+								GroupName="FolderRole"
+								IsChecked="{x:Bind ViewModel.IsInbox, Mode=OneWay}"
+								Text="{helpers:ResourceString Name=MediaMind_RoleInbox}" />
+							<RadioMenuFlyoutItem
+								x:Name="RolePeopleItem"
+								Click="RolePeople_Click"
+								GroupName="FolderRole"
+								IsChecked="{x:Bind ViewModel.IsPeopleFolder, Mode=OneWay}"
+								Text="{helpers:ResourceString Name=MediaMind_RolePeopleFolder}" />
+							<MenuFlyoutSeparator Visibility="{x:Bind ViewModel.AutoFileVisibility, Mode=OneWay}" />
+							<ToggleMenuFlyoutItem
+								x:Name="AutoFileItem"
+								Click="AutoFile_Click"
+								IsChecked="{x:Bind ViewModel.AutoFile, Mode=OneWay}"
+								Text="{helpers:ResourceString Name=MediaMind_InboxAutoFile}"
+								Visibility="{x:Bind ViewModel.AutoFileVisibility, Mode=OneWay}" />
+						</MenuFlyout>
+					</DropDownButton.Flyout>
+				</DropDownButton>
+				<Button
+					x:Name="MoveAllButton"
+					AutomationProperties.Name="{x:Bind ViewModel.MoveAllText, Mode=OneWay}"
+					Click="MoveAll_Click"
+					IsEnabled="{x:Bind ViewModel.CanMoveAll, Mode=OneWay}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_InboxMoveAllTip}"
+					Visibility="{x:Bind ViewModel.InboxVisibility, Mode=OneWay}">
+					<StackPanel Orientation="Horizontal" Spacing="8">
+						<FontIcon FontSize="14" Glyph="&#xE8DE;" />
+						<TextBlock Text="{x:Bind ViewModel.MoveAllText, Mode=OneWay}" />
+					</StackPanel>
+				</Button>
 				<Button
 					x:Name="SortButton"
 					AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachSort}"
@@ -98,7 +145,58 @@
 						<TextBlock Text="{helpers:ResourceString Name=MediaMind_TeachSort}" />
 					</StackPanel>
 				</Button>
+				<!--  Last, so the buttons keep their places while it spins  -->
+				<ProgressRing
+					Width="20"
+					Height="20"
+					IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
 			</StackPanel>
+
+			<!--  Asked once, inline: is this an inbox? The guess is the accent button  -->
+			<Border
+				x:Name="RoleQuestionBar"
+				Grid.Row="2"
+				Grid.ColumnSpan="2"
+				Margin="0,12,0,0"
+				Padding="16,10"
+				Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+				BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+				BorderThickness="1"
+				CornerRadius="{StaticResource OverlayCornerRadius}"
+				Visibility="{x:Bind ViewModel.RoleQuestionVisibility, Mode=OneWay}">
+				<Grid ColumnSpacing="12" RowSpacing="8">
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+					</Grid.RowDefinitions>
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="Auto" />
+					</Grid.ColumnDefinitions>
+					<TextBlock
+						x:Name="RoleQuestionText"
+						VerticalAlignment="Center"
+						Text="{x:Bind ViewModel.RoleQuestionText, Mode=OneWay}"
+						TextWrapping="Wrap" />
+					<StackPanel
+						x:Name="RoleAnswers"
+						Grid.Column="1"
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
+						Spacing="8">
+						<Button
+							x:Name="RoleAnswerInbox"
+							Click="RoleInbox_Click"
+							Content="{helpers:ResourceString Name=MediaMind_RoleAnswerInbox}"
+							Style="{x:Bind ViewModel.InboxAnswerStyle, Mode=OneWay}" />
+						<Button
+							x:Name="RoleAnswerPeople"
+							Click="RolePeople_Click"
+							Content="{helpers:ResourceString Name=MediaMind_RoleAnswerPeople}"
+							Style="{x:Bind ViewModel.PeopleAnswerStyle, Mode=OneWay}" />
+					</StackPanel>
+				</Grid>
+			</Border>
 		</Grid>
 
 		<!--  Blocking state: not scanned yet / engine unavailable  -->
@@ -242,9 +340,12 @@
 					BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
 					BorderThickness="1"
 					CornerRadius="{StaticResource OverlayCornerRadius}"
+					SizeChanged="PersonBar_SizeChanged"
 					Visibility="{x:Bind ViewModel.MembershipVisibility, Mode=OneWay}">
 					<Grid ColumnSpacing="12" RowSpacing="4">
 						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto" />
+							<RowDefinition Height="Auto" />
 							<RowDefinition Height="Auto" />
 							<RowDefinition Height="Auto" />
 						</Grid.RowDefinitions>
@@ -258,6 +359,7 @@
 							x:Name="MembershipSwitch"
 							MinWidth="0"
 							VerticalAlignment="Center"
+							Visibility="{x:Bind ViewModel.MembershipSwitchVisibility, Mode=OneWay}"
 							AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachBelongsHere}"
 							IsEnabled="{x:Bind ViewModel.CanSort, Mode=OneWay}"
 							IsOn="{x:Bind ViewModel.BelongsHere, Mode=TwoWay}"
@@ -293,12 +395,13 @@
 						<Button
 							x:Name="MoveFilesButton"
 							Grid.Column="3"
+							SizeChanged="PersonBar_SizeChanged"
 							Click="MoveFiles_Click"
 							IsEnabled="{x:Bind ViewModel.CanMoveFiles, Mode=OneWay}"
 							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_TeachMoveFilesTip}">
 							<StackPanel Orientation="Horizontal" Spacing="8">
 								<FontIcon FontSize="14" Glyph="&#xE8DE;" />
-								<TextBlock Text="{helpers:ResourceString Name=MediaMind_TeachMoveFiles}" />
+								<TextBlock Text="{x:Bind ViewModel.MoveFilesText, Mode=OneWay}" />
 							</StackPanel>
 						</Button>
 					</Grid>
@@ -1665,7 +1768,15 @@
 				IsOpen="{x:Bind ViewModel.StatusOpen, Mode=TwoWay}"
 				Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
 				Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}"
-				Title="{x:Bind ViewModel.StatusTitle, Mode=OneWay}" />
+				Title="{x:Bind ViewModel.StatusTitle, Mode=OneWay}">
+				<InfoBar.ActionButton>
+					<Button
+						x:Name="StatusUndoButton"
+						Click="StatusUndo_Click"
+						Content="{helpers:ResourceString Name=MediaMind_Undo}"
+						Visibility="{x:Bind ViewModel.StatusUndoVisibility, Mode=OneWay}" />
+				</InfoBar.ActionButton>
+			</InfoBar>
 		</StackPanel>
 
 		<!--  Selection bar: appears only while faces are selected  -->

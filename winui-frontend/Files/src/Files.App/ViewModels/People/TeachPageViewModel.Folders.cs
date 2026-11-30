@@ -45,13 +45,16 @@ namespace Files.App.ViewModels.People
 
 		public double PrimaryFolderOpacity => SelectedPerson?.PrimaryLocation is null ? 0.7 : 1.0;
 
-		public bool CanMoveFiles => !IsBusy && SelectedPerson?.PrimaryLocation is not null;
+		public bool CanMoveFiles => !IsBusy && (IsInbox
+			? SelectedInboxPerson is { Ready: > 0, Folder: not null }
+			: SelectedPerson?.PrimaryLocation is not null);
 
 		private void OnPersonBarChanged()
 		{
 			OnPropertyChanged(nameof(PrimaryFolderText));
 			OnPropertyChanged(nameof(PrimaryFolderOpacity));
 			OnPropertyChanged(nameof(CanMoveFiles));
+			OnPropertyChanged(nameof(MoveFilesText));
 		}
 
 		public Task SetPrimaryFolderAsync(string path)

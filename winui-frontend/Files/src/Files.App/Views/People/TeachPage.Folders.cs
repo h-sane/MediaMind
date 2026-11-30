@@ -24,6 +24,12 @@ namespace Files.App.Views.People
 
 		private async void MoveFiles_Click(object sender, RoutedEventArgs e)
 		{
+			if (ViewModel.IsInbox)
+			{
+				if (ViewModel.SelectedPersonName is { } name)
+					await MoveInboxAsync(name);
+				return;
+			}
 			if (ViewModel.SelectedFilter?.PersonId is not long personId || await ViewModel.GetMovePlanAsync() is not { } plan)
 				return;
 

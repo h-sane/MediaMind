@@ -6712,4 +6712,130 @@
   <data name="MediaMindWatchStartupOnByPolicy" xml:space="preserve">
     <value>Your organisation's policy turns on start at sign-in.</value>
   </data>
+  <data name="MediaMind_RoleInbox" xml:space="preserve">
+    <value>Inbox</value>
+  </data>
+  <data name="MediaMind_RolePeopleFolder" xml:space="preserve">
+    <value>People folder</value>
+  </data>
+  <data name="MediaMind_RoleChipTip" xml:space="preserve">
+    <value>What kind of folder this is. Changing it moves nothing.</value>
+  </data>
+  <data name="MediaMind_RoleQuestion" xml:space="preserve">
+    <value>Is this folder an inbox, where pictures arrive and wait to go to people's folders?</value>
+  </data>
+  <data name="MediaMind_RoleAnswerInbox" xml:space="preserve">
+    <value>Yes, it's an inbox</value>
+  </data>
+  <data name="MediaMind_RoleAnswerPeople" xml:space="preserve">
+    <value>No, people's pictures live here</value>
+  </data>
+  <data name="MediaMind_InboxAutoFile" xml:space="preserve">
+    <value>File new pictures by themselves</value>
+  </data>
+  <data name="MediaMind_InboxAutoFileOn" xml:space="preserve">
+    <value>New pictures of people with a folder will be filed by themselves</value>
+  </data>
+  <data name="MediaMind_InboxAutoFileOff" xml:space="preserve">
+    <value>New pictures will wait here for you</value>
+  </data>
+  <data name="MediaMind_InboxMoveAll" xml:space="preserve">
+    <value>Move everyone ready ({0})</value>
+  </data>
+  <data name="MediaMind_InboxMoveAllTip" xml:space="preserve">
+    <value>Move every picture whose person has a folder out of this inbox, into that folder</value>
+  </data>
+  <data name="MediaMind_InboxMovePerson" xml:space="preserve">
+    <value>Move {0} to {1}</value>
+  </data>
+  <data name="MediaMind_InboxNothingToMove" xml:space="preserve">
+    <value>Nothing to move yet</value>
+  </data>
+  <data name="MediaMind_InboxReadyHeader" xml:space="preserve">
+    <value>Ready to move</value>
+  </data>
+  <data name="MediaMind_InboxReadyDetail" xml:space="preserve">
+    <value>Their pictures can go to their folders</value>
+  </data>
+  <data name="MediaMind_InboxNoFolderHeader" xml:space="preserve">
+    <value>Needs a folder</value>
+  </data>
+  <data name="MediaMind_InboxNoFolderDetail" xml:space="preserve">
+    <value>Choose a folder for them first</value>
+  </data>
+  <data name="MediaMind_InboxPersonReady" xml:space="preserve">
+    <value>{0} here, going to {1}</value>
+  </data>
+  <data name="MediaMind_InboxPersonNoFolder" xml:space="preserve">
+    <value>{0} here, no folder yet</value>
+  </data>
+  <data name="MediaMind_ActivityRole" xml:space="preserve">
+    <value>Saving</value>
+  </data>
+  <data name="MediaMind_ActivityPlanningAll" xml:space="preserve">
+    <value>Finding what can move</value>
+  </data>
+  <data name="MediaMind_ActivityMovingAll" xml:space="preserve">
+    <value>Moving everyone's pictures</value>
+  </data>
+  <data name="MediaMind_ActivityRemovingCopies" xml:space="preserve">
+    <value>Sending copies to the Recycle Bin</value>
+  </data>
+  <data name="MediaMind_ActivityUndoingMove" xml:space="preserve">
+    <value>Putting the files back</value>
+  </data>
+  <data name="MediaMind_InboxFolders" xml:space="preserve">
+    <value>{0} folders</value>
+  </data>
+  <data name="MediaMind_InboxMovedTitle" xml:space="preserve">
+    <value>Moved {0} files to {1}</value>
+  </data>
+  <data name="MediaMind_InboxMovedMessage" xml:space="preserve">
+    <value>Their names went with them.</value>
+  </data>
+  <data name="MediaMind_InboxCopiesRemovedTitle" xml:space="preserve">
+    <value>Sent {0} copies to the Recycle Bin</value>
+  </data>
+  <data name="MediaMind_InboxCopiesRemovedMessage" xml:space="preserve">
+    <value>Each one was already in its person's folder.</value>
+  </data>
+  <data name="MediaMind_InboxCopiesKept" xml:space="preserve">
+    <value>{0} stayed here: their copy in the person's folder is gone or changed.</value>
+  </data>
+  <data name="MediaMind_InboxUndoneTitle" xml:space="preserve">
+    <value>Put {0} files back</value>
+  </data>
+  <data name="MediaMind_InboxUndonePartly" xml:space="preserve">
+    <value>Some files couldn't go back. Try Undo again.</value>
+  </data>
+  <data name="MediaMind_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="MediaMind_InboxMoveTitle" xml:space="preserve">
+    <value>Move {0}'s pictures</value>
+  </data>
+  <data name="MediaMind_InboxMoveAllTitle" xml:space="preserve">
+    <value>Move everyone ready</value>
+  </data>
+  <data name="MediaMind_InboxPlanLine" xml:space="preserve">
+    <value>{0} to {1}</value>
+  </data>
+  <data name="MediaMind_InboxPlanAlready" xml:space="preserve">
+    <value>{0} are already in their person's folder. You can send them to the Recycle Bin.</value>
+  </data>
+  <data name="MediaMind_InboxPlanGroups" xml:space="preserve">
+    <value>{0} group pictures wait for a choice in Group pictures.</value>
+  </data>
+  <data name="MediaMind_InboxPlanNoFolder" xml:space="preserve">
+    <value>{0} files of people without a folder stay here.</value>
+  </data>
+  <data name="MediaMind_InboxPlanNothing" xml:space="preserve">
+    <value>Nothing to move right now.</value>
+  </data>
+  <data name="MediaMind_InboxMoveConfirm" xml:space="preserve">
+    <value>Move {0} files</value>
+  </data>
+  <data name="MediaMind_InboxRemoveCopies" xml:space="preserve">
+    <value>Recycle {0} copies</value>
+  </data>
 </root>

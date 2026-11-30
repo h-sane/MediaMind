@@ -724,6 +724,26 @@ namespace Files.App.Services.MediaMind
 			public Task<AutoFileBody> SetAutoFileAsync(string libraryId, bool enabled, CancellationToken ct = default)
 				=> c.PutAsync($"/v1/libraries/{Q(libraryId)}/auto-file", new AutoFileBody(enabled), MediaMindJsonContext.Default.AutoFileBody, MediaMindJsonContext.Default.AutoFileBody, ct);
 
+			// Inbox or people folder (api/routes/folder_inbox.py).
+			public Task<FolderRoleInfo> RoleAsync(string libraryId, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/role", MediaMindJsonContext.Default.FolderRoleInfo, ct);
+
+			public Task<FolderRoleInfo> SetRoleAsync(string libraryId, string? role, CancellationToken ct = default)
+				=> c.PutAsync($"/v1/libraries/{Q(libraryId)}/role", new FolderRoleBody(role), MediaMindJsonContext.Default.FolderRoleBody, MediaMindJsonContext.Default.FolderRoleInfo, ct);
+
+			public Task<InboxReady> InboxReadyAsync(string libraryId, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/inbox/ready", MediaMindJsonContext.Default.InboxReady, ct);
+
+			// Jobs: the plan (compares with what is already in each folder) and the move itself.
+			public Task<JobSnapshot> StartInboxMovePlanAsync(string libraryId, string? person, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move-plan", new InboxMoveBody(person), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+
+			public Task<JobSnapshot> InboxMoveAsync(string libraryId, string? person, string planHash, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move", new InboxMoveBody(person, planHash), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+
+			public Task<InboxRemoveCopiesResult> InboxRemoveCopiesAsync(string libraryId, string? person, List<string> paths, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/remove-copies", new InboxRemoveCopiesBody(person, paths), MediaMindJsonContext.Default.InboxRemoveCopiesBody, MediaMindJsonContext.Default.InboxRemoveCopiesResult, ct);
+
 			// "member": belongs to this folder; "guest": only in a few of its pictures.
 			public Task<TeachMembershipResult> SetMembershipAsync(string libraryId, long personId, string membership, CancellationToken ct = default)
 				=> c.PutAsync($"/v1/libraries/{Q(libraryId)}/teach/people/{personId}/membership", new TeachMembershipBody(membership), MediaMindJsonContext.Default.TeachMembershipBody, MediaMindJsonContext.Default.TeachMembershipResult, ct);

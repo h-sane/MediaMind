@@ -22,7 +22,9 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("path")] string Path,
 		[property: JsonPropertyName("name")] string Name,
 		[property: JsonPropertyName("watched")] bool Watched = false,
-		[property: JsonPropertyName("watch_faces")] bool WatchFaces = false);
+		[property: JsonPropertyName("watch_faces")] bool WatchFaces = false,
+		// "inbox": pictures arrive here and are sorted out into people's folders; "people": kept here.
+		[property: JsonPropertyName("role")] string? Role = null);
 
 	public sealed record FolderRef(
 		[property: JsonPropertyName("id")] string Id,
@@ -551,6 +553,59 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("moved")] int Moved,
 		[property: JsonPropertyName("remembered")] bool Remembered,
 		[property: JsonPropertyName("dest")] string? Dest = null);
+
+	// What kind of folder a library is. Guessed: nobody said yet, Role is the guess (or null).
+	public sealed record FolderRoleInfo(
+		[property: JsonPropertyName("role")] string? Role,
+		[property: JsonPropertyName("guessed")] bool Guessed,
+		[property: JsonPropertyName("reason")] string Reason);
+
+	public sealed record FolderRoleBody(
+		[property: JsonPropertyName("role")] string? Role);
+
+	// A named person in an inbox: their files here, how many can move now, and their folder.
+	public sealed record InboxPerson(
+		[property: JsonPropertyName("person_id")] long? PersonId,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("files_here")] int FilesHere,
+		[property: JsonPropertyName("ready")] int Ready,
+		[property: JsonPropertyName("folder")] string? Folder);
+
+	public sealed record InboxReady(
+		[property: JsonPropertyName("people")] IReadOnlyList<InboxPerson> People,
+		[property: JsonPropertyName("ready_total")] int ReadyTotal,
+		[property: JsonPropertyName("groups_waiting")] int GroupsWaiting,
+		[property: JsonPropertyName("no_folder_files")] int NoFolderFiles);
+
+	public sealed record InboxDestination(
+		[property: JsonPropertyName("folder")] string Folder,
+		[property: JsonPropertyName("names")] IReadOnlyList<string> Names,
+		[property: JsonPropertyName("moves")] int Moves);
+
+	public sealed record InboxFile(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("folder")] string Folder);
+
+	public sealed record InboxMovePlan(
+		[property: JsonPropertyName("person")] string? Person,
+		[property: JsonPropertyName("moves")] int Moves,
+		[property: JsonPropertyName("destinations")] IReadOnlyList<InboxDestination> Destinations,
+		[property: JsonPropertyName("groups_waiting")] int GroupsWaiting,
+		[property: JsonPropertyName("already_there")] int AlreadyThere,
+		[property: JsonPropertyName("already_there_files")] IReadOnlyList<InboxFile> AlreadyThereFiles,
+		[property: JsonPropertyName("plan_hash")] string PlanHash);
+
+	public sealed record InboxMoveBody(
+		[property: JsonPropertyName("person")] string? Person,
+		[property: JsonPropertyName("expected_plan_hash")] string? ExpectedPlanHash = null);
+
+	public sealed record InboxRemoveCopiesBody(
+		[property: JsonPropertyName("person")] string? Person,
+		[property: JsonPropertyName("paths")] List<string> Paths);
+
+	public sealed record InboxRemoveCopiesResult(
+		[property: JsonPropertyName("removed")] int Removed,
+		[property: JsonPropertyName("kept")] int Kept);
 
 	public sealed record AutoFileLibraries(
 		[property: JsonPropertyName("library_ids")] IReadOnlyList<string> LibraryIds);
