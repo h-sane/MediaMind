@@ -43,7 +43,7 @@ def name_key(name: str) -> str:
 def _faces_with_hash(conn: sqlite3.Connection, provider_id: str):
     return conn.execute(
         """
-        SELECT f.id, f.file_id, f.person_id, f.embedding,
+        SELECT f.id, f.file_id, f.frame_no, f.person_id, f.embedding,
                f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash, fi.kind
         FROM faces f JOIN files fi ON fi.id = f.file_id
         WHERE f.provider_id = ?
@@ -196,6 +196,21 @@ def _video_votes(rows, verdicts: list) -> list:
     return out
 
 
+def _one_per_frame(rows, verdicts: list) -> list:
+    """Two faces in one picture are two people: when several faces of one frame would be filed
+    under the same person, only the closest is; the others become questions."""
+    best: dict = {}
+    for i, (r, v) in enumerate(zip(rows, verdicts)):
+        key = (r["file_id"], r["frame_no"], v.person)
+        if v.decision == clf.AUTO and (key not in best or v.score > verdicts[best[key]].score):
+            best[key] = i
+    out = list(verdicts)
+    for i, (r, v) in enumerate(zip(rows, verdicts)):
+        if v.decision == clf.AUTO and best[(r["file_id"], r["frame_no"], v.person)] != i:
+            out[i] = clf.Verdict(v.person, v.score, v.runner_up, clf.PENDING)
+    return out
+
+
 def apply_teaching(
     conn: sqlite3.Connection,
     provider_id: str,
@@ -236,7 +251,7 @@ def apply_teaching(
         np.asarray([np.frombuffer(r["embedding"], dtype=np.float32) for r in todo], dtype=np.float32).reshape(len(todo), -1),
         examples, guests=guests,
     ) if todo else []
-    verdicts = _video_votes(todo, verdicts)
+    verdicts = _one_per_frame(todo, _video_votes(todo, verdicts))
 
     def person_for(key) -> int:
         if key not in key_person:

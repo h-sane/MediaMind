@@ -46,7 +46,8 @@ BACKGROUND_WIDTH_RATIO = 0.5
 # (someone from another group in a few shared pictures), unless the user says otherwise. Someone
 # named here (has examples here) is never a guest by count: just named, nothing is sorted to them yet.
 # ponytail: one share for every folder; a folder of one person plus many one-off friends is the
-# case the manual switch covers.
+# case the manual switch covers. A folder with nobody named in it (a source folder such as
+# Downloads, whose people all live elsewhere) has no guests by count: everyone is listed alike.
 GUEST_SHARE = 20
 
 
@@ -179,7 +180,8 @@ def teach_people(library_id: str, request: Request):
             person_id=p["id"], name=p["name"] or "Unnamed person",
             examples_here=here.get(p["id"], 0),
             examples_elsewhere=len(elsewhere.get(key, [])) if key else 0, files=p["n"],
-            guest=p["membership"] == "guest" or (p["membership"] is None and not here.get(p["id"]) and p["n"] * GUEST_SHARE < top),
+            guest=p["membership"] == "guest" or (p["membership"] is None and bool(here) and not here.get(p["id"])
+                                                 and p["n"] * GUEST_SHARE < top),
             membership=p["membership"], primary_location=folders.get(key) if key else None,
         ))
     for key, embs in elsewhere.items():

@@ -5,6 +5,7 @@
     mediamind dupes groups <folder> [--json]    list the groups and their numbers
     mediamind dupes delete <folder> --group N [--yes]   move EVERY copy of a group (keepers too)
     mediamind dupes undo  <manifest.csv> [--yes]
+    mediamind faces scan  <folder> [--watch]    Scan for People; results show in the app
 
 The CLI and the app share one engine and one store: `scan` registers the
 folder the way the app's Check button does and runs the app's own duplicate
@@ -120,6 +121,44 @@ def cmd_scan(args) -> int:
     result = _make_dedupe_runner(root, DEFAULT_NEAR_THRESHOLD)(JobContext(job, threading.Event(), None, None))
     logger.info("Job %s finished in %.1fs: %s", job.id, time.monotonic() - started, result)
     _emit(_summary(_load(root), root), args.json)
+    return 0
+
+
+def cmd_faces_scan(args) -> int:
+    """The app's Scan for People, run in this process: the same runner, store and sort, so the
+    people show in the app. Runs apart from the app's engine, so a dev reload can't stop it."""
+    from types import SimpleNamespace
+
+    from mediamind.api.routes.scans import build_scan_runner
+    from mediamind.config import models_dir
+    from mediamind.core.settings import SettingsStore
+    from mediamind.providers.manager import ProviderManager
+
+    registry = LibraryRegistry()
+    try:
+        lib = registry.add(Path(args.folder))
+    except NotADirectoryError as exc:
+        logger.error("Not a folder: %s", exc)
+        return 2
+    state = SimpleNamespace(registry=registry, settings=SettingsStore(), providers=ProviderManager(models_dir()))
+    runner = build_scan_runner(state, lib, "faces")
+    if runner is None:
+        logger.error("No face model is installed; download one in the app first")
+        return 2
+    job = Job(id=f"cli-{uuid.uuid4().hex[:8]}", library_id=lib.id, type="faces", state="running", triggered_by="cli")
+    logger.info("Job %s started (type=faces, library=%s, by=cli)", job.id, lib.id)
+    started = time.monotonic()
+    try:
+        result = runner(JobContext(job, threading.Event(), None, None)) or {}
+    except Exception:
+        logger.exception("Job %s failed", job.id)
+        return 1
+    logger.info("Job %s succeeded in %.1fs: %s", job.id, time.monotonic() - started, result)
+    if args.watch:
+        registry.set_watched(lib.id, True, True)
+        logger.info("Watching %s for new pictures and videos, faces included", lib.path)
+    _emit({k: result.get(k) for k in ("files", "faces", "people", "no_face_files", "unreadable_files")}
+          | {"review": "open this folder in MediaMind and choose Who's who"}, args.json)
     return 0
 
 
@@ -363,6 +402,13 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("manifest")
     u.add_argument("--yes", action="store_true", help="really restore the files")
     u.set_defaults(func=cmd_undo)
+
+    faces = sub.add_parser("faces", help="find the people in your media").add_subparsers(dest="cmd", required=True)
+    fs = faces.add_parser("scan", help="Scan for People (read-only); results show in the app's Who's who")
+    fs.add_argument("folder")
+    fs.add_argument("--watch", action="store_true", help="then watch the folder, faces included")
+    fs.add_argument("--json", action="store_true")
+    fs.set_defaults(func=cmd_faces_scan)
 
     studio = sub.add_parser("studio", help="make new pictures from existing ones").add_subparsers(dest="cmd", required=True)
     c = studio.add_parser("collage", help="put pictures side by side (or stacked, or in a grid) and save the result "

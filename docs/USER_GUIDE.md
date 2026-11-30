@@ -121,7 +121,13 @@ Things to know:
   have faces nobody is named on yet, and how many have no faces.
 - **Guests.** Someone who only turns up in a few pictures in this folder is
   listed under **Guests**, apart from the people the folder is about. Use the
-  **Belongs to this folder** switch to move a person either way.
+  **Belongs to this folder** switch to move a person either way. A folder
+  where nobody is named yet, such as Downloads or a chat app's download
+  folder, has no guests: its pictures are on their way to other folders, so
+  everyone in it is listed alike.
+- **Two faces in one picture are two people.** If two faces in the same
+  picture both look like the same person, only the closer match is sorted to
+  them; the other waits in Needs your check.
 - **View full size.** Open any face to see the whole picture or video.
   Left and Right move between faces, the number keys 1 to 9 name the face,
   double-click or Ctrl+scroll zooms, 0 fits the picture again, Esc goes back.
@@ -521,6 +527,11 @@ controls and text on the page, `mediamind app invoke StudioButton` presses one,
 `mediamind app set BorderSlider 3` moves a slider, and `mediamind app shot page.png`
 saves a picture of the window as the app draws it, even behind other windows (not
 while it is minimised). Only programs running as you can use it.
+
+**Scan for People from the terminal.** `mediamind faces scan "D:\Inbox"`
+runs the same scan as the toolbar button and sorts the faces against everyone
+you have named; open the folder's Who's who to see the result. Add `--watch`
+to watch the folder afterwards, faces included.
 
 **A collage from the terminal**, like the Studio:
 `mediamind studio collage a.jpg b.jpg c.jpg` saves the pictures side by side as
