@@ -43,6 +43,9 @@ from mediamind.store.duplicates import StoredMember, StoredScan, load_scan, mark
 
 logger = logging.getLogger("mediamind.cli")
 
+# Identities that only mean "looks alike" (or a one-scan placeholder), never "same bytes".
+_NOT_BYTE_HASHES = ("phash:", "vhash:", "\x00")
+
 
 def _gb(n: int) -> str:
     return f"{n / 1024**3:.2f} GB"
@@ -55,12 +58,13 @@ def _emit(summary: dict, as_json: bool) -> None:
 
 def removals(scan: StoredScan, root: Path) -> list[tuple[StoredMember, StoredMember, int]]:
     """(copy to remove, kept copy, group id) for every file byte-identical to a file that stays.
-    Look-alikes (identity "phash:...") are never listed; a file marked Keep in the app stays."""
+    Look-alikes (identity "phash:..." for pictures, "vhash:..." for videos) are never listed;
+    a file marked Keep in the app stays."""
     out = []
     for g in scan.groups:
         by_hash: dict[str, list[StoredMember]] = {}
         for m in g.files:
-            if m.resolution != "trashed" and m.content_hash and not m.content_hash.startswith("phash:"):
+            if m.resolution != "trashed" and m.content_hash and not m.content_hash.startswith(_NOT_BYTE_HASHES):
                 by_hash.setdefault(m.content_hash, []).append(m)
         for same in by_hash.values():
             if len(same) < 2:

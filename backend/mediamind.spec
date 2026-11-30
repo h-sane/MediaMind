@@ -15,7 +15,7 @@
 
 import sys
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 block_cipher = None
 
@@ -87,11 +87,13 @@ hiddenimports = [
     "mediamind.providers.opencv_provider",
 ]
 hiddenimports += collect_submodules("mediamind")
+# PyAV (video fingerprints): its Cython modules and the FFmpeg DLLs it ships.
+hiddenimports += collect_submodules("av")
 
 a = Analysis(
     ["src/mediamind/__main__.py"],
     pathex=["src"],
-    binaries=[],
+    binaries=collect_dynamic_libs("av"),
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

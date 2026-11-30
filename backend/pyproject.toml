@@ -23,6 +23,8 @@ dependencies = [
     # send2trash's modern Windows backend refuses to delete what it cannot recycle;
     # without pywin32 its fallback deletes files too big for the Recycle Bin for good.
     "pywin32>=306; sys_platform == 'win32'",
+    # In-process video decoding (bundles the FFmpeg libraries) for video fingerprints.
+    "av>=18",
 ]
 
 [project.optional-dependencies]

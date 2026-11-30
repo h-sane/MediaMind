@@ -31,7 +31,8 @@ deleted without your explicit confirmation.
 
 ## Version 1 features
 
-1. **Duplicate detection** — exact + near duplicates, resolved in a few clicks.
+1. **Duplicate detection** — exact copies, plus look-alike photos and videos
+   (resized, re-encoded, lower quality), resolved in a few clicks.
 2. **Face recognition (Beta)** — zero-training person clustering across
    photos, GIFs, *and videos*, with configurable model providers.
 3. **Review before saving** — media with several people gets one final home

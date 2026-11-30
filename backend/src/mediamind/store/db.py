@@ -20,7 +20,7 @@ from typing import Callable
 from mediamind.config import LIBRARY_DATA_DIRNAME, library_index_db_path
 from mediamind.core.reachability import is_root_reachable
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 # Two connections racing to create/migrate the SAME brand-new database file
 # (e.g. the always-on ingest worker and an HTTP request, opening within
@@ -448,6 +448,21 @@ CREATE TABLE IF NOT EXISTS no_face_kept (
     conn.commit()
 
 
+def _v17_migration(conn: sqlite3.Connection) -> None:
+    """Schema v17: cached video fingerprints for finding the same video in another
+    encoding (core/video_signature.py). Its own table, not a `files` column: many
+    readers treat a `files` row as "this file was indexed", which a fingerprint is not."""
+    conn.executescript("""
+CREATE TABLE IF NOT EXISTS video_signatures (
+    path TEXT PRIMARY KEY,           -- library-relative
+    size INTEGER NOT NULL,
+    mtime REAL NOT NULL,
+    signature TEXT NOT NULL
+);
+""")
+    conn.commit()
+
+
 # v2 is a string; v3+ are callables (ALTER TABLE requires special handling).
 _MIGRATIONS: list[tuple[int, str | Callable[[sqlite3.Connection], None]]] = [
     (2, _V2_ADDITIONS),
@@ -465,6 +480,7 @@ _MIGRATIONS: list[tuple[int, str | Callable[[sqlite3.Connection], None]]] = [
     (14, _v14_migration),
     (15, _v15_migration),
     (16, _v16_migration),
+    (17, _v17_migration),
 ]
 
 

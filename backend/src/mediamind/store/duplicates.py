@@ -88,6 +88,27 @@ def persist_scan(
     conn.commit()
 
 
+def cached_video_signature(conn: sqlite3.Connection, rel: str, size: int, mtime: float) -> str | None:
+    """The stored fingerprint text, only if the file is unchanged since it was taken."""
+    row = conn.execute(
+        "SELECT size, mtime, signature FROM video_signatures WHERE path = ?", (rel,)
+    ).fetchone()
+    if row is not None and row["size"] == size and row["mtime"] == mtime:
+        return row["signature"]
+    return None
+
+
+def store_video_signatures(conn: sqlite3.Connection, rows: list[tuple[str, int, float, str]]) -> None:
+    """rows: (library-relative path, size, mtime, fingerprint text)."""
+    conn.executemany(
+        "INSERT INTO video_signatures (path, size, mtime, signature) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, "
+        "signature = excluded.signature",
+        rows,
+    )
+    conn.commit()
+
+
 def load_scan(conn: sqlite3.Connection) -> StoredScan | None:
     """Return the most recent dedupe scan with all groups and members, or None."""
     row = conn.execute(

@@ -210,8 +210,13 @@ There are two kinds, on two tabs:
 
 - **Exact** copies are identical byte for byte. Keeping any one loses
   nothing.
-- **Look alike** copies show the same picture at a different size or
-  quality. Keep the best one.
+- **Look alike** copies show the same picture or video at a different size
+  or quality: a resized photo, a video forwarded through a chat app that
+  shrank it. Keep the best one; the suggested keeper is the one with the most
+  pixels. Videos count as look-alikes when they are the same length and the
+  frames at their start, middle and near their end match. The first check of
+  a folder with many videos takes a few minutes for this; later checks reuse
+  what it learned and only look at new or changed videos.
 
 For each set, click the copy to keep, or press its number. Then:
 
@@ -430,8 +435,8 @@ page does the same with pictures in front of you):
 2. Only byte-identical copies move. For each set of identical files the best
    one stays: one you marked **Keep** in the app, otherwise the largest
    picture, then the one in a named folder rather than "New folder" or
-   "Unknown", then the oldest. Pictures that merely look alike are never
-   moved.
+   "Unknown", then the oldest. Pictures and videos that merely look alike
+   are never moved.
 3. The copies move into `.mediamind\duplicates\<date and time>\` inside the
    folder, keeping their folder layout. On the same drive this is instant and
    has no size limit, and later scans skip that folder. Look through it, then

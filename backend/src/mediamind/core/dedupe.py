@@ -26,7 +26,9 @@ from typing import Callable
 from mediamind.core.concurrency import TIMED_OUT, hash_timeout_for, run_with_timeout
 from mediamind.core.hashing import hash_bytes, hash_file
 from mediamind.core.ingest import _hex_to_imagehash, lookup_file_cache, store_file_cache
-from mediamind.core.scanner import KIND_IMAGE, ScannedFile
+from mediamind.core import video_signature
+from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile
+from mediamind.store.duplicates import cached_video_signature, store_video_signatures
 
 logger = logging.getLogger("mediamind.dedupe")
 
@@ -372,6 +374,21 @@ def find_duplicates(
                 uf.union(i, j)
 
     logger.info("dedupe: compared %d pictures for look-alikes in %.1fs", len(hashed), time.monotonic() - stage)
+
+    # Videos: the same video in another encoding has other bytes; match by fingerprint.
+    vsigs = _video_signatures(entries, conn if caching else None, library_root, progress, should_cancel, limiter)
+    if should_cancel is not None and should_cancel():
+        return []
+    stage = time.monotonic()
+    vidx = list(vsigs)
+    for a, b in video_signature.matching_pairs([vsigs[i] for i in vidx]):
+        i, j = vidx[a], vidx[b]
+        if entries[i].content_hash != entries[j].content_hash:
+            near_edge[i] = near_edge[j] = True
+        uf.union(i, j)
+    for i, sig in vsigs.items():
+        entries[i].width, entries[i].height = sig.width, sig.height
+    logger.info("dedupe: compared %d videos for look-alikes in %.1fs", len(vsigs), time.monotonic() - stage)
     stage = time.monotonic()
     clusters: dict[int, list[int]] = {}
     for i in range(len(entries)):
@@ -388,7 +405,13 @@ def find_duplicates(
                 # perceptual-hash edge (its by_hash bucket has size 1), so it
                 # is guaranteed to have a real phash here.
                 phash = phashes[i]
-                e.identity = f"phash:{phash}" if phash is not None else e.content_hash
+                if phash is not None:
+                    e.identity = f"phash:{phash}"
+                elif i in vsigs:
+                    e.identity = "vhash:" + hashlib.blake2b(
+                        video_signature.encode(vsigs[i]).encode(), digest_size=16).hexdigest()
+                else:
+                    e.identity = e.content_hash
             else:
                 e.identity = e.content_hash
         group_files = [entries[i] for i in idxs]
@@ -406,3 +429,76 @@ def find_duplicates(
     groups.sort(key=lambda g: str(g.files[0].path))
     logger.info("dedupe: built %d groups in %.1fs", len(groups), time.monotonic() - stage)
     return groups
+
+
+_VIDEO_SIGNATURE_TIMEOUT_SECONDS = 30.0  # a fingerprint reads three short slices, whatever the file size
+
+
+def _video_signatures(
+    entries: list[DuplicateFile],
+    conn: sqlite3.Connection | None,
+    library_root: Path | None,
+    progress: Callable[[int, int], None] | None,
+    should_cancel: Callable[[], bool] | None,
+    limiter: threading.Semaphore,
+) -> dict[int, "video_signature.VideoSignature"]:
+    """Fingerprint of every readable video in `entries`, by index. Cached in the library DB
+    (lookups and writes on this thread only, like the hash cache above)."""
+    started = time.monotonic()
+    videos = [i for i, e in enumerate(entries) if e.kind == KIND_VIDEO]
+    rel = {i: entries[i].path.relative_to(library_root).as_posix() for i in videos} if conn is not None else {}
+    found: dict[int, video_signature.VideoSignature] = {}
+    todo: list[int] = []
+    unreadable = 0
+    for i in videos:
+        text = cached_video_signature(conn, rel[i], entries[i].size, entries[i].mtime) if conn is not None else None
+        if text is None:
+            todo.append(i)
+            continue
+        try:
+            sig = video_signature.decode(text)
+        except (ValueError, IndexError):
+            todo.append(i)  # from another version: take it again
+            continue
+        if sig is None:
+            unreadable += 1
+        else:
+            found[i] = sig
+    cached = len(videos) - len(todo)
+
+    def _one(i: int):
+        path = entries[i].path
+        try:
+            outcome = run_with_timeout(lambda: video_signature.compute(path), _VIDEO_SIGNATURE_TIMEOUT_SECONDS, limiter)
+        except Exception as exc:
+            return None, f"{type(exc).__name__}: {exc}"
+        if outcome is TIMED_OUT:
+            return None, f"timed out after {_VIDEO_SIGNATURE_TIMEOUT_SECONDS:.0f}s"
+        return outcome, ""
+
+    to_store: list[tuple[str, int, float, str]] = []
+    with ThreadPoolExecutor(max_workers=_HASH_WORKERS) as pool:
+        futures = {pool.submit(_one, i): i for i in todo}
+        for done, fut in enumerate(as_completed(futures), 1):
+            i = futures[fut]
+            sig, reason = fut.result()
+            if sig is None:
+                unreadable += 1
+                logger.warning("dedupe: cannot fingerprint video %s - %s", entries[i].path, reason)
+            else:
+                found[i] = sig
+            if conn is not None and not reason.startswith("timed out"):
+                to_store.append((rel[i], entries[i].size, entries[i].mtime, video_signature.encode(sig)))
+            if progress is not None:
+                progress(done, len(todo))
+            if should_cancel is not None and should_cancel():
+                for pending in futures:
+                    pending.cancel()
+                break
+    if conn is not None and to_store:
+        store_video_signatures(conn, to_store)
+    logger.info(
+        "dedupe: video fingerprints for %d videos in %.1fs (%d from cache, %d taken now, %d unreadable)",
+        len(videos), time.monotonic() - started, cached, len(todo), unreadable,
+    )
+    return found

@@ -123,8 +123,11 @@ Requirements:
 - **F1.1** User selects a library (or subfolder) and starts a duplicate scan.
 - **F1.2** Detection covers **exact duplicates** (byte-identical, via content
   hash) and **near duplicates** (same image re-encoded/resized, via perceptual
-  hash). Near-duplicate matching applies to images; videos are matched
-  byte-exact in V1.
+  hash). Videos get near-duplicate matching too (re-encoded, resized, lower
+  quality): same duration plus matching perceptual hashes of the frames at
+  0%, 50% and 90% (`core/video_signature.py`, decided and measured in the
+  s118 handoff). Near matches are always for review, never removed
+  automatically.
 - **F1.3** Results are presented as **duplicate groups** with thumbnails,
   file paths, sizes, dimensions, and modified dates side by side.
 - **F1.4** The review UI is extremely simple: per group, the "best" copy
