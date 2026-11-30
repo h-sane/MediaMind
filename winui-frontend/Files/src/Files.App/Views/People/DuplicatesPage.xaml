@@ -351,6 +351,13 @@
 											Glyph="&#xE8C8;"
 											Opacity="0.3" />
 										<Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="Uniform" />
+										<!--  A GIF animates here, from the file, over the still frame  -->
+										<Grid
+											x:Name="CopyGifLayer"
+											Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+											Visibility="Collapsed">
+											<Image x:Name="CopyGif" Stretch="Uniform" />
+										</Grid>
 										<!--  Videos play here, looping and muted; the one under the pointer has sound  -->
 										<MediaPlayerElement
 											x:Name="CopyPlayer"
@@ -462,6 +469,65 @@
 
 				<!--  Answers stay pinned below the copies  -->
 				<StackPanel Grid.Row="2" Spacing="8">
+					<!--  One playback bar for every video copy in the set. The row is kept for sets without
+					      videos too, so the answers below never move when you go from one set to the next.  -->
+					<Grid Height="40">
+						<Grid
+							x:Name="PlaybackBar"
+							ColumnSpacing="12"
+							Visibility="Collapsed">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="*" />
+								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="Auto" />
+							</Grid.ColumnDefinitions>
+							<Button
+								x:Name="PlayAllButton"
+								Width="40"
+								Height="36"
+								Padding="0"
+								AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_DupPauseAll}"
+								Click="PlayAll_Click">
+								<FontIcon x:Name="PlayAllIcon" FontSize="14" Glyph="&#xE769;" />
+							</Button>
+							<TextBlock
+								x:Name="PlaybackPosition"
+								Grid.Column="1"
+								MinWidth="44"
+								VerticalAlignment="Center"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="0:00" />
+							<Slider
+								x:Name="PlaybackSlider"
+								Grid.Column="2"
+								VerticalAlignment="Center"
+								AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_DupTimeline}"
+								IsThumbToolTipEnabled="False"
+								Maximum="1"
+								Minimum="0"
+								StepFrequency="0.1"
+								ValueChanged="PlaybackSlider_ValueChanged" />
+							<TextBlock
+								x:Name="PlaybackLength"
+								Grid.Column="3"
+								MinWidth="44"
+								VerticalAlignment="Center"
+								Opacity="0.7"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="0:00" />
+							<ToggleButton
+								x:Name="MuteAllButton"
+								Grid.Column="4"
+								Click="MuteAll_Click">
+								<StackPanel Orientation="Horizontal" Spacing="8">
+									<FontIcon FontSize="14" Glyph="&#xE74F;" />
+									<TextBlock Text="{helpers:ResourceString Name=MediaMind_DupMuteAll}" />
+								</StackPanel>
+							</ToggleButton>
+						</Grid>
+					</Grid>
 					<toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
 						<Button
 							x:Name="KeepButton"
@@ -510,6 +576,16 @@
 							<StackPanel Orientation="Horizontal" Spacing="8">
 								<FontIcon FontSize="14" Glyph="&#xE711;" />
 								<TextBlock Text="{helpers:ResourceString Name=MediaMind_DupNotDuplicates}" />
+							</StackPanel>
+						</Button>
+						<Button
+							x:Name="DeleteAllButton"
+							Click="DeleteAllButton_Click"
+							IsEnabled="{x:Bind ViewModel.CanDecide, Mode=OneWay}"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_DupDeleteAllTip}">
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<FontIcon FontSize="14" Glyph="&#xE74D;" />
+								<TextBlock Text="{helpers:ResourceString Name=MediaMind_DupDeleteAll}" />
 							</StackPanel>
 						</Button>
 						<Button

@@ -203,11 +203,15 @@ namespace Files.App.Views.People
 			{
 				case VirtualKey.K when ViewModel.CanDecide:
 					e.Handled = true;
-					await KeepAsync();
+					await RemoveAsync(deleteAll: false);
 					break;
 				case VirtualKey.N when ViewModel.CanDecide:
 					e.Handled = true;
 					await ViewModel.NotDuplicatesAsync();
+					break;
+				case VirtualKey.D when ViewModel.CanDecide:
+					e.Handled = true;
+					await RemoveAsync(deleteAll: true);
 					break;
 				case VirtualKey.S:
 					e.Handled = true;
@@ -229,7 +233,13 @@ namespace Files.App.Views.People
 
 		private async void KeepButton_Click(object sender, RoutedEventArgs e)
 		{
-			await KeepAsync();
+			await RemoveAsync(deleteAll: false);
+			FocusList();
+		}
+
+		private async void DeleteAllButton_Click(object sender, RoutedEventArgs e)
+		{
+			await RemoveAsync(deleteAll: true);
 			FocusList();
 		}
 
@@ -245,7 +255,7 @@ namespace Files.App.Views.People
 			FocusList();
 		}
 
-		private Task KeepAsync()
+		private Task RemoveAsync(bool deleteAll)
 			=> ViewModel.KeepChosenAsync(async (paths, toBin) =>
 			{
 				var ok = await Utils.MediaMind.DeleteConfirmation.ConfirmAsync(XamlRoot, paths, toBin, DeleteWithoutAskingKey);
@@ -253,7 +263,7 @@ namespace Files.App.Views.People
 				if (ok)
 					StopPlayers();
 				return ok;
-			});
+			}, deleteAll);
 
 		private void UpdateAskAgainLink()
 		{
@@ -314,6 +324,11 @@ namespace Files.App.Views.People
 
 		private void StartPlayer(UIElement card)
 		{
+			if (MemberOf(card) is { IsGif: true } gif)
+			{
+				StartGif(card, gif);
+				return;
+			}
 			if (MemberOf(card) is not { IsVideo: true } member
 				|| card.FindDescendant("CopyPlayer") is not MediaPlayerElement element)
 				return;
@@ -335,11 +350,14 @@ namespace Files.App.Views.People
 					Ioc.Default.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App>>()
 						.LogWarning("Duplicates: a video copy can't play here ({Error}); showing its still frame", args.Error);
 				});
+				player.MediaOpened += (_, _) => DispatcherQueue.TryEnqueue(RestartAllFromTop);
+				player.IsMuted = true;
 				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(member.AbsPath));
 				element.SetMediaPlayer(player);
 				Utils.MediaMind.OnScreenPlayback.Watch(element, player);
 				element.Visibility = Visibility.Visible;
 				players[card] = (player, member.AbsPath);
+				UpdatePlaybackBar();
 			}
 			catch (Exception)
 			{
@@ -359,8 +377,10 @@ namespace Files.App.Views.People
 
 		private void StopPlayer(UIElement card)
 		{
+			StopGif(card);
 			if (!players.Remove(card, out var entry))
 				return;
+			UpdatePlaybackBar();
 			var player = entry.Player;
 			if (card.FindDescendant("CopyPlayer") is MediaPlayerElement element)
 			{
@@ -375,7 +395,7 @@ namespace Files.App.Views.People
 		// Before files are removed: a file that is playing can't be deleted.
 		private void StopPlayers()
 		{
-			foreach (var card in players.Keys.ToList())
+			foreach (var card in players.Keys.Concat(gifs.Keys).Distinct().ToList())
 				StopPlayer(card);
 		}
 
@@ -384,7 +404,7 @@ namespace Files.App.Views.People
 
 		private void Copy_PointerEntered(object sender, PointerRoutedEventArgs e)
 		{
-			if (sender is UIElement card && players.TryGetValue(card, out var entry))
+			if (!muteAll && sender is UIElement card && players.TryGetValue(card, out var entry))
 				entry.Player.IsMuted = false;
 		}
 

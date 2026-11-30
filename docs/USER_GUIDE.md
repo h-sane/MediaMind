@@ -218,11 +218,24 @@ There are two kinds, on two tabs:
   a folder with many videos takes a few minutes for this; later checks reuse
   what it learned and only look at new or changed videos.
 
+Videos play on their cards, muted, and the copy under the pointer has sound.
+GIFs animate on their cards. When a set opens, all its videos and GIFs start
+from the beginning together. A set with videos has one playback bar under the
+copies: play or pause them all, see how long they are, and click or drag
+anywhere on the bar to send every copy to that moment, which is the quickest
+way to check that two videos really are the same at the start, middle and
+end. **Mute all** keeps every copy silent, even under the pointer.
+
+Removing asks once. Tick "Don't ask again" and neither **Keep** nor
+**Delete all** asks after that; **Ask before deleting again** under the
+buttons turns the question back on.
+
 For each set, click the copy to keep, or press its number. Then:
 
 | Key | Action |
 |---|---|
 | `K` | Keep the chosen copy and remove the others |
+| `D` | Delete all: remove every copy in the set, the chosen one too |
 | `N` | Not duplicates. The set is not shown again unless a file changes |
 | `S` | Skip |
 | `F` | View the copy full screen (Left and Right show the other copies) |
@@ -444,7 +457,14 @@ page does the same with pictures in front of you):
 4. A file, or the copy being kept, that changed after the scan is skipped and
    listed in the manifest. Scan again to include it.
 
-To put everything back, run the `undo` line that `apply` prints, for example
+**Deleting a whole set from the terminal**, like **Delete all** in the app:
+`mediamind dupes groups "D:\Photos"` lists the sets of the last scan with
+their numbers (`--json` adds every file), and
+`mediamind dupes delete "D:\Photos" --group 12` shows what would move;
+add `--yes` to move every copy of set 12, the suggested keeper too, into the
+same quarantine folder. Repeat `--group` for more sets.
+
+To put everything back, run the `undo` line that `apply` or `delete` prints, for example
 `mediamind dupes undo "D:\Photos\.mediamind\duplicates\20261129-185328\manifest.csv" --yes`,
 then scan again so the app lists them.
 

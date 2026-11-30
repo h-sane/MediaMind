@@ -656,16 +656,16 @@ namespace Files.App.ViewModels.People
 		// against its own list, so two overlapping batches would refuse each other.
 		private readonly SemaphoreSlim removals = new(1, 1);
 
-		// Keep the chosen copy of each selected set and remove the others. `confirm` shows the
-		// delete confirmation (once for the whole batch). The sets leave the list at once and the
-		// next one shows; the removal finishes in the background, and sets whose files are still
-		// there afterwards come back with the reason.
-		public async Task KeepChosenAsync(Func<IReadOnlyList<string>, bool, Task<bool>> confirm)
+		// Keep the chosen copy of each selected set and remove the others; with `deleteAll`, remove
+		// every copy, the chosen one too. `confirm` shows the delete confirmation (once for the whole
+		// batch). The sets leave the list at once and the next one shows; the removal finishes in the
+		// background, and sets whose files are still there afterwards come back with the reason.
+		public async Task KeepChosenAsync(Func<IReadOnlyList<string>, bool, Task<bool>> confirm, bool deleteAll = false)
 		{
 			var targets = Targets();
 			if (targets.Count == 0 || !CanDecide)
 				return;
-			var remove = targets.SelectMany(g => g.Members.Where(m => !m.IsKeeper)).ToList();
+			var remove = targets.SelectMany(g => g.Members.Where(m => deleteAll || !m.IsKeeper)).ToList();
 			if (!await confirm(remove.Select(m => m.AbsPath).ToList(), recycleBin))
 				return;
 
@@ -675,7 +675,7 @@ namespace Files.App.ViewModels.People
 			{
 				var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
 				await api.Duplicates.ResolveAsync(LibraryId, targets
-					.SelectMany(g => g.Members.Select(m => new DuplicateResolution(m.File.Id, m.IsKeeper ? "keep" : "trash")))
+					.SelectMany(g => g.Members.Select(m => new DuplicateResolution(m.File.Id, m.IsKeeper && !deleteAll ? "keep" : "trash")))
 					.ToList());
 				// A job, so the strip at the bottom counts the removals ("Deleting 40 of 312")
 				// instead of a long silent call.
@@ -700,7 +700,7 @@ namespace Files.App.ViewModels.People
 			}
 			catch (Exception ex)
 			{
-				var failed = targets.Where(g => g.Members.Any(m => !m.IsKeeper && SystemIO.File.Exists(m.AbsPath))).ToList();
+				var failed = targets.Where(g => g.Members.Any(m => (deleteAll || !m.IsKeeper) && SystemIO.File.Exists(m.AbsPath))).ToList();
 				if (failed.Count > 0)
 				{
 					PutBack(failed, positions);

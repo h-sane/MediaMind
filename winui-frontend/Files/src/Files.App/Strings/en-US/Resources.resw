@@ -5675,11 +5675,29 @@
   <data name="MediaMind_DupNotDuplicatesTip" xml:space="preserve">
     <value>These are different files. They won't be shown again unless one of them changes.</value>
   </data>
+  <data name="MediaMind_DupDeleteAll" xml:space="preserve">
+    <value>Delete all (D)</value>
+  </data>
+  <data name="MediaMind_DupDeleteAllTip" xml:space="preserve">
+    <value>Remove every copy in this set, the chosen one too</value>
+  </data>
+  <data name="MediaMind_DupPlayAll" xml:space="preserve">
+    <value>Play all</value>
+  </data>
+  <data name="MediaMind_DupPauseAll" xml:space="preserve">
+    <value>Pause all</value>
+  </data>
+  <data name="MediaMind_DupMuteAll" xml:space="preserve">
+    <value>Mute all</value>
+  </data>
+  <data name="MediaMind_DupTimeline" xml:space="preserve">
+    <value>Position in the videos</value>
+  </data>
   <data name="MediaMind_DupNotDuplicates" xml:space="preserve">
     <value>Not duplicates (N)</value>
   </data>
   <data name="MediaMind_DupKeysHint" xml:space="preserve">
-    <value>Click a copy or press its number to keep it. K keeps it and removes the others, N not duplicates, S skip. Ctrl+A or Select all picks every set, and the suggested copy of each is kept. Double-click a copy to open it.</value>
+    <value>Click a copy or press its number to keep it. K keeps it and removes the others, D deletes every copy, N not duplicates, S skip. Ctrl+A or Select all picks every set, and the suggested copy of each is kept. Double-click a copy to open it.</value>
   </data>
   <data name="MediaMind_DupCommand" xml:space="preserve">
     <value>Duplicates</value>

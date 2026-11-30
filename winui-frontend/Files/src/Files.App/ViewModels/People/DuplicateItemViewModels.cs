@@ -86,6 +86,8 @@ namespace Files.App.ViewModels.People
 
 		public bool IsVideo => File.Kind == "video";
 
+		public bool IsGif => File.Kind == "gif";
+
 		public Visibility VideoBadgeVisibility => IsVideo ? Visibility.Visible : Visibility.Collapsed;
 
 		private bool isKeeper;
