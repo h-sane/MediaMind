@@ -100,18 +100,20 @@ python -m pytest -m "not integration and not real_media"   # model-free, fast
 ```
 
 **Command line (for people and AI agents):** installing the engine also
-installs a `mediamind` command. Every step prints a short summary (`--json`
-for one JSON object), and nothing changes without `--yes`.
+installs a `mediamind` command. It runs the same engine and store as the app,
+so a scan started here is reviewed in the app's Duplicates page. Every step
+prints a short summary (`--json` for one JSON object), logs to `cli.log`, and
+nothing moves without `--yes`.
 
 ```bash
-mediamind dupes scan "D:\Photos" --plan dupes.json   # read-only: find duplicates
-mediamind dupes apply dupes.json                     # dry run: what would move
-mediamind dupes apply dupes.json --yes               # move exact copies to quarantine
+mediamind dupes scan  "D:\Photos"          # find duplicates; review them in the app
+mediamind dupes apply "D:\Photos"          # dry run: exact copies that would move
+mediamind dupes apply "D:\Photos" --yes    # move exact copies to quarantine
 mediamind dupes undo  "<manifest.csv from apply>" --yes
 ```
 
 Only byte-identical copies are moved, into `.mediamind\duplicates\<date>\`
-inside the scanned folder. Delete that folder yourself once you are happy.
+inside the folder. Delete that folder yourself once you are happy.
 See the [User Guide](docs/USER_GUIDE.md#the-command-line).
 
 ## Releases

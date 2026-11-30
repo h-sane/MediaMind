@@ -1,18 +1,22 @@
 """MediaMind on the command line, for people and for AI agents.
 
-    mediamind dupes scan  <folder> --plan plan.json   read-only: find duplicates, write a plan
-    mediamind dupes apply plan.json [--yes]           move exact copies into quarantine
-    mediamind dupes undo  <manifest.csv> [--yes]      put quarantined files back
+    mediamind dupes scan  <folder>              find duplicates; results show in the app
+    mediamind dupes apply <folder> [--yes]      move exact copies into quarantine
+    mediamind dupes undo  <manifest.csv> [--yes]
 
-Every command prints a short summary (counts and sizes, no file names) and
-`--json` prints it as one JSON object instead. Progress goes to stderr.
-Exit codes: 0 done, 1 finished with errors, 2 bad input.
+The CLI and the app share one engine and one store: `scan` registers the
+folder the way the app's Check button does and runs the app's own duplicate
+scan, so the results open in the app's Duplicates page for visual review.
 
-Only byte-identical copies are ever removed, and "removed" means moved into
-`<folder>/.mediamind/duplicates/<stamp>/` on the same drive: instant, out of
-every later scan, and undoable. Look-alike pictures (near duplicates) are
-listed in the plan for review and never touched. The Recycle Bin is not used
-because Windows silently deletes files too big for it.
+Every command prints a short summary (counts and sizes, no file names);
+`--json` prints it as one JSON object. Everything is logged to `cli.log` in
+the app's logs folder and to stderr. Exit codes: 0 done, 1 finished with
+errors, 2 bad input.
+
+`apply` moves only byte-identical copies (never look-alikes, never a file
+marked Keep in the app) into `<folder>/.mediamind/duplicates/<stamp>/` on the
+same drive: instant, with no size limit (unlike the Recycle Bin), out of
+every later scan, and undoable.
 """
 
 from __future__ import annotations
@@ -20,31 +24,24 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import logging
 import os
 import sys
+import threading
 import time
+import uuid
 from pathlib import Path
 
-from mediamind.config import LIBRARY_DATA_DIRNAME
-from mediamind.core.dedupe import DuplicateGroup, find_duplicates, keeper_key
+from mediamind.config import LIBRARY_DATA_DIRNAME, logs_dir
+from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, DuplicateFile, keeper_key
+from mediamind.core.jobs import Job, JobContext
+from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.safety import FileOp, ManifestEntry, _write_manifest, execute
-from mediamind.core.scanner import scan_folder
+from mediamind.logging_setup import configure_logging
+from mediamind.store.db import open_library_db
+from mediamind.store.duplicates import StoredMember, StoredScan, load_scan, mark_members_trashed
 
-PLAN_VERSION = 1
-
-
-def _progress(label: str):
-    last = [0.0]
-
-    def report(done: int, total: int | None = None) -> None:
-        now = time.monotonic()
-        if now - last[0] < 1 and done != total:
-            return
-        last[0] = now
-        text = f"{done:,}/{total:,}" if total else f"{done:,}"
-        print(f"\r{label}: {text}   ", end="", file=sys.stderr, flush=True)
-
-    return report
+logger = logging.getLogger("mediamind.cli")
 
 
 def _gb(n: int) -> str:
@@ -52,127 +49,131 @@ def _gb(n: int) -> str:
 
 
 def _emit(summary: dict, as_json: bool) -> None:
-    print(file=sys.stderr)
-    if as_json:
-        print(json.dumps(summary))
-    else:
-        for k, v in summary.items():
-            print(f"{k}: {v}")
+    logger.info("Result: %s", summary)
+    print(json.dumps(summary) if as_json else "\n".join(f"{k}: {v}" for k, v in summary.items()))
 
 
-def plan_groups(groups: list[DuplicateGroup]) -> list[dict]:
-    """Plan rows per group. Within a group, files with the same content hash are
-    byte-identical: the best of them stays and the rest are marked for removal.
-    Files that only look alike are never marked."""
+def removals(scan: StoredScan, root: Path) -> list[tuple[StoredMember, StoredMember, int]]:
+    """(copy to remove, kept copy, group id) for every file byte-identical to a file that stays.
+    Look-alikes (identity "phash:...") are never listed; a file marked Keep in the app stays."""
     out = []
-    for g in groups:
-        remove_of: dict[Path, Path] = {}
-        by_hash: dict[str, list] = {}
-        for f in g.files:
-            if not f.content_hash.startswith("\x00"):
-                by_hash.setdefault(f.content_hash, []).append(f)
+    for g in scan.groups:
+        by_hash: dict[str, list[StoredMember]] = {}
+        for m in g.files:
+            if m.resolution != "trashed" and m.content_hash and not m.content_hash.startswith("phash:"):
+                by_hash.setdefault(m.content_hash, []).append(m)
         for same in by_hash.values():
-            keep = max(same, key=keeper_key)
-            for f in same:
-                if f is not keep:
-                    remove_of[f.path] = keep.path
-        out.append({
-            "match": g.match,
-            "files": [
-                {
-                    "path": str(f.path), "size": f.size, "mtime": f.mtime,
-                    "keeper": f.is_best,
-                    "remove_as_copy_of": str(remove_of[f.path]) if f.path in remove_of else None,
-                }
-                for f in g.files
-            ],
-        })
+            if len(same) < 2:
+                continue
+            marked = [m for m in same if m.resolution == "keep"]
+            keep = marked[0] if marked else max(same, key=lambda m: keeper_key(DuplicateFile(
+                path=root / m.path, size=m.size, mtime=m.mtime, kind=m.kind,
+                content_hash=m.content_hash, width=m.width, height=m.height)))
+            out += [(m, keep, g.id) for m in same if m is not keep and m.resolution != "keep"]
     return out
 
 
-def cmd_scan(args) -> int:
-    root = Path(args.folder).resolve()
-    if not root.is_dir():
-        print(f"not a folder: {root}", file=sys.stderr)
-        return 2
-    files = list(scan_folder(root, on_walk=_progress("listing"), on_stat=_progress("reading sizes")))
-    print(file=sys.stderr)
-    groups = find_duplicates(files, progress=_progress("fingerprinting"))
-    rows = plan_groups(groups)
-    removable = [f for g in rows for f in g["files"] if f["remove_as_copy_of"]]
-    summary = {
-        "folder_files": len(files),
-        "media_files": sum(1 for f in files if f.is_media),
-        "duplicate_groups": len(rows),
-        "exact_copies_to_remove": len(removable),
-        "space_freed": _gb(sum(f["size"] for f in removable)),
-        "lookalike_groups_to_review": sum(1 for g in rows if g["match"] == "near"),
-        "plan": str(Path(args.plan).resolve()),
+def _library_root(folder: str, register: bool) -> Path | None:
+    registry = LibraryRegistry()
+    path = Path(folder)
+    lib = registry.add(path) if register else registry.find(path.resolve())
+    return Path(lib.path) if lib else None
+
+
+def _load(root: Path) -> StoredScan | None:
+    conn = open_library_db(root)
+    try:
+        return load_scan(conn)
+    finally:
+        conn.close()
+
+
+def _summary(scan: StoredScan, root: Path) -> dict:
+    remove = removals(scan, root)
+    return {
+        "folder": str(root),
+        "duplicate_groups": len(scan.groups),
+        "exact_copies_to_remove": len(remove),
+        "space_freed": _gb(sum(m.size for m, _, _ in remove)),
+        "lookalike_groups_to_review": sum(1 for g in scan.groups if g.match == "near"),
+        "review": "open this folder in MediaMind and choose Duplicates",
     }
-    plan = {"version": PLAN_VERSION, "root": str(root), "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "summary": summary, "groups": rows}
-    Path(args.plan).write_text(json.dumps(plan, indent=1), encoding="utf-8")
-    _emit(summary, args.json)
+
+
+def cmd_scan(args) -> int:
+    from mediamind.api.routes.scans import _make_dedupe_runner
+
+    try:
+        root = _library_root(args.folder, register=True)
+    except NotADirectoryError as exc:
+        logger.error("Not a folder: %s", exc)
+        return 2
+    job = Job(id=f"cli-{uuid.uuid4().hex[:8]}", library_id="", type="dedupe", state="running", triggered_by="cli")
+    logger.info("Job %s started (dedupe scan from the command line)", job.id)
+    started = time.monotonic()
+    result = _make_dedupe_runner(root, DEFAULT_NEAR_THRESHOLD)(JobContext(job, threading.Event(), None, None))
+    logger.info("Job %s finished in %.1fs: %s", job.id, time.monotonic() - started, result)
+    _emit(_summary(_load(root), root), args.json)
     return 0
 
 
-def _unchanged(path: str, size: int, mtime: float) -> bool:
+def _unchanged(root: Path, m: StoredMember) -> bool:
     try:
-        st = Path(path).stat()
+        st = (root / m.path).stat()
     except OSError:
         return False
-    return st.st_size == size and st.st_mtime == mtime
+    return st.st_size == m.size and st.st_mtime == m.mtime
 
 
 def cmd_apply(args) -> int:
-    try:
-        plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
-        assert plan["version"] == PLAN_VERSION
-    except (OSError, ValueError, KeyError, AssertionError):
-        print(f"not a MediaMind duplicate plan: {args.plan}", file=sys.stderr)
+    root = _library_root(args.folder, register=False)
+    scan = _load(root) if root else None
+    if scan is None:
+        logger.error("No duplicate scan for %s; run: mediamind dupes scan", args.folder)
         return 2
-    root = Path(plan["root"])
     quarantine = root / LIBRARY_DATA_DIRNAME / "duplicates" / time.strftime("%Y%m%d-%H%M%S")
 
     ops: list[FileOp] = []
+    member_of: dict[str, int] = {}
     skipped: list[ManifestEntry] = []
-    size_of: dict[str, int] = {}
-    for g in plan["groups"]:
-        info = {f["path"]: f for f in g["files"]}
-        for f in g["files"]:
-            if not f["remove_as_copy_of"]:
-                continue
-            keep = info[f["remove_as_copy_of"]]
-            reason = ""
-            if not _unchanged(keep["path"], keep["size"], keep["mtime"]):
-                reason = "the copy being kept changed or is gone since the scan"
-            elif not _unchanged(f["path"], f["size"], f["mtime"]):
-                reason = "this file changed or is gone since the scan"
-            elif os.path.samefile(keep["path"], f["path"]):
-                reason = "same file as the copy being kept, reached by a second path"
-            elif not Path(f["path"]).is_relative_to(root):
-                reason = "outside the scanned folder"
-            if reason:
-                skipped.append(ManifestEntry(f["path"], "skipped", "", error=reason))
-                continue
-            rel_parent = Path(f["path"]).parent.relative_to(root)
-            ops.append(FileOp(Path(f["path"]), quarantine / rel_parent))
-            size_of[f["path"]] = f["size"]
+    size = 0
+    for m, keep, _ in removals(scan, root):
+        path, reason = root / m.path, ""
+        if not _unchanged(root, keep):
+            reason = "the copy being kept changed or is gone since the scan"
+        elif not _unchanged(root, m):
+            reason = "this file changed or is gone since the scan"
+        elif os.path.samefile(root / keep.path, path):
+            reason = "same file as the copy being kept, reached by a second path"
+        if reason:
+            skipped.append(ManifestEntry(str(path), "skipped", "", error=reason))
+            continue
+        ops.append(FileOp(path, quarantine / Path(m.path).parent))
+        member_of[str(path)] = m.id
+        size += m.size
 
-    summary = {"to_move": len(ops), "space": _gb(sum(size_of.values())), "skipped_changed": len(skipped)}
+    summary = {"to_move": len(ops), "space": _gb(size), "skipped_changed": len(skipped)}
+    logger.info("Apply plan for %s: %s", root, summary)
     if not args.yes:
         summary["dry_run"] = "nothing changed; add --yes to move these into quarantine"
         _emit(summary, args.json)
         return 0
 
-    report = execute(ops, on_progress=_progress("moving"))
+    report = execute(ops, on_progress=_progress_logger("moving"))
     manifest = quarantine / "manifest.csv"
     _write_manifest(manifest, report.entries + skipped)
-    moved = sum(1 for e in report.entries if e.action == "moved")
+    moved = [e.source for e in report.entries if e.action == "moved"]
+    conn = open_library_db(root)
+    try:
+        mark_members_trashed(conn, [member_of[s] for s in moved])
+    finally:
+        conn.close()
+    for e in report.errors:
+        logger.error("Could not move %s: %s", e.source, e.error)
     summary.update({
-        "moved": moved,
+        "moved": len(moved),
         "errors": len(report.errors),
-        "count_check": "ok" if moved + len(report.errors) == len(ops) else "MISMATCH",
+        "count_check": "ok" if len(moved) + len(report.errors) == len(ops) else "MISMATCH",
         "quarantine": str(quarantine),
         "manifest": str(manifest),
         "undo": f'mediamind dupes undo "{manifest}" --yes',
@@ -187,7 +188,7 @@ def cmd_undo(args) -> int:
         with open(manifest, encoding="utf-8", newline="") as fh:
             rows = [r for r in csv.DictReader(fh) if r["action"] == "moved"]
     except (OSError, KeyError) as exc:
-        print(f"cannot read manifest: {exc}", file=sys.stderr)
+        logger.error("Cannot read manifest %s: %s", manifest, exc)
         return 2
     ops = [FileOp(Path(r["destination"]), Path(r["source"]).parent) for r in rows if Path(r["destination"]).exists()]
     summary = {"to_restore": len(ops), "already_gone_from_quarantine": len(rows) - len(ops)}
@@ -195,10 +196,24 @@ def cmd_undo(args) -> int:
         summary["dry_run"] = "nothing changed; add --yes to restore"
         _emit(summary, args.json)
         return 0
-    report = execute(ops, manifest_path=manifest.with_name("undo-manifest.csv"), on_progress=_progress("restoring"))
-    summary.update({"restored": report.handled, "errors": len(report.errors)})
+    report = execute(ops, manifest_path=manifest.with_name("undo-manifest.csv"), on_progress=_progress_logger("restoring"))
+    for e in report.errors:
+        logger.error("Could not restore %s: %s", e.source, e.error)
+    summary.update({"restored": report.handled, "errors": len(report.errors),
+                    "next": "run dupes scan again so the app lists them"})
     _emit(summary, args.json)
     return 0 if report.ok else 1
+
+
+def _progress_logger(label: str):
+    last = [0.0]
+
+    def report(done: int, total: int) -> None:
+        if time.monotonic() - last[0] >= 10 or done == total:
+            last[0] = time.monotonic()
+            logger.info("%s %d/%d", label, done, total)
+
+    return report
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -206,13 +221,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="area", required=True)
     dupes = sub.add_parser("dupes", help="find and remove exact duplicate media").add_subparsers(dest="cmd", required=True)
 
-    s = dupes.add_parser("scan", help="read-only: find duplicates and write a plan file")
+    s = dupes.add_parser("scan", help="find duplicates (read-only); results show in the app's Duplicates page")
     s.add_argument("folder")
-    s.add_argument("--plan", required=True, help="where to write the plan (JSON)")
     s.set_defaults(func=cmd_scan)
 
-    a = dupes.add_parser("apply", help="move the plan's exact copies into quarantine (dry run without --yes)")
-    a.add_argument("plan")
+    a = dupes.add_parser("apply", help="move the last scan's exact copies into quarantine (dry run without --yes)")
+    a.add_argument("folder")
     a.add_argument("--yes", action="store_true", help="really move the files")
     a.set_defaults(func=cmd_apply)
 
@@ -228,7 +242,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    if not logging.getLogger().handlers:
+        configure_logging(filename="cli.log")
+    logger.info("mediamind %s (log: %s)", " ".join(sys.argv[1:] if argv is None else argv), logs_dir() / "cli.log")
+    try:
+        return args.func(args)
+    except Exception:
+        logger.exception("Command failed")
+        return 1
 
 
 if __name__ == "__main__":

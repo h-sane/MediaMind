@@ -17,6 +17,7 @@ import logging
 import os
 import sqlite3
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,6 +52,10 @@ MAX_LEAKED_STALL_THREADS = 64
 # decode is mostly C), so oversubscribing cores pays off — concurrent reads
 # keep the disk's queue busy instead of serializing one file at a time.
 _HASH_WORKERS = min(8, (os.cpu_count() or 4) * 2)
+
+# A file this big is logged when it is read in full, so a long quiet stretch in a
+# scan's log can be told apart from a hang.
+_LOG_BIG_FILE_BYTES = 512 * 1024 * 1024
 
 
 @dataclass
@@ -242,6 +247,8 @@ def find_duplicates(
             # have copies (below), instead of opening every picture on every rescan.
             phash = _hex_to_imagehash(cached.phash) if cached.phash else None
             return cached.content_hash, 0, 0, phash, None
+        if needs_hash and f.size >= _LOG_BIG_FILE_BYTES:
+            logger.info("dedupe: reading %s in full (%.1f GB) to compare it", f.path, f.size / 1024**3)
         if f.kind == KIND_IMAGE and f.size <= _IN_MEMORY_MAX_BYTES:
             data = f.path.read_bytes()
             content_hash = hash_bytes(data) if needs_hash else None
@@ -288,6 +295,7 @@ def find_duplicates(
     # each file's position in `media` — entries/phashes below must stay
     # index-aligned. None marks a skipped file (timeout or vanished).
     results: list[tuple | None] = [None] * total
+    stage = time.monotonic()
     with ThreadPoolExecutor(max_workers=_HASH_WORKERS) as pool:
         futures = {pool.submit(_task, f, cache_by_index[i]): i for i, f in enumerate(media)}
         done = 0
@@ -304,6 +312,11 @@ def find_duplicates(
                     pending.cancel()
                 return []
 
+    logger.info(
+        "dedupe: fingerprints for %d files in %.1fs (%d from cache, %d needed a full read, %d skipped)",
+        total, time.monotonic() - stage, sum(c is not None for c in cache_by_index),
+        sum(1 for f in media if size_counts[f.size] > 1), sum(r is None for r in results),
+    )
     for i, f in enumerate(media, 1):
         outcome = results[i - 1]
         if outcome is None:
@@ -343,6 +356,7 @@ def find_duplicates(
     # picture is compared with all later ones at once (XOR + popcount in numpy): pair by pair in
     # Python this was ~200M comparisons for a 20,000-picture folder.
     # ponytail: O(n^2) vectorised; a BK-tree if folders reach hundreds of thousands of pictures.
+    stage = time.monotonic()
     hashed = [(i, h) for i, h in enumerate(phashes) if h is not None]
     if len(hashed) > 1:
         import numpy as np
@@ -357,6 +371,8 @@ def find_duplicates(
                     near_edge[i] = near_edge[j] = True
                 uf.union(i, j)
 
+    logger.info("dedupe: compared %d pictures for look-alikes in %.1fs", len(hashed), time.monotonic() - stage)
+    stage = time.monotonic()
     clusters: dict[int, list[int]] = {}
     for i in range(len(entries)):
         clusters.setdefault(uf.find(i), []).append(i)
@@ -388,4 +404,5 @@ def find_duplicates(
         groups.append(DuplicateGroup(files=group_files, match=match))
 
     groups.sort(key=lambda g: str(g.files[0].path))
+    logger.info("dedupe: built %d groups in %.1fs", len(groups), time.monotonic() - stage)
     return groups

@@ -6,6 +6,9 @@ import numpy as np
 from PIL import Image
 
 from mediamind.cli import main
+from mediamind.core.libraries import LibraryRegistry
+from mediamind.store.db import open_library_db
+from mediamind.store.duplicates import load_scan
 
 
 def _photo(path: Path, seed: int, brightness: int = 0) -> None:
@@ -13,6 +16,10 @@ def _photo(path: Path, seed: int, brightness: int = 0) -> None:
     pixels = rng.integers(0, 200, (64, 64, 3), dtype=np.uint8) + brightness
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(pixels).save(path, quality=95)
+
+
+def _media(root: Path) -> list[Path]:
+    return sorted(p.relative_to(root) for p in root.rglob("*.jpg") if ".mediamind" not in p.parts)
 
 
 def test_scan_apply_undo(tmp_path, capsys):
@@ -25,34 +32,49 @@ def test_scan_apply_undo(tmp_path, capsys):
     _photo(root / "c" / "dog.jpg", 2)
     shutil.copy2(root / "c" / "dog.jpg", root / "c" / "dog copy.jpg")
     _photo(root / "c" / "alone.jpg", 3)
-    plan = tmp_path / "plan.json"
 
-    assert main(["dupes", "scan", str(root), "--plan", str(plan), "--json"]) == 0
-    summary = json.loads(capsys.readouterr().out)
-    assert summary["exact_copies_to_remove"] == 3
+    assert main(["dupes", "scan", str(root), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["exact_copies_to_remove"] == 3
+    # The scan is the app's: the folder is a library and its results are stored for the app.
+    lib = LibraryRegistry().find(root.resolve())
+    assert lib is not None
+    conn = open_library_db(Path(lib.path))
+    assert load_scan(conn) is not None
+    conn.close()
 
-    # A copy edited after the scan must be skipped, not moved.
+    # Editing either dog file after the scan must make the pair skipped, not moved.
     edited = root / "c" / "dog copy.jpg"
     edited.write_bytes(edited.read_bytes() + b"\0")
-    data = json.loads(plan.read_text(encoding="utf-8"))
-    dog_copy_marked = any(
-        f["remove_as_copy_of"] and Path(f["path"]).name == "dog copy.jpg"
-        for g in data["groups"] for f in g["files"]
-    )
-    before = sorted(p.relative_to(root) for p in root.rglob("*.jpg"))
+    before = _media(root)
 
-    assert main(["dupes", "apply", str(plan), "--json"]) == 0  # dry run
+    assert main(["dupes", "apply", str(root), "--json"]) == 0  # dry run
     capsys.readouterr()
-    assert sorted(p.relative_to(root) for p in root.rglob("*.jpg")) == before
+    assert _media(root) == before
 
-    assert main(["dupes", "apply", str(plan), "--yes", "--json"]) == 0
+    assert main(["dupes", "apply", str(root), "--yes", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["count_check"] == "ok"
     assert result["moved"] == 2 and result["skipped_changed"] == 1
-    left = {p.name for p in root.rglob("*.jpg") if ".mediamind" not in p.parts}
+    left = {p.name for p in _media(root)}
     assert {"beach_brighter.jpg", "alone.jpg", "dog.jpg", "dog copy.jpg"} <= left
     assert len([n for n in left if n.startswith("beach") and n != "beach_brighter.jpg"]) == 1
 
+    # Moved copies no longer show in the app's list.
+    conn = open_library_db(Path(lib.path))
+    trashed = [m for g in load_scan(conn).groups for m in g.files if m.resolution == "trashed"]
+    conn.close()
+    assert len(trashed) == 2
+
     assert main(["dupes", "undo", result["manifest"], "--yes", "--json"]) == 0
     capsys.readouterr()
-    assert sorted(p.relative_to(root) for p in root.rglob("*.jpg") if ".mediamind" not in p.parts) == before
+    assert _media(root) == before
+
+
+def test_registry_sees_changes_from_another_process(tmp_path):
+    app, cli = LibraryRegistry(), LibraryRegistry()  # two processes sharing libraries.json
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    cli.add(tmp_path / "a")
+    assert app.find((tmp_path / "a").resolve()) is not None
+    app.add(tmp_path / "b")  # the app's save must keep the CLI's library
+    assert {Path(lib.path).name for lib in LibraryRegistry().list()} == {"a", "b"}

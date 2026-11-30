@@ -18,13 +18,14 @@ from mediamind.config import logs_dir
 LOG_FORMAT = "%(asctime)s %(levelname)-8s %(name)s: %(message)s"
 
 
-def configure_logging(level: int = logging.INFO) -> None:
+def configure_logging(level: int = logging.INFO, filename: str = "engine.log") -> None:
+    """`filename` is per process: two processes rotating one file fail on Windows."""
     root = logging.getLogger()
     root.setLevel(level)
     formatter = logging.Formatter(LOG_FORMAT)
 
     file_handler = logging.handlers.RotatingFileHandler(
-        logs_dir() / "engine.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8"
+        logs_dir() / filename, maxBytes=5_000_000, backupCount=3, encoding="utf-8"
     )
     file_handler.setFormatter(formatter)
     root.addHandler(file_handler)

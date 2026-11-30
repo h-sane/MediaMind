@@ -22,6 +22,10 @@ from typing import Callable, Iterator
 
 logger = logging.getLogger("mediamind.jobs")
 
+# Every job writes a progress line this often, so a log alone shows whether a
+# long job is moving and how fast.
+_PROGRESS_LOG_SECONDS = 10.0
+
 # Job types that must never overlap ANY other job for the same library, in
 # either direction: a destructive move/delete batch racing a scan's
 # files.path rewrites, or two destructive batches racing each other, can
@@ -66,14 +70,16 @@ class JobContext:
         self,
         job: Job,
         cancel_event: threading.Event,
-        loop: asyncio.AbstractEventLoop,
-        on_progress: Callable[[Job], None],
+        loop: asyncio.AbstractEventLoop | None,
+        on_progress: Callable[[Job], None] | None,
     ) -> None:
+        """`loop`/`on_progress` may be None when there is no app to notify (the CLI)."""
         self._job = job
         self._cancel = cancel_event
         self._loop = loop
         self._on_progress = on_progress
         self._last_emit = 0.0
+        self._last_log = 0.0
 
     @property
     def job_id(self) -> str:
@@ -87,6 +93,8 @@ class JobContext:
     ) -> None:
         self._job.done = done
         self._job.total = total
+        if phase and phase != self._job.phase:
+            logger.info("Job %s (%s): phase %s", self._job.id, self._job.type, phase)
         if phase:
             self._job.phase = phase
         if detail is not None:
@@ -94,7 +102,10 @@ class JobContext:
         if stats is not None:
             self._job.stats = dict(stats)
         now = time.monotonic()
-        if now - self._last_emit >= self._INTERVAL:
+        if now - self._last_log >= _PROGRESS_LOG_SECONDS:
+            self._last_log = now
+            logger.info("Job %s (%s) %s: %d/%d", self._job.id, self._job.type, self._job.phase, done, total)
+        if self._loop is not None and now - self._last_emit >= self._INTERVAL:
             self._last_emit = now
             try:
                 self._loop.call_soon_threadsafe(self._on_progress, self._job)
@@ -268,6 +279,8 @@ class JobManager:
     ) -> None:
         loop = self._loop or asyncio.get_event_loop()
         job.state = "running"
+        started = time.monotonic()
+        logger.info("Job %s started (type=%s, library=%s, by=%s)", job.id, job.type, job.library_id, job.triggered_by)
         try:
             loop.call_soon_threadsafe(self._emit, job)
         except RuntimeError:
@@ -289,6 +302,8 @@ class JobManager:
             job.finished_at = time.time()
             job.state = "failed"
         finally:
+            logger.info("Job %s %s in %.1fs: %.500s", job.id, job.state, time.monotonic() - started,
+                        job.error or job.result)
             # `state` is written last on every path above so that any thread
             # observing a terminal state (e.g. an API request polling job
             # status) never sees it before result/error/finished_at are set.

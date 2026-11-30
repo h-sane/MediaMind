@@ -411,38 +411,42 @@ MediaMind also works from a terminal, so you or an AI agent can run it on a
 folder without opening the app. It is installed with the engine as the
 `mediamind` command (in the development setup it lives in the engine's
 Python environment, for example `C:\Users\<you>\faces-env\Scripts\mediamind.exe`).
+The command line and the app share one engine and one store: what you start
+in the terminal shows up in the app.
 
-**Removing duplicates** takes three steps:
+**Finding duplicates.** `mediamind dupes scan "D:\Photos"` adds the folder to
+MediaMind (as the app's **Check** button does), reads it and its subfolders,
+and changes nothing. It prints how many exact copies it found, how much space
+they take, and how many groups only look alike. Then open the folder in the
+app and choose **Duplicates**: the groups are there to look at, pick keepers
+and delete, exactly as if the app had run the check. If the app was already
+showing that page, open it again to load the new results.
 
-1. `mediamind dupes scan "D:\Photos" --plan dupes.json` reads the folder and
-   its subfolders and changes nothing. It prints how many exact copies it
-   found and how much space they take, and writes every group to
-   `dupes.json`. For each set of identical files it keeps the best one: the
-   largest picture, then the one in a named folder rather than "New folder"
-   or "Unknown", then the oldest.
-2. `mediamind dupes apply dupes.json` shows what would move, still changing
+**Removing exact copies from the terminal** (optional; the app's Duplicates
+page does the same with pictures in front of you):
+
+1. `mediamind dupes apply "D:\Photos"` shows what would move and changes
    nothing. Add `--yes` to do it.
+2. Only byte-identical copies move. For each set of identical files the best
+   one stays: one you marked **Keep** in the app, otherwise the largest
+   picture, then the one in a named folder rather than "New folder" or
+   "Unknown", then the oldest. Pictures that merely look alike are never
+   moved.
 3. The copies move into `.mediamind\duplicates\<date and time>\` inside the
-   scanned folder, keeping their folder layout. On the same drive this is
-   instant, and later scans skip that folder. Look through it, then delete it
-   yourself to free the space.
+   folder, keeping their folder layout. On the same drive this is instant and
+   has no size limit, and later scans skip that folder. Look through it, then
+   delete it yourself to free the space. The app stops listing moved copies.
+4. A file, or the copy being kept, that changed after the scan is skipped and
+   listed in the manifest. Scan again to include it.
 
 To put everything back, run the `undo` line that `apply` prints, for example
-`mediamind dupes undo "D:\Photos\.mediamind\duplicates\20261129-185328\manifest.csv" --yes`.
-
-What it will not do:
-
-- It moves only byte-identical copies. Pictures that merely look alike (an
-  edit, a resize, the next shot in a burst) are counted as "lookalike groups
-  to review" in the plan and left alone.
-- If a file or the copy being kept changed after the scan, it is skipped and
-  listed in the manifest. Scan again to include it.
-- It never uses the Recycle Bin, because Windows silently deletes files too
-  big for it.
+`mediamind dupes undo "D:\Photos\.mediamind\duplicates\20261129-185328\manifest.csv" --yes`,
+then scan again so the app lists them.
 
 Add `--json` to any command to get its summary as one line of JSON. The
 command exits with 0 when everything worked, 1 when some files failed (the
-manifest says which), and 2 when the input was wrong.
+manifest says which), and 2 when the input was wrong. Everything it does is
+written to `cli.log` in MediaMind's logs folder (see below).
 
 ---
 

@@ -141,16 +141,38 @@ installed (see `backend/pyproject.toml` for exact dependencies).
 - **The dev app's engine runs straight from `backend/src`**, so every backend
   edit must leave the package importable while the app is open.
 - **Command line:** `backend/src/mediamind/cli.py` is the `mediamind` command
-  (`mediamind dupes scan|apply|undo`), meant for the maintainer and for AI agents
-  working on real folders. It calls the engine's core modules directly, with
-  no server. Re-run `pip install -e backend --no-deps` in the venv after
-  adding an entry point. New features get a CLI command alongside the UI so
-  they can be tried on real data early.
+  (`mediamind dupes scan|apply|undo`), for the maintainer and for AI agents working
+  on real folders. It is a second front door to the same engine: it registers
+  folders in the shared `libraries.json` (which the registry re-reads when
+  another process changed it) and runs the app's own job runners against the
+  same library index, so CLI results show in the app. New features get a CLI
+  command alongside the UI so they can be tried on real data early. Re-run
+  `pip install -e backend --no-deps` in the venv after adding an entry point.
 - **Backend tests:** from `backend/`, with the venv's Python,
   `python -m pytest -m "not integration and not real_media"`.
 
 Note: NumPy 2.x works fine with insightface 1.0.1 — the `numpy<2` pin
 mentioned in the V0 handoff is obsolete for current environments.
+
+## Logging doctrine (non-negotiable, set 2026-11-30)
+
+Every process MediaMind runs is logged, so a session can watch it live and fix
+bugs and slow spots from evidence. Logs live in the app data `logs` folder
+(`%APPDATA%\MediaMind\logs`): `engine.log` for the app's engine, `cli.log` for
+the `mediamind` command.
+
+- Every job logs its start, each phase change, a progress line at least every
+  10 seconds (done/total), and its end with state, elapsed time and result.
+  `core/jobs.py` does this for every job; a runner run outside `JobManager`
+  (the CLI) logs its own start and end.
+- Every failure is logged with its traceback (`logger.exception`), never
+  swallowed. A skipped file is logged with the reason.
+- New code that runs longer than a moment, touches files, or talks to another
+  process logs what it is doing at INFO. Prefer one throttled line over a line
+  per file.
+- When running anything on real data, watch the log while it runs and report
+  timings and errors from it. Mask paths when reading logs from his real
+  folders into the transcript.
 
 ## Safety rules (non-negotiable)
 

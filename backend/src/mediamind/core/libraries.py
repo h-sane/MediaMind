@@ -9,6 +9,7 @@ always be rebuilt by re-adding folders.
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -52,28 +53,48 @@ def _drive_root(path: Path) -> Path:
 class LibraryRegistry:
     def __init__(self, registry_path: Path | None = None):
         self._path = registry_path or (app_data_dir() / REGISTRY_FILENAME)
-        self._libraries: dict[str, Library] = {}
+        self._cache: dict[str, Library] = {}
+        self._loaded_mtime: int | None = None
         self._load()
 
-    def _load(self) -> None:
-        if not self._path.exists():
-            return
+    @property
+    def _libraries(self) -> dict[str, Library]:
+        """The app and the `mediamind` CLI share this file, so a change saved by the
+        other process is picked up before every read or change here."""
+        # ponytail: last writer wins if both save in the same instant; a file lock if that ever bites.
         try:
+            mtime = os.stat(self._path).st_mtime_ns
+        except OSError:
+            mtime = None
+        if mtime != self._loaded_mtime:
+            self._load()
+        return self._cache
+
+    def _load(self) -> None:
+        try:
+            mtime = os.stat(self._path).st_mtime_ns
             data = json.loads(self._path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            # A corrupt registry must never block the app; folders can be re-added.
+        except FileNotFoundError:
+            self._cache, self._loaded_mtime = {}, None
             return
+        except (json.JSONDecodeError, OSError):
+            # A corrupt or momentarily locked registry must never block the app, nor empty
+            # the list it would save next: keep what was loaded and retry on the next read.
+            return
+        cache = {}
         for item in data.get("libraries", []):
             # Folders watched before the faces switch existed had faces on; they keep it.
             item.setdefault("watch_faces", bool(item.get("watched")))
             lib = Library(**item)
-            self._libraries[lib.id] = lib
+            cache[lib.id] = lib
+        self._cache, self._loaded_mtime = cache, mtime
 
     def _save(self) -> None:
         payload = {"libraries": [asdict(lib) for lib in self._libraries.values()]}
         tmp = self._path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         replace_file(tmp, self._path)
+        self._loaded_mtime = os.stat(self._path).st_mtime_ns
 
     def list(self) -> list[Library]:
         return sorted(self._libraries.values(), key=lambda lib: lib.name.lower())
