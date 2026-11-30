@@ -166,12 +166,16 @@ installed (see `backend/pyproject.toml` for exact dependencies).
   that exits after 10 s or more). Screen changes: build only the app with
   `-p:BuildProjectReferences=false` (about 4 min). Before rebuilding, check the
   engine log for a running job and ask before closing a window he is using.
-- **Testing without taking his screen:** never bring the window to the front or
-  launch it onto a folder (`files-dev.exe <folder>` activates it). Drive it with UI
-  Automation patterns (Invoke, Toggle, SelectionItem, RangeValue), which need no
-  focus, and screenshot with `scripts\app-shot.ps1` (renders the window in the
-  background; refuses unless a `test\` folder's tab is selected). Never automate a
-  delete while he is using the same window: check the engine log for his jobs.
+- **Testing without taking his screen:** drive the app only through its automation
+  channel, `mediamind app …` (`Services/MediaMind/MediaMindAutomation.cs`, a named pipe
+  of this Windows user): `tabs`, `open <folder> [--page duplicates|whos-who]`,
+  `select`/`close <tab>`, `find [text]`, `invoke <id or label>`, `set <id> <value>`,
+  `shot <out.png>`. It runs inside the app against its own controls, so it never
+  activates, focuses or raises the window (verified: the foreground window stays the
+  same). Never use SendKeys, clicks, SetForegroundWindow or `files-dev.exe <folder>`
+  (it calls Activate and BringToForegroundEx). Screenshots: only while the selected
+  tab is a `test\` folder (check `app tabs` first). Never automate a delete while he
+  is using the same window: check the engine log for his jobs.
 - **Backend tests:** from `backend/`, with the venv's Python,
   `python -m pytest -m "not integration and not real_media"`.
 

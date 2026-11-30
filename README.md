@@ -124,6 +124,8 @@ mediamind dupes apply "D:\Photos"          # dry run: exact copies that would mo
 mediamind dupes apply "D:\Photos" --yes    # move exact copies to quarantine
 mediamind dupes undo  "<manifest.csv from apply>" --yes
 mediamind studio collage a.jpg b.jpg --border 2   # new collage_001.jpg next to a.jpg
+mediamind app open "D:\Photos" --page duplicates  # drive the open app without taking the screen
+mediamind app shot page.png                        # picture of the window, drawn by the app
 ```
 
 Only byte-identical copies are moved, into `.mediamind\duplicates\<date>\`

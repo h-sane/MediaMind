@@ -507,6 +507,16 @@ To put everything back, run the `undo` line that `apply` or `delete` prints, for
 `mediamind dupes undo "D:\Photos\.mediamind\duplicates\20261129-185328\manifest.csv" --yes`,
 then scan again so the app lists them.
 
+**Driving the app from the terminal** (for AI agents and scripts): while MediaMind is
+open, `mediamind app` works it without touching your screen. The window is never
+brought to the front or focused, so you can keep working in other windows.
+`mediamind app tabs` lists the open tabs, `mediamind app open "D:\Photos" --page duplicates`
+opens a folder's Duplicates page in a new tab, `mediamind app find Keep` lists the
+controls and text on the page, `mediamind app invoke StudioButton` presses one,
+`mediamind app set BorderSlider 3` moves a slider, and `mediamind app shot page.png`
+saves a picture of the window as the app draws it, even behind other windows (not
+while it is minimised). Only programs running as you can use it.
+
 **A collage from the terminal**, like the Studio:
 `mediamind studio collage a.jpg b.jpg c.jpg` saves the pictures side by side as
 the next free `collage_NNN.jpg` next to the first one. `--layout column` stacks

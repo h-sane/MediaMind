@@ -273,6 +273,56 @@ def cmd_collage(args) -> int:
     return 0
 
 
+_PIPES = "\\\\.\\pipe\\"
+_APP_PIPE_PREFIX = "MediaMind.Automation."
+
+
+def app_request(request: dict, app: str | None = None) -> dict:
+    """One command to a running MediaMind window over its automation pipe (see the app's
+    Services/MediaMind/MediaMindAutomation.cs). It never takes focus or moves the window."""
+    names = sorted(n for n in os.listdir(_PIPES) if n.startswith(_APP_PIPE_PREFIX))
+    if app:
+        names = [n for n in names if n[len(_APP_PIPE_PREFIX):].lower() == app.lower()]
+    if not names:
+        raise RuntimeError("no MediaMind window is running" + (f" for {app}" if app else ""))
+    with open(_PIPES + names[0], "r+b", buffering=0) as pipe:
+        pipe.write((json.dumps(request) + "\n").encode("utf-8"))
+        reply = b""
+        while not reply.endswith(b"\n"):
+            chunk = pipe.read(1 << 16)
+            if not chunk:
+                break
+            reply += chunk
+    return json.loads(reply.decode("utf-8"))
+
+
+_PAGES = {"duplicates": "duplicates:::{}", "whos-who": "teach::{}"}
+
+
+def cmd_app(args) -> int:
+    request: dict = {"command": args.cmd}
+    if args.cmd == "open":
+        request["path"] = _PAGES[args.page].format(str(Path(args.path).resolve())) if args.page else args.path
+    elif args.cmd in ("select", "close"):
+        request["tab"] = args.tab
+    elif args.cmd == "find":
+        request["text"] = args.text or ""
+    elif args.cmd in ("invoke", "set"):
+        request["target"] = args.target
+        if args.cmd == "set":
+            request["value"] = args.value
+    elif args.cmd == "shot":
+        request["out"] = str(Path(args.out).resolve())
+    try:
+        reply = app_request(request, args.app)
+    except (OSError, RuntimeError) as exc:
+        logger.error("app %s: %s", args.cmd, exc)
+        return 2
+    logger.info("app %s -> %s", args.cmd, "ok" if reply.get("ok") else reply.get("error"))
+    print(json.dumps(reply, indent=None if args.json else 2))
+    return 0 if reply.get("ok") else 1
+
+
 def _progress_logger(label: str):
     last = [0.0]
 
@@ -325,7 +375,32 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--whole", action="store_true", help="grid only: show whole pictures instead of filling each cell")
     c.set_defaults(func=cmd_collage)
 
-    for sp in (s, a, g, d, u, c):
+    app = sub.add_parser("app", help="drive a running MediaMind window without touching the screen").add_subparsers(
+        dest="cmd", required=True)
+    app_cmds = [
+        app.add_parser("tabs", help="list the open tabs"),
+        app.add_parser("open", help="open a folder (or a MediaMind page address) in a new tab"),
+        app.add_parser("select", help="show tab N"),
+        app.add_parser("close", help="close tab N"),
+        app.add_parser("find", help="list the controls and text on screen (optionally only those containing TEXT)"),
+        app.add_parser("invoke", help="press a control (a button, tick box, tab, list item) by its id or label"),
+        app.add_parser("set", help="set a slider or text box"),
+        app.add_parser("shot", help="save a picture of the window as the app draws it (works behind other windows)"),
+    ]
+    app_cmds[1].add_argument("path")
+    app_cmds[1].add_argument("--page", choices=sorted(_PAGES), help="open this page for the folder instead of its files")
+    for cmd_parser in app_cmds[2:4]:
+        cmd_parser.add_argument("tab", type=int)
+    app_cmds[4].add_argument("text", nargs="?")
+    app_cmds[5].add_argument("target")
+    app_cmds[6].add_argument("target")
+    app_cmds[6].add_argument("value")
+    app_cmds[7].add_argument("out")
+    for cmd_parser in app_cmds:
+        cmd_parser.add_argument("--app", help="which MediaMind when more than one runs, e.g. FilesDev or MediaMindStable")
+        cmd_parser.set_defaults(func=cmd_app)
+
+    for sp in (s, a, g, d, u, c, *app_cmds):
         sp.add_argument("--json", action="store_true", help="print the summary as one JSON object")
     return p
 

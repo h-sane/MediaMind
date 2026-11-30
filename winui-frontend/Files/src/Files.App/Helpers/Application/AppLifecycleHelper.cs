@@ -134,6 +134,7 @@ namespace Files.App.Helpers
 			Ioc.Default.GetRequiredService<MediaMindJobStatusBridge>();
 			Ioc.Default.GetRequiredService<ScanActivityViewModel>();
 			Ioc.Default.GetRequiredService<MediaMindArrivalNotifier>();
+			MediaMindAutomation.Start();
 			_ = Task.Run(() => Ioc.Default.GetRequiredService<IMediaMindEngineService>().EnsureStartedAsync(CancellationToken.None));
 			_ = MediaMindStartup.ApplyDefaultAsync();
 
