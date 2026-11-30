@@ -78,3 +78,30 @@ def test_registry_sees_changes_from_another_process(tmp_path):
     assert app.find((tmp_path / "a").resolve()) is not None
     app.add(tmp_path / "b")  # the app's save must keep the CLI's library
     assert {Path(lib.path).name for lib in LibraryRegistry().list()} == {"a", "b"}
+
+
+def test_delete_whole_group(tmp_path, capsys):
+    root = tmp_path / "media"
+    _photo(root / "a" / "cat.jpg", 5)
+    (root / "b").mkdir()
+    shutil.copy2(root / "a" / "cat.jpg", root / "b" / "cat.jpg")
+    _photo(root / "a" / "tree.jpg", 6)
+    shutil.copy2(root / "a" / "tree.jpg", root / "a" / "tree copy.jpg")
+    assert main(["dupes", "scan", str(root)]) == 0
+    capsys.readouterr()
+    assert main(["dupes", "groups", str(root), "--json"]) == 0
+    groups = json.loads(capsys.readouterr().out)
+    cat = next(g["group"] for g in groups if any(f["path"].endswith("cat.jpg") for f in g["files"]))
+
+    assert main(["dupes", "delete", str(root), "--group", str(cat), "--json"]) == 0  # dry run
+    assert json.loads(capsys.readouterr().out)["to_move"] == 2
+    assert len(_media(root)) == 4
+
+    assert main(["dupes", "delete", str(root), "--group", str(cat), "--yes", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["moved"] == 2 and result["count_check"] == "ok"
+    assert {p.name for p in _media(root)} == {"tree.jpg", "tree copy.jpg"}  # both cats gone, other group untouched
+
+    assert main(["dupes", "delete", str(root), "--group", "99999"]) == 2  # unknown group
+    assert main(["dupes", "undo", result["manifest"], "--yes"]) == 0
+    assert len(_media(root)) == 4

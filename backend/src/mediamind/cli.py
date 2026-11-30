@@ -2,6 +2,8 @@
 
     mediamind dupes scan  <folder>              find duplicates; results show in the app
     mediamind dupes apply <folder> [--yes]      move exact copies into quarantine
+    mediamind dupes groups <folder> [--json]    list the groups and their numbers
+    mediamind dupes delete <folder> --group N [--yes]   move EVERY copy of a group (keepers too)
     mediamind dupes undo  <manifest.csv> [--yes]
 
 The CLI and the app share one engine and one store: `scan` registers the
@@ -135,12 +137,8 @@ def cmd_apply(args) -> int:
     if scan is None:
         logger.error("No duplicate scan for %s; run: mediamind dupes scan", args.folder)
         return 2
-    quarantine = root / LIBRARY_DATA_DIRNAME / "duplicates" / time.strftime("%Y%m%d-%H%M%S")
-
-    ops: list[FileOp] = []
-    member_of: dict[str, int] = {}
+    picks: list[StoredMember] = []
     skipped: list[ManifestEntry] = []
-    size = 0
     for m, keep, _ in removals(scan, root):
         path, reason = root / m.path, ""
         if not _unchanged(root, keep):
@@ -151,13 +149,66 @@ def cmd_apply(args) -> int:
             reason = "same file as the copy being kept, reached by a second path"
         if reason:
             skipped.append(ManifestEntry(str(path), "skipped", "", error=reason))
-            continue
-        ops.append(FileOp(path, quarantine / Path(m.path).parent))
-        member_of[str(path)] = m.id
-        size += m.size
+        else:
+            picks.append(m)
+    return _quarantine(root, picks, skipped, args, "Apply")
 
-    summary = {"to_move": len(ops), "space": _gb(size), "skipped_changed": len(skipped)}
-    logger.info("Apply plan for %s: %s", root, summary)
+
+def cmd_groups(args) -> int:
+    root = _library_root(args.folder, register=False)
+    scan = _load(root) if root else None
+    if scan is None:
+        logger.error("No duplicate scan for %s; run: mediamind dupes scan", args.folder)
+        return 2
+    groups = [g for g in scan.groups if sum(m.resolution != "trashed" for m in g.files) >= 2]
+    if args.json:
+        print(json.dumps([{"group": g.id, "match": g.match, "files": [
+            {"path": m.path, "size": m.size, "kind": m.kind, "width": m.width, "height": m.height,
+             "suggested_keep": m.suggested_keep, "resolution": m.resolution}
+            for m in g.files if m.resolution != "trashed"]} for g in groups]))
+    else:
+        for g in groups:
+            live = [m for m in g.files if m.resolution != "trashed"]
+            kinds = "+".join(sorted({m.kind for m in live}))
+            print(f"group {g.id}: {g.match}, {len(live)} {kinds} files, {sum(m.size for m in live) / 1024**2:.1f} MB")
+    logger.info("Listed %d duplicate groups for %s", len(groups), root)
+    return 0
+
+
+def cmd_delete(args) -> int:
+    """Every copy in the chosen groups, keepers too: the terminal's "Delete all"."""
+    root = _library_root(args.folder, register=False)
+    scan = _load(root) if root else None
+    if scan is None:
+        logger.error("No duplicate scan for %s; run: mediamind dupes scan", args.folder)
+        return 2
+    by_id = {g.id: g for g in scan.groups}
+    unknown = [gid for gid in args.group if gid not in by_id]
+    if unknown:
+        logger.error("No such group in the last scan: %s (list them with: mediamind dupes groups)", unknown)
+        return 2
+    picks: list[StoredMember] = []
+    skipped: list[ManifestEntry] = []
+    for gid in dict.fromkeys(args.group):
+        for m in by_id[gid].files:
+            if m.resolution == "trashed":
+                continue
+            if _unchanged(root, m):
+                picks.append(m)
+            else:
+                skipped.append(ManifestEntry(str(root / m.path), "skipped", "",
+                                             error="this file changed or is gone since the scan"))
+    return _quarantine(root, picks, skipped, args, "Delete")
+
+
+def _quarantine(root: Path, picks: list[StoredMember], skipped: list[ManifestEntry], args, label: str) -> int:
+    """Move `picks` into this run's quarantine folder (dry run without --yes), write the manifest,
+    and mark them removed so the app stops listing them."""
+    quarantine = root / LIBRARY_DATA_DIRNAME / "duplicates" / time.strftime("%Y%m%d-%H%M%S")
+    ops = [FileOp(root / m.path, quarantine / Path(m.path).parent) for m in picks]
+    member_of = {str(root / m.path): m.id for m in picks}
+    summary = {"to_move": len(ops), "space": _gb(sum(m.size for m in picks)), "skipped_changed": len(skipped)}
+    logger.info("%s plan for %s: %s", label, root, summary)
     if not args.yes:
         summary["dry_run"] = "nothing changed; add --yes to move these into quarantine"
         _emit(summary, args.json)
@@ -234,12 +285,23 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--yes", action="store_true", help="really move the files")
     a.set_defaults(func=cmd_apply)
 
-    u = dupes.add_parser("undo", help="restore files an apply moved (dry run without --yes)")
+    g = dupes.add_parser("groups", help="list the last scan's groups with their numbers (--json adds every file)")
+    g.add_argument("folder")
+    g.set_defaults(func=cmd_groups)
+
+    d = dupes.add_parser("delete", help="move EVERY copy in the given groups into quarantine, keepers too "
+                                        "(dry run without --yes)")
+    d.add_argument("folder")
+    d.add_argument("--group", type=int, action="append", required=True, help="a group number; repeat for more")
+    d.add_argument("--yes", action="store_true", help="really move the files")
+    d.set_defaults(func=cmd_delete)
+
+    u = dupes.add_parser("undo", help="restore files an apply or delete moved (dry run without --yes)")
     u.add_argument("manifest")
     u.add_argument("--yes", action="store_true", help="really restore the files")
     u.set_defaults(func=cmd_undo)
 
-    for sp in (s, a, u):
+    for sp in (s, a, g, d, u):
         sp.add_argument("--json", action="store_true", help="print the summary as one JSON object")
     return p
 
