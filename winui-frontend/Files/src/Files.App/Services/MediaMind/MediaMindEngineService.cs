@@ -67,6 +67,14 @@ namespace Files.App.Services.MediaMind
 				foreach (var arg in arguments)
 					startInfo.ArgumentList.Add(arg);
 				startInfo.EnvironmentVariables["MEDIAMIND_TOKEN"] = token;
+				// The stable copy of the app (scripts\promote-stable.ps1) carries a snapshot of the engine
+				// code beside it, so engine edits in the repository don't reach it.
+				var engineSource = SystemIO.Path.Combine(AppContext.BaseDirectory, "engine-src");
+				if (SystemIO.Directory.Exists(engineSource))
+				{
+					startInfo.EnvironmentVariables["PYTHONPATH"] = engineSource;
+					startInfo.EnvironmentVariables.Remove("MEDIAMIND_DEV_RELOAD");
+				}
 
 				var process = new Process { StartInfo = startInfo };
 				process.ErrorDataReceived += (_, e) =>
@@ -85,6 +93,9 @@ namespace Files.App.Services.MediaMind
 
 				process.BeginErrorReadLine();
 				_process = process;
+				var startedAt = DateTime.UtcNow;
+				process.EnableRaisingEvents = true;
+				process.Exited += (_, _) => _ = OnEngineExitedAsync(process, startedAt);
 
 				var port = await ReadPortAsync(process, cancellationToken);
 				if (port is null)
@@ -135,17 +146,55 @@ namespace Files.App.Services.MediaMind
 
 		public void Stop()
 		{
+			// Forgotten before it is killed, so its exit is not taken for a crash to restart from.
+			var process = _process;
+			ResetConnection();
+			if (process is { HasExited: false })
+				SafetyExtensions.IgnoreExceptions(() => process.Kill(entireProcessTree: true));
+		}
+
+		private void ResetConnection()
+		{
+			_process = null;
 			SafetyExtensions.IgnoreExceptions(() => _progressCts?.Cancel());
 			_progressCts?.Dispose();
 			_progressCts = null;
-
-			if (_process is { HasExited: false } process)
-				SafetyExtensions.IgnoreExceptions(() => process.Kill(entireProcessTree: true));
-
 			Api = null;
 			Client?.Dispose();
 			Client = null;
-			_process = null;
+		}
+
+		// An engine that ran this long and then exited is restarted; one that dies sooner (it
+		// can't start) is left for the next action to try, rather than respawned in a loop.
+		private static readonly TimeSpan MinRunBeforeRestart = TimeSpan.FromSeconds(10);
+
+		// The engine went away while the app runs: a crash, or in development a code change (the
+		// engine exits so the new code loads, see backend __main__.py). Drop the dead connection
+		// and start a fresh engine.
+		private async Task OnEngineExitedAsync(Process process, DateTime startedAt)
+		{
+			var restart = false;
+			await _startLock.WaitAsync();
+			try
+			{
+				if (!ReferenceEquals(process, _process))
+					return;
+				var ran = DateTime.UtcNow - startedAt;
+				var code = -1;
+				SafetyExtensions.IgnoreExceptions(() => code = process.ExitCode);
+				_logger.LogWarning("MediaMind engine exited with code {Code} after {Seconds:N0}s.", code, ran.TotalSeconds);
+				ResetConnection();
+				restart = ran >= MinRunBeforeRestart;
+			}
+			finally
+			{
+				_startLock.Release();
+			}
+			if (restart)
+			{
+				_logger.LogInformation("Restarting the MediaMind engine.");
+				await EnsureStartedAsync(CancellationToken.None);
+			}
 		}
 
 		/// <summary>

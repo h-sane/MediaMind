@@ -90,8 +90,19 @@ Start-Process "shell:AppsFolder\FilesDev_ykqwq8d6ps0ag!App"
 ```
 
 Close the running app before building. The development build starts the
-engine straight from `backend/src`, so engine changes take effect on the
-next launch.
+engine straight from `backend/src`. With the user environment variable
+`MEDIAMIND_DEV_RELOAD=1` the engine exits whenever its code changes and the
+app starts it again on the new code within seconds, so engine changes need
+no rebuild or relaunch. Screen (C#/XAML) changes need a build; after the
+first full build, building only the app project is quicker:
+`dotnet msbuild src/Files.App/Files.App.csproj -p:Configuration=Debug -p:Platform=x64 -p:BuildProjectReferences=false`.
+
+**Stable and dev side by side:** `scripts\promote-stable.ps1` copies the
+current dev build and a snapshot of the engine code into a second app,
+**MediaMind (stable)**, which keeps working unchanged while the dev app
+("Files - Dev") is rebuilt. Both share the same MediaMind data, so open only
+one at a time. `scripts\app-shot.ps1` screenshots the app without bringing
+it to the front, and only while a `test\` folder's tab is selected.
 
 **Run backend tests:**
 

@@ -6,12 +6,25 @@ With --port 0 (default) a free port is chosen and printed as a single line
 `MEDIAMIND_PORT=<port>` on stdout so the Electron main process can read it.
 Auth token comes from the MEDIAMIND_TOKEN environment variable (see
 api/security.py).
+
+MEDIAMIND_DEV_RELOAD=1 (development only, ignored in the packaged engine): the
+engine exits as soon as a .py file of the package it was imported from changes,
+and the app starts a fresh engine on the new code (MediaMindEngineService), so
+engine edits show in the open app without restarting it. Uvicorn's own reload
+is not used: on Windows it stops its worker with a Ctrl+C event, which never
+reaches an engine started without a console, so it hangs. Exiting ends any job
+that is running.
 """
 
 from __future__ import annotations
 
 import argparse
+import logging
+import os
 import socket
+import sys
+import threading
+from pathlib import Path
 
 import uvicorn
 
@@ -25,8 +38,22 @@ def _free_port(host: str) -> int:
         return s.getsockname()[1]
 
 
+def _exit_on_code_change(src: Path) -> None:
+    import watchfiles
+
+    log = logging.getLogger("mediamind")
+    log.info("Engine dev mode: it exits when code under %s changes, and the app restarts it", src)
+    for changes in watchfiles.watch(src, watch_filter=watchfiles.PythonFilter()):
+        names = ", ".join(sorted({Path(path).name for _, path in changes}))
+        log.warning("Engine code changed (%s): exiting so the app starts the new code", names)
+        logging.shutdown()
+        os._exit(3)
+
+
 def main() -> None:
     configure_logging()
+    if os.environ.get("MEDIAMIND_DEV_RELOAD") == "1" and not getattr(sys, "frozen", False):
+        threading.Thread(target=_exit_on_code_change, args=(Path(__file__).parent,), daemon=True).start()
 
     parser = argparse.ArgumentParser(prog="mediamind-server")
     parser.add_argument("--host", default="127.0.0.1")

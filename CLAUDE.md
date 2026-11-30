@@ -156,6 +156,21 @@ installed (see `backend/pyproject.toml` for exact dependencies).
   same library index, so CLI results show in the app. New features get a CLI
   command alongside the UI so they can be tried on real data early. Re-run
   `pip install -e backend --no-deps` in the venv after adding an entry point.
+- **Dev loop (set 2026-11-30):** The maintainer uses **MediaMind (stable)** for real
+  work while the dev app ("Files - Dev") is rebuilt; `scripts\promote-stable.ps1`
+  copies a checked dev build plus an `engine-src` snapshot into it (the app puts
+  `engine-src` on PYTHONPATH when present). Both share `%APPDATA%\MediaMind`: run
+  one at a time. `MEDIAMIND_DEV_RELOAD=1` (user env) makes the dev engine exit on a
+  `.py` change and the app restarts it (MediaMindEngineService restarts an engine
+  that exits after 10 s or more). Screen changes: build only the app with
+  `-p:BuildProjectReferences=false` (about 4 min). Before rebuilding, check the
+  engine log for a running job and ask before closing a window he is using.
+- **Testing without taking his screen:** never bring the window to the front or
+  launch it onto a folder (`files-dev.exe <folder>` activates it). Drive it with UI
+  Automation patterns (Invoke, Toggle, SelectionItem, RangeValue), which need no
+  focus, and screenshot with `scripts\app-shot.ps1` (renders the window in the
+  background; refuses unless a `test\` folder's tab is selected). Never automate a
+  delete while he is using the same window: check the engine log for his jobs.
 - **Backend tests:** from `backend/`, with the venv's Python,
   `python -m pytest -m "not integration and not real_media"`.
 
