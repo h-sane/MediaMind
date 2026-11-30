@@ -165,7 +165,13 @@
 			</StackPanel>
 		</Grid>
 
-		<ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+		<!--  Settings scroll when the window is short; Save stays pinned at the bottom  -->
+		<Grid Grid.Column="2" RowSpacing="12">
+			<Grid.RowDefinitions>
+				<RowDefinition Height="*" />
+				<RowDefinition Height="Auto" />
+			</Grid.RowDefinitions>
+		<ScrollViewer VerticalScrollBarVisibility="Auto">
 			<StackPanel Padding="0,0,4,0" Spacing="16">
 				<Button
 					x:Name="BackButton"
@@ -228,8 +234,10 @@
 					<RadioButton Content="{helpers:ResourceString Name=MediaMind_StudioLightGrey}" />
 					<RadioButton Content="{helpers:ResourceString Name=MediaMind_StudioDarkGrey}" />
 				</RadioButtons>
+			</StackPanel>
+		</ScrollViewer>
 
-				<StackPanel Spacing="8">
+				<StackPanel Grid.Row="1" Spacing="8">
 					<Button
 						x:Name="SaveButton"
 						HorizontalAlignment="Stretch"
@@ -251,7 +259,6 @@
 						Text="{helpers:ResourceString Name=MediaMind_StudioSaveHint}"
 						TextWrapping="Wrap" />
 				</StackPanel>
-			</StackPanel>
-		</ScrollViewer>
+		</Grid>
 	</Grid>
 </Page>

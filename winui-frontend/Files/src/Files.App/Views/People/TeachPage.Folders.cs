@@ -215,7 +215,7 @@ namespace Files.App.Views.People
 			else
 				StopGroupVideo();
 			if (ViewModel.CurrentGroup is { } item)
-				GroupList.ScrollIntoView(item);
+				Utils.MediaMind.ListSync.AfterSettled(GroupList, () => GroupList.ScrollIntoView(item));
 		}
 
 		// Up/Down walk the list, F = full screen, Esc = leave it, 0 = fit the picture again, Del = delete (asks first).

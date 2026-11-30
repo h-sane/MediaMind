@@ -137,7 +137,7 @@ namespace Files.App.Views.People
 			else
 				StopNoFaceVideo();
 			if (ViewModel.CurrentNoFace is { } item)
-				NoFaceList.ScrollIntoView(item);
+				Utils.MediaMind.ListSync.AfterSettled(NoFaceList, () => NoFaceList.ScrollIntoView(item));
 		}
 
 		// Up/Down walk the list, A = add to the folder's person, K = keep, F = full screen, Esc = leave it,

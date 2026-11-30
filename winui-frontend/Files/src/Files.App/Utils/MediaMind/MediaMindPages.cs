@@ -96,8 +96,6 @@ namespace Files.App.Utils.MediaMind
 				return Strings.People.GetLocalizedResource();
 			if (path.StartsWith("pending:", StringComparison.Ordinal))
 				return Strings.MediaMind_ReviewMatches.GetLocalizedResource();
-			if (IsStudio(path))
-				return Strings.MediaMind_StudioTitle.GetLocalizedResource();
 			// group:{id}:{path}: the group's folder, or the library itself
 			if (path.StartsWith("group:", StringComparison.Ordinal))
 			{
@@ -108,7 +106,8 @@ namespace Files.App.Utils.MediaMind
 					: (group.Length > 1 ? await LibraryNameAsync(group[1]) : null) ?? Strings.People.GetLocalizedResource();
 			}
 			var isTeach = path.StartsWith("teach:", StringComparison.Ordinal);
-			if (!isTeach && !path.StartsWith("duplicates:", StringComparison.Ordinal))
+			var isStudio = IsStudio(path);
+			if (!isTeach && !isStudio && !path.StartsWith("duplicates:", StringComparison.Ordinal))
 				return null;
 
 			// teach:{id}:{under} | teach::{folder} | duplicates:{id}:{group}:{under} | duplicates:::{folder}
@@ -117,12 +116,12 @@ namespace Files.App.Utils.MediaMind
 			var name = libraryId.Length > 0
 				? await LibraryNameAsync(libraryId)
 				: SystemIO.Path.GetFileName((parts.Length > 0 ? parts[^1] : string.Empty).TrimEnd('\\', '/'));
-			// Duplicates opened from a subfolder shows that folder's sets: the tab names the folder.
+			// Duplicates (and a set's Studio) opened from a subfolder: the tab names the folder.
 			if (!isTeach && libraryId.Length > 0 && parts.Length > 3 && parts[3].Trim('/').Length > 0)
 				name = parts[3].Trim('/').Split('/')[^1];
-			var key = isTeach ? Strings.MediaMind_TeachTitleFor : Strings.MediaMind_DupTitleFor;
+			var key = isTeach ? Strings.MediaMind_TeachTitleFor : isStudio ? Strings.MediaMind_StudioTitleFor : Strings.MediaMind_DupTitleFor;
 			return string.IsNullOrEmpty(name)
-				? (isTeach ? Strings.MediaMind_TeachTitle : Strings.MediaMind_DupTitle).GetLocalizedResource()
+				? (isTeach ? Strings.MediaMind_TeachTitle : isStudio ? Strings.MediaMind_StudioTitle : Strings.MediaMind_DupTitle).GetLocalizedResource()
 				: string.Format(key.GetLocalizedResource(), name);
 		}
 

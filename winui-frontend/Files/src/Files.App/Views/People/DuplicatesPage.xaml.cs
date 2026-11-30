@@ -110,14 +110,18 @@ namespace Files.App.Views.People
 			if (IsCopyViewerOpen)
 				CloseCopyViewer();
 			// After a decision the view model moves on; mirror that in the list.
-			if (ViewModel.Current is { } group && !GroupList.SelectedItems.Contains(group))
+			Utils.MediaMind.ListSync.AfterSettled(GroupList, () =>
 			{
-				syncingSelection = true;
-				GroupList.SelectedItem = group;
-				syncingSelection = false;
-			}
-			if (ViewModel.Current is { } shown)
-				GroupList.ScrollIntoView(shown);
+				if (ViewModel.Current is not { } group || !ViewModel.Groups.Contains(group))
+					return;
+				if (!GroupList.SelectedItems.Contains(group))
+				{
+					syncingSelection = true;
+					GroupList.SelectedItem = group;
+					syncingSelection = false;
+				}
+				GroupList.ScrollIntoView(group);
+			});
 			// Room for every copy in one row when they fit; more than four wrap to a second row.
 			CopiesLayout.MaximumRowsOrColumns = Math.Clamp(ViewModel.Current?.Members.Count ?? 2, 2, 4);
 			CompareScroller.ChangeView(null, 0, null, true);

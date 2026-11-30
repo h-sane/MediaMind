@@ -149,13 +149,17 @@ namespace Files.App.Views.People
 			ApplyPersonTint();
 			UpdateCopiesButton();
 			PlayCurrentVideo();
-			if (ReviewList.SelectedItems.Contains(ViewModel.Review.Current))
-				return;
-			syncingReviewSelection = true;
-			ReviewList.SelectedItem = ViewModel.Review.Current;
-			if (ViewModel.Review.Current is not null)
-				ReviewList.ScrollIntoView(ViewModel.Review.Current);
-			syncingReviewSelection = false;
+			Utils.MediaMind.ListSync.AfterSettled(ReviewList, () =>
+			{
+				var current = ViewModel.Review.Current;
+				if (ReviewList.SelectedItems.Contains(current))
+					return;
+				syncingReviewSelection = true;
+				ReviewList.SelectedItem = current;
+				if (current is not null)
+					ReviewList.ScrollIntoView(current);
+				syncingReviewSelection = false;
+			});
 		}
 
 		private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

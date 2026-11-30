@@ -5684,6 +5684,9 @@
   <data name="MediaMind_StudioTitle" xml:space="preserve">
     <value>Studio</value>
   </data>
+  <data name="MediaMind_StudioTitleFor" xml:space="preserve">
+    <value>Studio in {0}</value>
+  </data>
   <data name="MediaMind_StudioButton" xml:space="preserve">
     <value>Studio</value>
   </data>
