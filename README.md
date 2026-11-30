@@ -125,6 +125,8 @@ mediamind dupes apply "D:\Photos" --yes    # move exact copies to quarantine
 mediamind dupes undo  "<manifest.csv from apply>" --yes
 mediamind studio collage a.jpg b.jpg --border 2   # new collage_001.jpg next to a.jpg
 mediamind faces scan  "D:\Inbox" --watch  # Scan for People, then watch the folder
+mediamind faces move-out "D:\Inbox" --person "Larch"   # dry run: her pictures into her folder
+mediamind folder role "D:\Inbox" inbox      # say a folder is an inbox (pictures arrive, then move out)
 mediamind app open "D:\Photos" --page duplicates  # drive the open app without taking the screen
 mediamind app shot page.png                        # picture of the window, drawn by the app
 ```

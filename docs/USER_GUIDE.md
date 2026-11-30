@@ -121,10 +121,8 @@ Things to know:
   have faces nobody is named on yet, and how many have no faces.
 - **Guests.** Someone who only turns up in a few pictures in this folder is
   listed under **Guests**, apart from the people the folder is about. Use the
-  **Belongs to this folder** switch to move a person either way. A folder
-  where nobody is named yet, such as Downloads or a chat app's download
-  folder, has no guests: its pictures are on their way to other folders, so
-  everyone in it is listed alike.
+  **Belongs to this folder** switch to move a person either way. An inbox
+  (below) has no guests.
 - **Two faces in one picture are two people.** If two faces in the same
   picture both look like the same person, only the closer match is sorted to
   them; the other waits in Needs your check.
@@ -331,6 +329,38 @@ can be filed there. **Not now** stops asking about that name.
 
 ---
 
+### Inboxes: folders that pictures arrive in
+
+Some folders are where pictures **arrive**: Downloads, Telegram Desktop,
+Kotatogram Desktop, WhatsApp. Nobody belongs there; the pictures are on their way
+to each person's own folder. Other folders are where people's pictures **live**
+(a folder per group or per person). Who's who works differently for the two.
+
+- The first time you open Who's who on a folder, a bar at the top asks **Is this
+  folder an inbox?** MediaMind's guess is the highlighted answer (it says why:
+  for example, chat apps save the pictures you're sent in folders like this
+  one). Answer once; change it later from the **Inbox** / **People folder**
+  button at the top. Changing it never moves a file.
+- In an inbox the list on the left shows **Ready to move** (people who have a
+  folder: "12 here, going to LARCH") and **Needs a folder** (choose one for them
+  first). There are no Guests and no Belongs to this folder switch, and
+  everyone in the inbox is sorted alike.
+- Select a person and press **Move 12 to LARCH**: only that person's pictures in
+  **this** folder move, into their folder. **Move everyone ready** at the top
+  does it for everyone who has a folder at once. You see what goes where
+  first, and confirm.
+- Pictures already in the person's folder as an identical copy are counted
+  apart. From the same window you can send them to the Recycle Bin
+  (**Recycle N copies**); each is checked again just before.
+- The names travel with the pictures: everything you answered in the inbox
+  is known in the person's folder too, even when that folder isn't watched, so
+  nothing is asked twice and nothing you taught is lost.
+- When the move is done, the message has an **Undo** button that puts the
+  files back, names included.
+- A watched inbox also offers **File new pictures by themselves** in the
+  Inbox button's menu: new pictures of people who have a folder are filed
+  there as they arrive.
+
 ## 5. A folder for each person
 
 In Who's who, select a person. The bar under the folder row has:
@@ -350,7 +380,10 @@ How the move behaves:
   where it is and is not copied again.
 - You can **stop** a move from the strip. The files already moved are put
   back, and folders the move created are removed again if they are empty.
-- A finished move can be undone from the People page.
+- A finished move can be undone from its message (**Undo**) or from the
+  People page.
+- The index follows the files with their names, so the person's folder knows
+  them at once (see Inboxes above).
 
 ### Group pictures
 
@@ -532,6 +565,12 @@ while it is minimised). Only programs running as you can use it.
 runs the same scan as the toolbar button and sorts the faces against everyone
 you have named; open the folder's Who's who to see the result. Add `--watch`
 to watch the folder afterwards, faces included.
+
+**Empty an inbox from the terminal.** `mediamind folder role "D:\Inbox"` says
+whether a folder is an inbox or a people folder (and why); add `inbox`,
+`people` or `auto` to set it. `mediamind faces move-out "D:\Inbox"` shows what
+would move into people's folders (a dry run); add `--person "Larch"` for one
+person and `--yes` to move. Undo it from the app.
 
 **A collage from the terminal**, like the Studio:
 `mediamind studio collage a.jpg b.jpg c.jpg` saves the pictures side by side as
