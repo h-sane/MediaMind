@@ -919,8 +919,9 @@ namespace Files.App.Services.MediaMind
 			public Task<GlobalMoveUndoInfo> UndoableMoveAsync(CancellationToken ct = default)
 				=> c.GetAsync("/v1/global/moves/undoable", MediaMindJsonContext.Default.GlobalMoveUndoInfo, ct);
 
-			public Task<ExecutionReport> UndoMoveAsync(CancellationToken ct = default)
-				=> c.PostAsync("/v1/global/moves/undo", MediaMindJsonContext.Default.ExecutionReport, ct);
+			// With a manifest (from a move's result), that move; else the most recent one.
+			public Task<ExecutionReport> UndoMoveAsync(string? manifest = null, CancellationToken ct = default)
+				=> c.PostAsync("/v1/global/moves/undo" + (manifest is null ? string.Empty : $"?manifest={Q(manifest)}"), MediaMindJsonContext.Default.ExecutionReport, ct);
 		}
 	}
 }

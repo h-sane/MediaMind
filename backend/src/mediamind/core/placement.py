@@ -531,6 +531,7 @@ def execute_moves(
             person_names=sorted({n for m in moves for n in m.file.names.values()}, key=str.casefold))
     return {
         "planned": len(moves), "moved": moved, "cancelled": cancelled, "rolled_back": rolled_back,
+        "manifest_path": str(manifest_path) if moved else None,
         "errors": ([e.error for e in report.entries if e.action == "error"] + rollback_errors)[:5],
     }
 

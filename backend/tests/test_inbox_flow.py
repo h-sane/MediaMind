@@ -119,7 +119,8 @@ def test_empty_an_inbox_and_undo_keeps_every_answer(tmp_path, monkeypatch):
         bad = client.post(f"/v1/libraries/{in_id}/inbox/move", json={"person": "Larch", "expected_plan_hash": "x"}).json()
         assert _wait(client, in_id, bad["id"])["state"] == "failed"
         job = client.post(f"/v1/libraries/{in_id}/inbox/move", json={"person": "Larch", "expected_plan_hash": plan["plan_hash"]}).json()
-        assert _wait(client, in_id, job["id"])["result"]["moved"] == 2
+        result = _wait(client, in_id, job["id"])["result"]
+        assert result["moved"] == 2 and result["manifest_path"]
 
         assert sorted(p.name for p in (bands / "LARCH").iterdir()) == ["l0.jpg", "l1.jpg", "old.jpg"]
         conn = open_library_db(bands)  # indexed where they landed, still named Larch, still examples
@@ -141,8 +142,21 @@ def test_empty_an_inbox_and_undo_keeps_every_answer(tmp_path, monkeypatch):
         assert (res["removed"], res["kept"]) == (1, 1) and not (inbox / "chat" / "l2.jpg").exists()
         assert (inbox / "x.jpg").exists()
 
-        undo = client.post("/v1/global/moves/undo").json()
+        # A later move (an auto-filed arrival, say) doesn't change what this move's Undo undoes.
+        from mediamind.core import placement
+        from mediamind.store import global_people as gp_store
+        conn = open_library_db(inbox)
+        _, late = _file(conn, inbox, "late.jpg", [1, 0, 0, 0])
+        teach.add_examples(conn, [late], name="Larch")
+        gp = gp_store.open_global_db()
+        moves = placement.auto_file_moves(gp, conn, in_id, inbox, [str(inbox / "late.jpg")])
+        assert placement.execute_moves(gp, client.app.state.registry, moves, label="auto-file")["moved"] == 1
+        gp.close()
+        conn.close()
+
+        undo = client.post("/v1/global/moves/undo", params={"manifest": result["manifest_path"]}).json()
         assert undo["ok"] is True
+        assert (bands / "LARCH" / "late.jpg").exists()  # the later move stays
         assert sorted(p.name for p in (inbox / "chat").iterdir()) == ["l0.jpg", "l1.jpg"]
         conn = open_library_db(inbox)  # back, with their names
         rows = conn.execute("SELECT f.path, p.name FROM files f JOIN faces x ON x.file_id = f.id"
@@ -150,5 +164,5 @@ def test_empty_an_inbox_and_undo_keeps_every_answer(tmp_path, monkeypatch):
         assert [(r["path"], r["name"]) for r in rows] == [("chat/l0.jpg", "Larch"), ("chat/l1.jpg", "Larch")]
         conn.close()
         conn = open_library_db(bands)
-        assert conn.execute("SELECT COUNT(*) FROM files").fetchone()[0] == 0
+        assert [r["path"] for r in conn.execute("SELECT path FROM files")] == ["LARCH/late.jpg"]
         conn.close()

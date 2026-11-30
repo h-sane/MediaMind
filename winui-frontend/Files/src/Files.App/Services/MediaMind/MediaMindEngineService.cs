@@ -168,6 +168,10 @@ namespace Files.App.Services.MediaMind
 		// can't start) is left for the next action to try, rather than respawned in a loop.
 		private static readonly TimeSpan MinRunBeforeRestart = TimeSpan.FromSeconds(10);
 
+		// The dev engine's "my code changed" exit (backend __main__.py): always restarted, however
+		// soon, since several saved files in a row each end the engine within seconds.
+		private const int CodeChangedExitCode = 3;
+
 		// The engine went away while the app runs: a crash, or in development a code change (the
 		// engine exits so the new code loads, see backend __main__.py). Drop the dead connection
 		// and start a fresh engine.
@@ -184,7 +188,7 @@ namespace Files.App.Services.MediaMind
 				SafetyExtensions.IgnoreExceptions(() => code = process.ExitCode);
 				_logger.LogWarning("MediaMind engine exited with code {Code} after {Seconds:N0}s.", code, ran.TotalSeconds);
 				ResetConnection();
-				restart = ran >= MinRunBeforeRestart;
+				restart = code == CodeChangedExitCode || ran >= MinRunBeforeRestart;
 			}
 			finally
 			{

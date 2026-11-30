@@ -62,8 +62,14 @@ def cmd_move_out(args) -> int:
     if args.yes and moves:
         gp = gp_store.open_global_db()
         try:
-            res = placement.execute_moves(gp, registry, moves, label="inbox-cli",
-                                          on_progress=lambda d, t: logger.info("moving %d/%d", d, t))
+            last = [0.0]
+
+            def progress(done: int, total: int) -> None:  # a line every 10 seconds, and the last one
+                if done == total or time.monotonic() - last[0] >= 10:
+                    last[0] = time.monotonic()
+                    logger.info("moving %d/%d", done, total)
+
+            res = placement.execute_moves(gp, registry, moves, label="inbox-cli", on_progress=progress)
         finally:
             gp.close()
         out |= {"moved": res["moved"], "errors": len(res["errors"])}

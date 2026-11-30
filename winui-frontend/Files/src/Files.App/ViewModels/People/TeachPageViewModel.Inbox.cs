@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Services.MediaMind;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -206,6 +207,7 @@ namespace Files.App.ViewModels.People
 					return;
 				}
 				var moved = job.Result is { } r && r.TryGetValue("moved", out var m) && int.TryParse(m?.ToString(), out var n) ? n : plan.Moves;
+				undoManifest = job.Result is { } u && u.TryGetValue("manifest_path", out var p) && p is JsonElement { ValueKind: JsonValueKind.String } s ? s.GetString() : null;
 				var where = plan.Destinations.Count == 1
 					? SystemIO.Path.GetFileName(plan.Destinations[0].Folder.TrimEnd('\\'))
 					: Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxFolders.GetLocalizedResource(), plan.Destinations.Count);
@@ -225,14 +227,17 @@ namespace Files.App.ViewModels.People
 						: Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxCopiesKept.GetLocalizedResource(), result.Kept));
 			});
 
-		// The message's Undo: puts the last move back, files and names.
+		// The message's Undo: puts that move back, files and names (by its manifest, so a file
+		// auto-filed meanwhile is not what gets undone).
 		private bool statusUndo;
+		private string? undoManifest;
 		public Visibility StatusUndoVisibility => statusUndo ? Visibility.Visible : Visibility.Collapsed;
 
 		public Task UndoMoveAsync()
 			=> RunAsync(Strings.MediaMind_ActivityUndoingMove.GetLocalizedResource(), async api =>
 			{
-				var report = await api.GlobalPeople.UndoMoveAsync();
+				var report = await api.GlobalPeople.UndoMoveAsync(undoManifest);
+				undoManifest = null;
 				ShowStatus(report.Ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxUndoneTitle.GetLocalizedResource(), report.Handled),
 					report.Ok ? string.Empty : Strings.MediaMind_InboxUndonePartly.GetLocalizedResource());

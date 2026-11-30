@@ -399,14 +399,16 @@ def undoable_move(request: Request):
 
 
 @router.post("/moves/undo", response_model=GlobalMoveUndoOut)
-def undo_move(request: Request):
-    """Reverse the most recent cross-library move batch, moving every file
-    back to where it came from through the same copy-then-delete `execute()`.
-    Guarded on the same libraries as a forward move so it can't race a scan."""
+def undo_move(request: Request, manifest: str | None = None):
+    """Reverse the most recent cross-library move batch (or the batch with this
+    `manifest`, from a move's result: an Undo on a message undoes that move even
+    when an auto-filed arrival came after it), moving every file back to where
+    it came from through the same copy-then-delete `execute()`. Guarded on the
+    same libraries as a forward move so it can't race a scan."""
     registry = _registry(request)
     gp_conn = gp_store.open_global_db()
     try:
-        plan = plan_undo(gp_conn, registry)
+        plan = plan_undo(gp_conn, registry, manifest)
         if plan is None:
             raise HTTPException(status_code=404, detail="Nothing to undo")
 
