@@ -216,8 +216,10 @@ def apply_teaching(
     provider_id: str,
     foreign: dict[str, list[np.ndarray]] | None = None,
     foreign_display: dict[str, str] | None = None,
+    inbox: bool = False,
 ) -> dict:
-    """Re-sort this library's faces against every example (local + foreign).
+    """Re-sort this library's faces against every example (local + foreign). An `inbox` (pictures
+    arrive there to be sorted out, core/folder_role.py) has no members, so no guests either.
     Returns {"people": [{person_id, name, files, examples}], "attached", "pending", "detached"}."""
     rows = _faces_with_hash(conn, provider_id)
     local = library_examples(conn, provider_id, rows)
@@ -243,7 +245,7 @@ def apply_teaching(
     local_count = defaultdict(int)
     for e in local:
         local_count[name_key(e.name) if e.name else ("pid", e.person_id)] += 1
-    members = {k for k, n in local_count.items() if n >= MEMBER_EXAMPLES}
+    members = set() if inbox else {k for k, n in local_count.items() if n >= MEMBER_EXAMPLES}
     guests = frozenset(k for k in examples if k not in members) if members else frozenset()
 
     todo = [r for r in rows if r["id"] not in example_ids]
@@ -328,4 +330,6 @@ def apply_in_registry(registry, library_id: str, conn: sqlite3.Connection, provi
     foreign, display = pool_foreign_examples(openers, provider_id, step)
     if on_progress is not None:
         on_progress(0, 0, "sorting", "")
-    return apply_teaching(conn, provider_id, foreign, display)
+    from mediamind.core.folder_role import is_inbox
+
+    return apply_teaching(conn, provider_id, foreign, display, inbox=is_inbox(registry, library_id))

@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from mediamind.core import example_cache, home_prompts, placement, unknown_faces
+from mediamind.core import example_cache, folder_role, home_prompts, placement, unknown_faces
 from mediamind.core.faces import teach
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import fingerprints
@@ -138,7 +138,7 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
                 example_cache.refresh_library(gp, library_id, conn)
                 foreign, display = example_cache.foreign_examples(
                     gp, provider_id, library_id, {l.id for l in registry.list()})
-                teach.apply_teaching(conn, provider_id, foreign, display)
+                teach.apply_teaching(conn, provider_id, foreign, display, inbox=folder_role.is_inbox(registry, library_id))
             marks = ",".join("?" * len(ids))
             if ids:
                 result["questions"] = conn.execute(

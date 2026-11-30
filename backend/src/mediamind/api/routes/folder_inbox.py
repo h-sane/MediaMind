@@ -1,0 +1,221 @@
+"""What kind of folder this is, and emptying an inbox into people's folders.
+
+  GET  /v1/libraries/{id}/role                  {role, guessed, reason}
+  PUT  /v1/libraries/{id}/role                  {role: inbox | people | null}
+  GET  /v1/libraries/{id}/inbox/ready           per person: files here, ready to move, their folder
+  POST /v1/libraries/{id}/inbox/move-plan       {person?} -> job; result: what Move would do
+  POST /v1/libraries/{id}/inbox/move            {person?, expected_plan_hash} -> job
+  POST /v1/libraries/{id}/inbox/remove-copies   {person?, paths} files already in their folder -> Recycle Bin
+
+Only this folder's own index is read (placement.inbox_plan). Moves go through
+placement.execute_moves: copy-then-delete, a manifest, one undoable batch, and the index follows
+the files with their names (core/reindex.py). See core/folder_role.py.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from collections import Counter
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+
+from mediamind.core import folder_role, placement
+from mediamind.core.faces import teach
+from mediamind.store import global_people as gp_store
+from mediamind.store.db import open_library_db
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["folder-inbox"])
+
+
+class RoleIn(BaseModel):
+    role: str | None = None
+
+
+class InboxMoveIn(BaseModel):
+    person: str | None = None
+    expected_plan_hash: str | None = None
+
+
+class RemoveCopiesIn(BaseModel):
+    person: str | None = None
+    paths: list[str]  # library-relative, from the plan's already_there_files
+
+
+def _library(request: Request, library_id: str):
+    lib = request.app.state.registry.get(library_id)
+    if lib is None:
+        raise HTTPException(status_code=404, detail="Unknown library")
+    return lib
+
+
+def role_of(registry, lib) -> dict:
+    """The folder's role: the user's choice, else the guess (core/folder_role.guess_role)."""
+    if lib.role in folder_role.ROLES:
+        return {"role": lib.role, "guessed": False, "reason": ""}
+    gp = gp_store.open_global_db()
+    try:
+        folders = placement.primary_folders(gp).values()
+    finally:
+        gp.close()
+    root = placement._real(str(lib.root))
+    inside = sum(1 for f in folders if placement._real(f).startswith(root.rstrip(os.sep) + os.sep))
+    members = 0
+    try:
+        conn = open_library_db(lib.root)
+    except Exception:  # offline: guess from the path alone
+        conn = None
+    if conn is not None:
+        try:
+            for (provider_id,) in conn.execute("SELECT DISTINCT provider_id FROM faces").fetchall():
+                counts = Counter(e.person_id for e in teach.library_examples(conn, provider_id))
+                members += sum(1 for n in counts.values() if n >= teach.MEMBER_EXAMPLES)
+        finally:
+            conn.close()
+    role, reason = folder_role.guess_role(str(lib.root), inside, members)
+    return {"role": role, "guessed": True, "reason": reason}
+
+
+@router.get("/libraries/{library_id}/role")
+def get_role(library_id: str, request: Request):
+    return role_of(request.app.state.registry, _library(request, library_id))
+
+
+@router.put("/libraries/{library_id}/role")
+def set_role(library_id: str, body: RoleIn, request: Request):
+    """Say what kind of folder this is. Changes how Who's who shows it and how it sorts; moves nothing."""
+    if body.role is not None and body.role not in folder_role.ROLES:
+        raise HTTPException(status_code=422, detail="role is inbox, people or null")
+    registry = request.app.state.registry
+    lib = registry.set_role(_library(request, library_id).id, body.role)
+    logger.info("folder role: %s is now %s", lib.name, body.role or "unset")
+    return role_of(registry, lib)
+
+
+def _plan(registry, lib, person: str | None, ctx=None) -> tuple[list[placement.Placement], list[placement.Placement], dict]:
+    """(moves, already there, summary) for this inbox, or one person in it."""
+    conn = open_library_db(lib.root)
+    gp = gp_store.open_global_db()
+    try:
+        if ctx is not None:
+            ctx.report_progress(0, 0, "checking", lib.name)
+        moves, questions = placement.inbox_plan(gp, conn, lib.id, lib.root, person)
+    finally:
+        gp.close()
+        conn.close()
+    moves, there = placement.already_there(
+        moves, (lambda d, t, what: ctx.report_progress(d, t, "comparing", what)) if ctx else None)
+    per_dest: dict[str, dict] = {}
+    for m in moves:
+        d = per_dest.setdefault(m.dest, {"folder": m.dest, "names": sorted(m.file.names.values(), key=str.casefold),
+                                         "moves": 0})
+        d["moves"] += 1
+    return moves, there, {
+        "person": person, "moves": len(moves), "destinations": sorted(per_dest.values(), key=lambda d: -d["moves"]),
+        "groups_waiting": len(questions), "already_there": len(there),
+        "already_there_files": [{"path": m.file.path, "folder": m.dest} for m in there],
+        "plan_hash": placement.plan_hash(moves),
+    }
+
+
+@router.get("/libraries/{library_id}/inbox/ready")
+def ready(library_id: str, request: Request):
+    """Per named person in this inbox: their files here, how many are ready to move (pictures of
+    them alone, or of a group with a rule), and their folder. Counts only: nothing on disk is read."""
+    lib = _library(request, library_id)
+    conn = open_library_db(lib.root)
+    gp = gp_store.open_global_db()
+    try:
+        files = placement._named_files(conn, lib.id, lib.root)
+        folders = placement.primary_folders(gp)
+        moves, questions = placement.classify(files, folders, placement.group_rules(gp),
+                                              settled=placement.settled_groups(gp))
+        ids = {}
+        for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL ORDER BY id"):
+            ids.setdefault(teach.name_key(r["name"]), r["id"])
+    finally:
+        gp.close()
+        conn.close()
+    here: Counter = Counter()
+    display: dict[str, str] = {}
+    for f in files:
+        for k, n in f.names.items():
+            here[k] += 1
+            display.setdefault(k, n)
+    ready_n: Counter = Counter(next(iter(m.file.names)) for m in moves if len(m.file.names) == 1)
+    people = [{"person_id": ids.get(k), "name": display[k], "files_here": n, "ready": ready_n.get(k, 0),
+               "folder": folders.get(k)} for k, n in here.items()]
+    people.sort(key=lambda p: (p["folder"] is None, -p["files_here"], p["name"].casefold()))
+    return {"people": people, "ready_total": len(moves), "groups_waiting": len(questions),
+            "no_folder_files": sum(1 for f in files if len(f.names) == 1 and next(iter(f.names)) not in folders)}
+
+
+@router.post("/libraries/{library_id}/inbox/move-plan", status_code=202)
+def start_move_plan(library_id: str, body: InboxMoveIn, request: Request):
+    """What Move would do, as a job: comparing with what is already in each folder reads the disk."""
+    from mediamind.api.routes.organize import _snapshot
+
+    lib = _library(request, library_id)
+    registry = request.app.state.registry
+    return _snapshot(request.app.state.job_manager.start(
+        library_id, "inbox-move-plan", lambda ctx: _plan(registry, lib, body.person, ctx)[2]))
+
+
+@router.post("/libraries/{library_id}/inbox/move", status_code=202)
+def move(library_id: str, body: InboxMoveIn, request: Request):
+    """Move this inbox's files (one person's, or everyone's ready) into their folders."""
+    from mediamind.api.routes.global_people import _invalidate_cache
+    from mediamind.api.routes.organize import _snapshot
+
+    lib = _library(request, library_id)
+    registry, jm = request.app.state.registry, request.app.state.job_manager
+    running = jm.blocking_for(library_id)
+    if running:
+        raise HTTPException(status_code=409, detail=f"A {running.type} job is still running here. Try again when it's done.")
+
+    def runner(ctx) -> dict:
+        moves, _, summary = _plan(registry, lib, body.person, ctx)
+        if summary["plan_hash"] != body.expected_plan_hash:
+            raise ValueError("The files changed since you looked. Open Move again.")
+        if not moves:
+            return {"planned": 0, "moved": 0, "errors": []}
+        label = "inbox-" + (placement.name_key(body.person) if body.person else "everyone")
+        gp = gp_store.open_global_db()
+        try:
+            return placement.execute_moves(
+                gp, registry, moves, label=label, should_cancel=ctx.cancelled,
+                on_progress=lambda d, t: ctx.report_progress(d, t, "moving", Path(moves[min(d, len(moves) - 1)].file.path).name))
+        finally:
+            gp.close()
+
+    job = jm.start(library_id, "people-move", runner)
+    _invalidate_cache()
+    return _snapshot(job)
+
+
+@router.post("/libraries/{library_id}/inbox/remove-copies")
+def remove_copies(library_id: str, body: RemoveCopiesIn, request: Request):
+    """Send files whose identical copy is already in their person's folder to the Recycle Bin.
+    Checked again now, file by file: one whose copy is gone stays where it is."""
+    from mediamind.core import fsops
+    from mediamind.store.missing_files import forget_missing
+
+    lib = _library(request, library_id)
+    _, there, _ = _plan(request.app.state.registry, lib, body.person)
+    still = {m.file.path: m for m in there}
+    paths = [lib.root / p for p in body.paths if p in still]
+    report = fsops.delete_entries(paths, permanent=False) if paths else None
+    conn = open_library_db(lib.root)
+    try:
+        forget_missing(conn, lib.root)
+    finally:
+        conn.close()
+    removed = report.handled if report else 0
+    logger.info("inbox %s: %d file(s) already in their folder sent to the Recycle Bin, %d kept", lib.name,
+                removed, len(body.paths) - removed)
+    return {"removed": removed, "kept": len(body.paths) - removed,
+            "errors": [e.error for e in report.errors][:5] if report else []}

@@ -283,10 +283,21 @@ def _match_faces_to_existing_persons(
         return 0, 0
 
     persons = load_person_centroids(conn, provider_id)
+    # A face the user (or an earlier sort) already put on someone keeps them, wherever the file
+    # was when that was decided (core/reindex.py carries these along with a moved file).
+    known = face_assignments.assignments_for(conn, content_hash, provider_id)
 
     new_faces = 0
     pending_faces = 0
     for f in faces:
+        a = face_assignments.find_assignment(known, f.bbox)
+        if a is not None:
+            conn.execute(
+                """INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2,
+                                      embedding, person_id, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1.0)""",
+                (file_id, provider_id, f.frame_no, *f.bbox, np.asarray(f.embedding, dtype=np.float32).tobytes(), a.person_id))
+            new_faces += 1
+            continue
         pid, sim = _best_person(f.embedding, persons)
         was_rejected = pid is not None and _was_rejected(conn, content_hash, f.frame_no, pid)
         decision = gate_face_match(pid, sim, pending_enabled=True, was_rejected=was_rejected)

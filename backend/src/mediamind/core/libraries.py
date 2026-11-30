@@ -39,6 +39,9 @@ class Library:
     # Arrivals here also get their faces found, matched and filed. Off: copies only, so strangers
     # in a Downloads folder never reach Suggestions. Only the after-scan prompt starts it on.
     watch_faces: bool = False
+    # "inbox": pictures arrive here and get sorted out into people's folders (Downloads, Telegram).
+    # "people": people's pictures are kept here. None: not said; core/folder_role.py guesses.
+    role: str | None = None
 
     @property
     def root(self) -> Path:
@@ -141,6 +144,15 @@ class LibraryRegistry:
         faces = lib.watch_faces if faces is None else faces
         if lib.watched != watched or lib.watch_faces != faces:
             lib.watched, lib.watch_faces = watched, faces
+            self._save()
+        return lib
+
+    def set_role(self, library_id: str, role: str | None) -> Library | None:
+        lib = self._libraries.get(library_id)
+        if lib is None:
+            return None
+        if lib.role != role:
+            lib.role = role
             self._save()
         return lib
 

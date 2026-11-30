@@ -424,7 +424,7 @@ def undo_move(request: Request):
                 return execute_undo(
                     inner, plan,
                     on_progress=lambda done, total: ctx.report_progress(done, total, "undoing"),
-                    should_cancel=ctx.cancelled,
+                    should_cancel=ctx.cancelled, registry=registry,
                 )
             finally:
                 inner.close()

@@ -6,6 +6,8 @@
     mediamind dupes delete <folder> --group N [--yes]   move EVERY copy of a group (keepers too)
     mediamind dupes undo  <manifest.csv> [--yes]
     mediamind faces scan  <folder> [--watch]    Scan for People; results show in the app
+    mediamind faces move-out <inbox> [--person NAME] [--yes]   empty an inbox into people's folders
+    mediamind folder role <folder> [inbox|people|auto]         what kind of folder it is
 
 The CLI and the app share one engine and one store: `scan` registers the
 folder the way the app's Check button does and runs the app's own duplicate
@@ -409,6 +411,9 @@ def build_parser() -> argparse.ArgumentParser:
     fs.add_argument("--watch", action="store_true", help="then watch the folder, faces included")
     fs.add_argument("--json", action="store_true")
     fs.set_defaults(func=cmd_faces_scan)
+    from mediamind.cli_inbox import add_parsers as add_inbox_parsers
+
+    inbox_cmds = add_inbox_parsers(sub, faces)
 
     studio = sub.add_parser("studio", help="make new pictures from existing ones").add_subparsers(dest="cmd", required=True)
     c = studio.add_parser("collage", help="put pictures side by side (or stacked, or in a grid) and save the result "
@@ -446,7 +451,7 @@ def build_parser() -> argparse.ArgumentParser:
         cmd_parser.add_argument("--app", help="which MediaMind when more than one runs, e.g. FilesDev or MediaMindStable")
         cmd_parser.set_defaults(func=cmd_app)
 
-    for sp in (s, a, g, d, u, c, *app_cmds):
+    for sp in (s, a, g, d, u, c, *app_cmds, *inbox_cmds):
         sp.add_argument("--json", action="store_true", help="print the summary as one JSON object")
     return p
 

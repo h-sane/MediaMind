@@ -579,10 +579,12 @@ def execute_undo(
     *,
     on_progress: Callable[[int, int], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    registry: LibraryRegistry | None = None,
 ) -> dict:
     """Replay a move batch in reverse. Marks the original manifest undone
     only on a fully-clean run (report.ok) — a partial failure leaves it
-    undoable so the user can retry, matching organize.py's undo."""
+    undoable so the user can retry, matching organize.py's undo. With the
+    `registry`, the index follows the files back (core/reindex.py)."""
     manifest_path = global_moves_dir() / "manifests" / f"{time.strftime('%Y%m%d-%H%M%S')}_global-move-undo.csv"
     report = safety_execute(
         plan.ops, manifest_path=manifest_path, dry_run=False,
@@ -590,7 +592,12 @@ def execute_undo(
     )
     if report.ok:
         gp_store.mark_manifest_undone(gp_conn, plan.undoable.manifest_path)
-    fingerprints.move_paths(gp_conn, [(e.source, e.destination) for e in report.entries if e.action == "moved"])
+    back = [(e.source, e.destination) for e in report.entries if e.action == "moved"]
+    fingerprints.move_paths(gp_conn, back)
+    if registry is not None:
+        from mediamind.core.reindex import reindex_moved
+
+        reindex_moved(registry, back)
     return {
         "planned": report.planned,
         "handled": report.handled,

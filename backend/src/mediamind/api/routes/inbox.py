@@ -155,7 +155,7 @@ def undo_filed(move_id: int, request: Request) -> dict:
                           "SELECT content_hash FROM fingerprints WHERE path = ?", [(m,) for m in marks])
             g.commit()
             res = execute_undo(g, plan, on_progress=lambda d, t: ctx.report_progress(d, t, "undoing"),
-                               should_cancel=ctx.cancelled)
+                               should_cancel=ctx.cancelled, registry=registry)
             return {k: res[k] for k in ("planned", "handled", "ok")}
         finally:
             g.close()
@@ -263,6 +263,7 @@ def name_unknown_group(group_id: int, body: NameIn, request: Request) -> dict:
 
     def runner(ctx) -> dict:
         from mediamind.core import example_cache
+        from mediamind.core.folder_role import is_inbox
 
         g = gp_store.open_global_db()
         try:
@@ -276,7 +277,7 @@ def name_unknown_group(group_id: int, body: NameIn, request: Request) -> dict:
                 try:
                     for provider_id in [r["provider_id"] for r in conn.execute("SELECT DISTINCT provider_id FROM faces")]:
                         foreign, display = example_cache.foreign_examples(g, provider_id, library_id, ids)
-                        teach.apply_teaching(conn, provider_id, foreign, display)
+                        teach.apply_teaching(conn, provider_id, foreign, display, inbox=is_inbox(registry, library_id))
                 finally:
                     conn.close()
             return {"sorted": len(touched)}

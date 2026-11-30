@@ -24,6 +24,7 @@ class LibraryOut(BaseModel):
     name: str
     watched: bool = False
     watch_faces: bool = False
+    role: str | None = None  # "inbox" | "people" | None (core/folder_role.py)
 
 
 class FolderRef(BaseModel):

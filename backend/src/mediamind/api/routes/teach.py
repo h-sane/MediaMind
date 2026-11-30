@@ -171,6 +171,10 @@ def teach_people(library_id: str, request: Request):
     finally:
         gp.close()
 
+    # An inbox has nobody who belongs to it, so no guests either (core/folder_role.py).
+    from mediamind.core.folder_role import is_inbox
+
+    inbox = is_inbox(request.app.state.registry, library_id)
     top = max((p["n"] for p in persons), default=0)
     out, seen = [], set()
     for p in persons:
@@ -180,14 +184,14 @@ def teach_people(library_id: str, request: Request):
             person_id=p["id"], name=p["name"] or "Unnamed person",
             examples_here=here.get(p["id"], 0),
             examples_elsewhere=len(elsewhere.get(key, [])) if key else 0, files=p["n"],
-            guest=p["membership"] == "guest" or (p["membership"] is None and bool(here) and not here.get(p["id"])
-                                                 and p["n"] * GUEST_SHARE < top),
-            membership=p["membership"], primary_location=folders.get(key) if key else None,
+            guest=not inbox and (p["membership"] == "guest" or (
+                p["membership"] is None and bool(here) and not here.get(p["id"]) and p["n"] * GUEST_SHARE < top)),
+            membership=None if inbox else p["membership"], primary_location=folders.get(key) if key else None,
         ))
     for key, embs in elsewhere.items():
         if key not in seen:
             out.append(TeachPersonOut(person_id=None, name=display.get(key, key), examples_here=0,
-                                      examples_elsewhere=len(embs), files=0, guest=True))
+                                      examples_elsewhere=len(embs), files=0, guest=not inbox))
     out.sort(key=lambda p: p.name.casefold())
     return out
 

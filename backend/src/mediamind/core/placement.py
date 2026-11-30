@@ -379,6 +379,14 @@ def person_plan(gp_conn: sqlite3.Connection, registry, name: str,
                     settled=settled_groups(gp_conn))
 
 
+def inbox_plan(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id: str, root: Path,
+               only_name: str | None = None) -> tuple[list[Placement], list[GroupQuestion]]:
+    """Where this folder's named files go, from this folder's index alone: emptying an inbox
+    (core/folder_role.py) never reads the other libraries. `only_name`: one person's files."""
+    return classify(_named_files(conn, library_id, root), primary_folders(gp_conn), group_rules(gp_conn),
+                    only_name=name_key(only_name) if only_name else None, settled=settled_groups(gp_conn))
+
+
 def library_questions(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id: str, root: Path) -> list[GroupQuestion]:
     _, questions = classify(_named_files(conn, library_id, root), primary_folders(gp_conn), group_rules(gp_conn),
                             settled=settled_groups(gp_conn))
@@ -459,9 +467,10 @@ def execute_moves(
     on_progress: Callable[[int, int], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
 ) -> dict:
-    """Move the files (copy-then-delete, manifest), then fix the index: a file that stayed inside
-    its library keeps its row (and faces) at the new path; one that left drops the row, and the
-    library it arrived in indexes it itself. Recorded as one undoable move.
+    """Move the files (copy-then-delete, manifest), then fix the index (core/reindex.py): a file
+    that stayed inside its library keeps its row (and faces) at the new path; one that left takes
+    its names along to the library it arrived in, which indexes it at once. Recorded as one
+    undoable move.
 
     Cancelled part-way, it puts back what it already moved (the same copy-then-delete, with its
     own manifest), removes the folders it created if they are empty again, and leaves the index
@@ -508,32 +517,9 @@ def execute_moves(
             except OSError:
                 pass
 
-    updates: dict[str, list[tuple[str | None, int]]] = {}
-    for k, dest in arrived.items():
-        m = by_source.get(k)
-        if m is None:
-            continue
-        try:
-            rel = Path(dest).resolve().relative_to(m.file.library_root.resolve()).as_posix()
-        except ValueError:
-            rel = None
-        updates.setdefault(m.file.library_id, []).append((rel, m.file.file_id))
-    roots = {m.file.library_id: m.file.library_root for m in moves}
-    for library_id, rows in updates.items():
-        try:
-            conn = open_library_db(roots[library_id])
-        except Exception:
-            continue
-        try:
-            for rel, fid in rows:
-                if rel is None:
-                    conn.execute("DELETE FROM files WHERE id = ?", (fid,))
-                else:
-                    conn.execute("UPDATE files SET path = ? WHERE id = ?", (rel, fid))
-            conn.commit()
-        finally:
-            conn.close()
+    from mediamind.core.reindex import reindex_moved
 
+    reindex_moved(registry, [(str(by_source[k].file.abs_path), d) for k, d in arrived.items() if k in by_source])
     fingerprints.move_paths(gp_conn, [(str(by_source[k].file.abs_path), d) for k, d in arrived.items() if k in by_source],
                             registry.list())
     moved = arrived_count - rolled_back
