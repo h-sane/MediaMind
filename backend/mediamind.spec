@@ -70,6 +70,7 @@ hiddenimports = [
     # send2trash (used for safe file deletion)
     "send2trash",
     "send2trash.plat_win",
+    "send2trash.win.modern",
     # Mediamind itself (all submodules)
     "mediamind",
     "mediamind.api",

@@ -20,6 +20,9 @@ dependencies = [
     "send2trash>=1.8",
     "imagehash>=4.3",
     "watchdog>=4",
+    # send2trash's modern Windows backend refuses to delete what it cannot recycle;
+    # without pywin32 its fallback deletes files too big for the Recycle Bin for good.
+    "pywin32>=306; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
