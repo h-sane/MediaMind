@@ -79,6 +79,11 @@ a scan of tens of thousands can take hours.
 The first scan downloads the face-recognition model (about 300 MB). Its
 license is shown before the download starts.
 
+On a computer with an Intel graphics chip, the scan runs the face model on
+the graphics chip and reads several files at once, which is about four
+times faster and finds exactly the same faces. Elsewhere it runs on the
+processor.
+
 While a scan runs, a card in the bottom-right corner of the page shows what
 it is doing: finding files, reading file details, identifying files, looking
 for faces, looking for duplicates, grouping faces into people, saving. The

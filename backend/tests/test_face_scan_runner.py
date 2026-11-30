@@ -309,3 +309,28 @@ def test_duplicate_finder_never_trusts_a_sampled_fingerprint(tmp_path: Path, con
 
     assert lookup_file_cache(conn, tmp_path, scanned) is None
     assert lookup_file_cache(conn, tmp_path, scanned, accept_sampled=True).content_hash == "s1:abc"
+
+
+def test_parallel_extraction_matches_one_at_a_time(tmp_path: Path, monkeypatch):
+    """Files run ahead on worker threads (GPU mode) must give the same faces, in file order,
+    as the one-at-a-time path."""
+    colours = [(255, 0, 0), (0, 0, 255), (0, 255, 0), (255, 255, 0), (255, 0, 255), (0, 255, 255)]
+
+    def scan(root: Path, workers: str) -> list[tuple[str, int]]:
+        root.mkdir()
+        for i, c in enumerate(colours * 3):
+            Image.new("RGB", (64, 64), c).save(root / f"img_{i:02d}.jpg")
+        Image.new("RGB", (64, 64), (0, 0, 0)).save(root / "img_99.jpg")
+        (root / "broken.jpg").write_bytes(b"not a picture")
+        monkeypatch.setenv("MEDIAMIND_FACE_WORKERS", workers)
+        summary = _run(root)
+        c = open_library_db(root)
+        try:
+            rows = c.execute(
+                "SELECT f.path, COUNT(fa.id) FROM files f LEFT JOIN faces fa ON fa.file_id = f.id "
+                "GROUP BY f.path ORDER BY f.path").fetchall()
+        finally:
+            c.close()
+        return summary["faces"], [tuple(r) for r in rows]
+
+    assert scan(tmp_path / "one", "1") == scan(tmp_path / "three", "3")

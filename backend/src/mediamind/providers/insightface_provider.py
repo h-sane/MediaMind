@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
+import time
+from pathlib import Path
 
 import numpy as np
 
@@ -70,6 +73,95 @@ def _apply_cpu_budget() -> None:
         logger.warning("Could not cap ONNX Runtime threads (scan may use all cores): %s", exc)
 
 
+# Where face inference runs: "auto" (Intel GPU through OpenVINO, else OpenVINO on the CPU,
+# else ONNX Runtime), or "gpu", "cpu" (OpenVINO) or "onnx" to pin one. OpenVINO runs at full
+# FP32 precision, so faces and embeddings match ONNX Runtime's (cosine 1.0000 measured).
+FACE_DEVICE_ENV = "MEDIAMIND_FACE_DEVICE"
+
+
+class _OpenVinoSession:
+    """Stands in for an ONNX Runtime session inside InsightFace's models: the same run() call
+    with OpenVINO underneath. An input of another shape than it was compiled for, and any
+    OpenVINO failure, goes to the original session, so a GPU fault never costs a file."""
+
+    def __init__(self, compiled, fallback, shape: tuple[int, ...], label: str):
+        self._compiled = compiled
+        self._fallback = fallback
+        self._shape = shape
+        self._label = label
+        # OpenVINO may rename output tensors; the outputs keep the ONNX graph's order.
+        self._outputs = {o.name: compiled.output(i) for i, o in enumerate(fallback.get_outputs())}
+        self._local = threading.local()
+        self._failed = False
+
+    def run(self, output_names, feed):
+        (blob,) = feed.values()
+        if self._failed or tuple(blob.shape) != self._shape:
+            return self._fallback.run(output_names, feed)
+        try:
+            request = getattr(self._local, "request", None)
+            if request is None:  # one request per thread: requests are not shared across threads
+                request = self._local.request = self._compiled.create_infer_request()
+            result = request.infer({0: blob})
+            return [result[self._outputs[name]] for name in output_names]
+        except Exception:
+            logger.exception("OpenVINO %s inference failed; using ONNX Runtime from now on", self._label)
+            self._failed = True
+            return self._fallback.run(output_names, feed)
+
+    def __getattr__(self, name):
+        return getattr(self._fallback, name)
+
+
+def _use_openvino(app, det_size: int, cache_dir: Path) -> str | None:
+    """Move detection and recognition onto OpenVINO (Intel GPU first). Returns the device used,
+    or None when ONNX Runtime stays (OpenVINO missing, pinned off, or failing to compile)."""
+    choice = os.environ.get(FACE_DEVICE_ENV, "auto").strip().lower()
+    if choice == "onnx":
+        return None
+    try:
+        import openvino as ov
+    except Exception:
+        logger.info("Face inference: OpenVINO not installed; using ONNX Runtime on the CPU")
+        return None
+    try:
+        core = ov.Core()
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        core.set_property({"CACHE_DIR": str(cache_dir)})  # first GPU compile ~15 s, later ~1 s
+        devices = core.available_devices
+        wanted = {"gpu": ["GPU"], "cpu": ["CPU"]}.get(choice, ["GPU", "CPU"])
+        device = next((d for d in wanted if d in devices), None)
+        if device is None:
+            logger.info("Face inference: no OpenVINO device among %s; using ONNX Runtime", devices)
+            return None
+        config = {"INFERENCE_PRECISION_HINT": "f32"}
+        if device == "CPU":
+            config["INFERENCE_NUM_THREADS"] = _scan_thread_budget()
+        started = time.monotonic()
+        # Intel's GPU compiler can drop a diagnostic kernel.errors.txt into the working folder
+        # while compiling; remove it only if it was not there before.
+        driver_note = Path.cwd() / "kernel.errors.txt"
+        note_existed = driver_note.exists()
+        swaps = (("detection", (1, 3, det_size, det_size)), ("recognition", (1, 3, 112, 112)))
+        sessions = {}
+        for task, shape in swaps:
+            model = app.models[task]
+            ov_model = core.read_model(model.model_file)
+            ov_model.reshape(list(shape))
+            compiled = core.compile_model(ov_model, device, config)
+            sessions[task] = _OpenVinoSession(compiled, model.session, shape, task)
+        for task, session in sessions.items():
+            app.models[task].session = session
+        if not note_existed:
+            driver_note.unlink(missing_ok=True)
+        logger.info("Face inference: OpenVINO on %s (%s), ready in %.1fs",
+                    device, core.get_property(device, "FULL_DEVICE_NAME"), time.monotonic() - started)
+        return device
+    except Exception:
+        logger.exception("Face inference: OpenVINO setup failed; using ONNX Runtime on the CPU")
+        return None
+
+
 class InsightFaceProvider:
     def __init__(
         self,
@@ -86,6 +178,7 @@ class InsightFaceProvider:
         self._det_size = det_size
         self._root = root  # model weights directory; None = InsightFace default (~/.insightface)
         self._app = None
+        self.device = "onnx-cpu"
 
     def prepare(self) -> None:
         if self._app is not None:
@@ -98,6 +191,8 @@ class InsightFaceProvider:
             kwargs["root"] = self._root
         self._app = FaceAnalysis(**kwargs)
         self._app.prepare(ctx_id=self._ctx_id, det_size=(self._det_size, self._det_size))
+        if self._ctx_id < 0 and self._root is not None:
+            self.device = _use_openvino(self._app, self._det_size, Path(self._root) / "openvino_cache") or "onnx-cpu"
 
     def get_faces(self, frame_bgr: np.ndarray) -> list[DetectedFace]:
         assert self._app is not None, "prepare() must be called first"

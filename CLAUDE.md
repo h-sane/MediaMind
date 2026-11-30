@@ -131,6 +131,12 @@ Four rules bind every UI change:
 
 **Dev environment:** a Python 3.10+ venv with InsightFace/ONNX/OpenCV
 installed (see `backend/pyproject.toml` for exact dependencies).
+Face inference runs through OpenVINO on an Intel graphics chip when `openvino` is
+installed (FP32, the same faces as ONNX Runtime, about 4.5x faster), three files at a
+time; otherwise ONNX Runtime on the CPU, one at a time. `MEDIAMIND_FACE_DEVICE`
+(`auto`/`gpu`/`cpu`/`onnx`) and `MEDIAMIND_FACE_WORKERS` pin either; the engine
+log says which was used ("Face inference: ...", "looked for faces in N files ...").
+The packaged MSIX engine does not bundle `openvino` yet.
 
 - **Build and relaunch the app:** stop the running `Files` process and the
   engine's Python process, then from `winui-frontend/Files/` run
