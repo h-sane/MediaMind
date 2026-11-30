@@ -101,7 +101,7 @@ def _summary(scan: StoredScan, root: Path) -> dict:
         "duplicate_groups": len(scan.groups),
         "exact_copies_to_remove": len(remove),
         "space_freed": _gb(sum(m.size for m, _, _ in remove)),
-        "lookalike_groups_to_review": sum(1 for g in scan.groups if g.match == "near"),
+        "lookalike_groups_to_review": sum(1 for g in scan.groups if g.match != "exact"),
         "review": "open this folder in MediaMind and choose Duplicates",
     }
 

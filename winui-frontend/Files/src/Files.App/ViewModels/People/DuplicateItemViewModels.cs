@@ -16,8 +16,11 @@ namespace Files.App.ViewModels.People
 
 		public bool IsExact => Group.Match == "exact";
 
+		// Videos of different lengths, the longer ones carrying on from the shorter ones.
+		public bool IsLonger => Group.Match == "longer";
+
 		public string Title => string.Format(
-			(IsExact ? Strings.MediaMind_DupExactCount : Strings.MediaMind_DupLookAlikeCount).GetLocalizedResource(), Members.Count);
+			(IsExact ? Strings.MediaMind_DupExactCount : IsLonger ? Strings.MediaMind_DupLongerCount : Strings.MediaMind_DupLookAlikeCount).GetLocalizedResource(), Members.Count);
 
 		public string Detail => string.Format(
 			Strings.MediaMind_DupFrees.GetLocalizedResource(), Members[0].FileName, Frees.ToSizeString());
@@ -26,6 +29,8 @@ namespace Files.App.ViewModels.People
 		public long Frees => Members.Where(m => !m.IsKeeper).Sum(m => m.File.Size);
 
 		public DuplicateMemberViewModel Keeper => Members.First(m => m.IsKeeper);
+
+		public int KeeperCount => Members.Count(m => m.IsKeeper);
 
 		public BitmapImage? Thumbnail => Members[0].Thumbnail;
 
@@ -49,6 +54,15 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(Detail));
 		}
 
+		// Ticks one more copy to keep, or unticks one; the last kept copy stays (Delete all removes every copy).
+		public void ToggleKeeper(DuplicateMemberViewModel member)
+		{
+			if (member.IsKeeper && KeeperCount == 1)
+				return;
+			member.IsKeeper = !member.IsKeeper;
+			OnPropertyChanged(nameof(Detail));
+		}
+
 		public void EnsureThumbnail() => Members[0].EnsureThumbnail(128);
 	}
 
@@ -63,6 +77,8 @@ namespace Files.App.ViewModels.People
 		public int Number { get; }
 
 		public string NumberText => Number.ToString();
+
+		public string KeepBoxName => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupKeepCopy.GetLocalizedResource(), Number);
 
 		public string AbsPath { get; }
 
@@ -107,6 +123,28 @@ namespace Files.App.ViewModels.People
 		public Visibility KeepVisibility => IsKeeper ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility RemoveVisibility => IsKeeper ? Visibility.Collapsed : Visibility.Visible;
+
+		// A video's length, read from its player once it opens. When the copies of a set differ in
+		// length, each length gets the colour of its part of the timeline.
+		private string lengthText = string.Empty;
+		public string LengthText
+		{
+			get => lengthText;
+			set => SetProperty(ref lengthText, value);
+		}
+
+		private Microsoft.UI.Xaml.Media.Brush? lengthBrush;
+		public Microsoft.UI.Xaml.Media.Brush? LengthBrush
+		{
+			get => lengthBrush;
+			set
+			{
+				if (SetProperty(ref lengthBrush, value))
+					OnPropertyChanged(nameof(LengthDotVisibility));
+			}
+		}
+
+		public Visibility LengthDotVisibility => LengthBrush is null ? Visibility.Collapsed : Visibility.Visible;
 
 		private BitmapImage? thumbnail;
 		public BitmapImage? Thumbnail

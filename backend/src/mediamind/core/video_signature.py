@@ -18,6 +18,14 @@ Why these choices (measured on 2,961 real Telegram videos, s118 handoff):
   fingerprint is cached, so a rescan reads only changed videos.
 - Frames that are almost one colour (black intros, fades) say nothing and are
   ignored. A clip with only one telling frame must match more closely.
+
+Longer versions: a video that starts with the whole of a shorter one (the same clip
+extended, or the short one trimmed from it). Their first frames agree; the longer
+video is then read at the moments of the shorter one's other sample frames. On the
+2,891-video folder above, 29 pairs of different lengths shared a first frame: in the
+13 true longer versions those frames differed by <= 6 bits, in the 16 that only
+share an intro by >= 14. A version with something added before the start, or a
+clip cut from the middle, is not found (that needs sliding alignment).
 """
 
 from __future__ import annotations
@@ -29,6 +37,7 @@ from pathlib import Path
 SAMPLE_POINTS = (0.0, 0.5, 0.9)
 MAX_FRAME_DISTANCE = 8
 SINGLE_FRAME_DISTANCE = 6
+START_DISTANCE = 4  # first frames this close make videos of other lengths worth reading again
 _UNIFORM_STD = 8.0  # grey-level spread below which a frame is "one colour"
 _VERSION = "v1"
 
@@ -44,14 +53,9 @@ class VideoSignature:
 def compute(path: Path) -> VideoSignature:
     """Raises on a file with no readable video stream or no duration."""
     import av
-    import imagehash
-    import numpy as np
-    from PIL import Image
 
-    with av.open(str(path)) as container:
-        stream = container.streams.video[0]
-        stream.thread_count = 1  # parallelism comes from the caller's pool
-        stream.codec_context.options = {"skip_loop_filter": "all", "flags2": "+fast"}
+    container, stream = _open(path)
+    with container:
         tb = stream.time_base
         if stream.duration:
             duration = float(stream.duration * tb)
@@ -62,23 +66,49 @@ def compute(path: Path) -> VideoSignature:
         width, height = stream.codec_context.width, stream.codec_context.height
         frames: list[int | None] = []
         for point in SAMPLE_POINTS:
-            target = duration * point
-            container.seek(int(target / tb) if target > 0 else 0, stream=stream, backward=True)
-            value = None
-            for frame in container.decode(stream):
-                if frame.pts is not None and float(frame.pts * tb) < target - 0.02:
-                    continue
-                grey = frame.to_ndarray(format="gray", width=32, height=32)
-                turns = (frame.rotation or 0) // 90
-                if turns:
-                    grey = np.rot90(grey, turns)
-                    if turns % 2:
-                        width, height = stream.codec_context.height, stream.codec_context.width
-                if grey.std() >= _UNIFORM_STD:
-                    value = int(str(imagehash.phash(Image.fromarray(grey))), 16)
-                break
+            value, turns = _frame_hash(container, stream, duration * point)
+            if turns % 2:
+                width, height = stream.codec_context.height, stream.codec_context.width
             frames.append(value)
     return VideoSignature(duration, width, height, tuple(frames))
+
+
+def _open(path: Path):
+    import av
+
+    container = av.open(str(path))
+    stream = container.streams.video[0]
+    stream.thread_count = 1  # parallelism comes from the caller's pool
+    stream.codec_context.options = {"skip_loop_filter": "all", "flags2": "+fast"}
+    return container, stream
+
+
+def _frame_hash(container, stream, target: float) -> tuple[int | None, int]:
+    """Hash of the frame shown at `target` seconds (None when it is one colour) and its quarter turns."""
+    import imagehash
+    import numpy as np
+    from PIL import Image
+
+    tb = stream.time_base
+    container.seek(int(target / tb) if target > 0 else 0, stream=stream, backward=True)
+    for frame in container.decode(stream):
+        if frame.pts is not None and float(frame.pts * tb) < target - 0.02:
+            continue
+        grey = frame.to_ndarray(format="gray", width=32, height=32)
+        turns = (frame.rotation or 0) // 90
+        if turns:
+            grey = np.rot90(grey, turns)
+        if grey.std() < _UNIFORM_STD:
+            return None, turns
+        return int(str(imagehash.phash(Image.fromarray(grey))), 16), turns
+    return None, 0
+
+
+def hashes_at(path: Path, times: list[float]) -> list[int | None]:
+    """Frame hashes at the given seconds, read like a fingerprint's frames."""
+    container, stream = _open(path)
+    with container:
+        return [_frame_hash(container, stream, t)[0] for t in times]
 
 
 def encode(sig: VideoSignature | None) -> str:
@@ -102,12 +132,12 @@ def decode(text: str) -> VideoSignature | None:
     return VideoSignature(float(parts[1]), int(parts[2]), int(parts[3]), frames)
 
 
-def _durations_close(a: float, b: float) -> bool:
+def durations_close(a: float, b: float) -> bool:
     return abs(a - b) <= max(0.5, 0.03 * max(a, b))
 
 
 def same_video(a: VideoSignature, b: VideoSignature) -> bool:
-    if not _durations_close(a.duration, b.duration):
+    if not durations_close(a.duration, b.duration):
         return False
     both = [(x, y) for x, y in zip(a.frames, b.frames) if x is not None and y is not None]
     if not both:
@@ -128,3 +158,36 @@ def matching_pairs(sigs: list[VideoSignature]) -> list[tuple[int, int]]:
             if same_video(sigs[i], sigs[j]):
                 pairs.append((i, j))
     return pairs
+
+
+def start_pairs(sigs: list[VideoSignature]) -> list[tuple[int, int]]:
+    """(shorter, longer) index pairs of other lengths whose first frames agree: the longer one may
+    continue the shorter one. Confirm with continues() on frames read at continue_times()."""
+    import numpy as np
+
+    # ponytail: O(n^2) vectorised over first frames, like the picture look-alikes in dedupe.
+    idx = [i for i, s in enumerate(sigs) if s.frames[0] is not None]
+    if len(idx) < 2:
+        return []
+    bits = np.array([sigs[i].frames[0] for i in idx], dtype=np.uint64)
+    pairs = []
+    for a in range(len(idx) - 1):
+        for b in np.nonzero(np.bitwise_count(bits[a + 1:] ^ bits[a]) <= START_DISTANCE)[0]:
+            i, j = idx[a], idx[a + 1 + int(b)]
+            if durations_close(sigs[i].duration, sigs[j].duration):
+                continue
+            short, long = (i, j) if sigs[i].duration < sigs[j].duration else (j, i)
+            if any(h is not None for h in sigs[short].frames[1:]):  # the first frame alone proves nothing
+                pairs.append((short, long))
+    return pairs
+
+
+def continue_times(short: VideoSignature) -> list[float]:
+    """Where to read the longer video: the moments of the shorter one's later sample frames."""
+    return [short.duration * point for point in SAMPLE_POINTS[1:]]
+
+
+def continues(short: VideoSignature, frames_in_long: list[int | None]) -> bool:
+    """Whether the longer video, read at continue_times(short), shows the shorter one's frames."""
+    both = [(x, y) for x, y in zip(short.frames[1:], frames_in_long) if x is not None and y is not None]
+    return bool(both) and all((x ^ y).bit_count() <= MAX_FRAME_DISTANCE for x, y in both)

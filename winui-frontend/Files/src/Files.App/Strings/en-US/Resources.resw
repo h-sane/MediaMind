@@ -5681,6 +5681,24 @@
   <data name="MediaMind_DupDeleteAllTip" xml:space="preserve">
     <value>Remove every copy in this set, the chosen one too</value>
   </data>
+  <data name="MediaMind_DupLongerCount" xml:space="preserve">
+    <value>{0} versions of one video</value>
+  </data>
+  <data name="MediaMind_DupLongerExplain" xml:space="preserve">
+    <value>Longer versions: the longer videos start with the whole of the shorter ones and carry on. The longest is kept, so nothing is lost. The bar under the timeline shows where each one ends.</value>
+  </data>
+  <data name="MediaMind_DupKeepSeveral" xml:space="preserve">
+    <value>Keep {0}, remove {1} (K)</value>
+  </data>
+  <data name="MediaMind_DupKeepEvery" xml:space="preserve">
+    <value>Keep all {0} (K)</value>
+  </data>
+  <data name="MediaMind_DupKeepCopy" xml:space="preserve">
+    <value>Keep copy {0}</value>
+  </data>
+  <data name="MediaMind_DupKeepBoxTip" xml:space="preserve">
+    <value>Keep this copy too. Tick several to keep more than one.</value>
+  </data>
   <data name="MediaMind_DupPlayAll" xml:space="preserve">
     <value>Play all</value>
   </data>
@@ -5697,7 +5715,7 @@
     <value>Not duplicates (N)</value>
   </data>
   <data name="MediaMind_DupKeysHint" xml:space="preserve">
-    <value>Click a copy or press its number to keep it. K keeps it and removes the others, D deletes every copy, N not duplicates, S skip. Ctrl+A or Select all picks every set, and the suggested copy of each is kept. Double-click a copy to open it.</value>
+    <value>Click a copy or press its number to keep it, or tick the boxes of several copies to keep them all. K keeps the ticked copies and removes the others, D deletes every copy, N not duplicates, S skip. Ctrl+A or Select all picks every set, and the suggested copy of each is kept. Double-click a copy to open it.</value>
   </data>
   <data name="MediaMind_DupCommand" xml:space="preserve">
     <value>Duplicates</value>

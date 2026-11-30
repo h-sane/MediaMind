@@ -217,6 +217,14 @@ There are two kinds, on two tabs:
   frames at their start, middle and near their end match. The first check of
   a folder with many videos takes a few minutes for this; later checks reuse
   what it learned and only look at new or changed videos.
+- **Longer versions** (on the Look alike tab, titled "3 versions of one
+  video") are videos of different lengths where the longer ones start with
+  the whole of a shorter one: a clip and its extended version, or a 15, 30
+  and 45 second cut of the same recording. The longest is kept by default,
+  even when a shorter one is sharper, because only the longest has all of it.
+  A version with something added before the start, or a clip cut from the
+  middle, is not found. Two different videos that only begin the same way
+  (the same intro) are not put together.
 
 Videos play on their cards, muted, and the copy under the pointer has sound.
 GIFs animate on their cards. When a set opens, all its videos and GIFs start
@@ -226,15 +234,24 @@ anywhere on the bar to send every copy to that moment, which is the quickest
 way to check that two videos really are the same at the start, middle and
 end. **Mute all** keeps every copy silent, even under the pointer.
 
+When the videos in a set have different lengths, the bar runs to the end of
+the longest, and a coloured strip under it shows where each one ends. Each
+card shows its length with a dot in the same colour. A shorter video waits on
+its last frame until the longest ends, then they all start again together.
+
 Removing asks once. Tick "Don't ask again" and neither **Keep** nor
 **Delete all** asks after that; **Ask before deleting again** under the
 buttons turns the question back on.
 
-For each set, click the copy to keep, or press its number. Then:
+For each set, click the copy to keep, or press its number. To keep more than
+one, tick the box next to the number on each copy you want: **Keep** then
+keeps every ticked copy and removes the rest, and the set is done (it does
+not come back with the kept copies). The last ticked copy can't be unticked;
+use **Delete all** to remove every copy. Then:
 
 | Key | Action |
 |---|---|
-| `K` | Keep the chosen copy and remove the others |
+| `K` | Keep the chosen (or ticked) copies and remove the others |
 | `D` | Delete all: remove every copy in the set, the chosen one too |
 | `N` | Not duplicates. The set is not shown again unless a file changes |
 | `S` | Skip |

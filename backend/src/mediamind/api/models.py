@@ -204,7 +204,7 @@ class DuplicateFileOut(BaseModel):
 
 class DuplicateGroupOut(BaseModel):
     id: int
-    match: str       # "exact" | "near"
+    match: str       # "exact" | "near" | "longer"
     files: list[DuplicateFileOut]
 
 

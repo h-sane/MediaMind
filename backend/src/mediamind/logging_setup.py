@@ -8,6 +8,7 @@ errors from a crashed or closed session are still inspectable afterwards.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import logging
 import logging.handlers
 import queue
@@ -43,7 +44,11 @@ def configure_logging(level: int = logging.INFO, filename: str = "engine.log") -
     stream_handler.setFormatter(formatter)
     log_queue: queue.Queue = queue.Queue(-1)
     root.addHandler(logging.handlers.QueueHandler(log_queue))
-    logging.handlers.QueueListener(log_queue, stream_handler).start()
+    listener = logging.handlers.QueueListener(log_queue, stream_handler)
+    listener.start()
+    # Drain and stop it before the interpreter shuts down: a daemon thread still writing to stderr
+    # then is a fatal error (a short CLI command ended with exit code 127 after its output).
+    atexit.register(listener.stop)
 
 
 class WebSocketLogHandler(logging.Handler):

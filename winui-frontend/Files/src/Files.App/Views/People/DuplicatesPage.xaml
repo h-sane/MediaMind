@@ -364,15 +364,31 @@
 											AreTransportControlsEnabled="False"
 											Stretch="Uniform"
 											Visibility="Collapsed" />
-										<!--  Its number (the key that picks it)  -->
+										<!--  Tick to keep it (several can be ticked), and its number (the key that picks it alone)  -->
 										<Border
 											Margin="10"
-											Padding="8,2"
+											Padding="8,0,10,0"
 											HorizontalAlignment="Left"
 											VerticalAlignment="Top"
 											Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
 											CornerRadius="{StaticResource ControlCornerRadius}">
-											<TextBlock FontWeight="SemiBold" Text="{x:Bind NumberText}" />
+											<StackPanel Orientation="Horizontal" Spacing="2">
+												<CheckBox
+													x:Name="KeepBox"
+													MinWidth="0"
+													Padding="0"
+													AutomationProperties.Name="{x:Bind KeepBoxName}"
+													Click="KeepBox_Click"
+													DoubleTapped="KeepBox_DoubleTapped"
+													IsChecked="{x:Bind IsKeeper, Mode=OneWay}"
+													Tag="{x:Bind}"
+													Tapped="KeepBox_Tapped"
+													ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_DupKeepBoxTip}" />
+												<TextBlock
+													VerticalAlignment="Center"
+													FontWeight="SemiBold"
+													Text="{x:Bind NumberText}" />
+											</StackPanel>
 										</Border>
 										<!--  Keep / Remove, in the tints the answer buttons use  -->
 										<Border
@@ -403,18 +419,33 @@
 											Visibility="{x:Bind RemoveVisibility, Mode=OneWay}">
 											<TextBlock Foreground="{ThemeResource DupRemoveText}" Text="{helpers:ResourceString Name=MediaMind_DupRemoveBadge}" />
 										</Border>
+										<!--  A video, with its length once known; the dot is its colour on the timeline  -->
 										<Border
 											Margin="10"
-											Padding="4,2"
+											Padding="6,2"
 											HorizontalAlignment="Left"
 											VerticalAlignment="Bottom"
 											Background="{ThemeResource SmokeFillColorDefaultBrush}"
 											CornerRadius="3"
 											Visibility="{x:Bind VideoBadgeVisibility}">
-											<FontIcon
-												FontSize="12"
-												Foreground="White"
-												Glyph="&#xE714;" />
+											<StackPanel Orientation="Horizontal" Spacing="6">
+												<FontIcon
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="White"
+													Glyph="&#xE714;" />
+												<Ellipse
+													Width="8"
+													Height="8"
+													VerticalAlignment="Center"
+													Fill="{x:Bind LengthBrush, Mode=OneWay}"
+													Visibility="{x:Bind LengthDotVisibility, Mode=OneWay}" />
+												<TextBlock
+													VerticalAlignment="Center"
+													Foreground="White"
+													Style="{StaticResource CaptionTextBlockStyle}"
+													Text="{x:Bind LengthText, Mode=OneWay}" />
+											</StackPanel>
 										</Border>
 										<!--  This copy full screen: zoom, and a video with sound and its controls  -->
 										<Button
@@ -499,6 +530,17 @@
 								VerticalAlignment="Center"
 								Style="{StaticResource CaptionTextBlockStyle}"
 								Text="0:00" />
+							<!--  Copies of different lengths: where each one ends, in its colour, under the timeline.
+							      Inset by half the thumb so each boundary sits under the thumb at that moment.  -->
+							<Grid
+								x:Name="PlaybackSegments"
+								Grid.Column="2"
+								Height="4"
+								Margin="10,0,10,1"
+								VerticalAlignment="Bottom"
+								ColumnSpacing="2"
+								IsHitTestVisible="False"
+								Visibility="Collapsed" />
 							<Slider
 								x:Name="PlaybackSlider"
 								Grid.Column="2"

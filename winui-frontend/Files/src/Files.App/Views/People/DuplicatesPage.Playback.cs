@@ -88,21 +88,96 @@ namespace Files.App.Views.People
 			else
 			{
 				playbackTimer?.Stop();
+				segmentsKey = string.Empty;
+				PlaybackSegments.Children.Clear();
+				PlaybackSegments.Visibility = Visibility.Collapsed;
 			}
 		}
 
-		// The first copy's clock stands for all of them; the bar is as long as the longest copy.
-		private MediaPlaybackSession? LeadSession()
+		// The longest copy's clock stands for all of them, so the bar runs to the end of the longest.
+		private MediaPlayer? LeadPlayer()
 			=> players
-				.OrderBy(pair => MemberOf(pair.Key)?.Number ?? int.MaxValue)
-				.Select(pair => pair.Value.Player.PlaybackSession)
+				.OrderByDescending(pair => pair.Value.Player.PlaybackSession.NaturalDuration)
+				.ThenBy(pair => MemberOf(pair.Key)?.Number ?? int.MaxValue)
+				.Select(pair => pair.Value.Player)
 				.FirstOrDefault();
+
+		private MediaPlaybackSession? LeadSession()
+			=> LeadPlayer()?.PlaybackSession;
+
+		// Copies of different lengths don't loop on their own: a shorter one holds its last frame
+		// until the longest ends, then every copy starts again together.
+		private void LeadEnded(MediaPlayer player)
+		{
+			if (LeadPlayer() != player)
+				return;
+			RestartAllFromTop();
+			foreach (var entry in players.Values)
+				entry.Player.Play();
+		}
+
+		// Calm, distinct colours, none of them the keep green or the remove red.
+		private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush[] LengthBrushes =
+		[
+			new(Windows.UI.Color.FromArgb(255, 0x5B, 0x9B, 0xD5)),
+			new(Windows.UI.Color.FromArgb(255, 0xD9, 0xA4, 0x41)),
+			new(Windows.UI.Color.FromArgb(255, 0xA9, 0x84, 0xD8)),
+			new(Windows.UI.Color.FromArgb(255, 0x4F, 0xB3, 0xB0)),
+			new(Windows.UI.Color.FromArgb(255, 0xD4, 0x7F, 0xA6)),
+		];
+
+		private string segmentsKey = string.Empty;
+
+		// Each copy's length on its card; when they differ, a coloured part of the bar per length,
+		// from where the shorter one ends to where this one ends.
+		private void UpdateLengths(TimeSpan longest)
+		{
+			var known = players
+				.Select(pair => (Member: MemberOf(pair.Key), Length: pair.Value.Player.PlaybackSession.NaturalDuration))
+				.Where(x => x.Member is not null && x.Length > TimeSpan.Zero)
+				.ToList();
+			var ends = new List<double>();
+			foreach (var seconds in known.Select(x => x.Length.TotalSeconds).OrderBy(s => s))
+				if (ends.Count == 0 || seconds - ends[^1] > Math.Max(0.5, 0.03 * seconds))
+					ends.Add(seconds);
+				else
+					ends[^1] = seconds;
+			var differ = ends.Count > 1;
+			foreach (var (member, length) in known)
+			{
+				member!.LengthText = Clock(length);
+				var part = ends.FindIndex(end => length.TotalSeconds <= end + 0.001);
+				member.LengthBrush = differ && part >= 0 ? LengthBrushes[part % LengthBrushes.Length] : null;
+			}
+			foreach (var entry in players.Values)
+				entry.Player.IsLoopingEnabled = !differ;
+
+			var key = differ ? string.Join(",", ends.Select(e => e.ToString("F1"))) : string.Empty;
+			if (key == segmentsKey)
+				return;
+			segmentsKey = key;
+			PlaybackSegments.Children.Clear();
+			PlaybackSegments.ColumnDefinitions.Clear();
+			PlaybackSegments.Visibility = differ ? Visibility.Visible : Visibility.Collapsed;
+			if (!differ)
+				return;
+			var start = 0.0;
+			for (var i = 0; i < ends.Count; i++)
+			{
+				PlaybackSegments.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(ends[i] - start, 0.01), GridUnitType.Star) });
+				var part = new Microsoft.UI.Xaml.Shapes.Rectangle { Fill = LengthBrushes[i % LengthBrushes.Length], RadiusX = 2, RadiusY = 2 };
+				Grid.SetColumn(part, i);
+				PlaybackSegments.Children.Add(part);
+				start = ends[i];
+			}
+		}
 
 		private void RefreshPlaybackBar()
 		{
 			if (LeadSession() is not { } lead)
 				return;
 			var length = players.Values.Max(entry => entry.Player.PlaybackSession.NaturalDuration);
+			UpdateLengths(length);
 			updatingSlider = true;
 			PlaybackSlider.Maximum = Math.Max(length.TotalSeconds, 0.1);
 			PlaybackSlider.Value = Math.Min(lead.Position.TotalSeconds, PlaybackSlider.Maximum);
@@ -124,11 +199,15 @@ namespace Files.App.Views.People
 			if (updatingSlider)
 				return;
 			var target = TimeSpan.FromSeconds(e.NewValue);
+			var playing = LeadSession()?.PlaybackState == MediaPlaybackState.Playing;
 			foreach (var entry in players.Values)
 			{
 				var session = entry.Player.PlaybackSession;
 				var length = session.NaturalDuration;
 				Seek(session, length > TimeSpan.Zero && target > length ? length : target);
+				// A shorter copy that had reached its end plays again from the new moment.
+				if (playing && target < length)
+					entry.Player.Play();
 			}
 			PlaybackPosition.Text = Clock(target);
 		}

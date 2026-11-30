@@ -107,13 +107,17 @@ namespace Files.App.ViewModels.People
 
 		public string MatchText => Current is null
 			? string.Empty
-			: (Current.IsExact ? Strings.MediaMind_DupExactExplain : Strings.MediaMind_DupLookAlikeExplain).GetLocalizedResource();
+			: (Current.IsExact ? Strings.MediaMind_DupExactExplain : Current.IsLonger ? Strings.MediaMind_DupLongerExplain : Strings.MediaMind_DupLookAlikeExplain).GetLocalizedResource();
 
 		public string KeepText => Current is null
 			? string.Empty
 			: selection.Count > 1
-				? Utils.MediaMind.Counts.Format(Strings.MediaMind_DupKeepMany.GetLocalizedResource(), selection.Sum(g => g.Members.Count - 1), selection.Count)
-				: Utils.MediaMind.Counts.Format(Strings.MediaMind_DupKeep.GetLocalizedResource(), Current.Keeper.Number, Current.Members.Count - 1);
+				? Utils.MediaMind.Counts.Format(Strings.MediaMind_DupKeepMany.GetLocalizedResource(), selection.Sum(g => g.Members.Count - g.KeeperCount), selection.Count)
+				: Current.KeeperCount == Current.Members.Count
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_DupKeepEvery.GetLocalizedResource(), Current.Members.Count)
+					: Current.KeeperCount > 1
+						? Utils.MediaMind.Counts.Format(Strings.MediaMind_DupKeepSeveral.GetLocalizedResource(), Current.KeeperCount, Current.Members.Count - Current.KeeperCount)
+						: Utils.MediaMind.Counts.Format(Strings.MediaMind_DupKeep.GetLocalizedResource(), Current.Keeper.Number, Current.Members.Count - 1);
 
 		public string CountText => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupRemaining.GetLocalizedResource(),
 			Groups.Count, Groups.Sum(g => g.Frees).ToSizeString());
@@ -645,6 +649,16 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(CountText));
 		}
 
+		public void ToggleKeeper(int number)
+		{
+			var member = Current?.Members.FirstOrDefault(m => m.Number == number);
+			if (member is null)
+				return;
+			Current!.ToggleKeeper(member);
+			OnPropertyChanged(nameof(KeepText));
+			OnPropertyChanged(nameof(CountText));
+		}
+
 		public void Skip()
 		{
 			if (Current is null || Groups.Count < 2)
@@ -666,6 +680,12 @@ namespace Files.App.ViewModels.People
 			if (targets.Count == 0 || !CanDecide)
 				return;
 			var remove = targets.SelectMany(g => g.Members.Where(m => deleteAll || !m.IsKeeper)).ToList();
+			// Every copy ticked: nothing to remove, the set is simply not duplicates.
+			if (remove.Count == 0)
+			{
+				await NotDuplicatesAsync();
+				return;
+			}
 			if (!await confirm(remove.Select(m => m.AbsPath).ToList(), recycleBin))
 				return;
 
@@ -697,6 +717,19 @@ namespace Files.App.ViewModels.People
 								reason = why.GetString();
 					throw new InvalidOperationException(reason ?? string.Empty);
 				}
+				// A set with several kept copies still has two or more files: answered, so it must not come back.
+				if (!deleteAll)
+					foreach (var group in targets.Where(g => g.KeeperCount > 1))
+					{
+						try
+						{
+							await api.Duplicates.DismissGroupAsync(LibraryId, group.Group.Id);
+						}
+						catch (Exception ex)
+						{
+							ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupDismissFailed.GetLocalizedResource(), ex.Message);
+						}
+					}
 			}
 			catch (Exception ex)
 			{

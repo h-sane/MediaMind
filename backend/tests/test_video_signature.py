@@ -10,21 +10,26 @@ from mediamind.core.scanner import scan_folder
 from mediamind.store.db import open_library_db
 
 
-def _video(path: Path, seed: int | None, size=(160, 120), gop=30, bit_rate=800_000, frames=90) -> Path:
-    """A 3 s clip of a blocky picture sliding sideways; seed None = all black."""
-    w, h = size
+def _picture(seed: int | None):
     if seed is None:
-        base = np.zeros((120, 160, 3), np.uint8)
-    else:
-        blocks = np.random.default_rng(seed).integers(0, 255, (6, 8, 3), dtype=np.uint8)
-        base = np.kron(blocks, np.ones((20, 20, 1), np.uint8))
+        return np.zeros((120, 160, 3), np.uint8)
+    blocks = np.random.default_rng(seed).integers(0, 255, (6, 8, 3), dtype=np.uint8)
+    return np.kron(blocks, np.ones((20, 20, 1), np.uint8))
+
+
+def _video(path: Path, seed: int | None, size=(160, 120), gop=30, bit_rate=800_000, frames=90, then_seed=None) -> Path:
+    """A 3 s clip of a blocky picture sliding sideways; seed None = all black. With `then_seed`,
+    another picture from the 4th second on (a video that starts like another and goes elsewhere)."""
+    w, h = size
+    base, later = _picture(seed), _picture(then_seed) if then_seed is not None else None
     path.parent.mkdir(parents=True, exist_ok=True)
     with av.open(str(path), "w") as out:
         stream = out.add_stream("mpeg4", rate=30)
         stream.width, stream.height, stream.pix_fmt = w, h, "yuv420p"
         stream.gop_size, stream.bit_rate = gop, bit_rate
         for k in range(frames):
-            frame = av.VideoFrame.from_ndarray(np.roll(base, k, axis=1), format="rgb24").reformat(width=w, height=h)
+            picture = later if later is not None and k >= 90 else base
+            frame = av.VideoFrame.from_ndarray(np.roll(picture, k, axis=1), format="rgb24").reformat(width=w, height=h)
             out.mux(stream.encode(frame))
         out.mux(stream.encode())
     return path
@@ -99,3 +104,41 @@ def test_match_rule():
     assert not video_signature.same_video(a, sig(10.0, 640, 360, (None, None, None)))  # nothing to compare
     assert video_signature.decode(video_signature.encode(a)) == a
     assert video_signature.decode(video_signature.encode(None)) is None
+
+
+def test_longer_versions_group_and_the_longest_is_kept(tmp_path):
+    _video(tmp_path / "clip.mp4", 5, size=(320, 240), bit_rate=2_000_000)  # 3 s, the sharpest
+    _video(tmp_path / "longer.mp4", 5, frames=180)  # 6 s, starts with the whole clip
+    _video(tmp_path / "longest.mp4", 5, size=(80, 60), frames=270)  # 9 s
+    _video(tmp_path / "other.mp4", 6, frames=180)  # another video
+    groups = _groups(tmp_path)
+    assert len(groups) == 1
+    g = groups[0]
+    assert g.match == "longer"
+    assert sorted(f.path.name for f in g.files) == ["clip.mp4", "longer.mp4", "longest.mp4"]
+    assert next(f for f in g.files if f.is_best).path.name == "longest.mp4"  # length beats picture size
+
+
+def test_videos_that_only_start_alike_stay_apart(tmp_path):
+    _video(tmp_path / "intro.mp4", 5)  # 3 s
+    _video(tmp_path / "goes_left.mp4", 5, frames=180, then_seed=7)  # starts with the intro, then differs
+    _video(tmp_path / "goes_right.mp4", 5, frames=180, then_seed=8)
+    _video(tmp_path / "copy_of_right.mp4", 5, frames=180, then_seed=8, bit_rate=300_000)
+    groups = _groups(tmp_path)
+    assert [sorted(f.path.name for f in g.files) for g in groups] == [["copy_of_right.mp4", "goes_right.mp4"]]
+    assert groups[0].match == "near"
+
+
+def test_longer_rule():
+    sig = video_signature.VideoSignature
+    short = sig(10.0, 640, 360, (0xF0F0, 0xFF00, 0x1234))
+    long = sig(30.0, 640, 360, (0xF0F1, 0xAAAA, 0xBBBB))
+    assert video_signature.start_pairs([long, short]) == [(1, 0)]
+    assert video_signature.continue_times(short) == [5.0, 9.0]
+    assert video_signature.continues(short, [0xFF01, 0x1234])
+    assert not video_signature.continues(short, [0xFF01, 0xFFFF_0000])
+    assert not video_signature.continues(short, [None, None])
+    alike = sig(10.1, 640, 360, short.frames)  # same length: same_video's job, not this one
+    assert video_signature.start_pairs([short, alike]) == []
+    lonely = sig(5.0, 640, 360, (0xF0F0, None, None))  # only a first frame: proves nothing
+    assert video_signature.start_pairs([lonely, long]) == []

@@ -13,6 +13,7 @@ user always reviews before anything is removed.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import logging
 import os
 import sqlite3
@@ -70,6 +71,7 @@ class DuplicateFile:
     width: int = 0
     height: int = 0
     is_best: bool = False
+    duration: float = 0.0  # seconds, videos only
     # Stable across scans (unlike content_hash, which falls back to a
     # per-scan positional sentinel for unique-size files) — set once a file's
     # final group is known, see find_duplicates(). Used to build a
@@ -84,7 +86,7 @@ class DuplicateFile:
 @dataclass
 class DuplicateGroup:
     files: list[DuplicateFile]
-    match: str  # "exact" | "near"
+    match: str  # "exact" | "near" | "longer" (videos of other lengths, one continuing another)
 
 
 def group_signature(identities: list[str]) -> str:
@@ -183,9 +185,14 @@ def keeper_key(f: DuplicateFile) -> tuple:
     return (f.pixels, f.size, named_folder, -f.mtime)
 
 
-def _pick_best(files: list[DuplicateFile]) -> None:
-    """Mark the keeper (see keeper_key)."""
-    best = max(files, key=keeper_key)
+def _pick_best(files: list[DuplicateFile], longest: bool = False) -> None:
+    """Mark the keeper (see keeper_key). With `longest`, only among the longest videos: a shorter
+    version, however sharp, lacks the rest of the video."""
+    pool = files
+    if longest:
+        top = max(f.duration for f in files)
+        pool = [f for f in files if video_signature.durations_close(f.duration, top)]
+    best = max(pool, key=keeper_key)
     for f in files:
         f.is_best = f is best
 
@@ -394,14 +401,35 @@ def find_duplicates(
         uf.union(i, j)
     for i, sig in vsigs.items():
         entries[i].width, entries[i].height = sig.width, sig.height
+        entries[i].duration = sig.duration
     logger.info("dedupe: compared %d videos for look-alikes in %.1fs", len(vsigs), time.monotonic() - stage)
+
+    # Longer versions join a set only when every pair of its different-length videos continues one
+    # another. Two different videos that both start with the same short clip are not one video:
+    # keeping the longest would remove the other, so those stay in their own sets.
+    base_root = [uf.find(i) for i in range(len(entries))]
+    longer = _longer_pairs(entries, vsigs, limiter)
+    for i, j in longer:
+        uf.union(i, j)
+    linked = {frozenset((base_root[i], base_root[j])) for i, j in longer}
     stage = time.monotonic()
     clusters: dict[int, list[int]] = {}
     for i in range(len(entries)):
         clusters.setdefault(uf.find(i), []).append(i)
+    index_groups: list[tuple[list[int], bool]] = []
+    for idxs in clusters.values():
+        roots = sorted({base_root[i] for i in idxs})
+        if len(roots) == 1:
+            index_groups.append((idxs, False))
+        elif all(frozenset(p) in linked for p in itertools.combinations(roots, 2)):
+            index_groups.append((idxs, True))
+        else:
+            logger.info("dedupe: %d videos start alike but go different ways; not grouped as longer versions", len(idxs))
+            for root in roots:
+                index_groups.append(([i for i in idxs if base_root[i] == root], False))
 
     groups: list[DuplicateGroup] = []
-    for idxs in clusters.values():
+    for idxs, is_longer in index_groups:
         if len(idxs) < 2:
             continue
         for i in idxs:
@@ -427,8 +455,8 @@ def find_duplicates(
                 dims = run_with_timeout(lambda p=e.path: _image_dimensions(p), file_timeout_seconds, limiter)
                 if dims is not TIMED_OUT:
                     e.width, e.height = dims
-        _pick_best(group_files)
-        match = "near" if any(near_edge[i] for i in idxs) else "exact"
+        _pick_best(group_files, longest=is_longer)
+        match = "longer" if is_longer else "near" if any(near_edge[i] for i in idxs) else "exact"
         group_files.sort(key=lambda f: (not f.is_best, str(f.path)))
         groups.append(DuplicateGroup(files=group_files, match=match))
 
@@ -438,6 +466,50 @@ def find_duplicates(
 
 
 _VIDEO_SIGNATURE_TIMEOUT_SECONDS = 30.0  # a fingerprint reads three short slices, whatever the file size
+
+
+def _longer_pairs(
+    entries: list[DuplicateFile],
+    vsigs: dict[int, "video_signature.VideoSignature"],
+    limiter: threading.Semaphore,
+) -> list[tuple[int, int]]:
+    """(shorter, longer) entry pairs where the longer video starts with the whole shorter one.
+    Only videos whose first frames agree are read again, a few frames each."""
+    # ponytail: re-reads the candidates on every check (seconds for a few dozen); cache by both
+    # fingerprints if a library ever has hundreds of them.
+    started = time.monotonic()
+    vidx = list(vsigs)
+    sigs = [vsigs[i] for i in vidx]
+    by_long: dict[int, list[int]] = {}
+    for short, long in video_signature.start_pairs(sigs):
+        by_long.setdefault(long, []).append(short)
+
+    def _one(long: int, shorts: list[int]) -> list[tuple[int, int]]:
+        times = [t for s in shorts for t in video_signature.continue_times(sigs[s])]
+        path = entries[vidx[long]].path
+        try:
+            outcome = run_with_timeout(lambda: video_signature.hashes_at(path, times), _VIDEO_SIGNATURE_TIMEOUT_SECONDS, limiter)
+        except Exception:
+            logger.exception("dedupe: cannot read %s to compare it with shorter versions", path)
+            return []
+        if outcome is TIMED_OUT:
+            logger.warning("dedupe: skipping longer-version check of %s - timed out", path)
+            return []
+        found, step = [], len(times) // len(shorts)
+        for k, s in enumerate(shorts):
+            if video_signature.continues(sigs[s], outcome[k * step:(k + 1) * step]):
+                found.append((vidx[s], vidx[long]))
+        return found
+
+    pairs: list[tuple[int, int]] = []
+    with ThreadPoolExecutor(max_workers=_HASH_WORKERS) as pool:
+        for result in pool.map(lambda item: _one(*item), by_long.items()):
+            pairs.extend(result)
+    logger.info(
+        "dedupe: %d longer versions among %d videos that start alike, in %.1fs",
+        len(pairs), sum(len(s) for s in by_long.values()), time.monotonic() - started,
+    )
+    return pairs
 
 
 def _video_signatures(

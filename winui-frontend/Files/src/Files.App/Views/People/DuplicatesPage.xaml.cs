@@ -288,6 +288,22 @@ namespace Files.App.Views.People
 				ViewModel.ChooseKeeper(member.Number);
 		}
 
+		private void KeepBox_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is not CheckBox box || box.Tag is not DuplicateMemberViewModel member)
+				return;
+			ViewModel.ToggleKeeper(member.Number);
+			// The last kept copy can't be unticked: put the box back if the click was refused.
+			box.IsChecked = member.IsKeeper;
+		}
+
+		// The box sits on the card: its clicks must not also pick the card or open the file.
+		private void KeepBox_Tapped(object sender, TappedRoutedEventArgs e)
+			=> e.Handled = true;
+
+		private void KeepBox_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+			=> e.Handled = true;
+
 		private async void Copy_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
 		{
 			if (sender is not UIElement card || MemberOf(card) is not { } member)
@@ -351,6 +367,7 @@ namespace Files.App.Views.People
 						.LogWarning("Duplicates: a video copy can't play here ({Error}); showing its still frame", args.Error);
 				});
 				player.MediaOpened += (_, _) => DispatcherQueue.TryEnqueue(RestartAllFromTop);
+				player.MediaEnded += (_, _) => DispatcherQueue.TryEnqueue(() => LeadEnded(player));
 				player.IsMuted = true;
 				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(member.AbsPath));
 				element.SetMediaPlayer(player);
