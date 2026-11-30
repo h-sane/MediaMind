@@ -138,6 +138,14 @@ installed (see `backend/pyproject.toml` for exact dependencies).
   (launch through the package identity, not the raw exe). This works with the
   .NET SDK and Build Tools alone; the Developer PowerShell command in that
   folder's `AGENTS.md` needs a full Visual Studio install.
+  If the launch does nothing (no `Files` process, nothing new in the app's
+  `debug.log`), check the `AppXDeploymentServer/Operational` event log: error
+  `0x80073CFB` means Windows refused to re-register the rebuilt dev package at
+  the same version. Raise the fourth number of `Version` in
+  `src/Files.App/Package.appxmanifest` and in the built `AppxManifest.xml`, then
+  `Add-AppxPackage -Register <InstallLocation>\AppxManifest.xml`. Do not
+  `Remove-AppxPackage`: that wipes the shell's own settings in the package's
+  LocalState.
 - **The dev app's engine runs straight from `backend/src`**, so every backend
   edit must leave the package importable while the app is open.
 - **Command line:** `backend/src/mediamind/cli.py` is the `mediamind` command
