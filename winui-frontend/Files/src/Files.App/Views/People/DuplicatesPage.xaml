@@ -634,6 +634,17 @@
 							x:Name="SkipButton"
 							Click="SkipButton_Click"
 							Content="{helpers:ResourceString Name=MediaMind_ReviewSkip}" />
+						<!--  This set's pictures in the Studio (a collage), back here afterwards  -->
+						<Button
+							x:Name="StudioButton"
+							Click="StudioButton_Click"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_StudioButtonTip}"
+							Visibility="{x:Bind ViewModel.StudioVisibility, Mode=OneWay}">
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<FontIcon FontSize="14" Glyph="&#xE91B;" />
+								<TextBlock Text="{helpers:ResourceString Name=MediaMind_StudioButton}" />
+							</StackPanel>
+						</Button>
 					</toolkit:WrapPanel>
 					<TextBlock
 						Opacity="0.7"

@@ -100,6 +100,7 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(MaterializeBody))]
 	[JsonSerializable(typeof(OkResult))]
 	[JsonSerializable(typeof(PathResult))]
+	[JsonSerializable(typeof(CollageBody))]
 	[JsonSerializable(typeof(StatusResult))]
 	[JsonSerializable(typeof(HasMediaResult))]
 	[JsonSerializable(typeof(RecycleBinCheckResult))]

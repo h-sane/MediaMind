@@ -262,6 +262,27 @@ page tells you the delete is permanent before you confirm. **Select all**
 lets you clear many sets in one go; a card in the corner counts the
 deletions as they happen.
 
+### Studio: a collage from a set
+
+Look-alike pictures are often worth keeping together rather than deleting.
+**Studio** (next to **Skip**, on any set with two or more pictures) opens the
+set's pictures in the Studio:
+
+- **Left:** the set's pictures. Tick the ones to use. Drag one up or down to
+  change the order, or drag it onto the collage to add it at the end. The
+  number on each picture is its place in the collage.
+- **Middle:** the collage, exactly as it will be saved.
+- **Right:** **Layout** (**Side by side** keeps every picture whole at one
+  height; **Stacked** keeps them whole at one width; **Grid** puts them in
+  equal cells), for a grid the number of **Columns** and whether each picture
+  **fills the cell** (its edges are trimmed) or is shown **whole**, the
+  **Border** width and its colour, and **Save collage**.
+
+Saving writes a new picture, `collage_001.jpg` (then 002, and so on), in the
+folder of the first picture. It never replaces a file, and the originals are
+not touched. **Back to the set** returns to the same set in Duplicates, where
+you can remove the originals if you no longer want them.
+
 ---
 
 ## 4. The People page
@@ -484,6 +505,13 @@ same quarantine folder. Repeat `--group` for more sets.
 To put everything back, run the `undo` line that `apply` or `delete` prints, for example
 `mediamind dupes undo "D:\Photos\.mediamind\duplicates\20261129-185328\manifest.csv" --yes`,
 then scan again so the app lists them.
+
+**A collage from the terminal**, like the Studio:
+`mediamind studio collage a.jpg b.jpg c.jpg` saves the pictures side by side as
+the next free `collage_NNN.jpg` next to the first one. `--layout column` stacks
+them, `--layout grid` (with `--columns 3`, and `--whole` to show whole pictures
+instead of filling each cell) makes a grid, `--border 2` adds a 2% border and
+`--background "#000000"` makes it black.
 
 Add `--json` to any command to get its summary as one line of JSON. The
 command exits with 0 when everything worked, 1 when some files failed (the

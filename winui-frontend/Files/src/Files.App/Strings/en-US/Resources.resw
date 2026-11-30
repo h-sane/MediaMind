@@ -5681,6 +5681,102 @@
   <data name="MediaMind_DupDeleteAllTip" xml:space="preserve">
     <value>Remove every copy in this set, the chosen one too</value>
   </data>
+  <data name="MediaMind_StudioTitle" xml:space="preserve">
+    <value>Studio</value>
+  </data>
+  <data name="MediaMind_StudioButton" xml:space="preserve">
+    <value>Studio</value>
+  </data>
+  <data name="MediaMind_StudioButtonTip" xml:space="preserve">
+    <value>Make a collage from the pictures in this set. You come back here afterwards.</value>
+  </data>
+  <data name="MediaMind_StudioCollage" xml:space="preserve">
+    <value>Collage</value>
+  </data>
+  <data name="MediaMind_StudioPictures" xml:space="preserve">
+    <value>Pictures in this set</value>
+  </data>
+  <data name="MediaMind_StudioPicturesHint" xml:space="preserve">
+    <value>Tick the pictures to use. Drag one up or down to change the order, or onto the collage to add it at the end.</value>
+  </data>
+  <data name="MediaMind_StudioLoading" xml:space="preserve">
+    <value>Loading the set…</value>
+  </data>
+  <data name="MediaMind_StudioGone" xml:space="preserve">
+    <value>This set isn't in Duplicates any more. Go back and pick another one.</value>
+  </data>
+  <data name="MediaMind_StudioNeedTwo" xml:space="preserve">
+    <value>Tick at least two pictures to make a collage.</value>
+  </data>
+  <data name="MediaMind_StudioLayout" xml:space="preserve">
+    <value>Layout</value>
+  </data>
+  <data name="MediaMind_StudioRow" xml:space="preserve">
+    <value>Side by side</value>
+  </data>
+  <data name="MediaMind_StudioColumn" xml:space="preserve">
+    <value>Stacked</value>
+  </data>
+  <data name="MediaMind_StudioGrid" xml:space="preserve">
+    <value>Grid</value>
+  </data>
+  <data name="MediaMind_StudioColumns" xml:space="preserve">
+    <value>Columns</value>
+  </data>
+  <data name="MediaMind_StudioColumnsAuto" xml:space="preserve">
+    <value>Automatic</value>
+  </data>
+  <data name="MediaMind_StudioCells" xml:space="preserve">
+    <value>In each cell</value>
+  </data>
+  <data name="MediaMind_StudioFill" xml:space="preserve">
+    <value>Fill the cell (trims the edges)</value>
+  </data>
+  <data name="MediaMind_StudioWhole" xml:space="preserve">
+    <value>The whole picture</value>
+  </data>
+  <data name="MediaMind_StudioBorder" xml:space="preserve">
+    <value>Border</value>
+  </data>
+  <data name="MediaMind_StudioColour" xml:space="preserve">
+    <value>Border colour</value>
+  </data>
+  <data name="MediaMind_StudioWhite" xml:space="preserve">
+    <value>White</value>
+  </data>
+  <data name="MediaMind_StudioBlack" xml:space="preserve">
+    <value>Black</value>
+  </data>
+  <data name="MediaMind_StudioLightGrey" xml:space="preserve">
+    <value>Light grey</value>
+  </data>
+  <data name="MediaMind_StudioDarkGrey" xml:space="preserve">
+    <value>Dark grey</value>
+  </data>
+  <data name="MediaMind_StudioSave" xml:space="preserve">
+    <value>Save collage</value>
+  </data>
+  <data name="MediaMind_StudioSaveHint" xml:space="preserve">
+    <value>Saved as a new picture next to the first one. The originals stay as they are; remove them in Duplicates when you're done.</value>
+  </data>
+  <data name="MediaMind_StudioSaved" xml:space="preserve">
+    <value>Saved {0} in {1}</value>
+  </data>
+  <data name="MediaMind_StudioShowInFolder" xml:space="preserve">
+    <value>Show in folder</value>
+  </data>
+  <data name="MediaMind_StudioBack" xml:space="preserve">
+    <value>Back to the set</value>
+  </data>
+  <data name="MediaMind_StudioAddToCollage" xml:space="preserve">
+    <value>Add to the collage</value>
+  </data>
+  <data name="MediaMind_StudioPreviewFailed" xml:space="preserve">
+    <value>The preview couldn't be made: {0}</value>
+  </data>
+  <data name="MediaMind_StudioSaveFailed" xml:space="preserve">
+    <value>The collage wasn't saved: {0}</value>
+  </data>
   <data name="MediaMind_DupLongerCount" xml:space="preserve">
     <value>{0} versions of one video</value>
   </data>

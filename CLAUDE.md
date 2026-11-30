@@ -124,6 +124,7 @@ Four rules bind every UI change:
 | `prototype/HANDOFF.md` | Original prototype handoff (context, decisions, limitations). |
 | `docs/PRD.md` | Product requirements for Version 1. |
 | `docs/IMPLEMENTATION_PLAN.md` | Architecture, stack, milestones for Version 1. |
+| Studio | Picture tools that make new files from a Duplicates set; collage first (s120). Engine: `core/collage.py` (one layout engine for preview and save; never overwrites, saves the next free `collage_NNN.jpg` beside the first picture), `api/routes/studio.py`, CLI `mediamind studio collage`. App: `Views/Studio/StudioPage`, `ViewModels/Studio/`, address `studio:{library}:{group}:{under}` in `Utils/MediaMind/MediaMindPages.cs`. |
 | `docs/WATCHDOG_PLAN.md` | Plan for watched folders (arrivals: copy check across folders, faces, filing, background start, notifications) and the Suggestions panel. Decisions D1-D14, phases W1-W9; W1-W8 built and live-tested (s107). D14: each watched folder is copies-only unless its faces switch (`Library.watch_faces`) is on. Engine side: `core/watcher_settle.py`, `core/arrivals.py`, `core/example_cache.py`, `core/unknown_faces.py`, `store/fingerprints.py`, `api/routes/inbox.py`. |
 | `docs/handoffs/` | Historical session handoffs (sessions 01-08, committed). |
 | `.claude/handoffs/` | Current session handoffs (session 09+, gitignored — internal continuity notes, not published). |

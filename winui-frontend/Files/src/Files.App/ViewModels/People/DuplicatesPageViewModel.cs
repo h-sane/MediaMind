@@ -98,6 +98,7 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(MatchText));
 					OnPropertyChanged(nameof(KeepText));
 					OnPropertyChanged(nameof(CompareVisibility));
+					OnPropertyChanged(nameof(StudioVisibility));
 					OnPropertyChanged(nameof(DoneVisibility));
 				}
 			}
@@ -123,6 +124,13 @@ namespace Files.App.ViewModels.People
 			Groups.Count, Groups.Sum(g => g.Frees).ToSizeString());
 
 		public Visibility CompareVisibility => Current is null ? Visibility.Collapsed : Visibility.Visible;
+
+		// The Studio makes collages from pictures; a set with two or more of them can go there.
+		public Visibility StudioVisibility => Current is not null && Current.Members.Count(m => m.File.Kind == "image") >= 2
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		public string StudioAddress => Current is null ? string.Empty : $"studio:{LibraryId}:{Current.Group.Id}:{under}";
 
 		// "No duplicates left" only where a check has seen the files.
 		public Visibility DoneVisibility => Current is null && !IsLoading && !FirstCheck && !IsStale && string.IsNullOrEmpty(BlockingText) ? Visibility.Visible : Visibility.Collapsed;

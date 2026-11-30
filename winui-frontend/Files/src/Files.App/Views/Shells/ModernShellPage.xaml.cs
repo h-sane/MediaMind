@@ -236,9 +236,8 @@ namespace Files.App.Views.Shells
 			if (!ToolbarViewModel.CanNavigateToParent)
 				return;
 
-			// MediaMind: Up from Who's who or Duplicates goes back to the folder they're about.
-			if (TabBarItemParameter?.NavigationParameter is string address && Utils.MediaMind.MediaMindPages.IsPage(address)
-				&& (Utils.MediaMind.MediaMindPages.IsTeach(address) || Utils.MediaMind.MediaMindPages.IsDuplicates(address)))
+			// MediaMind: Up from Who's who, Duplicates or the Studio goes back to the folder they're about.
+			if (TabBarItemParameter?.NavigationParameter is string address && Utils.MediaMind.MediaMindPages.IsFolderPage(address))
 			{
 				_ = UpFromMediaMindPageAsync(address);
 				return;

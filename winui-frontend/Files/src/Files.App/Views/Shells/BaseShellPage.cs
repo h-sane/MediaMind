@@ -591,9 +591,9 @@ namespace Files.App.Views.Shells
 
 		public async Task Refresh_Click()
 		{
-			// MediaMind: Who's who and Duplicates reload themselves.
+			// MediaMind: Who's who, Duplicates and the Studio reload themselves.
 			if (TabBarItemParameter?.NavigationParameter is string address && Utils.MediaMind.MediaMindPages.PageTypeFor(address) is Type page
-				&& (Utils.MediaMind.MediaMindPages.IsTeach(address) || Utils.MediaMind.MediaMindPages.IsDuplicates(address)))
+				&& Utils.MediaMind.MediaMindPages.IsFolderPage(address))
 			{
 				NavigateToPath(address, page);
 				return;

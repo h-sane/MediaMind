@@ -260,6 +260,19 @@ def cmd_undo(args) -> int:
     return 0 if report.ok else 1
 
 
+def cmd_collage(args) -> int:
+    from mediamind.core import collage
+
+    spec = collage.Spec(args.layout, args.columns, args.border, args.background, not args.whole)
+    try:
+        target = collage.save([Path(p).resolve() for p in args.files], spec)
+    except collage.CollageError as exc:
+        logger.error("No collage: %s", exc)
+        return 2
+    _emit({"saved": str(target), "pictures": len(args.files), "layout": args.layout}, args.json)
+    return 0
+
+
 def _progress_logger(label: str):
     last = [0.0]
 
@@ -301,7 +314,18 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--yes", action="store_true", help="really restore the files")
     u.set_defaults(func=cmd_undo)
 
-    for sp in (s, a, g, d, u):
+    studio = sub.add_parser("studio", help="make new pictures from existing ones").add_subparsers(dest="cmd", required=True)
+    c = studio.add_parser("collage", help="put pictures side by side (or stacked, or in a grid) and save the result "
+                                          "as the next free collage_NNN.jpg next to the first picture")
+    c.add_argument("files", nargs="+", help="pictures, in order")
+    c.add_argument("--layout", choices=("row", "column", "grid"), default="row")
+    c.add_argument("--columns", type=int, default=0, help="grid only; 0 = as square as possible")
+    c.add_argument("--border", type=float, default=0.0, help="space around and between pictures, in percent")
+    c.add_argument("--background", default="#FFFFFF", help="border colour, e.g. #000000")
+    c.add_argument("--whole", action="store_true", help="grid only: show whole pictures instead of filling each cell")
+    c.set_defaults(func=cmd_collage)
+
+    for sp in (s, a, g, d, u, c):
         sp.add_argument("--json", action="store_true", help="print the summary as one JSON object")
     return p
 

@@ -255,6 +255,12 @@ namespace Files.App.Views.People
 			FocusList();
 		}
 
+		private void StudioButton_Click(object sender, RoutedEventArgs e)
+		{
+			if (ViewModel.StudioAddress.Length > 0)
+				AppInstance.NavigateToPath(ViewModel.StudioAddress, typeof(Studio.StudioPage));
+		}
+
 		private Task RemoveAsync(bool deleteAll)
 			=> ViewModel.KeepChosenAsync(async (paths, toBin) =>
 			{

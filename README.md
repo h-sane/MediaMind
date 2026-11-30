@@ -12,7 +12,8 @@ deleted without your explicit confirmation.
 > **Status: v0.4 — early release, Windows.** The app is a media-first file
 > explorer (a fork of the open-source Files app, WinUI 3) with the Python
 > engine bundled inside it: Scan for People, Who's who, Duplicates, a folder
-> per person, and watched folders. See the
+> per person, watched folders, and a Studio that makes collages from a set of
+> look-alike pictures. See the
 > [User Guide](docs/USER_GUIDE.md). The validated Version 0 prototype lives
 > in [`prototype/`](prototype/) and is still usable as a CLI. Contributions
 > welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -122,6 +123,7 @@ mediamind dupes scan  "D:\Photos"          # find duplicates; review them in the
 mediamind dupes apply "D:\Photos"          # dry run: exact copies that would move
 mediamind dupes apply "D:\Photos" --yes    # move exact copies to quarantine
 mediamind dupes undo  "<manifest.csv from apply>" --yes
+mediamind studio collage a.jpg b.jpg --border 2   # new collage_001.jpg next to a.jpg
 ```
 
 Only byte-identical copies are moved, into `.mediamind\duplicates\<date>\`

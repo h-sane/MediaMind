@@ -776,6 +776,16 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record PathResult([property: JsonPropertyName("path")] string Path);
 
+	// Studio collage: pictures in order and how to lay them out (see core/collage.py).
+	public sealed record CollageBody(
+		[property: JsonPropertyName("paths")] IReadOnlyList<string> Paths,
+		[property: JsonPropertyName("layout")] string Layout,
+		[property: JsonPropertyName("columns")] int Columns,
+		[property: JsonPropertyName("border")] double Border,
+		[property: JsonPropertyName("background")] string Background,
+		[property: JsonPropertyName("fill")] bool Fill,
+		[property: JsonPropertyName("max_side")] int MaxSide);
+
 	public sealed record StatusResult([property: JsonPropertyName("status")] string Status);
 
 	public sealed record HasMediaResult(

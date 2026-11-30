@@ -60,6 +60,7 @@ namespace Files.App.Services.MediaMind
 			Unprocessed = new(this);
 			Teach = new(this);
 			Inbox = new(this);
+			Studio = new(this);
 		}
 
 		public Task<Health> HealthAsync(CancellationToken ct = default)
@@ -85,6 +86,7 @@ namespace Files.App.Services.MediaMind
 		public UnprocessedApi Unprocessed { get; }
 		public TeachApi Teach { get; }
 		public InboxApi Inbox { get; }
+		public StudioApi Studio { get; }
 
 		// -------------------------------------------------------------------
 		// Core request plumbing
@@ -113,6 +115,14 @@ namespace Files.App.Services.MediaMind
 
 		internal Task<byte[]> GetBytesAsync(string path, CancellationToken ct)
 			=> _http.GetByteArrayAsync(path, ct);
+
+		internal async Task<byte[]> PostForBytesAsync<TBody>(string path, TBody body, JsonTypeInfo<TBody> bodyType, CancellationToken ct)
+		{
+			using var request = BuildRequest(HttpMethod.Post, path, JsonSerializer.Serialize(body, bodyType));
+			using var response = await _http.SendAsync(request, ct);
+			await EnsureSuccessAsync(response, ct);
+			return await response.Content.ReadAsByteArrayAsync(ct);
+		}
 
 		internal Uri BuildUri(string path)
 			=> new(_http.BaseAddress!, path);
@@ -416,6 +426,17 @@ namespace Files.App.Services.MediaMind
 		// -------------------------------------------------------------------
 		// api.providers
 		// -------------------------------------------------------------------
+
+		public sealed class StudioApi(MediaMindApiClient c)
+		{
+			// A JPEG at most MaxSide pixels on its longest side, made exactly as Save would make it.
+			public Task<byte[]> CollagePreviewAsync(CollageBody body, CancellationToken ct = default)
+				=> c.PostForBytesAsync("/v1/studio/collage/preview", body, MediaMindJsonContext.Default.CollageBody, ct);
+
+			// Saved at full size next to the first picture, as the next free collage_NNN.jpg.
+			public Task<PathResult> CollageSaveAsync(CollageBody body, CancellationToken ct = default)
+				=> c.PostAsync("/v1/studio/collage/save", body, MediaMindJsonContext.Default.CollageBody, MediaMindJsonContext.Default.PathResult, ct);
+		}
 
 		public sealed class ProvidersApi(MediaMindApiClient c)
 		{
