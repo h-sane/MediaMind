@@ -74,6 +74,22 @@ def test_fingerprints_are_cached(tmp_path, monkeypatch):
     conn.close()
 
 
+def test_environment_failures_are_retried(tmp_path, monkeypatch):
+    _video(tmp_path / "a.mp4", 1)
+    conn = open_library_db(tmp_path)
+    calls = []
+
+    def missing_decoder(path):
+        calls.append(path)
+        raise ImportError("DLL load failed")
+
+    monkeypatch.setattr(video_signature, "compute", missing_decoder)
+    _groups(tmp_path, conn)
+    _groups(tmp_path, conn)
+    assert len(calls) == 2  # not remembered as a broken video
+    conn.close()
+
+
 def test_match_rule():
     sig = video_signature.VideoSignature
     a = sig(10.0, 1280, 720, (0b1011, 0xFF00, 0x1234))

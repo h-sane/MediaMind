@@ -226,6 +226,8 @@ def find_duplicates(
     phashes: list[object | None] = []
 
     total = len(media)
+    # One progress bar for the whole check: every file is read, then every video is fingerprinted.
+    progress_total = total + sum(1 for f in media if f.kind == KIND_VIDEO)
     caching = conn is not None and library_root is not None
 
     # Two byte-exact duplicates must share the same file size (from stat(),
@@ -305,7 +307,7 @@ def find_duplicates(
             results[futures[fut]] = fut.result()
             done += 1
             if progress is not None:
-                progress(done, total)
+                progress(done, progress_total)
             if should_cancel is not None and should_cancel():
                 # Unstarted tasks never run; in-flight reads finish on their
                 # own (each bounded by file_timeout_seconds), same worst-case
@@ -376,7 +378,11 @@ def find_duplicates(
     logger.info("dedupe: compared %d pictures for look-alikes in %.1fs", len(hashed), time.monotonic() - stage)
 
     # Videos: the same video in another encoding has other bytes; match by fingerprint.
-    vsigs = _video_signatures(entries, conn if caching else None, library_root, progress, should_cancel, limiter)
+    video_progress = None
+    if progress is not None:
+        def video_progress(done: int, todo: int) -> None:
+            progress(progress_total - todo + done, progress_total)  # videos with a cached fingerprint count as done
+    vsigs = _video_signatures(entries, conn if caching else None, library_root, video_progress, should_cancel, limiter)
     if should_cancel is not None and should_cancel():
         return []
     stage = time.monotonic()
@@ -467,27 +473,31 @@ def _video_signatures(
     cached = len(videos) - len(todo)
 
     def _one(i: int):
+        """(fingerprint, failure reason, whether the failure is the file's own and worth remembering)."""
         path = entries[i].path
         try:
             outcome = run_with_timeout(lambda: video_signature.compute(path), _VIDEO_SIGNATURE_TIMEOUT_SECONDS, limiter)
         except Exception as exc:
-            return None, f"{type(exc).__name__}: {exc}"
+            # Undecodable data, no video stream or no duration is the file's own fault: remember it.
+            # Anything else (file locked or gone, decoder library missing) may pass: retry next scan.
+            broken = isinstance(exc, (ValueError, IndexError)) and not isinstance(exc, OSError)
+            return None, f"{type(exc).__name__}: {exc}", broken
         if outcome is TIMED_OUT:
-            return None, f"timed out after {_VIDEO_SIGNATURE_TIMEOUT_SECONDS:.0f}s"
-        return outcome, ""
+            return None, f"timed out after {_VIDEO_SIGNATURE_TIMEOUT_SECONDS:.0f}s", False
+        return outcome, "", False
 
     to_store: list[tuple[str, int, float, str]] = []
     with ThreadPoolExecutor(max_workers=_HASH_WORKERS) as pool:
         futures = {pool.submit(_one, i): i for i in todo}
         for done, fut in enumerate(as_completed(futures), 1):
             i = futures[fut]
-            sig, reason = fut.result()
+            sig, reason, broken = fut.result()
             if sig is None:
                 unreadable += 1
                 logger.warning("dedupe: cannot fingerprint video %s - %s", entries[i].path, reason)
             else:
                 found[i] = sig
-            if conn is not None and not reason.startswith("timed out"):
+            if conn is not None and (sig is not None or broken):
                 to_store.append((rel[i], entries[i].size, entries[i].mtime, video_signature.encode(sig)))
             if progress is not None:
                 progress(done, len(todo))

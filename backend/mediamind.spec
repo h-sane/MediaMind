@@ -15,7 +15,8 @@
 
 import sys
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+import av
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 
@@ -93,7 +94,9 @@ hiddenimports += collect_submodules("av")
 a = Analysis(
     ["src/mediamind/__main__.py"],
     pathex=["src"],
-    binaries=collect_dynamic_libs("av"),
+    # PyAV's wheel keeps its FFmpeg DLLs beside the package in av.libs/, which av/__init__.py
+    # loads from ../av.libs; collect_dynamic_libs("av") only looks inside av/.
+    binaries=[(str(dll), "av.libs") for dll in (Path(av.__file__).parent.parent / "av.libs").glob("*.dll")],
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
