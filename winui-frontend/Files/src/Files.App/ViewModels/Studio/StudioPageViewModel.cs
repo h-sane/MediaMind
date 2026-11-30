@@ -18,7 +18,7 @@ namespace Files.App.ViewModels.Studio
 
 		public Action? Changed { get; set; }
 
-		private bool inCollage = true;
+		private bool inCollage;
 		public bool InCollage
 		{
 			get => inCollage;
@@ -251,8 +251,7 @@ namespace Files.App.ViewModels.Studio
 				var set = new DuplicateGroupViewModel(LibraryId, library.Path, group);
 				foreach (var member in set.Members.Where(m => m.File.Kind == "image"))
 					Pictures.Add(new StudioPictureViewModel(member) { Changed = SchedulePreview });
-				if (Pictures.Count < 2)
-					HintText = Strings.MediaMind_StudioNeedTwo.GetLocalizedResource();
+				HintText = Strings.MediaMind_StudioNeedTwo.GetLocalizedResource();
 			}
 			catch (Exception ex)
 			{

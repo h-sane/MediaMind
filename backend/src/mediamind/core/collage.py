@@ -103,15 +103,16 @@ def _open(path: Path, max_side: int):
     from PIL import Image, ImageOps
 
     try:
-        im = Image.open(path)
-        im.draft("RGB", (max_side, max_side))  # JPEGs decode at a fraction of their size for a preview
-        im = ImageOps.exif_transpose(im)
-        if im.mode in ("RGBA", "LA", "P"):
-            im = im.convert("RGBA")
-            flat = Image.new("RGB", im.size, "white")
-            flat.paste(im, mask=im.getchannel("A"))
-            return flat
-        return im.convert("RGB")
+        # Closed before returning: an open handle would stop the original being deleted afterwards.
+        with Image.open(path) as source:
+            source.draft("RGB", (max_side, max_side))  # JPEGs decode at a fraction of their size for a preview
+            im = ImageOps.exif_transpose(source)
+            if im.mode in ("RGBA", "LA", "P"):
+                im = im.convert("RGBA")
+                flat = Image.new("RGB", im.size, "white")
+                flat.paste(im, mask=im.getchannel("A"))
+                return flat
+            return im.convert("RGB")
     except (OSError, ValueError) as exc:
         raise CollageError(f"{path.name} can't be read as a picture ({exc})") from exc
 

@@ -5706,7 +5706,7 @@
     <value>This set isn't in Duplicates any more. Go back and pick another one.</value>
   </data>
   <data name="MediaMind_StudioNeedTwo" xml:space="preserve">
-    <value>Tick at least two pictures to make a collage.</value>
+    <value>Tick two or more pictures, or drag them onto this space, to make a collage.</value>
   </data>
   <data name="MediaMind_StudioLayout" xml:space="preserve">
     <value>Layout</value>

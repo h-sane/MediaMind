@@ -80,8 +80,9 @@ namespace Files.App.Views.Studio
 
 		private void ShowInFolder_Click(object sender, RoutedEventArgs e)
 		{
+			// A vault library's paths come back as UNC, which the shell can't open: use its drive letter.
 			if (SystemIO.Path.GetDirectoryName(ViewModel.SavedPath) is { Length: > 0 } folder)
-				appInstance?.NavigateToPath(folder, null);
+				appInstance?.NavigateToPath(Utils.MediaMind.MediaMindPaths.OnMappedDrive(folder), null);
 		}
 
 		private async void Save_Click(object sender, RoutedEventArgs e)

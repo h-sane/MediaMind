@@ -61,6 +61,8 @@ def test_save_never_replaces_a_file(tmp_path):
         assert im.size == (1136, 624)  # 600 high plus a 12 px border each side; 800 + 300 wide plus three borders
         assert max(im.getpixel((5, 5))) < 30  # the black border (JPEG is lossy)
     assert collage.save([a, b], Spec()).name == "collage_003.jpg"
+    a.unlink()  # the originals can be removed right after (no file left open on Windows)
+    b.unlink()
 
 
 def test_unreadable_picture_is_named(tmp_path):

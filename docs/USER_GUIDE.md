@@ -268,7 +268,8 @@ Look-alike pictures are often worth keeping together rather than deleting.
 **Studio** (next to **Skip**, on any set with two or more pictures) opens the
 set's pictures in the Studio:
 
-- **Left:** the set's pictures. Tick the ones to use. Drag one up or down to
+- **Left:** the set's pictures, none chosen yet. Tick the ones to use, or drag
+  them onto the collage. Drag one up or down to
   change the order, or drag it onto the collage to add it at the end. The
   number on each picture is its place in the collage.
 - **Middle:** the collage, exactly as it will be saved.
