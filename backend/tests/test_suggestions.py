@@ -207,3 +207,20 @@ def test_a_slow_folder_never_holds_the_page_and_shows_its_last_read(tmp_path, mo
         body = client.get("/v1/suggestions").json()
         assert body["still_reading"] == 1 and len(body["pending"]) == 1
         gate.set()
+
+
+def test_delete_both_removes_the_two_files_and_refuses_when_one_changed(tmp_path, monkeypatch):
+    trashed = []
+    monkeypatch.setattr("send2trash.send2trash", lambda p: trashed.append(p))
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        a, b, [c1, c2, c3] = _exact_copies(client, tmp_path, ["c1.png", "c2.png", "c3.png"])
+        assert client.post(f"/v1/inbox/copies/{c1}/remove-both").json() == {"status": "ok"}
+        assert sorted(trashed) == sorted([str(b / "c1.png"), str(a / "orig.png")])
+
+        trashed.clear()
+        (b / "c3.png").write_bytes(b"changed since")
+        res = client.post("/v1/inbox/copies/remove", json={"ids": [c2, c3], "side": "both"}).json()
+        job = _job(client, res["job_id"])
+        assert job.result["removed"] == 1 and [s["id"] for s in job.result["skipped"]] == [c3]
+        assert str(b / "c3.png") not in trashed
+        assert client.post("/v1/inbox/copies/remove", json={"ids": [c3], "side": "all"}).status_code == 422

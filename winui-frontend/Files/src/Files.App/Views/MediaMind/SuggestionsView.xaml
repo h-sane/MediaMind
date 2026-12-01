@@ -278,6 +278,12 @@
 								Padding="4"
 								Spacing="2"
 								ToolTipService.ToolTip="{x:Bind ToolTip}">
+								<Border
+									Padding="4"
+									Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+									BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+									BorderThickness="1"
+									CornerRadius="{StaticResource OverlayCornerRadius}">
 								<Grid ColumnSpacing="4">
 									<Grid.ColumnDefinitions>
 										<ColumnDefinition Width="Auto" />
@@ -377,6 +383,7 @@
 										<FontIcon FontSize="14" Glyph="&#xE740;" />
 									</Button>
 								</Grid>
+								</Border>
 								<TextBlock
 									Margin="0,4,0,0"
 									Opacity="0.8"
@@ -463,6 +470,18 @@
 							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}"
 							Style="{ThemeResource AccentButtonStyle}" />
 						<Button
+							x:Name="RemoveThereButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="RemoveThere_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+						<Button
+							x:Name="DeleteBothButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="DeleteBoth_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+						<Button
 							x:Name="KeepCopiesButton"
 							HorizontalAlignment="Stretch"
 							HorizontalContentAlignment="Left"
@@ -478,6 +497,12 @@
 
 					<!--  Duplicate flags  -->
 					<StackPanel x:Name="DupAnswers" Spacing="8">
+						<Button
+							x:Name="DeleteBothFlagsButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="DeleteBothFlags_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
 						<Button
 							x:Name="NotDuplicatesButton"
 							HorizontalAlignment="Stretch"
@@ -887,6 +912,11 @@
 							<Button
 								HorizontalAlignment="Stretch"
 								HorizontalContentAlignment="Left"
+								Click="ViewerDeleteBoth_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_DeleteBothOne}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
 								Click="ViewerKeepBoth_Click"
 								Content="{helpers:ResourceString Name=MediaMindInbox_CopyKeep}" />
 						</StackPanel>
@@ -897,6 +927,11 @@
 								HorizontalContentAlignment="Left"
 								Click="ViewerRemoveFlagged_Click"
 								Content="{helpers:ResourceString Name=MediaMindSugg_RemoveThisOne}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerDeleteBoth_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_DeleteBothOne}" />
 							<Button
 								HorizontalAlignment="Stretch"
 								HorizontalContentAlignment="Left"

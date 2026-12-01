@@ -269,23 +269,14 @@ namespace Files.App.Views.MediaMind
 		private IReadOnlyList<SuggestionEntry> One()
 			=> CurrentEntry is { } entry ? new[] { entry } : Array.Empty<SuggestionEntry>();
 
-		private async void ViewerRemoveNew_Click(object sender, RoutedEventArgs e)
-		{
-			if (shownGroup is not { } group || CurrentEntry is not { } entry)
-				return;
-			if (await DeleteConfirmation.ConfirmRemoveAsync(XamlRoot, entry.Path, RemoveAskKey) is not { } permanent)
-				return;
-			await ViewModel.RemoveNewCopiesAsync(group, new[] { entry }, permanent);
-		}
+		private void ViewerRemoveNew_Click(object sender, RoutedEventArgs e)
+			=> _ = RemoveCopiesAsync(One(), "new");
 
-		private async void ViewerRemoveOther_Click(object sender, RoutedEventArgs e)
-		{
-			if (shownGroup is not { } group || CurrentEntry is not { } entry)
-				return;
-			if (await DeleteConfirmation.ConfirmRemoveAsync(XamlRoot, entry.OtherPath, RemoveAskKey) is not { } permanent)
-				return;
-			await ViewModel.RemoveOtherCopyAsync(group, entry, permanent);
-		}
+		private void ViewerRemoveOther_Click(object sender, RoutedEventArgs e)
+			=> _ = RemoveCopiesAsync(One(), "there");
+
+		private void ViewerDeleteBoth_Click(object sender, RoutedEventArgs e)
+			=> _ = RemoveCopiesAsync(One(), "both");
 
 		private void ViewerKeepBoth_Click(object sender, RoutedEventArgs e)
 		{

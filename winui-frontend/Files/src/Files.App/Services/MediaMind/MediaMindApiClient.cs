@@ -619,9 +619,13 @@ namespace Files.App.Services.MediaMind
 			public Task<InboxActionResult> RemoveOtherCopyAsync(long id, bool permanent, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/inbox/copies/{id}/remove-other?permanent={(permanent ? "true" : "false")}", MediaMindJsonContext.Default.InboxActionResult, ct);
 
-			// Many arrived copies in one job, each checked like a single one. The caller asks first.
-			public Task<InboxActionResult> RemoveCopiesAsync(IReadOnlyList<long> ids, bool permanent, CancellationToken ct = default)
-				=> c.PostAsync("/v1/inbox/copies/remove", new InboxCopyIdsBody(ids, permanent), MediaMindJsonContext.Default.InboxCopyIdsBody, MediaMindJsonContext.Default.InboxActionResult, ct);
+			// Both the arrived copy and the one already there. The caller asks first, naming both.
+			public Task<InboxActionResult> RemoveBothCopiesAsync(long id, bool permanent, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/copies/{id}/remove-both?permanent={(permanent ? "true" : "false")}", MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			// Many copies in one job, each checked like a single one. side: "new", "there" or "both". The caller asks first.
+			public Task<InboxActionResult> RemoveCopiesAsync(IReadOnlyList<long> ids, bool permanent, string side = "new", CancellationToken ct = default)
+				=> c.PostAsync("/v1/inbox/copies/remove", new InboxCopyIdsBody(ids, permanent, side), MediaMindJsonContext.Default.InboxCopyIdsBody, MediaMindJsonContext.Default.InboxActionResult, ct);
 
 			// "Not this one": one face leaves a "who is this?" group.
 			public Task<InboxActionResult> DropUnknownFaceAsync(long groupId, InboxFaceRef face, CancellationToken ct = default)

@@ -51,8 +51,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public Visibility PairVisibility => IsPair ? Visibility.Visible : Visibility.Collapsed;
 
-		// Two 148 px pictures and their gap, or one, plus the tile's padding.
-		public double TileWidth => IsPair ? 308 : 156;
+		// Two 148 px pictures and their gap, or one, plus the card's padding and border and the tile's padding.
+		public double TileWidth => IsPair ? 318 : 166;
 
 		public Visibility SingleVisibility => IsPair ? Visibility.Collapsed : Visibility.Visible;
 

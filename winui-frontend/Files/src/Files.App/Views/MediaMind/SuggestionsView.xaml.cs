@@ -199,6 +199,9 @@ namespace Files.App.Views.MediaMind
 				: F(Strings.MediaMindSugg_ScopePicked, picked, group.Entries.Count);
 
 			RemoveNewButton.Content = F(all ? Strings.MediaMindSugg_RemoveNewAll : Strings.MediaMindSugg_RemoveNewPicked, n);
+			RemoveThereButton.Content = F(Strings.MediaMindSugg_RemoveThereN, n);
+			DeleteBothButton.Content = F(Strings.MediaMindSugg_DeleteBothN, n);
+			DeleteBothFlagsButton.Content = F(Strings.MediaMindSugg_DeleteBothN, n);
 			KeepCopiesButton.Content = F(Strings.MediaMindSugg_KeepBoth, n);
 			NotDuplicatesButton.Content = F(Strings.MediaMindSugg_NotDuplicates, n);
 			YesButton.Content = F(Strings.MediaMindSugg_YesAll, n, group.PersonName);
@@ -212,14 +215,36 @@ namespace Files.App.Views.MediaMind
 
 		// ---- Answers for the row or the picked pictures ----
 
-		private async void RemoveNew_Click(object sender, RoutedEventArgs e)
+		private void RemoveNew_Click(object sender, RoutedEventArgs e)
+			=> _ = RemoveCopiesAsync(Picked(), "new");
+
+		private void RemoveThere_Click(object sender, RoutedEventArgs e)
+			=> _ = RemoveCopiesAsync(Picked(), "there");
+
+		private void DeleteBoth_Click(object sender, RoutedEventArgs e)
+			=> _ = RemoveCopiesAsync(Picked(), "both");
+
+		// Asks first, naming every file that goes: the new copies, the ones already there, or both.
+		private async Task RemoveCopiesAsync(IReadOnlyList<SuggestionEntry> entries, string side)
 		{
-			if (shownGroup is not { } group || Picked() is not { Count: > 0 } entries)
+			if (shownGroup is not { } group || entries.Count == 0)
 				return;
-			if (await DeleteConfirmation.ConfirmRemoveManyAsync(XamlRoot, entries.Select(x => x.Path).ToList(), RemoveAskKey) is not { } permanent)
+			var paths = side switch
+			{
+				"there" => entries.Select(x => x.OtherPath).ToList(),
+				"both" => entries.SelectMany(x => new[] { x.Path, x.OtherPath }).ToList(),
+				_ => entries.Select(x => x.Path).ToList(),
+			};
+			if (await DeleteConfirmation.ConfirmRemoveManyAsync(XamlRoot, paths, RemoveAskKey) is not { } permanent)
 				return;
-			await ViewModel.RemoveNewCopiesAsync(group, entries, permanent);
+			if (group.Kind == SuggestionKind.Duplicate)
+				await ViewModel.DeleteBothFlaggedAsync(group, entries, permanent);
+			else
+				await ViewModel.RemoveCopiesAsync(group, entries, side, permanent);
 		}
+
+		private void DeleteBothFlags_Click(object sender, RoutedEventArgs e)
+			=> _ = RemoveCopiesAsync(Picked(), "both");
 
 		private void KeepCopies_Click(object sender, RoutedEventArgs e)
 		{

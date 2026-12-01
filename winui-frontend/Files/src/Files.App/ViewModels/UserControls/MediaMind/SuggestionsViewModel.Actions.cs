@@ -117,21 +117,39 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		// ---- Copies ----
 
-		// The arrived copies go to the Recycle Bin (permanent: a drive without one, and the user agreed).
-		public Task RemoveNewCopiesAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries, bool permanent)
+		// side "new": the copies that arrived; "there": the ones already there; "both": the two of each
+		// pair. To the Recycle Bin (permanent: a drive without one, and the user agreed).
+		public Task RemoveCopiesAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries, string side, bool permanent)
 		{
 			var busy = F(Strings.MediaMindSugg_Removing, entries.Count);
-			var done = F(Strings.MediaMindSugg_Removed, entries.Count);
+			var done = side switch
+			{
+				"there" => F(Strings.MediaMindSugg_RemovedThere, entries.Count),
+				"both" => F(Strings.MediaMindSugg_RemovedBoth, entries.Count),
+				_ => F(Strings.MediaMindSugg_Removed, entries.Count),
+			};
 			if (entries.Count == 1)
-				return EachAsync(group, entries, busy, done, (api, e) => api.Inbox.RemoveCopyAsync(e.CopyId, permanent));
+				return EachAsync(group, entries, busy, done, (api, e) => side switch
+				{
+					"there" => api.Inbox.RemoveOtherCopyAsync(e.CopyId, permanent),
+					"both" => api.Inbox.RemoveBothCopiesAsync(e.CopyId, permanent),
+					_ => api.Inbox.RemoveCopyAsync(e.CopyId, permanent),
+				});
 			var ids = entries.Select(e => e.CopyId).ToList();
 			foreach (var entry in entries)
 				entry.State = busy;
-			return RowAsync(group, busy, done, false, api => api.Inbox.RemoveCopiesAsync(ids, permanent));
+			return RowAsync(group, busy, done, false, api => api.Inbox.RemoveCopiesAsync(ids, permanent, side));
 		}
 
-		public Task RemoveOtherCopyAsync(SuggestionGroup group, SuggestionEntry entry, bool permanent)
-			=> EachAsync(group, new[] { entry }, T(Strings.MediaMindInbox_Removing), T(Strings.MediaMindSugg_OtherRemoved), (api, e) => api.Inbox.RemoveOtherCopyAsync(e.CopyId, permanent));
+		// Duplicate flags: the flagged file and the one it matched, both to the Recycle Bin.
+		public Task DeleteBothFlaggedAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries, bool permanent)
+			=> EachAsync(group, entries, F(Strings.MediaMindSugg_Removing, entries.Count), F(Strings.MediaMindSugg_RemovedBoth, entries.Count), async (api, e) =>
+			{
+				var report = await api.FsOps.DeleteAsync(new[] { e.Path, e.OtherPath }, permanent);
+				if (!report.Ok)
+					throw new InvalidOperationException(report.Entries.FirstOrDefault(r => !string.IsNullOrEmpty(r.Error))?.Error ?? T(Strings.MediaMindInbox_CopyRemoveFailed));
+				await api.DuplicateFlags.DismissAsync(e.LibraryId, e.FlagId);
+			});
 
 		public Task KeepCopiesAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries)
 			=> EachAsync(group, entries, T(Strings.MediaMindInbox_Working), F(Strings.MediaMindSugg_Kept, entries.Count), (api, e) => api.Inbox.KeepCopyAsync(e.CopyId));

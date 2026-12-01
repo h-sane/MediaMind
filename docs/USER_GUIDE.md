@@ -341,8 +341,10 @@ you. It is laid out like Who's who:
   the one already there side by side. Click pictures to pick some; the answers
   then apply only to those. **Select all** and **Clear selection** are above.
 - **On the right, the answers**, each saying how many pictures it is for:
-  - Copies: **Remove the new copies**, **Keep both**, **Open the folder they're
-    already in**.
+  - Copies: **Remove the new copies**, **Remove the ones already there**,
+    **Delete both**, **Keep both**, **Open the folder they're already in**. Each
+    tile is one pair on one card; its tick picks the pair, and these answers say
+    which side goes.
   - Is this Kestrel?: **Yes**, **No**, or **Someone else…** (type a name, or pick
     one of the people from any of your folders).
   - Someone new: type or pick a name and press Enter; **Not this person** takes

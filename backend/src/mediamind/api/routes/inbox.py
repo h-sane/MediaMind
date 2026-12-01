@@ -230,11 +230,7 @@ def remove_copy(copy_id: int, permanent: bool = False) -> dict:
     no Recycle Bin (where a Recycle Bin request could otherwise delete it for good unasked)."""
     gp = gp_store.open_global_db()
     try:
-        row = _copy_row(gp, copy_id)
-        if not _unchanged(row):
-            raise HTTPException(status_code=409, detail="This file or its other copy changed or is gone since it was checked. "
-                                                        "Nothing was removed.")
-        _trash_copy(gp, row, Path(row["path"]), permanent, "removed", "inbox-remove-copy")
+        _remove_side(gp, _copy_row(gp, copy_id), "new", permanent, "inbox-remove-copy")
     finally:
         gp.close()
     return {"status": "ok"}
@@ -250,14 +246,42 @@ def _unchanged_other(row) -> bool:
     return other.is_file() and _has_hash(arrived, row["content_hash"], row["size"])
 
 
-def _trash_copy(gp, row, target: Path, permanent: bool, how: str, label: str) -> None:
-    if not permanent and not safety.recycle_bin_supported(target):
+def _trash_copy(gp, row, targets: list[Path], permanent: bool, how: str, label: str) -> None:
+    if not permanent and not all(safety.recycle_bin_supported(t) for t in targets):
         raise HTTPException(status_code=409, detail="This drive has no Recycle Bin. Nothing was removed.")
-    report = safety.trash([target], permanent=permanent, manifest_path=safety.new_manifest_path(fs_ops_dir(), label))
+    report = safety.trash(targets, permanent=permanent, manifest_path=safety.new_manifest_path(fs_ops_dir(), label))
     if report.errors:
         raise HTTPException(status_code=409, detail=report.errors[0].error or "Could not move it to the Recycle Bin.")
-    fingerprints.forget(gp, str(target))
+    for target in targets:
+        fingerprints.forget(gp, str(target))
     _resolve(gp, row["id"], how)
+
+
+SIDES = ("new", "there", "both")
+
+
+def _remove_side(gp, row, side: str, permanent: bool, label: str) -> None:
+    """new: the copy that arrived; there: the one already there; both: the two of them. Only while
+    the files are still what the copy check saw; otherwise nothing is removed (409)."""
+    if not (_unchanged_other(row) if side == "there" else _unchanged(row)):
+        raise HTTPException(status_code=409, detail="This file or its other copy changed or is gone since it was checked. "
+                                                    "Nothing was removed.")
+    targets = {"new": [Path(row["path"])], "there": [Path(row["other_path"])],
+               "both": [Path(row["path"]), Path(row["other_path"])]}[side]
+    how = {"new": "removed", "there": "removed-other", "both": "removed-both"}[side]
+    _trash_copy(gp, row, targets, permanent, how, label)
+
+
+@router.post("/inbox/copies/{copy_id}/remove-both")
+def remove_both_copies(copy_id: int, permanent: bool = False) -> dict:
+    """Send both the arrived copy and the one already there to the Recycle Bin (the app asked
+    first, naming both), only while both are still what the copy check saw."""
+    gp = gp_store.open_global_db()
+    try:
+        _remove_side(gp, _copy_row(gp, copy_id), "both", permanent, "inbox-remove-both-copies")
+    finally:
+        gp.close()
+    return {"status": "ok"}
 
 
 @router.post("/inbox/copies/{copy_id}/remove-other")
@@ -266,11 +290,7 @@ def remove_other_copy(copy_id: int, permanent: bool = False) -> dict:
     Bin, only if both are still what the copy check saw. `permanent` as in remove_copy."""
     gp = gp_store.open_global_db()
     try:
-        row = _copy_row(gp, copy_id)
-        if not _unchanged_other(row):
-            raise HTTPException(status_code=409, detail="This file or its other copy changed or is gone since it was checked. "
-                                                        "Nothing was removed.")
-        _trash_copy(gp, row, Path(row["other_path"]), permanent, "removed-other", "inbox-remove-other-copy")
+        _remove_side(gp, _copy_row(gp, copy_id), "there", permanent, "inbox-remove-other-copy")
     finally:
         gp.close()
     return {"status": "ok"}
@@ -279,6 +299,7 @@ def remove_other_copy(copy_id: int, permanent: bool = False) -> dict:
 class CopyIdsIn(BaseModel):
     ids: list[int]
     permanent: bool = False
+    side: str = "new"  # "new", "there" or "both" (see _remove_side)
 
 
 @router.post("/inbox/copies/remove")
@@ -287,7 +308,9 @@ def remove_copies(body: CopyIdsIn, request: Request) -> dict:
     can't go to the Recycle Bin is skipped and reported, the rest go on."""
     if not body.ids:
         raise HTTPException(status_code=422, detail="No copies given.")
-    ids, permanent = list(dict.fromkeys(body.ids)), body.permanent
+    if body.side not in SIDES:
+        raise HTTPException(status_code=422, detail="side is new, there or both.")
+    ids, permanent, side = list(dict.fromkeys(body.ids)), body.permanent, body.side
 
     def runner(ctx) -> dict:
         removed, skipped = 0, []
@@ -298,10 +321,7 @@ def remove_copies(body: CopyIdsIn, request: Request) -> dict:
                     break
                 ctx.report_progress(i, len(ids), "removing")
                 try:
-                    row = _copy_row(g, copy_id)
-                    if not _unchanged(row):
-                        raise HTTPException(status_code=409, detail="changed or gone since it was checked")
-                    _trash_copy(g, row, Path(row["path"]), permanent, "removed", "inbox-remove-copies")
+                    _remove_side(g, _copy_row(g, copy_id), side, permanent, "inbox-remove-copies")
                     removed += 1
                 except HTTPException as e:
                     logger.info("Copy %s not removed: %s", copy_id, e.detail)

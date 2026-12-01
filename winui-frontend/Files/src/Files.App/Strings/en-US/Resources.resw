@@ -6652,6 +6652,21 @@
   <data name="MediaMindSugg_ScopeOne" xml:space="preserve">
     <value>For this picture</value>
   </data>
+  <data name="MediaMindSugg_RemoveThereN" xml:space="preserve">
+    <value>Remove the ones already there ({0})</value>
+  </data>
+  <data name="MediaMindSugg_DeleteBothN" xml:space="preserve">
+    <value>Delete both ({0})</value>
+  </data>
+  <data name="MediaMindSugg_DeleteBothOne" xml:space="preserve">
+    <value>Delete both</value>
+  </data>
+  <data name="MediaMindSugg_RemovedThere" xml:space="preserve">
+    <value>Removed {0} pictures that were already there</value>
+  </data>
+  <data name="MediaMindSugg_RemovedBoth" xml:space="preserve">
+    <value>Deleted both of {0} pairs</value>
+  </data>
   <data name="MediaMindSugg_CantShow" xml:space="preserve">
     <value>This picture can't be shown now. Its folder may be locked or away.</value>
   </data>

@@ -1154,7 +1154,8 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record InboxCopyIdsBody(
 		[property: JsonPropertyName("ids")] IReadOnlyList<long> Ids,
-		[property: JsonPropertyName("permanent")] bool Permanent);
+		[property: JsonPropertyName("permanent")] bool Permanent,
+		[property: JsonPropertyName("side")] string Side = "new");
 
 	public sealed record InboxPathBody([property: JsonPropertyName("path")] string Path);
 
