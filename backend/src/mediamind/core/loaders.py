@@ -12,15 +12,27 @@ model-free test runs don't pay OpenCV startup costs until needed.
 
 from __future__ import annotations
 
+import logging
+import threading
 from pathlib import Path
 from typing import Iterator
 
 import numpy as np
 
+from mediamind.core.reachability import is_root_reachable
+
+logger = logging.getLogger(__name__)
+
 _HEIF_REGISTERED = False
 
 # Cap for videos that don't report a frame count (V0 behavior).
 _MAX_SEQUENTIAL_FRAMES = 6000
+
+# OpenCV can wait without end opening a video whose drive went away (a locked vault), and other
+# opens queue behind it: with no limit, thumbnail requests used up every worker thread and the
+# engine stopped answering (2026-12-01). At most this many opens at once; the rest wait a while.
+_VIDEO_OPENS = threading.BoundedSemaphore(3)
+_VIDEO_OPEN_WAIT_SECONDS = 30
 
 
 def _register_heif() -> None:
@@ -76,10 +88,19 @@ def sample_gif_frames(path: Path, n: int) -> Iterator[np.ndarray]:
 
 
 def sample_video_frames(path: Path, n: int) -> Iterator[np.ndarray]:
-    """Yield up to `n` evenly spaced BGR frames from a video."""
+    """Yield up to `n` evenly spaced BGR frames from a video. Nothing when its drive doesn't
+    answer or other videos are being opened for too long."""
     import cv2
 
-    cap = cv2.VideoCapture(str(path))
+    if not is_root_reachable(Path(Path(path).anchor)):
+        return
+    if not _VIDEO_OPENS.acquire(timeout=_VIDEO_OPEN_WAIT_SECONDS):
+        logger.warning("Video %s not read: other videos took over %d s to open", Path(path).name, _VIDEO_OPEN_WAIT_SECONDS)
+        return
+    try:
+        cap = cv2.VideoCapture(str(path))
+    finally:
+        _VIDEO_OPENS.release()
     if not cap.isOpened():
         cap.release()
         return

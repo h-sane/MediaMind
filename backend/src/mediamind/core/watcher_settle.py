@@ -42,6 +42,7 @@ class SettleTracker:
         self._lock = threading.Lock()
         # lib_id -> path -> [last size, time that size was first seen, time first held, warned]
         self._held: dict[str, dict[str, list]] = {}
+        self._away: set[str] = set()  # libraries whose drive didn't answer on the last pass
 
     def hold(self, lib_id: str, paths: list[str]) -> None:
         now = self._clock()
@@ -63,14 +64,21 @@ class SettleTracker:
         with self._lock:
             items = [(lib_id, path, entry) for lib_id, held in self._held.items() for path, entry in held.items()]
         done: list[tuple[str, str, list, bool]] = []  # (lib, path, entry, settled)
+        away: set[str] = set()
         for lib_id, path, entry in items:
+            if lib_id in away:
+                continue
             try:
                 size = os.stat(path).st_size
             except (FileNotFoundError, NotADirectoryError):
                 done.append((lib_id, path, entry, False))  # moved or deleted while waiting
                 continue
             except OSError:
-                size = None  # drive busy or away: keep waiting
+                # Drive busy or away (a locked vault): its other files would each wait out the
+                # same network timeout, and every other folder's arrivals behind them. They all
+                # stay held and are tried again on the next pass.
+                away.add(lib_id)
+                continue
             if size != entry[0]:
                 entry[0], entry[1] = size, now
             if size is not None and now - entry[1] >= self._settle and _opens(path):
@@ -79,6 +87,11 @@ class SettleTracker:
                 entry[3] = True
                 logger.warning("watcher: %s is still not ready to read after %d s; still waiting",
                                Path(path).name, _STALLED_WARN_SECONDS)
+        for lib_id in away - self._away:
+            logger.warning("watcher: %d files wait for their drive to answer", len(self._held.get(lib_id, {})))
+        for lib_id in self._away - away:
+            logger.info("watcher: the drive answers again; its waiting files go on")
+        self._away = away
         ready: dict[str, list[str]] = {}
         with self._lock:
             for lib_id, path, entry, settled in done:

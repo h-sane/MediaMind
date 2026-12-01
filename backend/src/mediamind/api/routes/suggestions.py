@@ -5,15 +5,18 @@
 The inbox (GET /v1/inbox, which the "Copy found" window still reads) with every picture's path,
 plus each folder's duplicate flags and its "is this X?" questions about pictures the watcher
 picked up. Before, the app asked each registered folder two or three times in a row (5-30 s
-with 140 folders); here the folders are read in parallel and an offline or slow one is
-skipped and counted, never failing the rest.
+with 140 folders); here the folders are read in parallel by a pool that outlives the request.
+A folder still being read after WAIT_SECONDS (a vault over the network) is shown from its last
+read and counted as `still_reading`, so one slow folder never holds the page up; the app asks
+again a moment later. An offline folder is counted as `unreachable`, never failing the rest.
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -30,8 +33,30 @@ router = APIRouter(tags=["suggestions"])
 logger = logging.getLogger(__name__)
 
 WORKERS = 8
-WAIT_SECONDS = 10
+WAIT_SECONDS = 3
 MAX_PICTURES = 60
+
+_pool = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="suggestions")
+_lock = threading.Lock()
+_running: dict[str, Future] = {}
+_last: dict[str, dict] = {}  # library id -> its last finished read
+
+
+def _read(lib) -> dict:
+    part = _library_part(lib)
+    with _lock:
+        _last[lib.id] = part
+    return part
+
+
+def _submit(lib) -> Future:
+    """This folder's read: the one still running, or a new one (never two at once)."""
+    with _lock:
+        fut = _running.get(lib.id)
+        if fut is None or fut.done():
+            fut = _pool.submit(_read, lib)
+            _running[lib.id] = fut
+        return fut
 
 
 def _library_part(lib) -> dict:
@@ -98,8 +123,7 @@ def get_suggestions(request: Request) -> dict:
     libraries = registry.list()
     watched = [lib for lib in libraries if lib.watched]
 
-    pool = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="suggestions")
-    futures = {pool.submit(_library_part, lib): lib for lib in libraries}
+    futures = {_submit(lib): lib for lib in libraries}
 
     gp = gp_store.open_global_db()
     try:
@@ -113,28 +137,32 @@ def get_suggestions(request: Request) -> dict:
     _face_paths(registry, unknown)
 
     done, slow = wait(futures, timeout=WAIT_SECONDS)
-    pool.shutdown(wait=False, cancel_futures=True)
-    flags, pending, unreachable = [], [], len(slow)
+    flags, pending, unreachable, still_reading = [], [], 0, len(slow)
+    parts = []
     for fut in done:
         lib = futures[fut]
         try:
-            part = fut.result()
+            parts.append(fut.result())
         except Exception:
             logger.exception("Suggestions: could not read %s", lib.name)
             unreachable += 1
-            continue
+    for fut in slow:
+        lib = futures[fut]
+        logger.info("Suggestions: %s is still being read; showing its last read", lib.name)
+        with _lock:
+            if lib.id in _last:
+                parts.append(_last[lib.id])
+    for part in parts:
         if part.get("unreachable"):
             unreachable += 1
             continue
         flags += part["flags"]
         pending += part["pending"]
-    for fut in slow:
-        logger.warning("Suggestions: %s did not answer in %d s; skipped", futures[fut].name, WAIT_SECONDS)
 
     elapsed = time.monotonic() - started
-    logger.info("Suggestions read in %.2f s: %d folders (%d unreachable), %d copies, %d questions, %d new faces, "
-                "%d filed batches, %d duplicate flags", elapsed, len(libraries), unreachable, len(copies),
-                len(pending), len(unknown), len(filed), len(flags))
+    logger.info("Suggestions read in %.2f s: %d folders (%d unreachable, %d still being read), %d copies, "
+                "%d questions, %d new faces, %d filed batches, %d duplicate flags", elapsed, len(libraries), unreachable,
+                still_reading, len(copies), len(pending), len(unknown), len(filed), len(flags))
     return {
         "watching": {"count": len(watched), "names": [lib.name for lib in watched[:3]]},
         "filed": filed,
@@ -145,4 +173,5 @@ def get_suggestions(request: Request) -> dict:
         "duplicate_flags": flags,
         "pending": pending,
         "unreachable": unreachable,
+        "still_reading": still_reading,
     }

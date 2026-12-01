@@ -2,6 +2,8 @@
 new copy, remove many copies, one wrong face out of a group, one filed picture back, "someone
 else" by name)."""
 
+import threading
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -149,7 +151,7 @@ def test_suggestions_reads_every_folder_once_and_survives_one_that_fails(tmp_pat
         conn = open_library_db(good)
         kestrel = teach.add_examples(conn, [_face(conn, _index(conn, good, _picture(good / "k.png", 1)), _near(KESTREL))],
                                     name="Kestrel")
-        face = _face(conn, _index(conn, good, _picture(good / "q.png", 3)), _near(KESTREL))
+        face = _face(conn, _index(conn, good, _picture(good / "q.png", 3)), _near(WILLOW))
         conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.6)", (face, kestrel))
         conn.execute("INSERT INTO watch_arrivals (path, arrived_at) VALUES ('q.png', strftime('%s','now'))")
         conn.commit()
@@ -167,3 +169,41 @@ def test_suggestions_reads_every_folder_once_and_survives_one_that_fails(tmp_pat
         assert body["unreachable"] == 1
         [q] = body["pending"]
         assert q["library_id"] == good_id and q["person_name"] == "Kestrel" and q["abs_path"] == str(good / "q.png")
+
+
+def test_a_slow_folder_never_holds_the_page_and_shows_its_last_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(suggestions, "WAIT_SECONDS", 0.3)
+    gate = threading.Event()
+    real = suggestions._library_part
+
+    def slow(lib):
+        if lib.name == "Slow":
+            gate.wait(10)
+        return real(lib)
+
+    monkeypatch.setattr(suggestions, "_library_part", slow)
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        root = tmp_path / "Slow"
+        lib_id = _register(client, root)
+        conn = open_library_db(root)
+        kestrel = teach.add_examples(conn, [_face(conn, _index(conn, root, _picture(root / "k.png", 1)), _near(KESTREL))],
+                                    name="Kestrel")
+        face = _face(conn, _index(conn, root, _picture(root / "q.png", 3)), _near(WILLOW))
+        conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.6)", (face, kestrel))
+        conn.execute("INSERT INTO watch_arrivals (path, arrived_at) VALUES ('q.png', strftime('%s','now'))")
+        conn.commit()
+        conn.close()
+
+        started = time.monotonic()
+        body = client.get("/v1/suggestions").json()
+        assert time.monotonic() - started < 3
+        assert body["still_reading"] == 1 and body["pending"] == []
+
+        gate.set()
+        suggestions._running[lib_id].result(timeout=10)
+        assert len(client.get("/v1/suggestions").json()["pending"]) == 1
+
+        gate.clear()  # slow again: the page shows what the last read found
+        body = client.get("/v1/suggestions").json()
+        assert body["still_reading"] == 1 and len(body["pending"]) == 1
+        gate.set()
