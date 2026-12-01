@@ -338,12 +338,20 @@ def app_request(request: dict, app: str | None = None) -> dict:
 
 
 _PAGES = {"duplicates": "duplicates:::{}", "whos-who": "teach::{}"}
+# A registered folder opens as its library; the forms above are the "not scanned yet" pages.
+_LIBRARY_PAGES = {"duplicates": "duplicates:{}::", "whos-who": "teach:{}:"}
+
+
+def _page_address(page: str, folder: str) -> str:
+    path = Path(folder).resolve()
+    lib = LibraryRegistry().find(path)
+    return _LIBRARY_PAGES[page].format(lib.id) if lib else _PAGES[page].format(str(path))
 
 
 def cmd_app(args) -> int:
     request: dict = {"command": args.cmd}
     if args.cmd == "open":
-        request["path"] = _PAGES[args.page].format(str(Path(args.path).resolve())) if args.page else args.path
+        request["path"] = _page_address(args.page, args.path) if args.page else args.path
     elif args.cmd in ("select", "close"):
         request["tab"] = args.tab
     elif args.cmd == "find":

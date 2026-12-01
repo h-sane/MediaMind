@@ -4,6 +4,7 @@ and not behind other opens that hang. Unbounded, these used up every engine work
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pytest
 
 from mediamind.core import loaders
@@ -17,6 +18,18 @@ def test_a_video_on_a_drive_that_does_not_answer_is_not_opened(monkeypatch):
     monkeypatch.setattr(loaders, "is_root_reachable", lambda root: False)
     monkeypatch.setattr(cv2, "VideoCapture", _no_open)
     assert list(loaders.sample_video_frames(Path(r"\\vault\share\clip.mp4"), 3)) == []
+
+
+def test_a_video_in_a_vault_is_read_although_its_share_root_is_not_a_folder(monkeypatch, tmp_path):
+    # A Cryptomator vault's \\server\share\ root says "not a folder" while every folder under it
+    # answers; probing the root rejected every video in the vault (2026-12-01).
+    clip = tmp_path / "clip.mp4"
+    writer = cv2.VideoWriter(str(clip), cv2.VideoWriter_fourcc(*"mp4v"), 5, (32, 32))
+    for _ in range(5):
+        writer.write(np.zeros((32, 32, 3), np.uint8))
+    writer.release()
+    monkeypatch.setattr(loaders, "is_root_reachable", lambda root: Path(root) != Path(Path(root).anchor))
+    assert len(list(loaders.sample_video_frames(clip, 3))) > 0
 
 
 def test_a_video_waits_only_a_while_behind_other_opens(monkeypatch):

@@ -92,7 +92,9 @@ def sample_video_frames(path: Path, n: int) -> Iterator[np.ndarray]:
     answer or other videos are being opened for too long."""
     import cv2
 
-    if not is_root_reachable(Path(Path(path).anchor)):
+    # The video's own folder, not the drive root: a vault's \\server\share\ root is never a folder.
+    if not is_root_reachable(Path(path).parent):
+        logger.warning("Video %s not read: its folder doesn't answer", Path(path).name)
         return
     if not _VIDEO_OPENS.acquire(timeout=_VIDEO_OPEN_WAIT_SECONDS):
         logger.warning("Video %s not read: other videos took over %d s to open", Path(path).name, _VIDEO_OPEN_WAIT_SECONDS)
@@ -103,6 +105,7 @@ def sample_video_frames(path: Path, n: int) -> Iterator[np.ndarray]:
         _VIDEO_OPENS.release()
     if not cap.isOpened():
         cap.release()
+        logger.warning("Video %s not read: OpenCV could not open it", Path(path).name)
         return
     try:
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)

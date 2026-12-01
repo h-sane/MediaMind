@@ -401,10 +401,12 @@ def persist_face_scan(
     # clustering did: deleting them here broke step 6's insert (a scan's final save after its
     # quick-pass save, whose cluster bookkeeping is all that references the person).
     matched_person_ids = set(cluster_to_person.values()) | set(preassigned.values())
+    dropped_person_ids: set[int] = set()
     for p in existing_persons:
         if p["id"] not in matched_person_ids:
             if p["name"] is None and not face_assignments.person_is_referenced(conn, p["id"]):
                 conn.execute("DELETE FROM persons WHERE id = ?", (p["id"],))
+                dropped_person_ids.add(p["id"])
             # named or still-referenced persons kept with 0 faces this round
 
     # --- 6. insert faces ---
@@ -462,7 +464,8 @@ def persist_face_scan(
             # (prior_pid is not None bypasses this whole block).
             if prior_pid is None and ff.file_id in new_file_ids:
                 best = cluster_best_match.get(label)
-                if best is not None:
+                # Not a question about someone this save just dropped (no faces left to show).
+                if best is not None and best[0] not in dropped_person_ids:
                     best_pid, best_sim = best
                     was_rejected = (ff.content_hash, cached_face.frame_no, best_pid) in rejected_pairs
                     decision = gate_face_match(

@@ -235,6 +235,8 @@ def scan_folder(
             current = stack.pop()
             subdirs: list[Path] = []
             entries = _list_root() if current is root else _list_dir(current, walk_timeout_seconds, limiter)
+            if entries and current is not root:
+                mark_reachable(current)
             for entry in entries or []:
                 try:
                     is_dir = entry.is_dir()  # follows symlinks, matches os.walk's classification
