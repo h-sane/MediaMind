@@ -414,6 +414,9 @@ def build_parser() -> argparse.ArgumentParser:
     from mediamind.cli_inbox import add_parsers as add_inbox_parsers
 
     inbox_cmds = add_inbox_parsers(sub, faces)
+    from mediamind.cli_pick import add_parsers as add_pick_parsers
+
+    inbox_cmds += add_pick_parsers(faces)
 
     studio = sub.add_parser("studio", help="make new pictures from existing ones").add_subparsers(dest="cmd", required=True)
     c = studio.add_parser("collage", help="put pictures side by side (or stacked, or in a grid) and save the result "

@@ -1551,23 +1551,80 @@
 							HorizontalContentAlignment="Left"
 							Content="{helpers:ResourceString Name=MediaMind_ReviewSomeoneElse}"
 							IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}">
+							<!--  Everyone named in any folder, found by typing: grouped by the folder they
+							      belong to, names A to Z; a name nobody has yet adds someone new  -->
 							<DropDownButton.Flyout>
-								<MenuFlyout
-									x:Name="ReviewElseMenu"
-									Opening="ReviewElseMenu_Opening"
-									Placement="TopEdgeAlignedLeft" />
-							</DropDownButton.Flyout>
-							<FlyoutBase.AttachedFlyout>
-								<Flyout x:Name="ReviewNameFlyout" Placement="TopEdgeAlignedLeft">
-									<AutoSuggestBox
-										x:Name="ReviewNameBox"
-										Width="280"
-										AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
-										PlaceholderText="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
-										QueryIcon="Accept"
-										QuerySubmitted="ReviewNameBox_QuerySubmitted" />
+								<Flyout
+									x:Name="ReviewElseFlyout"
+									Opened="ReviewElseFlyout_Opened"
+									Opening="ReviewElseFlyout_Opening"
+									Placement="TopEdgeAlignedLeft">
+									<StackPanel Width="280" Spacing="8">
+										<TextBox
+											x:Name="ReviewElseSearch"
+											AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewElseSearch}"
+											KeyDown="ReviewElseSearch_KeyDown"
+											PlaceholderText="{helpers:ResourceString Name=MediaMind_ReviewElseSearch}"
+											TextChanged="ReviewElseSearch_TextChanged" />
+										<ListView
+											x:Name="ReviewElseList"
+											MaxHeight="360"
+											IsItemClickEnabled="True"
+											ItemClick="ReviewElseList_ItemClick"
+											SelectionMode="None">
+											<ListView.GroupStyle>
+												<GroupStyle>
+													<GroupStyle.HeaderContainerStyle>
+														<Style TargetType="ListViewHeaderItem">
+															<Setter Property="MinHeight" Value="28" />
+															<Setter Property="Padding" Value="12,10,12,4" />
+														</Style>
+													</GroupStyle.HeaderContainerStyle>
+													<GroupStyle.HeaderTemplate>
+														<DataTemplate x:DataType="vm:TeachPickGroup">
+															<TextBlock
+																MaxLines="1"
+																Opacity="0.7"
+																Style="{StaticResource CaptionTextBlockStyle}"
+																Text="{x:Bind Key}"
+																TextTrimming="CharacterEllipsis" />
+														</DataTemplate>
+													</GroupStyle.HeaderTemplate>
+												</GroupStyle>
+											</ListView.GroupStyle>
+											<ListView.ItemTemplate>
+												<DataTemplate x:DataType="vm:TeachPickPerson">
+													<TextBlock
+														MaxLines="1"
+														Text="{x:Bind Name}"
+														TextTrimming="CharacterEllipsis"
+														ToolTipService.ToolTip="{x:Bind Name}" />
+												</DataTemplate>
+											</ListView.ItemTemplate>
+										</ListView>
+										<TextBlock
+											x:Name="ReviewElseEmpty"
+											Opacity="0.7"
+											Style="{StaticResource CaptionTextBlockStyle}"
+											TextWrapping="Wrap"
+											Visibility="Collapsed" />
+										<Button
+											x:Name="ReviewElseNewButton"
+											HorizontalAlignment="Stretch"
+											HorizontalContentAlignment="Left"
+											Click="ReviewElseNew_Click"
+											Visibility="Collapsed">
+											<StackPanel Orientation="Horizontal" Spacing="8">
+												<FontIcon FontSize="14" Glyph="&#xE710;" />
+												<TextBlock
+													x:Name="ReviewElseNewText"
+													MaxLines="1"
+													TextTrimming="CharacterEllipsis" />
+											</StackPanel>
+										</Button>
+									</StackPanel>
 								</Flyout>
-							</FlyoutBase.AttachedFlyout>
+							</DropDownButton.Flyout>
 						</DropDownButton>
 						<Button
 							x:Name="ReviewSkipButton"
@@ -1575,6 +1632,69 @@
 							HorizontalContentAlignment="Left"
 							Click="ReviewSkip_Click"
 							Content="{helpers:ResourceString Name=MediaMind_ReviewSkip}" />
+					</StackPanel>
+
+					<!--  Who else it could be, closest first: one click (or 1-5) says it's them. Room for all
+					      five is kept while the next card's names load, so nothing below moves  -->
+					<StackPanel
+						x:Name="ClosestPanel"
+						Spacing="6"
+						Visibility="{x:Bind ViewModel.Review.PreviewVisibility, Mode=OneWay}">
+						<TextBlock
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{helpers:ResourceString Name=MediaMind_ReviewClosestHeader}" />
+						<Grid MinHeight="234">
+							<ItemsControl x:Name="ClosestStrip" ItemsSource="{x:Bind ViewModel.Review.Closest, Mode=OneWay}">
+								<ItemsControl.ItemsPanel>
+									<ItemsPanelTemplate>
+										<StackPanel Spacing="6" />
+									</ItemsPanelTemplate>
+								</ItemsControl.ItemsPanel>
+								<ItemsControl.ItemTemplate>
+									<DataTemplate x:DataType="vm:TeachPickPerson">
+										<Button
+											Padding="8,5"
+											HorizontalAlignment="Stretch"
+											HorizontalContentAlignment="Stretch"
+											AutomationProperties.Name="{x:Bind Name}"
+											Click="ClosestPerson_Click"
+											ToolTipService.ToolTip="{x:Bind Name}">
+											<Grid ColumnSpacing="10">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="Auto" />
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="Auto" />
+												</Grid.ColumnDefinitions>
+												<PersonPicture
+													Width="30"
+													Height="30"
+													DisplayName="{x:Bind Name}"
+													ProfilePicture="{x:Bind Face.Thumbnail, Mode=OneWay}" />
+												<TextBlock
+													Grid.Column="1"
+													VerticalAlignment="Center"
+													MaxLines="1"
+													Text="{x:Bind Name}"
+													TextTrimming="CharacterEllipsis" />
+												<TextBlock
+													Grid.Column="2"
+													VerticalAlignment="Center"
+													Opacity="0.6"
+													Style="{StaticResource CaptionTextBlockStyle}"
+													Text="{x:Bind KeyText}" />
+											</Grid>
+										</Button>
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
+							<TextBlock
+								Opacity="0.7"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{x:Bind ViewModel.Review.ClosestNote, Mode=OneWay}"
+								TextWrapping="Wrap"
+								Visibility="{x:Bind ViewModel.Review.ClosestNoteVisibility, Mode=OneWay}" />
+						</Grid>
 					</StackPanel>
 
 					<!--  Who this file already holds: a blurry frame of someone named here can be ignored  -->

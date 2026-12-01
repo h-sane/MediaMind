@@ -170,12 +170,25 @@ blurry faces.
 | `Y` | Yes, this is that person |
 | `N` | No |
 | `I` | Ignore this face in this file (someone in the background, say). The file will not be linked to that person, even after a rescan |
+| `1` to `5` | It's the first to fifth person under **Or is it one of them?** |
 | `S` | Skip for now |
 | `D` or `Del` | Delete the file (asks first) |
 | `F` | Full screen |
 
-**It's someone else** lets you pick the right person, or **Someone new…** to
-type a new name. A new name joins the people list at once, and MediaMind
+**Or is it one of them?**, under the answers, shows the five people the face
+looks most like after the one asked about, with a face of each, closest
+first. Click one (or press its number) to say it's them. It leaves out
+anyone you already said No to for this face, and anyone already named in
+the same picture. Only people with a face you named in Who's who can be
+compared: someone you named only in the People view appears here once you
+have named one face of theirs in Who's who.
+
+**It's someone else** opens a list of everyone you have named in any folder,
+including names given in the People view. Names are grouped under the folder
+each person belongs to: this folder's own people first, then the other
+folders A to Z, each with its names A to Z. Type to find a name; **Enter**
+picks it when only one is left. A name nobody has yet shows **Add "name" as
+someone new**. A new name joins the people list at once, and MediaMind
 sorts the folder again with that face as an example, so questions that look
 more like the new person change to them while the list keeps its order. The
 name is also used in every other folder you scan later, so scanning that
@@ -571,6 +584,12 @@ whether a folder is an inbox or a people folder (and why); add `inbox`,
 `people` or `auto` to set it. `mediamind faces move-out "D:\Inbox"` shows what
 would move into people's folders (a dry run); add `--person "Larch"` for one
 person and `--yes` to move. Undo it from the app.
+
+**Who else a face could be, from the terminal.** `mediamind faces names
+"D:\Inbox"` lists everyone named in any folder, by the folder they belong to:
+the names It's someone else offers. `mediamind faces closest "D:\Inbox" 123`
+lists the five people face 123 looks most like after the one its question
+asks about (`--limit` for more).
 
 **A collage from the terminal**, like the Studio:
 `mediamind studio collage a.jpg b.jpg c.jpg` saves the pictures side by side as

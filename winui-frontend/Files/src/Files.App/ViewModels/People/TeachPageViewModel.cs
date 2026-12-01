@@ -265,8 +265,33 @@ namespace Files.App.ViewModels.People
 
 		public Visibility FacesAreaVisibility => IsReviewing || IsPlacingGroups || IsShowingNoFaces || Viewer.IsOpen ? Visibility.Collapsed : Visibility.Visible;
 
-		public IEnumerable<TeachFilterItem> ReassignTargets
-			=> Filters.Where(f => f.Kind == TeachFilterKind.Person && f.PersonId is not null);
+		private IReadOnlyList<TeachName> allNames = [];
+
+		private string libraryName = string.Empty;
+
+		// "It's someone else": everyone named in any folder, under the folder they belong to. This
+		// folder's own group first, then the others A to Z, names without a folder last; names A to Z
+		// within each. `filter` keeps the names containing it; the person asked about is left out.
+		public List<TeachPickGroup> PickGroups(string filter, long? askedId, string? askedName)
+		{
+			var names = allNames.ToList();
+			// This folder's people the full list lacks (an unnamed person with examples, or the
+			// full list not loaded): under this folder.
+			foreach (var p in lastPeople.Where(p => p.PersonId is not null && !names.Any(n => n.PersonId == p.PersonId)))
+				names.Add(new TeachName(p.PersonId, p.Name, libraryName.Length > 0 ? libraryName : null));
+
+			var noFolder = Strings.MediaMind_ReviewElseNoFolder.GetLocalizedResource();
+			var cmp = StringComparer.CurrentCultureIgnoreCase;
+			return names
+				.Where(n => !(askedId is long id && n.PersonId == id) && !cmp.Equals(n.Name.Trim(), askedName?.Trim()))
+				.Where(n => filter.Length == 0 || n.Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase))
+				.GroupBy(n => n.Group ?? string.Empty, cmp)
+				.OrderBy(g => g.Key.Length == 0 ? 2 : cmp.Equals(g.Key, libraryName) ? 0 : 1)
+				.ThenBy(g => g.Key, cmp)
+				.Select(g => new TeachPickGroup(g.Key.Length > 0 ? g.Key : noFolder,
+					g.OrderBy(n => n.Name, cmp).Select(n => new TeachPickPerson(n.PersonId, n.Name))))
+				.ToList();
+		}
 
 		public TeachPageViewModel(string libraryId, string under, string unscannedFolder)
 		{
@@ -420,6 +445,7 @@ namespace Files.App.ViewModels.People
 				var peopleTask = Observed(Part(api.Teach.PeopleAsync(LibraryId), Strings.MediaMind_ActivityPartPeople.GetLocalizedResource()));
 				var pendingTask = Observed(Part(api.Pending.ListAsync(LibraryId), Strings.MediaMind_ActivityPartReview.GetLocalizedResource()));
 				var duplicatesTask = Observed(Part(api.Duplicates.ListAsync(LibraryId), Strings.MediaMind_ActivityPartCopies.GetLocalizedResource()));
+				var namesTask = Observed(api.Teach.NamesAsync(LibraryId));
 				var noFacesTask = Observed(Part(LoadNoFacesAsync(api), Strings.MediaMind_ActivityPartNoFaces.GetLocalizedResource()));
 				var groupsTask = Observed(Part(LoadGroupsAsync(api), Strings.MediaMind_ActivityPartGroups.GetLocalizedResource()));
 				var inboxTask = LoadInboxAsync(api, library);
@@ -440,6 +466,17 @@ namespace Files.App.ViewModels.People
 					copies = [];
 				}
 
+				IReadOnlyList<TeachName> names;
+				try
+				{
+					names = await namesTask;
+				}
+				// "It's someone else" then lists this folder's people only.
+				catch (MediaMindApiException)
+				{
+					names = [];
+				}
+
 				var groups = await groupsTask;
 				var noFaces = await noFacesTask;
 				await inboxTask;
@@ -447,7 +484,11 @@ namespace Files.App.ViewModels.People
 				{
 					SetNoFaces(noFaces);
 					if (library is not null)
+					{
 						Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachTitleFor.GetLocalizedResource(), library.Name);
+						libraryName = library.Name;
+					}
+					allNames = names;
 
 					var keep = allFaces.ToDictionary(f => f.Face.FaceId);
 					backgroundNamedFiles = faces.Faces.Where(f => f.Background && !f.IsExample && !string.IsNullOrEmpty(f.PersonName)).Select(f => f.FileId).ToHashSet();
@@ -516,9 +557,11 @@ namespace Files.App.ViewModels.People
 					Filters.Add(ForPerson(p));
 			}
 
+			// Every name given anywhere can be typed here, not only this folder's people.
 			PersonNames.Clear();
-			foreach (var p in people)
-				PersonNames.Add(p.Name);
+			foreach (var name in people.Select(p => p.Name).Concat(allNames.Select(n => n.Name))
+				.Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase))
+				PersonNames.Add(name);
 
 			selectedFilter = (openReviewNext && Review.Items.Count > 0 ? reviewFilter : null)
 				?? Filters.FirstOrDefault(f => previous is not null && f.Key == previous.Key)
@@ -528,7 +571,6 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(IsReviewing));
 			OnPropertyChanged(nameof(ReviewVisibility));
 			OnPropertyChanged(nameof(FacesAreaVisibility));
-			OnPropertyChanged(nameof(ReassignTargets));
 			OnPropertyChanged(nameof(MembershipVisibility));
 			OnPropertyChanged(nameof(BelongsHere));
 			OnPropertyChanged(nameof(GroupsVisibility));

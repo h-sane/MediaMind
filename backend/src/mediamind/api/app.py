@@ -314,6 +314,7 @@ def create_app(
     from mediamind.api.routes import people_view
     from mediamind.api.routes import unprocessed
     from mediamind.api.routes import teach
+    from mediamind.api.routes import teach_pick
     from mediamind.api.routes import people_folders
     from mediamind.api.routes import inbox
     from mediamind.api.routes import studio
@@ -338,6 +339,7 @@ def create_app(
     app.include_router(people_view.router, prefix="/v1")
     app.include_router(unprocessed.router, prefix="/v1")
     app.include_router(teach.router, prefix="/v1")
+    app.include_router(teach_pick.router, prefix="/v1")
     app.include_router(people_folders.router, prefix="/v1")
     app.include_router(inbox.router, prefix="/v1")
     app.include_router(studio.router, prefix="/v1")

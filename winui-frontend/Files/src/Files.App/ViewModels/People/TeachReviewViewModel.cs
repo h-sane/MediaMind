@@ -38,6 +38,24 @@ namespace Files.App.ViewModels.People
 
 		public Visibility FilePeopleVisibility => FilePeople.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+		// Who else the face looks most like, best first: one click (or 1-5) says it's them.
+		public ObservableCollection<TeachPickPerson> Closest { get; } = [];
+
+		public const int ClosestCount = 5;
+
+		private string closestNote = string.Empty;
+		public string ClosestNote
+		{
+			get => closestNote;
+			private set
+			{
+				if (SetProperty(ref closestNote, value))
+					OnPropertyChanged(nameof(ClosestNoteVisibility));
+			}
+		}
+
+		public Visibility ClosestNoteVisibility => ClosestNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
 		private TeachReviewItemViewModel? current;
 		public TeachReviewItemViewModel? Current
 		{
@@ -295,6 +313,7 @@ namespace Files.App.ViewModels.People
 				if (CandidateExamples.Count < ExampleCount && next.Match.PersonName is { } name)
 					_ = AddExamplesElsewhereAsync(next, name);
 			}
+			_ = LoadClosestAsync(next);
 			FillFilePeople();
 			_ = LoadPreviewAsync(next, false);
 		}
@@ -303,27 +322,31 @@ namespace Files.App.ViewModels.People
 
 		private readonly Dictionary<string, List<TeachFaceTileViewModel>> examplesElsewhere = new(StringComparer.CurrentCultureIgnoreCase);
 
-		// A guest's examples usually live in the library that named them, not this one.
+		// A guest's examples usually live in the library that named them, not this one. Null when
+		// they can't be read now (not cached: the next card of this person asks again).
+		private async Task<List<TeachFaceTileViewModel>?> ExamplesElsewhereAsync(string name)
+		{
+			if (examplesElsewhere.TryGetValue(name, out var tiles))
+				return tiles;
+			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+			if (engine.Api is null)
+				return null;
+			try
+			{
+				tiles = (await engine.Api.Teach.ExamplesElsewhereAsync(libraryId, name, ExampleCount))
+					.Select(e => new TeachFaceTileViewModel(e.LibraryId, e.Face)).ToList();
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+			examplesElsewhere[name] = tiles;
+			return tiles;
+		}
+
 		private async Task AddExamplesElsewhereAsync(TeachReviewItemViewModel item, string name)
 		{
-			if (!examplesElsewhere.TryGetValue(name, out var tiles))
-			{
-				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-				if (engine.Api is null)
-					return;
-				try
-				{
-					tiles = (await engine.Api.Teach.ExamplesElsewhereAsync(libraryId, name, ExampleCount))
-						.Select(e => new TeachFaceTileViewModel(e.LibraryId, e.Face)).ToList();
-				}
-				catch (Exception)
-				{
-					// Not cached: the next card of this person asks again.
-					return;
-				}
-				examplesElsewhere[name] = tiles;
-			}
-			if (Current != item)
+			if (await ExamplesElsewhereAsync(name) is not { } tiles || Current != item)
 				return;
 			foreach (var t in tiles.Take(ExampleCount - CandidateExamples.Count))
 			{
@@ -331,6 +354,56 @@ namespace Files.App.ViewModels.People
 				CandidateExamples.Add(t);
 			}
 		}
+
+		// Only the latest card's answer is shown, even when the same card is shown twice quickly.
+		private int closestLoad;
+
+		private async Task LoadClosestAsync(TeachReviewItemViewModel? item)
+		{
+			var load = ++closestLoad;
+			Closest.Clear();
+			ClosestNote = string.Empty;
+			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+			if (item is null || engine.Api is null)
+				return;
+			List<TeachName> names;
+			try
+			{
+				names = await engine.Api.Teach.ClosestAsync(libraryId, item.Match.FaceId, ClosestCount);
+			}
+			catch (Exception)
+			{
+				if (load == closestLoad)
+					ClosestNote = Strings.MediaMind_ReviewClosestFailed.GetLocalizedResource();
+				return;
+			}
+			if (load != closestLoad)
+				return;
+			foreach (var n in names)
+			{
+				var person = new TeachPickPerson(n.PersonId, n.Name, (Closest.Count + 1).ToString());
+				Closest.Add(person);
+				_ = ShowFaceAsync(person);
+			}
+			if (Closest.Count == 0)
+				ClosestNote = Strings.MediaMind_ReviewClosestNone.GetLocalizedResource();
+		}
+
+		// One of their examples here, else one from the folder that named them.
+		private async Task ShowFaceAsync(TeachPickPerson person)
+		{
+			var face = person.PersonId is long id ? examplesOf(id).FirstOrDefault() : null;
+			face ??= (await ExamplesElsewhereAsync(person.Name))?.FirstOrDefault();
+			if (face is null)
+				return;
+			face.EnsureThumbnail();
+			person.Face = face;
+		}
+
+		// "It's someone else" with a name from the closest row or the list. Someone not yet a person
+		// of this folder is made one by name, with this face as their first example here.
+		public Task PickAsync(TeachPickPerson person)
+			=> person.PersonId is long id ? SomeoneElseAsync(id, person.Name) : SomeoneNewAsync(person.Name);
 
 		private void FillFilePeople()
 		{

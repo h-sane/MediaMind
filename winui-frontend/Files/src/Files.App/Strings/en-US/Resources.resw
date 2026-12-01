@@ -5453,6 +5453,30 @@
   <data name="MediaMind_ReviewSomeoneElse" xml:space="preserve">
     <value>It's someone else</value>
   </data>
+  <data name="MediaMind_ReviewElseSearch" xml:space="preserve">
+    <value>Find a name, or type a new one</value>
+  </data>
+  <data name="MediaMind_ReviewElseNoFolder" xml:space="preserve">
+    <value>Not in a folder yet</value>
+  </data>
+  <data name="MediaMind_ReviewElseNoMatch" xml:space="preserve">
+    <value>No one is called "{0}" yet.</value>
+  </data>
+  <data name="MediaMind_ReviewElseNobody" xml:space="preserve">
+    <value>No one else is named yet. Type a name to add someone new.</value>
+  </data>
+  <data name="MediaMind_ReviewElseNew" xml:space="preserve">
+    <value>Add "{0}" as someone new</value>
+  </data>
+  <data name="MediaMind_ReviewClosestHeader" xml:space="preserve">
+    <value>Or is it one of them?</value>
+  </data>
+  <data name="MediaMind_ReviewClosestNone" xml:space="preserve">
+    <value>No one else is named yet.</value>
+  </data>
+  <data name="MediaMind_ReviewClosestFailed" xml:space="preserve">
+    <value>Couldn't find who else this looks like. Pick a name from It's someone else.</value>
+  </data>
   <data name="MediaMind_ReviewSkip" xml:space="preserve">
     <value>Skip (S)</value>
   </data>

@@ -919,6 +919,13 @@ class TeachPersonOut(BaseModel):
 
 
 class TeachMembershipIn(BaseModel):
+class TeachNameOut(BaseModel):
+    """Someone a face can be said to be instead (core/faces/pick.py)."""
+    person_id: int | None     # this library's person; None: not here yet (picking it creates them by name)
+    name: str
+    group: str | None = None  # the folder they belong to (its name); None when no folder has them
+
+
     membership: Literal["member", "guest"] | None = None
 
 

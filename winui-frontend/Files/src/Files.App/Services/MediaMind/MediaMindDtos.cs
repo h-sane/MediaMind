@@ -481,6 +481,14 @@ namespace Files.App.Services.MediaMind
 		// This person's physical folder (absolute, may be in another library); null until chosen.
 		[property: JsonPropertyName("primary_location")] string? PrimaryLocation = null);
 
+	// Someone a face can be said to be instead: anyone named in any folder. PersonId is null until
+	// they are a person of this folder (picking them creates them by name); Group is the name of
+	// the folder they belong to, null when no folder has them.
+	public sealed record TeachName(
+		[property: JsonPropertyName("person_id")] long? PersonId,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("group")] string? Group = null);
+
 	// Files, not faces: sorted = someone in it is named; unsorted = faces, nobody named yet.
 	public sealed record TeachStats(
 		[property: JsonPropertyName("total")] int Total,

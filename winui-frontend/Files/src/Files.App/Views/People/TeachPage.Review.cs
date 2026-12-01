@@ -39,11 +39,13 @@ namespace Files.App.Views.People
 			keyRoot = null;
 		}
 
-		// Y = yes, N = no, S = skip, D or Del = delete, F = full screen, Esc = leave it, 0 = fit.
-		// Typing in a text box and Ctrl/Alt shortcuts are left alone.
+		// Y = yes, N = no, 1-5 = one of the closest people, S = skip, D or Del = delete,
+		// F = full screen, Esc = leave it, 0 = fit. Typing in a text box, Ctrl/Alt shortcuts and
+		// anything typed while It's someone else is open (its list takes letters too) are left alone.
 		private async void Window_KeyDown(object sender, KeyRoutedEventArgs e)
 		{
 			if (appInstance is not { IsCurrentPane: true }
+				|| ReviewElseFlyout.IsOpen
 				|| HotKeyHelpers.GetCurrentKeyModifiers() is not KeyModifiers.None
 				|| e.OriginalSource is DependencyObject source && (source.FindAscendantOrSelf<TextBox>() is not null || source.FindAscendantOrSelf<AutoSuggestBox>() is not null))
 				return;
@@ -103,7 +105,27 @@ namespace Files.App.Views.People
 					e.Handled = true;
 					PreviewMedia.ResetZoom(false);
 					break;
+				default:
+				{
+					var index = ClosestKeyIndex(e.Key);
+					if (index >= 0 && index < review.Closest.Count && review.CanDecide)
+					{
+						e.Handled = true;
+						await review.PickAsync(review.Closest[index]);
+					}
+					break;
+				}
 			}
+		}
+
+		// 1-5 on the number row or the number pad: the closest row's first to fifth name; -1 otherwise.
+		private static int ClosestKeyIndex(VirtualKey key)
+		{
+			if (key >= VirtualKey.Number1 && key <= VirtualKey.Number5)
+				return (int)key - (int)VirtualKey.Number1;
+			if (key >= VirtualKey.NumberPad1 && key <= VirtualKey.NumberPad5)
+				return (int)key - (int)VirtualKey.NumberPad1;
+			return -1;
 		}
 
 		private async void ReviewIgnore_Click(object sender, RoutedEventArgs e)

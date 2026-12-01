@@ -234,40 +234,90 @@ namespace Files.App.Views.People
 			args.ItemContainer.IsTabStop = !header;
 		}
 
-		private void ReviewElseMenu_Opening(object sender, object e)
+		// --- It's someone else ------------------------------------------------------------
+
+		private List<TeachPickGroup> elseGroups = [];
+
+		private void ReviewElseFlyout_Opening(object sender, object e)
 		{
-			ReviewElseMenu.Items.Clear();
-			var candidate = ViewModel.Review.Current?.Match.PersonId;
-			var afterMembers = false;
-			foreach (var person in ViewModel.ReassignTargets.Where(p => p.PersonId != candidate))
-			{
-				if (person.IsGuest && !afterMembers && ReviewElseMenu.Items.Count > 0)
-					ReviewElseMenu.Items.Add(new MenuFlyoutSeparator());
-				afterMembers |= person.IsGuest;
-				var item = new MenuFlyoutItem { Text = person.Name };
-				var id = person.PersonId!.Value;
-				var name = person.Name;
-				item.Click += async (_, _) =>
-				{
-					await ViewModel.Review.SomeoneElseAsync(id, name);
-					FocusQueue();
-				};
-				ReviewElseMenu.Items.Add(item);
-			}
-			if (ReviewElseMenu.Items.Count > 0)
-				ReviewElseMenu.Items.Add(new MenuFlyoutSeparator());
-			var someoneNew = new MenuFlyoutItem { Text = Strings.MediaMind_ViewerSomeoneNew.GetLocalizedResource() };
-			someoneNew.Click += (_, _) => FlyoutBase.ShowAttachedFlyout(ReviewElseButton);
-			ReviewElseMenu.Items.Add(someoneNew);
+			ReviewElseSearch.Text = string.Empty;
+			FillElseList();
 		}
 
-		private async void ReviewNameBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+		private void ReviewElseFlyout_Opened(object sender, object e)
+			=> ReviewElseSearch.Focus(FocusState.Programmatic);
+
+		private void ReviewElseSearch_TextChanged(object sender, TextChangedEventArgs e)
+			=> FillElseList();
+
+		private void FillElseList()
 		{
-			var name = args.ChosenSuggestion as string ?? sender.Text;
-			ReviewNameFlyout.Hide();
-			sender.Text = string.Empty;
-			await ViewModel.Review.SomeoneNewAsync(name);
+			var text = ReviewElseSearch.Text.Trim();
+			var asked = ViewModel.Review.Current?.Match;
+			elseGroups = ViewModel.PickGroups(text, asked?.PersonId, asked?.PersonName);
+			ReviewElseList.ItemsSource = new Microsoft.UI.Xaml.Data.CollectionViewSource { Source = elseGroups, IsSourceGrouped = true }.View;
+			var any = elseGroups.Count > 0;
+			ReviewElseList.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+			ReviewElseEmpty.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+			ReviewElseEmpty.Text = text.Length > 0
+				? Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewElseNoMatch.GetLocalizedResource(), text)
+				: Strings.MediaMind_ReviewElseNobody.GetLocalizedResource();
+			// A typed name nobody has yet can be added as someone new.
+			var exact = elseGroups.SelectMany(g => g).Any(p => p.Name.Equals(text, StringComparison.CurrentCultureIgnoreCase));
+			ReviewElseNewButton.Visibility = text.Length > 0 && !exact ? Visibility.Visible : Visibility.Collapsed;
+			ReviewElseNewText.Text = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewElseNew.GetLocalizedResource(), text);
+		}
+
+		// Enter picks the name typed, or the only name left; with no name left it adds someone new.
+		// Down moves into the list.
+		private async void ReviewElseSearch_KeyDown(object sender, KeyRoutedEventArgs e)
+		{
+			var text = ReviewElseSearch.Text.Trim();
+			var people = elseGroups.SelectMany(g => g).ToList();
+			if (e.Key == VirtualKey.Down && people.Count > 0)
+			{
+				e.Handled = true;
+				(ReviewElseList.ContainerFromItem(people[0]) as Control)?.Focus(FocusState.Keyboard);
+				return;
+			}
+			if (e.Key != VirtualKey.Enter || text.Length == 0)
+				return;
+			e.Handled = true;
+			var pick = people.FirstOrDefault(p => p.Name.Equals(text, StringComparison.CurrentCultureIgnoreCase))
+				?? (people.Count == 1 ? people[0] : null);
+			if (pick is not null)
+				await PickElseAsync(ViewModel.Review.PickAsync(pick));
+			else if (people.Count == 0)
+				await PickElseAsync(ViewModel.Review.SomeoneNewAsync(text));
+		}
+
+		private async void ReviewElseList_ItemClick(object sender, ItemClickEventArgs e)
+		{
+			if (e.ClickedItem is TeachPickPerson person)
+				await PickElseAsync(ViewModel.Review.PickAsync(person));
+		}
+
+		private async void ReviewElseNew_Click(object sender, RoutedEventArgs e)
+		{
+			var text = ReviewElseSearch.Text.Trim();
+			if (text.Length > 0)
+				await PickElseAsync(ViewModel.Review.SomeoneNewAsync(text));
+		}
+
+		private async Task PickElseAsync(Task picked)
+		{
+			ReviewElseFlyout.Hide();
+			await picked;
 			FocusQueue();
+		}
+
+		private async void ClosestPerson_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.DataContext is TeachPickPerson person)
+			{
+				await ViewModel.Review.PickAsync(person);
+				FocusQueue();
+			}
 		}
 
 		// A video under review plays by itself (with sound, looping, with VideoBar's controls),
