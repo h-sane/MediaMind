@@ -23,11 +23,7 @@ namespace Files.App.Helpers
 			SectionType.Network => Resolve("Network"),
 			SectionType.WSL => Resolve("Wsl"),
 			SectionType.FileTag => Resolve("Tags"),
-			// ponytail: no bespoke People icon asset yet (each section needs 15 PNGs —
-			// 5 scales x 3 contrast variants); section renders without an icon until
-			// the Phase 6 Fluent-polish pass adds one, same deferral as the Phase 1
-			// StatusCenter scan icon.
-			SectionType.People => null,
+			SectionType.People => Resolve("People"),
 			_ => null
 		};
 
