@@ -28,6 +28,8 @@ namespace Files.App.ViewModels.People
 
 		public ObservableCollection<string> PersonNames { get; } = [];
 
+		public IReadOnlyList<string> AllPersonNames { get; private set; } = [];
+
 		private IReadOnlyList<TeachFaceTileViewModel> visibleFaces = [];
 		public IReadOnlyList<TeachFaceTileViewModel> VisibleFaces
 		{
@@ -471,8 +473,9 @@ namespace Files.App.ViewModels.People
 				{
 					names = await namesTask;
 				}
-				// "It's someone else" then lists this folder's people only.
-				catch (MediaMindApiException)
+				// Never fails the page (an engine without the route, a timeout): "It's someone else"
+				// then lists this folder's people only.
+				catch (Exception)
 				{
 					names = [];
 				}
@@ -557,11 +560,12 @@ namespace Files.App.ViewModels.People
 					Filters.Add(ForPerson(p));
 			}
 
-			// Every name given anywhere can be typed here, not only this folder's people.
 			PersonNames.Clear();
-			foreach (var name in people.Select(p => p.Name).Concat(allNames.Select(n => n.Name))
-				.Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase))
-				PersonNames.Add(name);
+			foreach (var p in people)
+				PersonNames.Add(p.Name);
+			// Typing a name suggests every name given anywhere; the list to click stays this folder's.
+			AllPersonNames = people.Select(p => p.Name).Concat(allNames.Select(n => n.Name))
+				.Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
 
 			selectedFilter = (openReviewNext && Review.Items.Count > 0 ? reviewFilter : null)
 				?? Filters.FirstOrDefault(f => previous is not null && f.Key == previous.Key)

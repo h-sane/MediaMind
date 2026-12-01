@@ -109,7 +109,7 @@ namespace Files.App.Views.People
 			var text = sender.Text.Trim();
 			sender.ItemsSource = text.Length == 0
 				? null
-				: ViewModel.PersonNames.Where(n => n.Contains(text, StringComparison.CurrentCultureIgnoreCase)).ToList();
+				: ViewModel.AllPersonNames.Where(n => n.Contains(text, StringComparison.CurrentCultureIgnoreCase)).ToList();
 		}
 
 		private async void NameBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)

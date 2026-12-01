@@ -31,7 +31,7 @@ namespace Files.App.ViewModels.People
 	}
 
 	// One folder's people in the searchable list; Key is the folder's name.
-	public sealed class TeachPickGroup : List<TeachPickPerson>
+	public sealed partial class TeachPickGroup : List<TeachPickPerson>
 	{
 		public string Key { get; }
 
