@@ -80,6 +80,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public SuggestionEntry? Cover => Entries.Count > 0 ? Entries[0] : null;
 
+		// The row's name for screen readers and the automation channel.
+		public override string ToString() => Title;
+
 		public Visibility CoverVisibility => Entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		public string Glyph => Kind switch

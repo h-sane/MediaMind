@@ -6631,6 +6631,27 @@
   <data name="MediaMindSugg_ThereFacts" xml:space="preserve">
     <value>Already there: {0}</value>
   </data>
+  <data name="MediaMindSugg_NoteExact" xml:space="preserve">
+    <value>Exact copy</value>
+  </data>
+  <data name="MediaMindSugg_NoteLookalike" xml:space="preserve">
+    <value>Looks the same</value>
+  </data>
+  <data name="MediaMindSugg_ViewerBack" xml:space="preserve">
+    <value>Pictures</value>
+  </data>
+  <data name="MediaMindSugg_ViewerBackTip" xml:space="preserve">
+    <value>Back to the pictures (Esc)</value>
+  </data>
+  <data name="MediaMindSugg_ViewerPrevious" xml:space="preserve">
+    <value>Previous picture (Left arrow)</value>
+  </data>
+  <data name="MediaMindSugg_ViewerNext" xml:space="preserve">
+    <value>Next picture (Right arrow)</value>
+  </data>
+  <data name="MediaMindSugg_ScopeOne" xml:space="preserve">
+    <value>For this picture</value>
+  </data>
   <data name="MediaMindSugg_CantShow" xml:space="preserve">
     <value>This picture can't be shown now. Its folder may be locked or away.</value>
   </data>

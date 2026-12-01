@@ -51,6 +51,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public Visibility PairVisibility => IsPair ? Visibility.Visible : Visibility.Collapsed;
 
+		// Two 148 px pictures and their gap, or one, plus the tile's padding.
+		public double TileWidth => IsPair ? 308 : 156;
+
 		public Visibility SingleVisibility => IsPair ? Visibility.Collapsed : Visibility.Visible;
 
 		public Visibility VideoBadgeVisibility => IsVideo ? Visibility.Visible : Visibility.Collapsed;
@@ -59,6 +62,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		public string Note { get; init; } = string.Empty;
 
 		public string ToolTip => IsPair ? $"{Path}\n{OtherPath}" : Path;
+
+		// The tile's name for screen readers and the automation channel.
+		public override string ToString() => FileName;
 
 		// ---- Thumbnails ----
 

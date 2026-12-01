@@ -40,6 +40,31 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			set => SetProperty(ref selectedGroup, value);
 		}
 
+		// What the last answer did, when its row left the list (shown a few seconds at the top).
+		private string notice = string.Empty;
+		public string Notice
+		{
+			get => notice;
+			private set
+			{
+				if (SetProperty(ref notice, value))
+					OnPropertyChanged(nameof(NoticeVisibility));
+			}
+		}
+
+		public Visibility NoticeVisibility => Notice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		private async Task AnnounceAsync(string text)
+		{
+			Notice = text;
+			await Task.Delay(5000);
+			await Ui(() =>
+			{
+				if (Notice == text)
+					Notice = string.Empty;
+			});
+		}
+
 		// Names from every folder, for "Someone else" and naming a new face.
 		public ObservableCollection<string> PersonNames { get; } = [];
 
@@ -330,7 +355,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 					CopyId = copy.Id,
 					IsExactCopy = copy.Kind == "exact",
 					LibraryId = copy.LibraryId,
-					Note = (copy.Kind == "exact" ? Strings.MediaMindInbox_CopyExact : Strings.MediaMindInbox_CopyLookalike).GetLocalizedResource(),
+					Note = (copy.Kind == "exact" ? Strings.MediaMindSugg_NoteExact : Strings.MediaMindSugg_NoteLookalike).GetLocalizedResource(),
 				});
 			}
 
@@ -352,7 +377,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 					OtherPath = flag.MatchPath,
 					FlagId = flag.Id,
 					LibraryId = flag.LibraryId,
-					Note = Strings.MediaMindInbox_CopyLookalike.GetLocalizedResource(),
+					Note = Strings.MediaMindSugg_NoteLookalike.GetLocalizedResource(),
 				});
 			}
 
@@ -549,6 +574,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			var index = Groups.IndexOf(group);
 			if (index < 0)
 				return;
+			// The row's own "done" leaves with it: say it at the top of the page instead.
+			if (group.DoneText.Length > 0)
+				_ = AnnounceAsync(group.DoneText);
 			Groups.RemoveAt(index);
 			if (SelectedGroup == group || SelectedGroup is null)
 				SelectedGroup = Groups.Count == 0 ? null : Groups[Math.Min(index, Groups.Count - 1)];

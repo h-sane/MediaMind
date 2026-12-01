@@ -194,6 +194,7 @@ namespace Files.App.Views.MediaMind
 				_ => F(Strings.MediaMindSugg_CheckQuestion, group.PersonName),
 			};
 			AnswersScope.Text = group.Entries.Count == 0 ? string.Empty
+				: group.Entries.Count == 1 ? T(Strings.MediaMindSugg_ScopeOne)
 				: all ? F(Strings.MediaMindSugg_ScopeAll, group.Entries.Count)
 				: F(Strings.MediaMindSugg_ScopePicked, picked, group.Entries.Count);
 

@@ -33,13 +33,33 @@
 				VerticalAlignment="Center"
 				Style="{StaticResource SubtitleTextBlockStyle}"
 				Text="{helpers:ResourceString Name=MediaMind_Suggestions}" />
-			<TextBlock
+			<StackPanel
 				Grid.Column="1"
 				VerticalAlignment="Center"
-				Opacity="0.7"
-				Style="{StaticResource CaptionTextBlockStyle}"
-				Text="{x:Bind ViewModel.UnreachableText, Mode=OneWay}"
-				Visibility="{x:Bind ViewModel.UnreachableVisibility, Mode=OneWay}" />
+				Orientation="Horizontal"
+				Spacing="16">
+				<!--  What the last answer did, when its row has already left the list  -->
+				<StackPanel
+					Orientation="Horizontal"
+					Spacing="8"
+					Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}">
+					<FontIcon
+						FontSize="14"
+						Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+						Glyph="&#xE73E;" />
+					<TextBlock
+						x:Name="NoticeText"
+						VerticalAlignment="Center"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{x:Bind ViewModel.Notice, Mode=OneWay}" />
+				</StackPanel>
+				<TextBlock
+					VerticalAlignment="Center"
+					Opacity="0.7"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					Text="{x:Bind ViewModel.UnreachableText, Mode=OneWay}"
+					Visibility="{x:Bind ViewModel.UnreachableVisibility, Mode=OneWay}" />
+			</StackPanel>
 		</Grid>
 
 		<InfoBar
@@ -252,9 +272,11 @@
 					SelectionMode="Multiple">
 					<GridView.ItemTemplate>
 						<DataTemplate x:DataType="vm:SuggestionEntry">
+							<!--  Fixed width (one or two pictures), so a long name trims instead of widening the tile  -->
 							<StackPanel
+								Width="{x:Bind TileWidth}"
 								Padding="4"
-								Spacing="6"
+								Spacing="2"
 								ToolTipService.ToolTip="{x:Bind ToolTip}">
 								<Grid ColumnSpacing="4">
 									<Grid.ColumnDefinitions>
@@ -355,25 +377,19 @@
 										<FontIcon FontSize="14" Glyph="&#xE740;" />
 									</Button>
 								</Grid>
-								<Grid ColumnSpacing="6">
-									<Grid.ColumnDefinitions>
-										<ColumnDefinition Width="*" />
-										<ColumnDefinition Width="Auto" />
-									</Grid.ColumnDefinitions>
-									<TextBlock
-										MaxWidth="148"
-										HorizontalAlignment="Left"
-										Opacity="0.8"
-										Style="{StaticResource CaptionTextBlockStyle}"
-										Text="{x:Bind FileName}"
-										TextTrimming="CharacterEllipsis" />
-									<TextBlock
-										Grid.Column="1"
-										Opacity="0.6"
-										Style="{StaticResource CaptionTextBlockStyle}"
-										Text="{x:Bind Note}"
-										TextTrimming="CharacterEllipsis" />
-								</Grid>
+								<TextBlock
+									Margin="0,4,0,0"
+									Opacity="0.8"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind FileName}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="NoWrap" />
+								<TextBlock
+									Opacity="0.6"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind Note}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="NoWrap" />
 								<TextBlock
 									Foreground="{ThemeResource SystemFillColorCriticalBrush}"
 									Style="{StaticResource CaptionTextBlockStyle}"
@@ -663,12 +679,12 @@
 					</Grid.ColumnDefinitions>
 					<Button
 						x:Name="ViewerBackButton"
-						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ViewerBackTip}"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_ViewerBackTip}"
 						Click="ViewerBack_Click"
-						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ViewerBackTip}">
+						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindSugg_ViewerBackTip}">
 						<StackPanel Orientation="Horizontal" Spacing="8">
 							<FontIcon FontSize="14" Glyph="&#xE72B;" />
-							<TextBlock Text="{helpers:ResourceString Name=MediaMind_ViewerBack}" />
+							<TextBlock Text="{helpers:ResourceString Name=MediaMindSugg_ViewerBack}" />
 						</StackPanel>
 					</Button>
 					<StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -695,17 +711,17 @@
 						<Button
 							x:Name="ViewerPreviousButton"
 							Width="40"
-							AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ViewerPrevious}"
+							AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_ViewerPrevious}"
 							Click="ViewerPrevious_Click"
-							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ViewerPrevious}">
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindSugg_ViewerPrevious}">
 							<FontIcon FontSize="14" Glyph="&#xE76B;" />
 						</Button>
 						<Button
 							x:Name="ViewerNextButton"
 							Width="40"
-							AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ViewerNext}"
+							AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_ViewerNext}"
 							Click="ViewerNext_Click"
-							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ViewerNext}">
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindSugg_ViewerNext}">
 							<FontIcon FontSize="14" Glyph="&#xE76C;" />
 						</Button>
 						<Button
