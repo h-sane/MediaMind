@@ -32,6 +32,25 @@ def test_a_video_in_a_vault_is_read_although_its_share_root_is_not_a_folder(monk
     assert len(list(loaders.sample_video_frames(clip, 3))) > 0
 
 
+def test_a_scan_reads_its_videos_although_the_busy_drive_misses_a_probe(monkeypatch, tmp_path):
+    from mediamind.core import reachability
+    from mediamind.core.concurrency import TIMED_OUT
+    from mediamind.core.faces.engine import _frames_for
+    from mediamind.core.scanner import KIND_VIDEO, ScannedFile
+
+    clip = tmp_path / "clip.mp4"
+    writer = cv2.VideoWriter(str(clip), cv2.VideoWriter_fourcc(*"mp4v"), 5, (32, 32))
+    for _ in range(5):
+        writer.write(np.zeros((32, 32, 3), np.uint8))
+    writer.release()
+    monkeypatch.setattr(reachability, "_cache", {})
+    monkeypatch.setattr(reachability, "run_with_timeout", lambda *a, **k: TIMED_OUT)
+    assert not reachability.is_root_reachable(tmp_path)  # a probe alone would skip it
+
+    frames = list(_frames_for(ScannedFile(clip, KIND_VIDEO, clip.stat().st_size, 0.0), 3, 1))
+    assert len(frames) > 0
+
+
 def test_a_video_waits_only_a_while_behind_other_opens(monkeypatch):
     monkeypatch.setattr(loaders, "is_root_reachable", lambda root: True)
     monkeypatch.setattr(loaders, "_VIDEO_OPEN_WAIT_SECONDS", 0.1)
