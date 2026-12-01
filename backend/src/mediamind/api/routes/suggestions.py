@@ -1,0 +1,148 @@
+"""Everything the Suggestions page shows, in one call (docs/WATCHDOG_PLAN.md §5).
+
+  GET /v1/suggestions
+
+The inbox (GET /v1/inbox, which the "Copy found" window still reads) with every picture's path,
+plus each folder's duplicate flags and its "is this X?" questions about pictures the watcher
+picked up. Before, the app asked each registered folder two or three times in a row (5-30 s
+with 140 folders); here the folders are read in parallel and an offline or slow one is
+skipped and counted, never failing the rest.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
+from pathlib import Path
+
+from fastapi import APIRouter, Request
+
+from mediamind.api.routes import inbox
+from mediamind.api.routes.pending import pending_matches
+from mediamind.core import unknown_faces
+from mediamind.core.reachability import is_root_reachable
+from mediamind.store import global_people as gp_store
+from mediamind.store.db import open_library_db
+from mediamind.store.duplicate_flags import list_flags
+
+router = APIRouter(tags=["suggestions"])
+logger = logging.getLogger(__name__)
+
+WORKERS = 8
+WAIT_SECONDS = 10
+MAX_PICTURES = 60
+
+
+def _library_part(lib) -> dict:
+    root = Path(lib.root)
+    if not is_root_reachable(root):
+        return {"unreachable": True}
+    conn = open_library_db(root)
+    try:
+        flags = list_flags(conn, root)
+    finally:
+        conn.close()
+    return {
+        "flags": [{"library_id": lib.id, "library_name": lib.name, "id": f.id,
+                   "path": str(root / f.path), "match_path": str(root / f.match_path),
+                   "match_type": f.match_type, "flagged_at": f.flagged_at} for f in flags],
+        "pending": [{"library_id": lib.id, "library_name": lib.name, **p.model_dump()}
+                    for p in pending_matches(root, arrived=True)],
+    }
+
+
+def _face_paths(registry, groups: list[dict]) -> None:
+    """Each pooled face's picture (absolute path), "" when its folder can't be read now."""
+    by_lib: dict[str, list[dict]] = {}
+    for g in groups:
+        for f in g["faces"]:
+            f["path"] = ""
+            by_lib.setdefault(f["library_id"], []).append(f)
+    for library_id, faces in by_lib.items():
+        lib = registry.get(library_id)
+        if lib is None or not is_root_reachable(Path(lib.root)):
+            continue
+        try:
+            conn = open_library_db(lib.root)
+        except Exception:
+            logger.exception("Suggestions: could not open %s for face pictures", lib.name)
+            continue
+        try:
+            ids = [f["face_id"] for f in faces]
+            paths = {}
+            for lo in range(0, len(ids), 500):
+                part = ids[lo:lo + 500]
+                paths.update({r["id"]: r["path"] for r in conn.execute(
+                    "SELECT f.id, fi.path FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id IN (%s)"
+                    % ",".join("?" * len(part)), part)})
+        finally:
+            conn.close()
+        for f in faces:
+            if f["face_id"] in paths:
+                f["path"] = str(Path(lib.root) / paths[f["face_id"]])
+
+
+def _still_filed(filed: list[dict]) -> None:
+    """A picture put back by "Not them" leaves its batch. A batch whose folder can't be reached
+    keeps its list (its pictures just can't be shown now)."""
+    for f in filed:
+        if Path(f["dest_folder"]).is_dir():
+            f["sample_paths"] = [p for p in f["sample_paths"] if Path(p).is_file()]
+
+
+@router.get("/suggestions")
+def get_suggestions(request: Request) -> dict:
+    started = time.monotonic()
+    registry = request.app.state.registry
+    libraries = registry.list()
+    watched = [lib for lib in libraries if lib.watched]
+
+    pool = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="suggestions")
+    futures = {pool.submit(_library_part, lib): lib for lib in libraries}
+
+    gp = gp_store.open_global_db()
+    try:
+        groups, homes = inbox._recent_arrivals(gp, watched)
+        filed = inbox._filed(gp, MAX_PICTURES)
+        copies = inbox._copies(gp)
+        unknown = unknown_faces.open_groups(gp, max_faces=MAX_PICTURES)
+    finally:
+        gp.close()
+    _still_filed(filed)
+    _face_paths(registry, unknown)
+
+    done, slow = wait(futures, timeout=WAIT_SECONDS)
+    pool.shutdown(wait=False, cancel_futures=True)
+    flags, pending, unreachable = [], [], len(slow)
+    for fut in done:
+        lib = futures[fut]
+        try:
+            part = fut.result()
+        except Exception:
+            logger.exception("Suggestions: could not read %s", lib.name)
+            unreachable += 1
+            continue
+        if part.get("unreachable"):
+            unreachable += 1
+            continue
+        flags += part["flags"]
+        pending += part["pending"]
+    for fut in slow:
+        logger.warning("Suggestions: %s did not answer in %d s; skipped", futures[fut].name, WAIT_SECONDS)
+
+    elapsed = time.monotonic() - started
+    logger.info("Suggestions read in %.2f s: %d folders (%d unreachable), %d copies, %d questions, %d new faces, "
+                "%d filed batches, %d duplicate flags", elapsed, len(libraries), unreachable, len(copies),
+                len(pending), len(unknown), len(filed), len(flags))
+    return {
+        "watching": {"count": len(watched), "names": [lib.name for lib in watched[:3]]},
+        "filed": filed,
+        "unknown_groups": unknown,
+        "copies": copies,
+        "group_pictures": groups,
+        "needs_home": homes,
+        "duplicate_flags": flags,
+        "pending": pending,
+        "unreachable": unreachable,
+    }

@@ -192,13 +192,55 @@ def name_group(gp: sqlite3.Connection, registry, group_id: int, name: str) -> li
         try:
             ids = sorted(_still_unknown(conn, pooled))
             if ids:
-                teach.add_examples(conn, ids, name=name)
+                person_id = teach.add_examples(conn, ids, name=name)
+                _say_no_for_dropped(gp, conn, group_id, library_id, person_id)
                 example_cache.refresh_library(gp, library_id, conn)
                 touched.append(library_id)
         finally:
             conn.close()
     _close(gp, group_id, "named")
     return touched
+
+
+def _dropped_from(group_id: int) -> str:
+    return f"dropped-from:{group_id}"
+
+
+def drop_face(gp: sqlite3.Connection, group_id: int, library_id: str, face_id: int) -> bool:
+    """"Not this one": the face leaves an open group for a closed group of its own, so naming the
+    rest never names it and regroup never brings it back; naming the group then says No to that
+    name for it. False when it isn't in that open group."""
+    row = gp.execute(
+        """SELECT u.rowid AS rid FROM unknown_faces u JOIN unknown_groups g ON g.id = u.group_id
+           WHERE u.group_id = ? AND u.library_id = ? AND u.face_id = ? AND g.state IS NULL""",
+        (group_id, library_id, face_id)).fetchone()
+    if row is None:
+        return False
+    own = gp.execute("INSERT INTO unknown_groups (created_at, state) VALUES (?, ?)",
+                     (time.time(), _dropped_from(group_id))).lastrowid
+    gp.execute("UPDATE unknown_faces SET group_id = ? WHERE rowid = ?", (own, row["rid"]))
+    gp.commit()
+    return True
+
+
+def _say_no_for_dropped(gp: sqlite3.Connection, conn: sqlite3.Connection, group_id: int, library_id: str,
+                        person_id: int) -> None:
+    """The faces taken out of this group ("Not this one") are not `person_id`, so sorting with
+    the group's new examples never names them that."""
+    from mediamind.store import rejected_matches
+
+    dropped = gp.execute(
+        """SELECT u.face_id, u.provider_id, u.file_key, u.embedding FROM unknown_faces u
+           JOIN unknown_groups g ON g.id = u.group_id WHERE g.state = ? AND u.library_id = ?""",
+        (_dropped_from(group_id), library_id)).fetchall()
+    for face_id in _still_unknown(conn, dropped):
+        f = conn.execute(
+            """SELECT f.provider_id, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+               FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""", (face_id,)).fetchone()
+        if f is not None and f["content_hash"]:
+            bbox = (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"])
+            rejected_matches.record(conn, f["content_hash"], f["provider_id"], bbox, person_id)
+    conn.commit()
 
 
 def dismiss_group(gp: sqlite3.Connection, registry, group_id: int) -> bool:

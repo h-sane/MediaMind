@@ -131,7 +131,7 @@ CREATE INDEX IF NOT EXISTS idx_example_cache_lib ON example_cache(library_id);
 CREATE TABLE IF NOT EXISTS unknown_groups (
     id INTEGER PRIMARY KEY,
     created_at REAL NOT NULL,
-    state TEXT              -- NULL: asking; 'named' or 'dismissed'
+    state TEXT              -- NULL: asking; 'named', 'dismissed', or 'dropped' (one face taken out of a group)
 );
 CREATE TABLE IF NOT EXISTS unknown_faces (
     library_id TEXT NOT NULL,

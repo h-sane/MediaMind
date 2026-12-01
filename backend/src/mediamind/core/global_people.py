@@ -580,8 +580,10 @@ def execute_undo(
     on_progress: Callable[[int, int], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
     registry: LibraryRegistry | None = None,
+    mark_undone: bool = True,
 ) -> dict:
-    """Replay a move batch in reverse. Marks the original manifest undone
+    """Replay a move batch in reverse (or the part of it in `plan.ops`, with `mark_undone`
+    False). Marks the original manifest undone
     only on a fully-clean run (report.ok) — a partial failure leaves it
     undoable so the user can retry, matching organize.py's undo. With the
     `registry`, the index follows the files back (core/reindex.py)."""
@@ -590,7 +592,7 @@ def execute_undo(
         plan.ops, manifest_path=manifest_path, dry_run=False,
         on_progress=on_progress, should_cancel=should_cancel,
     )
-    if report.ok:
+    if report.ok and mark_undone:
         gp_store.mark_manifest_undone(gp_conn, plan.undoable.manifest_path)
     back = [(e.source, e.destination) for e in report.entries if e.action == "moved"]
     fingerprints.move_paths(gp_conn, back)

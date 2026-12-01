@@ -1,5 +1,6 @@
 """`mediamind folder role` and `mediamind faces move-out`: inboxes on the command line (see
-core/folder_role.py and api/routes/folder_inbox.py; the same code the app runs)."""
+core/folder_role.py and api/routes/folder_inbox.py; the same code the app runs).
+`mediamind inbox list|copy`: the Suggestions page's copies (api/routes/inbox.py)."""
 
 from __future__ import annotations
 
@@ -78,6 +79,61 @@ def cmd_move_out(args) -> int:
     return 1 if out.get("errors") else 0
 
 
+def cmd_inbox_list(args) -> int:
+    from mediamind.api.routes import inbox
+    from mediamind.cli import _emit
+    from mediamind.core import unknown_faces
+    from mediamind.store import global_people as gp_store
+
+    gp = gp_store.open_global_db()
+    try:
+        copies, filed, groups = inbox._copies(gp), inbox._filed(gp), unknown_faces.open_groups(gp)
+    finally:
+        gp.close()
+    for c in copies:
+        logger.info("copy %d (%s): %s, already in %s", c["id"], c["kind"], Path(c["path"]).name, c["other_folder"])
+    _emit({"copies": len(copies), "exact_copies": sum(c["kind"] == "exact" for c in copies),
+           "filed_batches": len(filed), "new_faces": len(groups)}, args.json)
+    return 0
+
+
+def cmd_inbox_copy(args) -> int:
+    """keep, remove (the copy that arrived) or remove-other (the one already there): a dry run
+    without --yes. Removing goes to the Recycle Bin; --permanent only for a drive without one."""
+    from fastapi import HTTPException
+
+    from mediamind.api.routes import inbox
+    from mediamind.cli import _emit
+    from mediamind.store import global_people as gp_store
+
+    gp = gp_store.open_global_db()
+    try:
+        row = gp.execute("SELECT * FROM arrival_copies WHERE id = ? AND resolved IS NULL", (args.id,)).fetchone()
+    finally:
+        gp.close()
+    if row is None:
+        logger.error("No open copy %d; see: mediamind inbox list", args.id)
+        return 2
+    target = {"keep": None, "remove": row["path"], "remove-other": row["other_path"]}[args.action]
+    out = {"copy": args.id, "action": args.action, "removes": Path(target).name if target else None}
+    if not args.yes:
+        _emit(out | {"dry_run": "add --yes to do it"}, args.json)
+        return 0
+    try:
+        if args.action == "keep":
+            inbox.keep_copy(args.id)
+        elif args.action == "remove":
+            inbox.remove_copy(args.id, args.permanent)
+        else:
+            inbox.remove_other_copy(args.id, args.permanent)
+    except HTTPException as e:
+        logger.error("Copy %d: %s", args.id, e.detail)
+        return 1
+    logger.info("Copy %d: %s done", args.id, args.action)
+    _emit(out | {"done": True}, args.json)
+    return 0
+
+
 def add_parsers(sub, faces) -> list:
     folder = sub.add_parser("folder", help="what kind of folder this is").add_subparsers(dest="cmd", required=True)
     r = folder.add_parser("role", help="show (or set) whether a folder is an inbox or a people folder")
@@ -90,4 +146,15 @@ def add_parsers(sub, faces) -> list:
     m.add_argument("--person", help="only this person's pictures")
     m.add_argument("--yes", action="store_true", help="really move the files")
     m.set_defaults(func=cmd_move_out)
-    return [r, m]
+    inbox = sub.add_parser("inbox", help="what the watched folders picked up (the Suggestions page)").add_subparsers(
+        dest="cmd", required=True)
+    ls = inbox.add_parser("list", help="copies, filed batches and new faces waiting on Suggestions")
+    ls.set_defaults(func=cmd_inbox_list)
+    cp = inbox.add_parser("copy", help="answer a copy: keep both, remove the new one, or remove the one already there "
+                                       "(dry run without --yes)")
+    cp.add_argument("id", type=int)
+    cp.add_argument("action", choices=("keep", "remove", "remove-other"))
+    cp.add_argument("--yes", action="store_true", help="really do it (removing goes to the Recycle Bin)")
+    cp.add_argument("--permanent", action="store_true", help="delete for good, only on a drive without a Recycle Bin")
+    cp.set_defaults(func=cmd_inbox_copy)
+    return [r, m, ls, cp]

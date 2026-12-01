@@ -13,7 +13,9 @@
 from __future__ import annotations
 
 import csv
+import dataclasses
 import json
+import logging
 import time
 from pathlib import Path
 
@@ -32,6 +34,7 @@ from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 
 router = APIRouter(tags=["inbox"])
+logger = logging.getLogger(__name__)
 
 FILED_WINDOW_SECONDS = 7 * 24 * 3600
 MAX_SAMPLES = 6
@@ -49,7 +52,7 @@ def _moved_to(manifest_path: str, limit: int) -> list[str]:
         return []
 
 
-def _filed(gp) -> list[dict]:
+def _filed(gp, samples: int = MAX_SAMPLES) -> list[dict]:
     rows = gp.execute(
         """SELECT rowid AS id, library_id, person_names, dest_folder, ok_count, manifest_path, started_at
            FROM global_move_actions
@@ -59,7 +62,7 @@ def _filed(gp) -> list[dict]:
         (AUTO_FILE_LABEL, time.time() - FILED_WINDOW_SECONDS)).fetchall()
     return [{"id": r["id"], "library_id": r["library_id"] or "", "person_names": json.loads(r["person_names"] or "[]"),
              "dest_folder": r["dest_folder"], "count": r["ok_count"] or 0,
-             "sample_paths": _moved_to(r["manifest_path"], MAX_SAMPLES), "at": r["started_at"],
+             "sample_paths": _moved_to(r["manifest_path"], samples), "at": r["started_at"],
              "can_undo": bool(r["manifest_path"]) and Path(r["manifest_path"]).is_file()} for r in rows]
 
 
@@ -231,17 +234,140 @@ def remove_copy(copy_id: int, permanent: bool = False) -> dict:
         if not _unchanged(row):
             raise HTTPException(status_code=409, detail="This file or its other copy changed or is gone since it was checked. "
                                                         "Nothing was removed.")
-        if not permanent and not safety.recycle_bin_supported(Path(row["path"])):
-            raise HTTPException(status_code=409, detail="This drive has no Recycle Bin. Nothing was removed.")
-        report = safety.trash([Path(row["path"])], permanent=permanent,
-                              manifest_path=safety.new_manifest_path(fs_ops_dir(), "inbox-remove-copy"))
-        if report.errors:
-            raise HTTPException(status_code=409, detail=report.errors[0].error or "Could not move it to the Recycle Bin.")
-        fingerprints.forget(gp, row["path"])
-        _resolve(gp, copy_id, "removed")
+        _trash_copy(gp, row, Path(row["path"]), permanent, "removed", "inbox-remove-copy")
     finally:
         gp.close()
     return {"status": "ok"}
+
+
+def _unchanged_other(row) -> bool:
+    """The copy already there is still the one the check saw, and the arrived file is still an
+    intact copy of it, so removing the one already there never removes the last one."""
+    other = Path(row["other_path"])
+    arrived = Path(row["path"])
+    if row["kind"] == "exact":
+        return _has_hash(other, row["content_hash"], row["size"]) and _has_hash(arrived, row["content_hash"], row["size"])
+    return other.is_file() and _has_hash(arrived, row["content_hash"], row["size"])
+
+
+def _trash_copy(gp, row, target: Path, permanent: bool, how: str, label: str) -> None:
+    if not permanent and not safety.recycle_bin_supported(target):
+        raise HTTPException(status_code=409, detail="This drive has no Recycle Bin. Nothing was removed.")
+    report = safety.trash([target], permanent=permanent, manifest_path=safety.new_manifest_path(fs_ops_dir(), label))
+    if report.errors:
+        raise HTTPException(status_code=409, detail=report.errors[0].error or "Could not move it to the Recycle Bin.")
+    fingerprints.forget(gp, str(target))
+    _resolve(gp, row["id"], how)
+
+
+@router.post("/inbox/copies/{copy_id}/remove-other")
+def remove_other_copy(copy_id: int, permanent: bool = False) -> dict:
+    """Keep the file that just arrived and send the copy that was already there to the Recycle
+    Bin, only if both are still what the copy check saw. `permanent` as in remove_copy."""
+    gp = gp_store.open_global_db()
+    try:
+        row = _copy_row(gp, copy_id)
+        if not _unchanged_other(row):
+            raise HTTPException(status_code=409, detail="This file or its other copy changed or is gone since it was checked. "
+                                                        "Nothing was removed.")
+        _trash_copy(gp, row, Path(row["other_path"]), permanent, "removed-other", "inbox-remove-other-copy")
+    finally:
+        gp.close()
+    return {"status": "ok"}
+
+
+class CopyIdsIn(BaseModel):
+    ids: list[int]
+    permanent: bool = False
+
+
+@router.post("/inbox/copies/remove")
+def remove_copies(body: CopyIdsIn, request: Request) -> dict:
+    """Remove many arrived copies in a job, each checked as remove_copy does; one that changed or
+    can't go to the Recycle Bin is skipped and reported, the rest go on."""
+    if not body.ids:
+        raise HTTPException(status_code=422, detail="No copies given.")
+    ids, permanent = list(dict.fromkeys(body.ids)), body.permanent
+
+    def runner(ctx) -> dict:
+        removed, skipped = 0, []
+        g = gp_store.open_global_db()
+        try:
+            for i, copy_id in enumerate(ids):
+                if ctx.cancelled():
+                    break
+                ctx.report_progress(i, len(ids), "removing")
+                try:
+                    row = _copy_row(g, copy_id)
+                    if not _unchanged(row):
+                        raise HTTPException(status_code=409, detail="changed or gone since it was checked")
+                    _trash_copy(g, row, Path(row["path"]), permanent, "removed", "inbox-remove-copies")
+                    removed += 1
+                except HTTPException as e:
+                    logger.info("Copy %s not removed: %s", copy_id, e.detail)
+                    skipped.append({"id": copy_id, "reason": e.detail})
+                except Exception as e:  # one bad file never stops the rest
+                    logger.exception("Copy %s not removed", copy_id)
+                    skipped.append({"id": copy_id, "reason": str(e)})
+            ctx.report_progress(len(ids), len(ids), "removing")
+        finally:
+            g.close()
+        return {"planned": len(ids), "removed": removed, "skipped": skipped}
+
+    job = request.app.state.job_manager.start("", "inbox-remove-copies", runner)
+    return {"status": "started", "job_id": job.id}
+
+
+class FaceRefIn(BaseModel):
+    library_id: str
+    face_id: int
+
+
+@router.post("/inbox/unknown-groups/{group_id}/drop")
+def drop_unknown_face(group_id: int, body: FaceRefIn) -> dict:
+    """"Not this one": one face leaves the group, so naming the rest leaves it alone."""
+    gp = gp_store.open_global_db()
+    try:
+        if not unknown_faces.drop_face(gp, group_id, body.library_id, body.face_id):
+            raise HTTPException(status_code=404, detail="That face isn't in this group any more.")
+    finally:
+        gp.close()
+    return {"status": "ok"}
+
+
+class PathIn(BaseModel):
+    path: str
+
+
+@router.post("/inbox/filed/{move_id}/undo-one")
+def undo_filed_one(move_id: int, body: PathIn, request: Request) -> dict:
+    """Put one filed picture back where it arrived ("Not them"). It is never filed by itself again.
+    The batch stays on Suggestions until its last picture is back."""
+    registry, jm = request.app.state.registry, request.app.state.job_manager
+    gp = gp_store.open_global_db()
+    try:
+        row = _filed_row(gp, move_id)
+        plan = plan_undo(gp, registry, row["manifest_path"])
+        if plan is None:
+            raise HTTPException(status_code=409, detail="This batch can't be undone any more.")
+        target = Path(body.path)
+        ops = [op for op in plan.ops if Path(op.source) == target]
+        if not ops:
+            raise HTTPException(status_code=409, detail="That picture isn't where it was filed any more.")
+        for library_id in plan.involved_libraries:
+            if jm.blocking_for(library_id) is not None:
+                raise HTTPException(status_code=409, detail="A job is still running there. Try again when it's done.")
+        gp.execute("INSERT OR IGNORE INTO filing_declined (content_hash) SELECT content_hash FROM fingerprints WHERE path = ?",
+                   (str(target),))
+        gp.commit()
+        last = len(plan.ops) == 1
+        res = execute_undo(gp, dataclasses.replace(plan, ops=ops), registry=registry, mark_undone=last)
+    finally:
+        gp.close()
+    if not res["ok"]:
+        error = next((e["error"] for e in res["entries"] if e["error"]), None)
+        raise HTTPException(status_code=409, detail=error or "It could not be moved back.")
+    return {"status": "ok", "last": last}
 
 
 @router.post("/inbox/unknown-groups/{group_id}/name")

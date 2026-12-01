@@ -24,6 +24,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import PendingDecisionsIn, PendingMatchOut
+from mediamind.core.faces import teach
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.store import face_assignments, rejected_matches
 from mediamind.store.bindings import placement_confirmed_pending_ids
@@ -57,7 +58,10 @@ def list_pending(library_id: str, request: Request, arrived: bool = False):
     """Return all pending matches that haven't been decided yet, highest confidence first.
     With `arrived`, only those in files the folder watcher picked up recently (Suggestions);
     a scan's questions are answered in Who's who."""
-    library_root = _get_library_root(request, library_id)
+    return pending_matches(_get_library_root(request, library_id), arrived)
+
+
+def pending_matches(library_root: Path, arrived: bool) -> list[PendingMatchOut]:
     conn = _open_db(library_root)
     try:
         rows = conn.execute(
@@ -126,7 +130,11 @@ def decide_pending(library_id: str, body: PendingDecisionsIn, request: Request):
         folded = open_folded(conn)
         for item in body.decisions:
             for q in _questions_answered(conn, item, folded):
-                _apply(conn, q, item.decision, item.reassign_to_person_id)
+                target = item.reassign_to_person_id
+                # A name picked from people in any folder: that person here, made if they're new here.
+                if item.decision == "confirmed" and item.reassign_to_name and item.reassign_to_name.strip():
+                    target = teach._ensure_person(conn, q["provider_id"], item.reassign_to_name)
+                _apply(conn, q, item.decision, target)
                 updated += 1
         conn.commit()
     finally:

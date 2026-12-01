@@ -492,6 +492,7 @@ class PendingDecisionItem(BaseModel):
     pending_id: int
     decision: str   # "confirmed" | "rejected"
     reassign_to_person_id: int | None = None  # "confirmed" only — assign to a different person than suggested
+    reassign_to_name: str | None = None  # "confirmed" only — that name's person in this folder, made if new here
     # The face and suggested person the question was about: lets an answer land after a re-sort
     # gave the open questions new ids (see routes/pending.py). Optional for older clients.
     face_id: int | None = None
@@ -918,7 +919,6 @@ class TeachPersonOut(BaseModel):
     primary_location: str | None = None  # this person's physical folder (by name, any library)
 
 
-class TeachMembershipIn(BaseModel):
 class TeachNameOut(BaseModel):
     """Someone a face can be said to be instead (core/faces/pick.py)."""
     person_id: int | None     # this library's person; None: not here yet (picking it creates them by name)
@@ -926,6 +926,7 @@ class TeachNameOut(BaseModel):
     group: str | None = None  # the folder they belong to (its name); None when no folder has them
 
 
+class TeachMembershipIn(BaseModel):
     membership: Literal["member", "guest"] | None = None
 
 
