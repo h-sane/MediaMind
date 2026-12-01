@@ -12,8 +12,8 @@ namespace Files.App.Utils.MediaMind
 	// MediaMind Phase 4 part 2 (BLOCK5_UI_BLUEPRINT.md §3 feature 6, ADR-0010):
 	// on-demand "Check for misfiled photos" on a Person. Ranks this person's
 	// binding outliers by named-other-person match (SuggestionsViewModel.
-	// CheckPersonConsistencyAsync) and drops them into the Suggestions pane as
-	// Consistency cards. Advisory only — nothing moves until a card is acted on.
+	// CheckPersonConsistencyAsync) and shows them on the Suggestions page as a
+	// Folder check row. Advisory only — nothing moves until a card is acted on.
 	// Launched from the Person sidebar context menu (SidebarViewModel), same as
 	// PersonConsolidation.
 	internal static class PersonConsistencyCheck
@@ -26,7 +26,9 @@ namespace Files.App.Utils.MediaMind
 			var suggestions = Ioc.Default.GetRequiredService<SuggestionsViewModel>();
 			var found = await suggestions.CheckPersonConsistencyAsync(item.Person.Id, item.LibraryId);
 
-			if (found == 0)
+			if (found > 0)
+				await SuggestionsNavigation.OpenPageAsync();
+			else
 			{
 				await ShowInfoAsync(
 					Strings.MediaMind_CheckConsistency.GetLocalizedResource(),

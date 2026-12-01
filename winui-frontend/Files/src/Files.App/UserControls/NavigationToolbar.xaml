@@ -426,8 +426,8 @@
 					Style="{StaticResource App.ThemedIcons.Shelf}" />
 			</ToggleButton>
 
-			<!--  Suggestions (MediaMind Block 5 Phase 3) — toggles the docked panel in MainPage, not a dropdown  -->
-			<ToggleButton
+			<!--  Suggestions: opens the Suggestions page in its own tab (or selects it), with how many rows wait  -->
+			<Button
 				x:Name="ShowSuggestionsButton"
 				Width="36"
 				Height="32"
@@ -435,7 +435,7 @@
 				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_Suggestions}"
 				Background="Transparent"
 				BorderBrush="Transparent"
-				IsChecked="{x:Bind SuggestionsViewModel.IsPanelOpen, Mode=TwoWay}"
+				Click="ShowSuggestions_Click"
 				ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_Suggestions}">
 
 				<Grid Margin="-16">
@@ -451,7 +451,7 @@
 						Visibility="{x:Bind SuggestionsViewModel.HasAnyItem, Mode=OneWay}"
 						Value="{x:Bind SuggestionsViewModel.BadgeValue, Mode=OneWay}" />
 				</Grid>
-			</ToggleButton>
+			</Button>
 
 			<!--  Status Center  -->
 			<Button

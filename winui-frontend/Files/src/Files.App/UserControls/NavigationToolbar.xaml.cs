@@ -50,6 +50,9 @@ namespace Files.App.UserControls
 
 		// Methods
 
+		private void ShowSuggestions_Click(object sender, RoutedEventArgs e)
+			=> _ = Utils.MediaMind.SuggestionsNavigation.OpenPageAsync();
+
 		private void NavToolbar_Loading(FrameworkElement _, object e)
 		{
 			Loading -= NavToolbar_Loading;

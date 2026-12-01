@@ -327,18 +327,51 @@ you can remove the originals if you no longer want them.
 
 ### Suggestions
 
-The Suggestions panel lists new pictures picked up from watched folders that
-may show someone you have already named. Select the ones that are the same
-person and choose **Confirm selected**, or **Reject selected**.
+**Suggestions** (the button with the count on the toolbar) opens a page in its
+own tab with everything your watched folders picked up that needs a word from
+you. It is laid out like Who's who:
 
-A person is one set across all your folders. When the folder a picture
-arrived in has no face of that person yet, the card shows their face from
-another folder.
+- **On the left, one row per folder or person.** All copies of pictures already
+  kept in one folder are one row ("KESTREL: 23 copies of pictures already in
+  BANDS\KESTREL"). Every "Is this Kestrel?" about Kestrel, in any folder, is one
+  row. Each new face is a row ("Someone new"), and pictures filed for you are a
+  row per folder they went to. Rows are in sections: Copies, Is this…?, Who is
+  this?, Filed for you, Group pictures, Home folders, Folder check.
+- **In the middle, every picture of the row.** A copy shows the new picture and
+  the one already there side by side. Click pictures to pick some; the answers
+  then apply only to those. **Select all** and **Clear selection** are above.
+- **On the right, the answers**, each saying how many pictures it is for:
+  - Copies: **Remove the new copies**, **Keep both**, **Open the folder they're
+    already in**.
+  - Is this Kestrel?: **Yes**, **No**, or **Someone else…** (type a name, or pick
+    one of the people from any of your folders).
+  - Someone new: type or pick a name and press Enter; **Not this person** takes
+    the picked pictures out first, so only the right ones are named; **Not
+    someone to follow** stops asking about them.
+  - Filed for you: **Move back where they arrived** (all, or only the picked
+    ones), **Open folder**, **Looks right, done**.
+  - Group pictures: **Choose folders** opens Who's who for that folder.
+  - Home folders: **Choose folder…** sets their folder, the same as in Who's
+    who: nothing moves now, and their next pictures can be filed there. **Not
+    now** stops asking about that name.
+  - Folder check: **Move out** or **Keep here**.
 
-When someone you have named arrives but has no folder of their own yet,
-Suggestions shows **"Name has no folder yet"**. **Choose folder…** sets their
-folder, the same as in Who's who: nothing moves now, and their next pictures
-can be filed there. **Not now** stops asking about that name.
+**See one picture full size**: double-click it, or press the button in its
+corner. The picture fills the height (zoom with Ctrl+scroll or a double-click),
+a video plays with sound, and for a copy both files are side by side, each with
+**Open** and **Show in folder**, and their size and date to tell them apart.
+The answers for that one picture are on the right, including **Remove the one
+already there** (keeps the new copy instead). **Left** and **Right** go
+through the row, **F** is full screen, **Esc** goes back, **Delete** removes a
+copy (it asks first) and **Y** / **N** answer "Is this…?".
+
+Every removal asks first and goes to the Recycle Bin. On a drive without one
+(the vault) it says the files will be deleted for good and asks separately.
+Nothing is removed if a picture or its other copy changed or is gone since it
+was checked. A person is one set across all your folders: their face next to
+"Is this…?" comes from whichever folder has one. If a folder can't be read now
+(a locked vault), the page says how many and shows the rest; a picture that
+can't be read says so on its tile and appears once the folder is back.
 
 ---
 
@@ -481,8 +514,9 @@ MediaMind keeps watching when you are not looking at it:
   clock), without opening a window.
 - **Closing the window keeps it running** in the tray. To stop it completely,
   right-click the tray icon and choose **Quit**.
-- **Click the tray icon** to open a small Suggestions window without the full
-  explorer; **Open MediaMind** at its bottom opens the explorer. Hovering the
+- **Click the tray icon** to open the Suggestions page in a window of its own,
+  without the full explorer; **Open MediaMind** at its bottom opens it in the
+  explorer instead. Hovering the
   icon shows how many suggestions are waiting. Right-click it for **Open
   MediaMind**, **Suggestions** and **Quit**.
 - **A copy notifies you at once.** When a picture that is already in one of
@@ -584,6 +618,13 @@ whether a folder is an inbox or a people folder (and why); add `inbox`,
 `people` or `auto` to set it. `mediamind faces move-out "D:\Inbox"` shows what
 would move into people's folders (a dry run); add `--person "Larch"` for one
 person and `--yes` to move. Undo it from the app.
+
+**Copies waiting on Suggestions, from the terminal.** `mediamind inbox list`
+lists the copies that arrived (each with its number), filed batches and new
+faces waiting. `mediamind inbox copy 12 remove` shows what removing copy 12
+would do (a dry run); `remove` takes the new copy, `remove-other` the one that
+was already there, `keep` keeps both. Add `--yes` to do it; removals go to the
+Recycle Bin and are refused if either file changed since the check.
 
 **Who else a face could be, from the terminal.** `mediamind faces names
 "D:\Inbox"` lists everyone named in any folder, by the folder they belong to:

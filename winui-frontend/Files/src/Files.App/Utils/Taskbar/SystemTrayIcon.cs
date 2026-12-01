@@ -340,7 +340,7 @@ namespace Files.App.Utils.Taskbar
 		// Queued: a XAML window must not be created inside this native message callback
 		private void OnOpenClicked()
 		{
-			MainWindow.Instance.DispatcherQueue.TryEnqueue(() => _ = MediaMindWindows.ShowMainWindowAsync(false));
+			MainWindow.Instance.DispatcherQueue.TryEnqueue(() => _ = MediaMindWindows.ShowMainWindowAsync());
 		}
 
 		private void OnSuggestionsClicked()

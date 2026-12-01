@@ -739,7 +739,8 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("decision")] string Decision,
 		[property: JsonPropertyName("reassign_to_person_id")] long? ReassignToPersonId = null,
 		[property: JsonPropertyName("face_id")] long? FaceId = null,
-		[property: JsonPropertyName("person_id")] long? PersonId = null);
+		[property: JsonPropertyName("person_id")] long? PersonId = null,
+		[property: JsonPropertyName("reassign_to_name")] string? ReassignToName = null);
 
 	// ---------------------------------------------------------------------------
 	// Folder binding types (Phase B — respect pre-existing person/group folders)
@@ -1080,9 +1081,11 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("at")] double At,
 		[property: JsonPropertyName("can_undo")] bool CanUndo);
 
+	// path: the face's picture, given by GET /v1/suggestions ("" when its folder can't be read now).
 	public sealed record InboxFaceRef(
 		[property: JsonPropertyName("library_id")] string LibraryId,
-		[property: JsonPropertyName("face_id")] long FaceId);
+		[property: JsonPropertyName("face_id")] long FaceId,
+		[property: JsonPropertyName("path")] string Path = "");
 
 	public sealed record InboxUnknownGroup(
 		[property: JsonPropertyName("id")] long Id,
@@ -1113,6 +1116,47 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("count")] int Count);
 
 	public sealed record InboxNameBody([property: JsonPropertyName("name")] string Name);
+
+	// GET /v1/suggestions: the inbox with every picture's path, plus each folder's duplicate flags
+	// and its questions about arrived pictures, in one read. unreachable: folders that couldn't be read;
+	// still_reading: folders shown from their last read because this one hadn't finished.
+	public sealed record SuggestionsData(
+		[property: JsonPropertyName("watching")] InboxWatching Watching,
+		[property: JsonPropertyName("filed")] IReadOnlyList<InboxFiled> Filed,
+		[property: JsonPropertyName("unknown_groups")] IReadOnlyList<InboxUnknownGroup> UnknownGroups,
+		[property: JsonPropertyName("copies")] IReadOnlyList<InboxCopy> Copies,
+		[property: JsonPropertyName("group_pictures")] IReadOnlyList<InboxGroupPictures> GroupPictures,
+		[property: JsonPropertyName("needs_home")] IReadOnlyList<InboxNeedsHome> NeedsHome,
+		[property: JsonPropertyName("duplicate_flags")] IReadOnlyList<SuggestionFlag> DuplicateFlags,
+		[property: JsonPropertyName("pending")] IReadOnlyList<SuggestionQuestion> Pending,
+		[property: JsonPropertyName("unreachable")] int Unreachable,
+		[property: JsonPropertyName("still_reading")] int StillReading = 0);
+
+	public sealed record SuggestionFlag(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("library_name")] string LibraryName,
+		[property: JsonPropertyName("id")] long Id,
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("match_path")] string MatchPath,
+		[property: JsonPropertyName("match_type")] string MatchType,
+		[property: JsonPropertyName("flagged_at")] double FlaggedAt);
+
+	public sealed record SuggestionQuestion(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("library_name")] string LibraryName,
+		[property: JsonPropertyName("id")] long Id,
+		[property: JsonPropertyName("face_id")] long FaceId,
+		[property: JsonPropertyName("person_id")] long PersonId,
+		[property: JsonPropertyName("person_name")] string PersonName,
+		[property: JsonPropertyName("confidence")] double Confidence,
+		[property: JsonPropertyName("abs_path")] string AbsPath,
+		[property: JsonPropertyName("kind")] string Kind);
+
+	public sealed record InboxCopyIdsBody(
+		[property: JsonPropertyName("ids")] IReadOnlyList<long> Ids,
+		[property: JsonPropertyName("permanent")] bool Permanent);
+
+	public sealed record InboxPathBody([property: JsonPropertyName("path")] string Path);
 
 	public sealed record InboxActionResult(
 		[property: JsonPropertyName("status")] string Status,

@@ -611,6 +611,26 @@ namespace Files.App.Services.MediaMind
 			public Task<Inbox> GetAsync(CancellationToken ct = default)
 				=> c.GetAsync("/v1/inbox", MediaMindJsonContext.Default.Inbox, ct);
 
+			// Everything the Suggestions page shows, in one read (every folder in parallel on the engine).
+			public Task<SuggestionsData> SuggestionsAsync(CancellationToken ct = default)
+				=> c.GetAsync("/v1/suggestions", MediaMindJsonContext.Default.SuggestionsData, ct);
+
+			// Keeps the arrived file and sends the copy already there to the Recycle Bin. The caller asks first.
+			public Task<InboxActionResult> RemoveOtherCopyAsync(long id, bool permanent, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/copies/{id}/remove-other?permanent={(permanent ? "true" : "false")}", MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			// Many arrived copies in one job, each checked like a single one. The caller asks first.
+			public Task<InboxActionResult> RemoveCopiesAsync(IReadOnlyList<long> ids, bool permanent, CancellationToken ct = default)
+				=> c.PostAsync("/v1/inbox/copies/remove", new InboxCopyIdsBody(ids, permanent), MediaMindJsonContext.Default.InboxCopyIdsBody, MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			// "Not this one": one face leaves a "who is this?" group.
+			public Task<InboxActionResult> DropUnknownFaceAsync(long groupId, InboxFaceRef face, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/unknown-groups/{groupId}/drop", face, MediaMindJsonContext.Default.InboxFaceRef, MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			// One filed picture back where it arrived.
+			public Task<InboxActionResult> UndoFiledOneAsync(long id, string path, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/filed/{id}/undo-one", new InboxPathBody(path), MediaMindJsonContext.Default.InboxPathBody, MediaMindJsonContext.Default.InboxActionResult, ct);
+
 			public Task<InboxActionResult> UndoFiledAsync(long id, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/inbox/filed/{id}/undo", MediaMindJsonContext.Default.InboxActionResult, ct);
 
@@ -670,6 +690,15 @@ namespace Files.App.Services.MediaMind
 			public Task<List<TeachForeignExample>> ExamplesElsewhereAsync(string libraryId, string name, int limit, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/examples-elsewhere?name={Q(name)}&limit={limit}", MediaMindJsonContext.Default.ListTeachForeignExample, ct);
 
+			// Everyone named in any folder, sorted by name, with the folder they belong to.
+			public Task<List<TeachName>> NamesAsync(string libraryId, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/names", MediaMindJsonContext.Default.ListTeachName, ct);
+
+			// The named people a face looks most like, leaving out who its question asks about, anyone
+			// already said No to for it, and anyone already named in the same picture.
+			public Task<List<TeachName>> ClosestAsync(string libraryId, long faceId, int limit, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/closest?face_id={faceId}&limit={limit}", MediaMindJsonContext.Default.ListTeachName, ct);
+
 			public Task<TeachExamplesResult> AddExamplesAsync(string libraryId, IReadOnlyList<long> faceIds, long? personId, string? name, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/examples", new TeachExamplesBody(faceIds, personId, name), MediaMindJsonContext.Default.TeachExamplesBody, MediaMindJsonContext.Default.TeachExamplesResult, ct);
 
@@ -689,15 +718,6 @@ namespace Files.App.Services.MediaMind
 			// Starts the move as a job (progress and the result arrive through the engine's job updates).
 			public Task<JobSnapshot> MoveAsync(string libraryId, long personId, string planHash, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/people/{personId}/move", new PersonMoveBody(planHash), MediaMindJsonContext.Default.PersonMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
-
-			// Everyone named in any folder, sorted by name, with the folder they belong to.
-			public Task<List<TeachName>> NamesAsync(string libraryId, CancellationToken ct = default)
-				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/names", MediaMindJsonContext.Default.ListTeachName, ct);
-
-			// The named people a face looks most like, leaving out who its question asks about, anyone
-			// already said No to for it, and anyone already named in the same picture.
-			public Task<List<TeachName>> ClosestAsync(string libraryId, long faceId, int limit, CancellationToken ct = default)
-				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/closest?face_id={faceId}&limit={limit}", MediaMindJsonContext.Default.ListTeachName, ct);
 
 			public Task<List<NoFaceFile>> NoFacesAsync(string libraryId, string? under = null, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/no-faces" + (string.IsNullOrEmpty(under) ? string.Empty : $"?under={Q(under)}"), MediaMindJsonContext.Default.ListNoFaceFile, ct);

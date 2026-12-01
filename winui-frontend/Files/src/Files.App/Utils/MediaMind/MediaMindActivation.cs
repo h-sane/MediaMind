@@ -32,7 +32,7 @@ namespace Files.App.Utils.MediaMind
 			if (kind == "copy" && values.TryGetValue("id", out var idText) && long.TryParse(idText, out var id))
 				await MediaMindWindows.ShowCopyAsync(id);
 			else
-				await MediaMindWindows.ShowMainWindowAsync(true);
+				await SuggestionsNavigation.OpenPageAsync();
 		}
 
 		// "a=1;b=2" (how the notification builder joins arguments) or "a=1&b=2".

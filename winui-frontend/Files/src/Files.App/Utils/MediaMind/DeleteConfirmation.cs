@@ -73,5 +73,24 @@ namespace Files.App.Utils.MediaMind
 				return null;
 			return !toRecycleBin;
 		}
+
+		// Removing many: deleted for good only when none of them can go to the Recycle Bin; when some
+		// can, the others are left where they are (the engine says which). Null when cancelled.
+		public static async Task<bool?> ConfirmRemoveManyAsync(XamlRoot xamlRoot, IReadOnlyList<string> paths, string settingKey)
+		{
+			if (paths.Count == 1)
+				return await ConfirmRemoveAsync(xamlRoot, paths[0], settingKey);
+			var trash = Ioc.Default.GetRequiredService<IStorageTrashBinService>();
+			var anyToRecycleBin = false;
+			foreach (var folder in paths.Select(SystemIO.Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase))
+				if (!string.IsNullOrEmpty(folder) && await trash.CanGoTrashBin(paths.First(p => SystemIO.Path.GetDirectoryName(p) == folder)))
+				{
+					anyToRecycleBin = true;
+					break;
+				}
+			if (!await ConfirmAsync(xamlRoot, paths, anyToRecycleBin, anyToRecycleBin ? settingKey : settingKey + ".Permanent"))
+				return null;
+			return !anyToRecycleBin;
+		}
 	}
 }

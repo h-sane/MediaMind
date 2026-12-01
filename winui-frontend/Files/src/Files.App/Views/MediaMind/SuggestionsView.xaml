@@ -1,0 +1,987 @@
+<!--  Copyright (c) Files Community. Licensed under the MIT License.  -->
+<UserControl
+	x:Class="Files.App.Views.MediaMind.SuggestionsView"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:helpers="using:Files.App.Helpers"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:people="using:Files.App.Views.People"
+	xmlns:vm="using:Files.App.ViewModels.UserControls.MediaMind"
+	IsTabStop="True"
+	KeyDown="Root_KeyDown"
+	SizeChanged="Root_SizeChanged"
+	mc:Ignorable="d">
+
+	<!--  The Suggestions page, as in Who's who and Duplicates: the rows on the left, the row's pictures
+	      in the middle, its answers in a column on the right. A picture opens full height in place,
+	      its own answers beside it. Hosted by SuggestionsPage and by the tray's Suggestions window.  -->
+	<Grid x:Name="RootGrid" Padding="24,12,24,0" RowSpacing="8">
+		<Grid.RowDefinitions>
+			<RowDefinition Height="Auto" />
+			<RowDefinition Height="Auto" />
+			<RowDefinition Height="*" />
+		</Grid.RowDefinitions>
+
+		<!--  Header  -->
+		<Grid x:Name="HeaderGrid" ColumnSpacing="12">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="*" />
+				<ColumnDefinition Width="Auto" />
+			</Grid.ColumnDefinitions>
+			<TextBlock
+				VerticalAlignment="Center"
+				Style="{StaticResource SubtitleTextBlockStyle}"
+				Text="{helpers:ResourceString Name=MediaMind_Suggestions}" />
+			<TextBlock
+				Grid.Column="1"
+				VerticalAlignment="Center"
+				Opacity="0.7"
+				Style="{StaticResource CaptionTextBlockStyle}"
+				Text="{x:Bind ViewModel.UnreachableText, Mode=OneWay}"
+				Visibility="{x:Bind ViewModel.UnreachableVisibility, Mode=OneWay}" />
+		</Grid>
+
+		<InfoBar
+			Grid.Row="1"
+			IsClosable="False"
+			IsOpen="True"
+			Message="{x:Bind ViewModel.LoadError, Mode=OneWay}"
+			Severity="Error"
+			Visibility="{x:Bind ViewModel.LoadErrorVisibility, Mode=OneWay}">
+			<InfoBar.ActionButton>
+				<Button Click="Retry_Click" Content="{helpers:ResourceString Name=MediaMindInbox_TryAgain}" />
+			</InfoBar.ActionButton>
+		</InfoBar>
+
+		<!--  First look  -->
+		<StackPanel
+			Grid.Row="2"
+			HorizontalAlignment="Center"
+			VerticalAlignment="Center"
+			Orientation="Horizontal"
+			Spacing="10"
+			Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}">
+			<ProgressRing
+				Width="20"
+				Height="20"
+				IsActive="True" />
+			<TextBlock VerticalAlignment="Center" Text="{helpers:ResourceString Name=MediaMindInbox_Loading}" />
+		</StackPanel>
+
+		<!--  Nothing waiting: what is watched, and a way to watch more  -->
+		<StackPanel
+			Grid.Row="2"
+			MaxWidth="360"
+			HorizontalAlignment="Center"
+			VerticalAlignment="Center"
+			Spacing="12"
+			Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
+			<TextBlock
+				HorizontalAlignment="Center"
+				Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}"
+				TextAlignment="Center"
+				TextWrapping="Wrap" />
+			<Button
+				HorizontalAlignment="Center"
+				Click="WatchFolder_Click"
+				Content="{helpers:ResourceString Name=MediaMindInbox_WatchFolder}"
+				IsEnabled="{x:Bind ViewModel.CanWatchFolder, Mode=OneWay}"
+				Style="{ThemeResource AccentButtonStyle}" />
+			<StackPanel
+				HorizontalAlignment="Center"
+				Orientation="Horizontal"
+				Spacing="8"
+				Visibility="{x:Bind ViewModel.WatchMessageVisibility, Mode=OneWay}">
+				<ProgressRing
+					Width="16"
+					Height="16"
+					IsActive="{x:Bind ViewModel.IsWatchBusy, Mode=OneWay}"
+					Visibility="{x:Bind ViewModel.WatchBusyVisibility, Mode=OneWay}" />
+				<TextBlock
+					Opacity="0.8"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					Text="{x:Bind ViewModel.WatchMessage, Mode=OneWay}"
+					TextWrapping="Wrap" />
+			</StackPanel>
+		</StackPanel>
+
+		<Grid
+			x:Name="BodyGrid"
+			Grid.Row="2"
+			ColumnSpacing="16"
+			Visibility="{x:Bind ViewModel.ContentVisibility, Mode=OneWay}">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition x:Name="ListColumn" Width="300" />
+				<ColumnDefinition x:Name="MiddleColumn" Width="*" />
+				<ColumnDefinition x:Name="AnswersColumn" Width="300" />
+			</Grid.ColumnDefinitions>
+
+			<!--  The rows: one per folder or person, in sections  -->
+			<ListView
+				x:Name="GroupList"
+				Padding="0,0,0,12"
+				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_Suggestions}"
+				ContainerContentChanging="GroupList_ContainerContentChanging"
+				ItemsSource="{x:Bind ViewModel.Groups, Mode=OneWay}"
+				SelectedItem="{x:Bind ViewModel.SelectedGroup, Mode=TwoWay}"
+				SelectionChanged="GroupList_SelectionChanged"
+				SelectionMode="Single">
+				<ListView.ItemContainerStyle>
+					<Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+						<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+					</Style>
+				</ListView.ItemContainerStyle>
+				<ListView.ItemTemplate>
+					<DataTemplate x:DataType="vm:SuggestionGroup">
+						<StackPanel Padding="0,4,0,4" Spacing="4">
+							<TextBlock
+								Margin="0,8,0,2"
+								Opacity="0.7"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{x:Bind SectionTitle}"
+								Visibility="{x:Bind SectionHeaderVisibility, Mode=OneWay}" />
+							<Grid ColumnSpacing="12">
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="48" />
+									<ColumnDefinition Width="*" />
+									<ColumnDefinition Width="Auto" />
+								</Grid.ColumnDefinitions>
+								<Grid
+									Width="48"
+									Height="48"
+									Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+									CornerRadius="{StaticResource ControlCornerRadius}">
+									<FontIcon
+										FontSize="18"
+										Glyph="{x:Bind Glyph}"
+										Opacity="0.6" />
+									<Image
+										Source="{x:Bind Cover.Thumb, Mode=OneWay}"
+										Stretch="UniformToFill"
+										Visibility="{x:Bind CoverVisibility, Mode=OneWay}" />
+								</Grid>
+								<StackPanel Grid.Column="1" VerticalAlignment="Center">
+									<TextBlock
+										Style="{StaticResource BodyStrongTextBlockStyle}"
+										Text="{x:Bind Title}"
+										TextTrimming="CharacterEllipsis"
+										ToolTipService.ToolTip="{x:Bind Title}" />
+									<TextBlock
+										MaxLines="2"
+										Opacity="0.7"
+										Style="{StaticResource CaptionTextBlockStyle}"
+										Text="{x:Bind Detail, Mode=OneWay}"
+										TextTrimming="CharacterEllipsis"
+										TextWrapping="Wrap"
+										ToolTipService.ToolTip="{x:Bind Detail, Mode=OneWay}" />
+								</StackPanel>
+								<ProgressRing
+									Grid.Column="2"
+									Width="16"
+									Height="16"
+									IsActive="{x:Bind IsBusy, Mode=OneWay}"
+									Visibility="{x:Bind BusyVisibility, Mode=OneWay}" />
+							</Grid>
+						</StackPanel>
+					</DataTemplate>
+				</ListView.ItemTemplate>
+			</ListView>
+
+			<!--  The row's pictures  -->
+			<Grid
+				x:Name="MiddlePanel"
+				Grid.Column="1"
+				RowSpacing="8">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto" />
+					<RowDefinition Height="*" />
+				</Grid.RowDefinitions>
+				<Grid ColumnSpacing="12">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="Auto" />
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="Auto" />
+					</Grid.ColumnDefinitions>
+					<!--  Narrow window: the rows and the pictures take turns  -->
+					<Button
+						x:Name="BackToListButton"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_AllSuggestions}"
+						Click="BackToList_Click"
+						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindSugg_AllSuggestions}"
+						Visibility="Collapsed">
+						<FontIcon FontSize="14" Glyph="&#xE72B;" />
+					</Button>
+					<StackPanel Grid.Column="1" VerticalAlignment="Center">
+						<TextBlock
+							x:Name="GroupTitleText"
+							Style="{StaticResource BodyStrongTextBlockStyle}"
+							TextTrimming="CharacterEllipsis" />
+						<TextBlock
+							x:Name="GroupDetailText"
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							TextTrimming="CharacterEllipsis" />
+					</StackPanel>
+					<StackPanel
+						x:Name="SelectionBar"
+						Grid.Column="2"
+						Orientation="Horizontal"
+						Spacing="8">
+						<Button
+							x:Name="SelectAllButton"
+							Click="SelectAll_Click"
+							Content="{helpers:ResourceString Name=MediaMindSugg_SelectAll}" />
+						<Button
+							x:Name="ClearSelectionButton"
+							Click="ClearSelection_Click"
+							Content="{helpers:ResourceString Name=MediaMindSugg_ClearSelection}"
+							Visibility="Collapsed" />
+					</StackPanel>
+				</Grid>
+
+				<!--  Every picture of the row; a click picks it, the corner button opens it full height  -->
+				<GridView
+					x:Name="EntryGrid"
+					Grid.Row="1"
+					Padding="0,0,0,16"
+					AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_Pictures}"
+					ContainerContentChanging="EntryGrid_ContainerContentChanging"
+					DoubleTapped="EntryGrid_DoubleTapped"
+					SelectionChanged="EntryGrid_SelectionChanged"
+					SelectionMode="Multiple">
+					<GridView.ItemTemplate>
+						<DataTemplate x:DataType="vm:SuggestionEntry">
+							<StackPanel
+								Padding="4"
+								Spacing="6"
+								ToolTipService.ToolTip="{x:Bind ToolTip}">
+								<Grid ColumnSpacing="4">
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="Auto" />
+										<ColumnDefinition Width="Auto" />
+									</Grid.ColumnDefinitions>
+									<Grid
+										Width="148"
+										Height="148"
+										Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+										CornerRadius="{StaticResource OverlayCornerRadius}">
+										<FontIcon
+											FontSize="28"
+											Glyph="&#xEB9F;"
+											Opacity="0.35" />
+										<Image Source="{x:Bind Thumb, Mode=OneWay}" Stretch="UniformToFill" />
+										<Border
+											Margin="4"
+											Padding="6,2"
+											HorizontalAlignment="Left"
+											VerticalAlignment="Top"
+											Background="{ThemeResource SmokeFillColorDefaultBrush}"
+											CornerRadius="4"
+											Visibility="{x:Bind PairVisibility}">
+											<TextBlock
+												Foreground="White"
+												Style="{StaticResource CaptionTextBlockStyle}"
+												Text="{helpers:ResourceString Name=MediaMindSugg_New}" />
+										</Border>
+										<Border
+											Margin="4"
+											Padding="4,2"
+											HorizontalAlignment="Left"
+											VerticalAlignment="Bottom"
+											Background="{ThemeResource SmokeFillColorDefaultBrush}"
+											CornerRadius="4"
+											Visibility="{x:Bind VideoBadgeVisibility}">
+											<FontIcon
+												FontSize="10"
+												Foreground="White"
+												Glyph="&#xE714;" />
+										</Border>
+									</Grid>
+									<!--  Copies: the one already there, beside the new one  -->
+									<Grid
+										Grid.Column="1"
+										Width="148"
+										Height="148"
+										Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+										CornerRadius="{StaticResource OverlayCornerRadius}"
+										Visibility="{x:Bind PairVisibility}">
+										<FontIcon
+											FontSize="28"
+											Glyph="&#xEB9F;"
+											Opacity="0.35" />
+										<Image Source="{x:Bind OtherThumb, Mode=OneWay}" Stretch="UniformToFill" />
+										<Border
+											Margin="4"
+											Padding="6,2"
+											HorizontalAlignment="Left"
+											VerticalAlignment="Top"
+											Background="{ThemeResource SmokeFillColorDefaultBrush}"
+											CornerRadius="4">
+											<TextBlock
+												Foreground="White"
+												Style="{StaticResource CaptionTextBlockStyle}"
+												Text="{helpers:ResourceString Name=MediaMindSugg_There}" />
+										</Border>
+									</Grid>
+									<!--  Opens this picture full height (corner of the last tile)  -->
+									<Button
+										Grid.Column="1"
+										Width="32"
+										Height="32"
+										Margin="6"
+										Padding="0"
+										HorizontalAlignment="Right"
+										VerticalAlignment="Bottom"
+										AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_View}"
+										Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+										Click="ViewEntry_Click"
+										ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindSugg_View}"
+										Visibility="{x:Bind PairVisibility}">
+										<FontIcon FontSize="14" Glyph="&#xE740;" />
+									</Button>
+									<Button
+										Width="32"
+										Height="32"
+										Margin="6"
+										Padding="0"
+										HorizontalAlignment="Right"
+										VerticalAlignment="Bottom"
+										AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_View}"
+										Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+										Click="ViewEntry_Click"
+										ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindSugg_View}"
+										Visibility="{x:Bind SingleVisibility}">
+										<FontIcon FontSize="14" Glyph="&#xE740;" />
+									</Button>
+								</Grid>
+								<Grid ColumnSpacing="6">
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="*" />
+										<ColumnDefinition Width="Auto" />
+									</Grid.ColumnDefinitions>
+									<TextBlock
+										MaxWidth="148"
+										HorizontalAlignment="Left"
+										Opacity="0.8"
+										Style="{StaticResource CaptionTextBlockStyle}"
+										Text="{x:Bind FileName}"
+										TextTrimming="CharacterEllipsis" />
+									<TextBlock
+										Grid.Column="1"
+										Opacity="0.6"
+										Style="{StaticResource CaptionTextBlockStyle}"
+										Text="{x:Bind Note}"
+										TextTrimming="CharacterEllipsis" />
+								</Grid>
+								<TextBlock
+									Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{helpers:ResourceString Name=MediaMindSugg_Unreadable}"
+									Visibility="{x:Bind UnreadableVisibility, Mode=OneWay}" />
+								<TextBlock
+									Opacity="0.8"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind State, Mode=OneWay}"
+									Visibility="{x:Bind StateVisibility, Mode=OneWay}" />
+							</StackPanel>
+						</DataTemplate>
+					</GridView.ItemTemplate>
+				</GridView>
+
+				<!--  Rows with no pictures of their own: group pictures, a home folder  -->
+				<StackPanel
+					x:Name="NoPicturesPanel"
+					Grid.Row="1"
+					MaxWidth="420"
+					Margin="0,48,0,0"
+					HorizontalAlignment="Center"
+					VerticalAlignment="Top"
+					Spacing="16"
+					Visibility="Collapsed">
+					<PersonPicture
+						x:Name="NoPicturesPerson"
+						Width="96"
+						Height="96"
+						Visibility="Collapsed" />
+					<TextBlock
+						x:Name="NoPicturesText"
+						HorizontalAlignment="Center"
+						TextAlignment="Center"
+						TextWrapping="Wrap" />
+				</StackPanel>
+			</Grid>
+
+			<!--  Answers for the row, or for the pictures picked in it  -->
+			<ScrollViewer
+				x:Name="AnswersScroller"
+				Grid.Column="2"
+				VerticalScrollBarVisibility="Auto">
+				<StackPanel
+					x:Name="AnswersPanel"
+					Padding="0,0,4,16"
+					Spacing="8">
+					<TextBlock
+						x:Name="AnswersTitle"
+						Style="{StaticResource SubtitleTextBlockStyle}"
+						TextWrapping="Wrap" />
+					<TextBlock
+						x:Name="AnswersScope"
+						Opacity="0.7"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						TextWrapping="Wrap" />
+					<PersonPicture
+						x:Name="AnswersPerson"
+						Width="72"
+						Height="72"
+						HorizontalAlignment="Left"
+						Visibility="Collapsed" />
+
+					<!--  Copies  -->
+					<StackPanel x:Name="CopyAnswers" Spacing="8">
+						<Button
+							x:Name="RemoveNewButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="RemoveNew_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}"
+							Style="{ThemeResource AccentButtonStyle}" />
+						<Button
+							x:Name="KeepCopiesButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="KeepCopies_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+						<Button
+							x:Name="OpenThereButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="OpenThere_Click"
+							Content="{helpers:ResourceString Name=MediaMindSugg_OpenThereFolder}" />
+					</StackPanel>
+
+					<!--  Duplicate flags  -->
+					<StackPanel x:Name="DupAnswers" Spacing="8">
+						<Button
+							x:Name="NotDuplicatesButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="NotDuplicates_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+					</StackPanel>
+
+					<!--  Is this Kestrel?  -->
+					<StackPanel x:Name="QuestionAnswers" Spacing="8">
+						<Button
+							x:Name="YesButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="Yes_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}"
+							Style="{ThemeResource AccentButtonStyle}" />
+						<Button
+							x:Name="NoButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="No_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+						<DropDownButton
+							x:Name="ElseButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Content="{helpers:ResourceString Name=MediaMindSugg_SomeoneElse}"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}">
+							<DropDownButton.Flyout>
+								<Flyout x:Name="ElseFlyout" Placement="BottomEdgeAlignedLeft">
+									<AutoSuggestBox
+										x:Name="ElseBox"
+										Width="280"
+										AutomationProperties.Name="{helpers:ResourceString Name=MediaMindInbox_NamePlaceholder}"
+										PlaceholderText="{helpers:ResourceString Name=MediaMindInbox_NamePlaceholder}"
+										QueryIcon="Accept"
+										QuerySubmitted="ElseBox_QuerySubmitted"
+										TextChanged="NameBox_TextChanged" />
+								</Flyout>
+							</DropDownButton.Flyout>
+						</DropDownButton>
+					</StackPanel>
+
+					<!--  Someone new  -->
+					<StackPanel x:Name="UnknownAnswers" Spacing="8">
+						<AutoSuggestBox
+							x:Name="UnknownNameBox"
+							AutomationProperties.Name="{helpers:ResourceString Name=MediaMindInbox_NamePlaceholder}"
+							PlaceholderText="{helpers:ResourceString Name=MediaMindSugg_NamePlaceholder}"
+							QueryIcon="Accept"
+							QuerySubmitted="UnknownNameBox_QuerySubmitted"
+							TextChanged="NameBox_TextChanged" />
+						<Button
+							x:Name="NotThisOneButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="NotThisOne_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+						<Button
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="NotToFollow_Click"
+							Content="{helpers:ResourceString Name=MediaMindInbox_NotKnown}"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+					</StackPanel>
+
+					<!--  Filed for you  -->
+					<StackPanel x:Name="FiledAnswers" Spacing="8">
+						<Button
+							x:Name="PutBackButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="PutBack_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+						<Button
+							x:Name="OpenFiledFolderButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="OpenFiledFolder_Click"
+							Content="{helpers:ResourceString Name=MediaMindInbox_OpenFolder}" />
+						<Button
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="DoneFiled_Click"
+							Content="{helpers:ResourceString Name=MediaMindSugg_LooksRight}"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}"
+							Style="{ThemeResource AccentButtonStyle}" />
+					</StackPanel>
+
+					<!--  Group pictures  -->
+					<StackPanel x:Name="GroupsAnswers" Spacing="8">
+						<Button
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="OpenGroups_Click"
+							Content="{helpers:ResourceString Name=MediaMindInbox_GroupOpen}"
+							Style="{ThemeResource AccentButtonStyle}" />
+					</StackPanel>
+
+					<!--  Home folder  -->
+					<StackPanel x:Name="HomeAnswers" Spacing="8">
+						<Button
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="ChooseHome_Click"
+							Content="{helpers:ResourceString Name=MediaMindInbox_HomeChoose}"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}"
+							Style="{ThemeResource AccentButtonStyle}" />
+						<Button
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="NotNowHome_Click"
+							Content="{helpers:ResourceString Name=MediaMindInbox_HomeNotNow}"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+					</StackPanel>
+
+					<!--  Folder check  -->
+					<StackPanel x:Name="CheckAnswers" Spacing="8">
+						<Button
+							x:Name="MoveOutButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="MoveOut_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}"
+							Style="{ThemeResource AccentButtonStyle}" />
+						<Button
+							x:Name="KeepHereButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="KeepHere_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+					</StackPanel>
+
+					<!--  What the last answer is doing: here, where it was given  -->
+					<Grid
+						Margin="0,8,0,0"
+						ColumnSpacing="8"
+						Visibility="{x:Bind ViewModel.SelectedGroup.BusyVisibility, Mode=OneWay, FallbackValue=Collapsed}">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="Auto" />
+							<ColumnDefinition Width="*" />
+						</Grid.ColumnDefinitions>
+						<ProgressRing
+							Width="16"
+							Height="16"
+							IsActive="True" />
+						<TextBlock
+							Grid.Column="1"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind ViewModel.SelectedGroup.BusyText, Mode=OneWay}"
+							TextWrapping="Wrap" />
+					</Grid>
+					<InfoBar
+						IsClosable="False"
+						IsOpen="True"
+						Message="{x:Bind ViewModel.SelectedGroup.DoneText, Mode=OneWay}"
+						Severity="Success"
+						Visibility="{x:Bind ViewModel.SelectedGroup.DoneVisibility, Mode=OneWay, FallbackValue=Collapsed}" />
+					<InfoBar
+						IsClosable="False"
+						IsOpen="True"
+						Message="{x:Bind ViewModel.SelectedGroup.ErrorText, Mode=OneWay}"
+						Severity="Error"
+						Visibility="{x:Bind ViewModel.SelectedGroup.ErrorVisibility, Mode=OneWay, FallbackValue=Collapsed}" />
+
+					<TextBlock
+						Margin="0,8,0,0"
+						Opacity="0.7"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{helpers:ResourceString Name=MediaMindSugg_GridHint}"
+						TextWrapping="Wrap" />
+				</StackPanel>
+			</ScrollViewer>
+
+			<!--  One picture full height, its answers beside it. Walks the row's pictures.  -->
+			<Grid
+				x:Name="ViewerPanel"
+				Grid.Column="1"
+				Grid.ColumnSpan="2"
+				Padding="0,0,0,16"
+				ColumnSpacing="16"
+				RowSpacing="12"
+				Visibility="Collapsed">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto" />
+					<RowDefinition Height="*" />
+				</Grid.RowDefinitions>
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="*" />
+					<ColumnDefinition x:Name="ViewerAnswersColumn" Width="300" />
+				</Grid.ColumnDefinitions>
+
+				<Grid Grid.ColumnSpan="2" ColumnSpacing="16">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="Auto" />
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="Auto" />
+					</Grid.ColumnDefinitions>
+					<Button
+						x:Name="ViewerBackButton"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ViewerBackTip}"
+						Click="ViewerBack_Click"
+						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ViewerBackTip}">
+						<StackPanel Orientation="Horizontal" Spacing="8">
+							<FontIcon FontSize="14" Glyph="&#xE72B;" />
+							<TextBlock Text="{helpers:ResourceString Name=MediaMind_ViewerBack}" />
+						</StackPanel>
+					</Button>
+					<StackPanel Grid.Column="1" VerticalAlignment="Center">
+						<TextBlock
+							x:Name="ViewerTitle"
+							Style="{StaticResource BodyStrongTextBlockStyle}"
+							TextTrimming="CharacterEllipsis" />
+						<TextBlock
+							x:Name="ViewerNote"
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							TextTrimming="CharacterEllipsis" />
+					</StackPanel>
+					<StackPanel
+						Grid.Column="2"
+						Orientation="Horizontal"
+						Spacing="8">
+						<TextBlock
+							x:Name="ViewerPosition"
+							Margin="0,0,4,0"
+							VerticalAlignment="Center"
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}" />
+						<Button
+							x:Name="ViewerPreviousButton"
+							Width="40"
+							AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ViewerPrevious}"
+							Click="ViewerPrevious_Click"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ViewerPrevious}">
+							<FontIcon FontSize="14" Glyph="&#xE76B;" />
+						</Button>
+						<Button
+							x:Name="ViewerNextButton"
+							Width="40"
+							AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ViewerNext}"
+							Click="ViewerNext_Click"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ViewerNext}">
+							<FontIcon FontSize="14" Glyph="&#xE76C;" />
+						</Button>
+						<Button
+							x:Name="ViewerFullScreenButton"
+							AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewFullScreen}"
+							Click="ViewerFullScreen_Click"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ReviewFullScreen}">
+							<FontIcon
+								x:Name="ViewerFullScreenIcon"
+								FontSize="14"
+								Glyph="&#xE740;" />
+						</Button>
+					</StackPanel>
+				</Grid>
+
+				<!--  The picture (and for copies, the one already there beside it)  -->
+				<Grid
+					x:Name="ViewerMediaGrid"
+					Grid.Row="1"
+					ColumnSpacing="12">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition x:Name="ViewerOtherColumn" Width="*" />
+					</Grid.ColumnDefinitions>
+					<Grid
+						MinHeight="240"
+						Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+						BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+						BorderThickness="1"
+						CornerRadius="{StaticResource OverlayCornerRadius}">
+						<people:MediaZoomView x:Name="ViewerMedia" Margin="8" />
+						<TextBlock
+							x:Name="ViewerMediaError"
+							MaxWidth="320"
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center"
+							TextAlignment="Center"
+							TextWrapping="Wrap"
+							Visibility="Collapsed" />
+						<Border
+							x:Name="ViewerNewLabel"
+							Margin="16"
+							Padding="8,4"
+							HorizontalAlignment="Left"
+							VerticalAlignment="Top"
+							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+							CornerRadius="4">
+							<TextBlock x:Name="ViewerNewLabelText" Style="{StaticResource CaptionTextBlockStyle}" />
+						</Border>
+						<Border
+							Margin="16"
+							Padding="6"
+							HorizontalAlignment="Right"
+							VerticalAlignment="Top"
+							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+							BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+							BorderThickness="1"
+							CornerRadius="{StaticResource OverlayCornerRadius}">
+							<StackPanel Orientation="Horizontal" Spacing="6">
+								<Button
+									Click="ViewerOpen_Click"
+									Content="{helpers:ResourceString Name=MediaMind_ReviewOpenFile}"
+									Tag="new" />
+								<Button
+									AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_ShowInFolder}"
+									Click="ViewerShowInFolder_Click"
+									Tag="new"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindSugg_ShowInFolder}">
+									<FontIcon FontSize="14" Glyph="&#xE838;" />
+								</Button>
+							</StackPanel>
+						</Border>
+					</Grid>
+					<Grid
+						x:Name="ViewerOtherFrame"
+						Grid.Column="1"
+						MinHeight="240"
+						Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+						BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+						BorderThickness="1"
+						CornerRadius="{StaticResource OverlayCornerRadius}">
+						<people:MediaZoomView x:Name="ViewerOtherMedia" Margin="8" />
+						<TextBlock
+							x:Name="ViewerOtherError"
+							MaxWidth="320"
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center"
+							TextAlignment="Center"
+							TextWrapping="Wrap"
+							Visibility="Collapsed" />
+						<Border
+							Margin="16"
+							Padding="8,4"
+							HorizontalAlignment="Left"
+							VerticalAlignment="Top"
+							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+							CornerRadius="4">
+							<TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{helpers:ResourceString Name=MediaMindSugg_AlreadyThere}" />
+						</Border>
+						<Border
+							Margin="16"
+							Padding="6"
+							HorizontalAlignment="Right"
+							VerticalAlignment="Top"
+							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+							BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+							BorderThickness="1"
+							CornerRadius="{StaticResource OverlayCornerRadius}">
+							<StackPanel Orientation="Horizontal" Spacing="6">
+								<Button
+									Click="ViewerOpen_Click"
+									Content="{helpers:ResourceString Name=MediaMind_ReviewOpenFile}"
+									Tag="other" />
+								<Button
+									AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_ShowInFolder}"
+									Click="ViewerShowInFolder_Click"
+									Tag="other"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindSugg_ShowInFolder}">
+									<FontIcon FontSize="14" Glyph="&#xE838;" />
+								</Button>
+							</StackPanel>
+						</Border>
+					</Grid>
+				</Grid>
+
+				<ScrollViewer
+					Grid.Row="1"
+					Grid.Column="1"
+					VerticalScrollBarVisibility="Auto">
+					<StackPanel
+						x:Name="ViewerAnswers"
+						Padding="0,0,4,0"
+						Spacing="8">
+						<TextBlock
+							x:Name="ViewerQuestion"
+							Style="{StaticResource SubtitleTextBlockStyle}"
+							TextWrapping="Wrap" />
+						<TextBlock
+							x:Name="ViewerFacts"
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							TextWrapping="Wrap" />
+						<!--  Is this Kestrel?: her face from any folder, to compare  -->
+						<PersonPicture
+							x:Name="ViewerPerson"
+							Width="72"
+							Height="72"
+							HorizontalAlignment="Left"
+							Visibility="Collapsed" />
+
+						<StackPanel x:Name="ViewerCopyAnswers" Spacing="8">
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerRemoveNew_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_RemoveNewOne}"
+								Style="{ThemeResource AccentButtonStyle}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerRemoveOther_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_RemoveThereOne}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerKeepBoth_Click"
+								Content="{helpers:ResourceString Name=MediaMindInbox_CopyKeep}" />
+						</StackPanel>
+
+						<StackPanel x:Name="ViewerDupAnswers" Spacing="8">
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerRemoveFlagged_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_RemoveThisOne}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerNotDuplicate_Click"
+								Content="{helpers:ResourceString Name=MediaMind_NotADuplicate}" />
+						</StackPanel>
+
+						<StackPanel x:Name="ViewerQuestionAnswers" Spacing="8">
+							<Button
+								x:Name="ViewerYesButton"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerYes_Click"
+								Style="{ThemeResource AccentButtonStyle}" />
+							<Button
+								x:Name="ViewerNoButton"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerNo_Click" />
+							<DropDownButton
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Content="{helpers:ResourceString Name=MediaMindSugg_SomeoneElse}">
+								<DropDownButton.Flyout>
+									<Flyout x:Name="ViewerElseFlyout" Placement="BottomEdgeAlignedLeft">
+										<AutoSuggestBox
+											Width="280"
+											AutomationProperties.Name="{helpers:ResourceString Name=MediaMindInbox_NamePlaceholder}"
+											PlaceholderText="{helpers:ResourceString Name=MediaMindInbox_NamePlaceholder}"
+											QueryIcon="Accept"
+											QuerySubmitted="ViewerElseBox_QuerySubmitted"
+											TextChanged="NameBox_TextChanged" />
+									</Flyout>
+								</DropDownButton.Flyout>
+							</DropDownButton>
+						</StackPanel>
+
+						<StackPanel x:Name="ViewerUnknownAnswers" Spacing="8">
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerNotThisOne_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_NotThisOneSingle}" />
+						</StackPanel>
+
+						<StackPanel x:Name="ViewerFiledAnswers" Spacing="8">
+							<Button
+								x:Name="ViewerPutBackButton"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerPutBack_Click" />
+						</StackPanel>
+
+						<StackPanel x:Name="ViewerCheckAnswers" Spacing="8">
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerMoveOut_Click"
+								Content="{helpers:ResourceString Name=MediaMind_MoveOut}"
+								Style="{ThemeResource AccentButtonStyle}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerKeepHere_Click"
+								Content="{helpers:ResourceString Name=MediaMind_KeepHere}" />
+						</StackPanel>
+
+						<Grid
+							Margin="0,8,0,0"
+							ColumnSpacing="8"
+							Visibility="{x:Bind ViewModel.SelectedGroup.BusyVisibility, Mode=OneWay, FallbackValue=Collapsed}">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="*" />
+							</Grid.ColumnDefinitions>
+							<ProgressRing
+								Width="16"
+								Height="16"
+								IsActive="True" />
+							<TextBlock
+								Grid.Column="1"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{x:Bind ViewModel.SelectedGroup.BusyText, Mode=OneWay}"
+								TextWrapping="Wrap" />
+						</Grid>
+						<InfoBar
+							IsClosable="False"
+							IsOpen="True"
+							Message="{x:Bind ViewModel.SelectedGroup.ErrorText, Mode=OneWay}"
+							Severity="Error"
+							Visibility="{x:Bind ViewModel.SelectedGroup.ErrorVisibility, Mode=OneWay, FallbackValue=Collapsed}" />
+
+						<TextBlock
+							Margin="0,8,0,0"
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{helpers:ResourceString Name=MediaMindSugg_ViewerKeys}"
+							TextWrapping="Wrap" />
+					</StackPanel>
+				</ScrollViewer>
+			</Grid>
+		</Grid>
+	</Grid>
+</UserControl>

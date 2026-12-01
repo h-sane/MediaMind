@@ -1,7 +1,6 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using Files.App.UserControls.MediaMind;
 using Files.App.Views.MediaMind;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
@@ -11,8 +10,8 @@ using Windows.Graphics;
 
 namespace Files.App.Utils.MediaMind
 {
-	// MediaMind's small windows, reachable while the main window waits in the tray (WATCHDOG_PLAN
-	// D11, D12): the compact Suggestions window the tray icon opens, and the "Copy found" window a
+	// MediaMind's own windows, reachable while the main window waits in the tray (WATCHDOG_PLAN
+	// D11, D12): the Suggestions window the tray icon opens (the same page as in a tab), and the "Copy found" window a
 	// copy notification's Review opens. Also brings the main window back for them.
 	internal static class MediaMindWindows
 	{
@@ -20,7 +19,7 @@ namespace Files.App.Utils.MediaMind
 		private static readonly Dictionary<long, WindowEx> copyWindows = [];
 		private static readonly List<WindowEx> mediaWindows = [];
 
-		public static async Task ShowMainWindowAsync(bool openSuggestions)
+		public static async Task ShowMainWindowAsync()
 		{
 			var window = MainWindow.Instance;
 			if (Program.Pool is not null || !window.AppWindow.IsVisible)
@@ -34,15 +33,6 @@ namespace Files.App.Utils.MediaMind
 					presenter.Restore();
 				window.Activate();
 				Win32Helper.BringToForegroundEx(new(window.WindowHandle));
-			}
-
-			if (openSuggestions)
-			{
-				var suggestions = Ioc.Default.GetRequiredService<SuggestionsViewModel>();
-				if (suggestions.IsPanelOpen)
-					_ = suggestions.RefreshAsync();
-				else
-					suggestions.IsPanelOpen = true;
 			}
 		}
 
@@ -67,7 +57,7 @@ namespace Files.App.Utils.MediaMind
 			content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 			content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-			content.Children.Add(new SuggestionsPane());
+			content.Children.Add(new SuggestionsView());
 
 			var openButton = new Button
 			{
@@ -88,11 +78,11 @@ namespace Files.App.Utils.MediaMind
 				content,
 				Strings.MediaMindWatchTrayTooltip.GetLocalizedResource(),
 				Strings.MediaMindWatchSuggestionsWindowTitle.GetLocalizedResource(),
-				420, 640, 340, 420);
+				1100, 720, 480, 420);
 			openButton.Click += (_, _) =>
 			{
 				window.Close();
-				_ = ShowMainWindowAsync(true);
+				_ = SuggestionsNavigation.OpenPageAsync();
 			};
 			window.Closed += (_, _) => suggestionsWindow = null;
 			suggestionsWindow = window;

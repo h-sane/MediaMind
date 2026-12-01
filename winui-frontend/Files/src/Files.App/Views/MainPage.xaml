@@ -189,7 +189,7 @@
 						<ColumnDefinition Width="Auto" />
 						<ColumnDefinition x:Name="InfoPaneColumnDefinition" Width="Auto" />
 						<ColumnDefinition Width="Auto" />
-						<ColumnDefinition x:Name="SuggestionsPaneColumnDefinition" Width="Auto" />
+						<ColumnDefinition Width="Auto" />
 						<ColumnDefinition x:Name="ShelfPaneColumn" Width="Auto" />
 					</Grid.ColumnDefinitions>
 
@@ -262,30 +262,6 @@
 						x:Load="{x:Bind ViewModel.ShouldPreviewPaneBeActive, Mode=OneWay}"
 						Loaded="PreviewPane_Loaded"
 						Unloaded="PreviewPane_Unloaded" />
-
-					<!--  Suggestions Pane Splitter  -->
-					<controls:GridSplitter
-						x:Name="SuggestionsPaneSizer"
-						Grid.Row="2"
-						Grid.Column="3"
-						x:Load="{x:Bind SuggestionsViewModel.IsPanelOpen, Mode=OneWay}"
-						ManipulationCompleted="SuggestionsPaneSplitter_ManipulationCompleted"
-						ManipulationStarted="SuggestionsPaneSplitter_ManipulationStarted"
-						Opacity="0"
-						ResizeBehavior="BasedOnAlignment"
-						Style="{StaticResource DefaultGridSplitterStyle}" />
-
-					<!--  Suggestions Pane: a real "same person?" comparison needs room, so this
-					      docks at ~40% of the window width (set once on open in code-behind),
-					      resizable afterward via the splitter above — same mechanism as the
-					      Info Pane, not a dropdown flyout.  -->
-					<ucm:SuggestionsPane
-						x:Name="SuggestionsPaneHost"
-						Grid.Row="2"
-						Grid.Column="4"
-						HorizontalContentAlignment="Stretch"
-						x:Load="{x:Bind SuggestionsViewModel.IsPanelOpen, Mode=OneWay}"
-						Loaded="SuggestionsPane_Loaded" />
 
 					<!--  Shelf Pane  -->
 					<uc:ShelfPane

@@ -33,7 +33,6 @@ namespace Files.App.Views
 		private readonly ICommandManager Commands = Ioc.Default.GetRequiredService<ICommandManager>();
 		public SidebarViewModel SidebarAdaptiveViewModel { get; }
 		public MainPageViewModel ViewModel { get; }
-		public SuggestionsViewModel SuggestionsViewModel { get; } = Ioc.Default.GetRequiredService<SuggestionsViewModel>();
 
 		private const int HTCAPTION = 2;
 
@@ -65,7 +64,6 @@ namespace Files.App.Views
 			ViewModel.PropertyChanged += ViewModel_PropertyChanged;
 			UserSettingsService.OnSettingChangedEvent += UserSettingsService_OnSettingChangedEvent;
 			ContentPageContext.PropertyChanged += ContentPageContext_PropertyChanged;
-			SuggestionsViewModel.PropertyChanged += SuggestionsViewModel_PropertyChanged;
 
 			_updateDateDisplayTimer = DispatcherQueue.CreateTimer();
 			_updateDateDisplayTimer.Interval = TimeSpan.FromSeconds(1);
@@ -355,30 +353,6 @@ namespace Files.App.Views
 			_updateDateDisplayTimer.Start();
 		}
 
-		// x:Load destroys/recreates SuggestionsPaneHost on every close/open, so this
-		// fires each time the panel opens — the IsAuto check makes the ~40% default
-		// a one-time-per-session thing; after that, whatever the user last resized
-		// it to (via SuggestionsPaneSizer) sticks for the rest of the session.
-		private void SuggestionsPane_Loaded(object sender, RoutedEventArgs e)
-		{
-			if (SuggestionsPaneColumnDefinition.Width.IsAuto)
-				SuggestionsPaneColumnDefinition.Width = new GridLength(ActualWidth * 0.4);
-		}
-
-		// Dedicated (not shared with PaneSplitter_ManipulationStarted/Completed,
-		// which hardcode InfoPane's Position/ActualWidth — reusing those here would
-		// NullReferenceException whenever Preview Pane is closed while this splitter
-		// is dragged). Suggestions is always right-docked, so no Position switch.
-		private void SuggestionsPaneSplitter_ManipulationStarted(object sender, ManipulationStartedRoutedEventArgs e)
-		{
-			this.ChangeCursor(InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast));
-		}
-
-		private void SuggestionsPaneSplitter_ManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
-		{
-			this.ChangeCursor(InputSystemCursor.Create(InputSystemCursorShape.Arrow));
-		}
-
 		private void PreviewPane_Unloaded(object sender, RoutedEventArgs e)
 		{
 			_updateDateDisplayTimer.Stop();
@@ -526,17 +500,6 @@ namespace Files.App.Views
 			}
 			else if (e.PropertyName == nameof(ViewModel.SelectedTabItem))
 				HandleSidebarTabChange();
-		}
-
-		// x:Load="False" only unloads SuggestionsPaneHost's content — the Auto
-		// ColumnDefinition doesn't reset itself, because SuggestionsPane_Loaded
-		// already overwrote it with a fixed pixel GridLength. Without this, closing
-		// the panel leaves a blank reserved-width gap and the main content column
-		// never reclaims the space.
-		private void SuggestionsViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
-		{
-			if (e.PropertyName == nameof(SuggestionsViewModel.IsPanelOpen) && !SuggestionsViewModel.IsPanelOpen)
-				SuggestionsPaneColumnDefinition.Width = GridLength.Auto;
 		}
 
 		private void HandleSidebarTabChange()

@@ -6418,6 +6418,222 @@
   <data name="MediaMindInbox_GroupText" xml:space="preserve">
     <value>Waiting for a folder: {0} group pictures in {1}</value>
   </data>
+  <data name="MediaMindSugg_PictureUnknown" xml:space="preserve">
+    <value>Picture not found</value>
+  </data>
+  <data name="MediaMindSugg_CopyDetail" xml:space="preserve">
+    <value>{0} copies of pictures already in {1}</value>
+  </data>
+  <data name="MediaMindSugg_DuplicateDetail" xml:space="preserve">
+    <value>{0} pictures look like ones already in {1}</value>
+  </data>
+  <data name="MediaMindSugg_QuestionDetail" xml:space="preserve">
+    <value>{0} pictures to check, in {1}</value>
+  </data>
+  <data name="MediaMindSugg_UnknownDetail" xml:space="preserve">
+    <value>Seen in {0} pictures</value>
+  </data>
+  <data name="MediaMindSugg_FiledDetail" xml:space="preserve">
+    <value>{0} pictures, {1}</value>
+  </data>
+  <data name="MediaMindSugg_GroupDetail" xml:space="preserve">
+    <value>{0} group pictures wait for a folder</value>
+  </data>
+  <data name="MediaMindSugg_HomeDetail" xml:space="preserve">
+    <value>{0} pictures arrived, no folder yet</value>
+  </data>
+  <data name="MediaMindSugg_CheckDetail" xml:space="preserve">
+    <value>{0} pictures may not belong in their folder</value>
+  </data>
+  <data name="MediaMindSugg_Unreachable" xml:space="preserve">
+    <value>{0} folders couldn't be read now (a locked vault or a drive that's away)</value>
+  </data>
+  <data name="MediaMindSugg_QuestionTitle" xml:space="preserve">
+    <value>Is this {0}?</value>
+  </data>
+  <data name="MediaMindSugg_UnknownTitle" xml:space="preserve">
+    <value>Someone new</value>
+  </data>
+  <data name="MediaMindSugg_FiledTitleOne" xml:space="preserve">
+    <value>Filed for {0}</value>
+  </data>
+  <data name="MediaMindSugg_FiledTitleMany" xml:space="preserve">
+    <value>Filed to {0}</value>
+  </data>
+  <data name="MediaMindSugg_Removing" xml:space="preserve">
+    <value>Removing {0} copies…</value>
+  </data>
+  <data name="MediaMindSugg_Removed" xml:space="preserve">
+    <value>Removed {0} copies</value>
+  </data>
+  <data name="MediaMindSugg_OtherRemoved" xml:space="preserve">
+    <value>Removed the one already there. The new one stays.</value>
+  </data>
+  <data name="MediaMindSugg_Kept" xml:space="preserve">
+    <value>Kept {0} pictures</value>
+  </data>
+  <data name="MediaMindSugg_AnsweredElse" xml:space="preserve">
+    <value>Named {0} pictures {1}</value>
+  </data>
+  <data name="MediaMindSugg_AnsweredYes" xml:space="preserve">
+    <value>{0} pictures are {1}</value>
+  </data>
+  <data name="MediaMindSugg_AnsweredNo" xml:space="preserve">
+    <value>{0} pictures aren't {1}</value>
+  </data>
+  <data name="MediaMindSugg_Dropped" xml:space="preserve">
+    <value>Left {0} pictures out of this group</value>
+  </data>
+  <data name="MediaMindSugg_PutBack" xml:space="preserve">
+    <value>Moved {0} pictures back where they arrived</value>
+  </data>
+  <data name="MediaMindSugg_MovedOut" xml:space="preserve">
+    <value>{0} pictures move out at the next sort</value>
+  </data>
+  <data name="MediaMindSugg_AllSuggestions" xml:space="preserve">
+    <value>All suggestions</value>
+  </data>
+  <data name="MediaMindSugg_SelectAll" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="MediaMindSugg_ClearSelection" xml:space="preserve">
+    <value>Clear selection</value>
+  </data>
+  <data name="MediaMindSugg_Pictures" xml:space="preserve">
+    <value>Pictures</value>
+  </data>
+  <data name="MediaMindSugg_New" xml:space="preserve">
+    <value>New</value>
+  </data>
+  <data name="MediaMindSugg_There" xml:space="preserve">
+    <value>Already there</value>
+  </data>
+  <data name="MediaMindSugg_View" xml:space="preserve">
+    <value>View full size</value>
+  </data>
+  <data name="MediaMindSugg_Unreadable" xml:space="preserve">
+    <value>Can't be read now</value>
+  </data>
+  <data name="MediaMindSugg_OpenThereFolder" xml:space="preserve">
+    <value>Open the folder they're already in</value>
+  </data>
+  <data name="MediaMindSugg_SomeoneElse" xml:space="preserve">
+    <value>Someone else…</value>
+  </data>
+  <data name="MediaMindSugg_NamePlaceholder" xml:space="preserve">
+    <value>Who is this? Type or pick a name</value>
+  </data>
+  <data name="MediaMindSugg_LooksRight" xml:space="preserve">
+    <value>Looks right, done</value>
+  </data>
+  <data name="MediaMindSugg_GridHint" xml:space="preserve">
+    <value>Click pictures to pick some, and the answers apply only to those. Double-click a picture, or its corner button, to see it full size.</value>
+  </data>
+  <data name="MediaMindSugg_ShowInFolder" xml:space="preserve">
+    <value>Show in folder</value>
+  </data>
+  <data name="MediaMindSugg_AlreadyThere" xml:space="preserve">
+    <value>Already there</value>
+  </data>
+  <data name="MediaMindSugg_RemoveNewOne" xml:space="preserve">
+    <value>Remove the new copy</value>
+  </data>
+  <data name="MediaMindSugg_RemoveThereOne" xml:space="preserve">
+    <value>Remove the one already there</value>
+  </data>
+  <data name="MediaMindSugg_RemoveThisOne" xml:space="preserve">
+    <value>Remove this one</value>
+  </data>
+  <data name="MediaMindSugg_NotThisOneSingle" xml:space="preserve">
+    <value>Not this person</value>
+  </data>
+  <data name="MediaMindSugg_ViewerKeys" xml:space="preserve">
+    <value>Left and Right go through the pictures, F is full screen, Esc goes back. Delete removes a copy (it asks first). Y and N answer yes or no.</value>
+  </data>
+  <data name="MediaMindSugg_CopyQuestion" xml:space="preserve">
+    <value>Already in {0}</value>
+  </data>
+  <data name="MediaMindSugg_DuplicateQuestion" xml:space="preserve">
+    <value>These look like pictures already there</value>
+  </data>
+  <data name="MediaMindSugg_UnknownQuestion" xml:space="preserve">
+    <value>Who is this?</value>
+  </data>
+  <data name="MediaMindSugg_GroupQuestion" xml:space="preserve">
+    <value>Group pictures wait for a folder</value>
+  </data>
+  <data name="MediaMindSugg_CheckQuestion" xml:space="preserve">
+    <value>Do these belong with {0}?</value>
+  </data>
+  <data name="MediaMindSugg_ScopeAll" xml:space="preserve">
+    <value>For all {0} pictures</value>
+  </data>
+  <data name="MediaMindSugg_ScopePicked" xml:space="preserve">
+    <value>For the {0} picked, of {1}</value>
+  </data>
+  <data name="MediaMindSugg_RemoveNewAll" xml:space="preserve">
+    <value>Remove the new copies ({0})</value>
+  </data>
+  <data name="MediaMindSugg_RemoveNewPicked" xml:space="preserve">
+    <value>Remove the picked copies ({0})</value>
+  </data>
+  <data name="MediaMindSugg_KeepBoth" xml:space="preserve">
+    <value>Keep both ({0})</value>
+  </data>
+  <data name="MediaMindSugg_NotDuplicates" xml:space="preserve">
+    <value>Not duplicates ({0})</value>
+  </data>
+  <data name="MediaMindSugg_YesAll" xml:space="preserve">
+    <value>Yes, {1} ({0})</value>
+  </data>
+  <data name="MediaMindSugg_NoAll" xml:space="preserve">
+    <value>No, not {1} ({0})</value>
+  </data>
+  <data name="MediaMindSugg_NotThisOne" xml:space="preserve">
+    <value>Not this person ({0} picked)</value>
+  </data>
+  <data name="MediaMindSugg_PutBackButton" xml:space="preserve">
+    <value>Move back where they arrived ({0})</value>
+  </data>
+  <data name="MediaMindSugg_MoveOutN" xml:space="preserve">
+    <value>Move out ({0})</value>
+  </data>
+  <data name="MediaMindSugg_KeepHereN" xml:space="preserve">
+    <value>Keep here ({0})</value>
+  </data>
+  <data name="MediaMindSugg_YesOne" xml:space="preserve">
+    <value>Yes, this is {0}</value>
+  </data>
+  <data name="MediaMindSugg_NoOne" xml:space="preserve">
+    <value>No, not {0}</value>
+  </data>
+  <data name="MediaMindSugg_NotPerson" xml:space="preserve">
+    <value>Not {0}, move it back</value>
+  </data>
+  <data name="MediaMindSugg_PutBackOne" xml:space="preserve">
+    <value>Move it back where it arrived</value>
+  </data>
+  <data name="MediaMindSugg_Position" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="MediaMindSugg_ThisOne" xml:space="preserve">
+    <value>This one</value>
+  </data>
+  <data name="MediaMindSugg_JustArrived" xml:space="preserve">
+    <value>Just arrived</value>
+  </data>
+  <data name="MediaMindSugg_Facts" xml:space="preserve">
+    <value>{0}, changed {1}</value>
+  </data>
+  <data name="MediaMindSugg_PairFacts" xml:space="preserve">
+    <value>Just arrived: {0}</value>
+  </data>
+  <data name="MediaMindSugg_ThereFacts" xml:space="preserve">
+    <value>Already there: {0}</value>
+  </data>
+  <data name="MediaMindSugg_CantShow" xml:space="preserve">
+    <value>This picture can't be shown now. Its folder may be locked or away.</value>
+  </data>
   <data name="MediaMindInbox_EmptyNone" xml:space="preserve">
     <value>No folders are watched yet.</value>
   </data>
