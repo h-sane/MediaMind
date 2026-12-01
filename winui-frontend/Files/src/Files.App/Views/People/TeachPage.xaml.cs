@@ -133,6 +133,9 @@ namespace Files.App.Views.People
 		private async void RemoveExamplesButton_Click(object sender, RoutedEventArgs e)
 			=> await ViewModel.RemoveSelectedExamplesAsync();
 
+		private async void IgnoreFacesButton_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.IgnoreSelectedAsync();
+
 		private void ClearSelectionButton_Click(object sender, RoutedEventArgs e)
 			=> FaceGrid.SelectedItems.Clear();
 

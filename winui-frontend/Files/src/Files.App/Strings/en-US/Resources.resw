@@ -5212,7 +5212,7 @@
     <comment>Header of the folder-view pane listing files the scan could not process; {0} is the count.</comment>
   </data>
   <data name="MediaMind_UnprocessedHint" xml:space="preserve">
-    <value>These files could not be read or decoded. Open one to see who is in it, then tag it to a person.</value>
+    <value>MediaMind couldn't look for faces in these files. Each shows a still from it; double-click to play it. Tick several to tag them together.</value>
     <comment>Explanation under the Not scanned pane header.</comment>
   </data>
   <data name="MediaMind_ViewerCantPlay" xml:space="preserve">
@@ -7113,5 +7113,32 @@
   </data>
   <data name="MediaMind_InboxRemoveCopies" xml:space="preserve">
     <value>Recycle {0} copies</value>
+  </data>
+  <data name="MediaMind_TeachIgnore" xml:space="preserve">
+    <value>Ignore</value>
+  </data>
+  <data name="MediaMind_TeachIgnoreTip" xml:space="preserve">
+    <value>Never ask about these faces again, also after a rescan: strangers, people in the background, posters. The files stay as they are and nobody else is affected.</value>
+  </data>
+  <data name="MediaMind_TeachIgnoredTitle" xml:space="preserve">
+    <value>Ignored {0} faces</value>
+  </data>
+  <data name="MediaMind_TeachIgnoredMessage" xml:space="preserve">
+    <value>They won't be asked about again.</value>
+  </data>
+  <data name="MediaMind_ActivityIgnoringFaces" xml:space="preserve">
+    <value>Ignoring faces</value>
+  </data>
+  <data name="MediaMind_UnprocessedSelectAll" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="MediaMind_UnprocessedTagSelected" xml:space="preserve">
+    <value>Tag {0} selected…</value>
+  </data>
+  <data name="MediaMind_UnprocessedTagManyTitle" xml:space="preserve">
+    <value>Who is in these {0} files?</value>
+  </data>
+  <data name="MediaMind_UnprocessedTagFailed" xml:space="preserve">
+    <value>Couldn't tag them: {0}</value>
   </data>
 </root>

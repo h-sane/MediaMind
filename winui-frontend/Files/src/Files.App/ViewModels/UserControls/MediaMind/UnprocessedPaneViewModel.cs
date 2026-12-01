@@ -107,7 +107,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 					LibraryId = library.Id;
 					Items.Clear();
 					foreach (var file in files)
-						Items.Add(new UnprocessedItemViewModel(file, file.PersonIds.Select(id => personNames.GetValueOrDefault(id)).Where(n => n is not null).Select(n => n!).ToList()));
+						Items.Add(new UnprocessedItemViewModel(library.Id, file, file.PersonIds.Select(id => personNames.GetValueOrDefault(id)).Where(n => n is not null).Select(n => n!).ToList()));
 
 					RaiseCounts();
 				});
@@ -161,8 +161,30 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			return rel.Length == 0 ? null : rel.Replace('\\', '/');
 		}
 
-		public async Task<bool> TagAsync(UnprocessedItemViewModel item, long personId)
-			=> await RunAsync(api => api.Unprocessed.TagAsync(LibraryId!, item.File.Path, personId));
+		private int selectedCount;
+		public int SelectedCount
+		{
+			get => selectedCount;
+			set
+			{
+				if (SetProperty(ref selectedCount, value))
+				{
+					OnPropertyChanged(nameof(TagSelectedText));
+					OnPropertyChanged(nameof(TagSelectedVisibility));
+				}
+			}
+		}
+
+		public string TagSelectedText => Utils.MediaMind.Counts.Format("MediaMind_UnprocessedTagSelected".GetLocalizedResource(), SelectedCount);
+
+		public Visibility TagSelectedVisibility => SelectedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		public async Task<bool> TagAsync(IReadOnlyList<UnprocessedItemViewModel> items, long personId)
+			=> await RunAsync(async api =>
+			{
+				foreach (var item in items)
+					await api.Unprocessed.TagAsync(LibraryId!, item.File.Path, personId);
+			});
 
 		public async Task<bool> UntagAsync(UnprocessedItemViewModel item)
 			=> await RunAsync(async api =>
@@ -179,15 +201,31 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				if (LibraryId is null || !await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api is not { } api)
 					return false;
 
+				ErrorText = string.Empty;
 				await action(api);
 				await ShowForAsync(currentDirectory);
 				return true;
 			}
-			catch (Exception)
+			catch (Exception ex)
 			{
+				ErrorText = Utils.MediaMind.Counts.Format("MediaMind_UnprocessedTagFailed".GetLocalizedResource(), ex.Message);
+				await ShowForAsync(currentDirectory);
 				return false;
 			}
 		}
+
+		private string errorText = string.Empty;
+		public string ErrorText
+		{
+			get => errorText;
+			private set
+			{
+				if (SetProperty(ref errorText, value))
+					OnPropertyChanged(nameof(ErrorVisibility));
+			}
+		}
+
+		public Visibility ErrorVisibility => ErrorText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		// The people of the library, for the tag chooser.
 		public async Task<List<PersonChoiceViewModel>> LoadPersonChoicesAsync()
@@ -206,12 +244,55 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		}
 	}
 
-	// One not-scanned file.
-	public sealed class UnprocessedItemViewModel(UnprocessedFile file, IReadOnlyList<string> taggedNames)
+	// One not-scanned file, with a still from it so the user sees who is in it without opening it.
+	public sealed partial class UnprocessedItemViewModel(string libraryId, UnprocessedFile file, IReadOnlyList<string> taggedNames) : ObservableObject
 	{
+		private static readonly SemaphoreSlim thumbnailGate = new(3);
+
+		private bool thumbnailRequested;
+		private BitmapImage? thumbnail;
+
+		// Asked for when the row is first shown; the glyph stays when the engine can't make one.
+		public BitmapImage? Thumbnail
+		{
+			get
+			{
+				if (!thumbnailRequested)
+				{
+					thumbnailRequested = true;
+					_ = LoadThumbnailAsync();
+				}
+
+				return thumbnail;
+			}
+			private set => SetProperty(ref thumbnail, value);
+		}
+
+		private async Task LoadThumbnailAsync()
+		{
+			await thumbnailGate.WaitAsync();
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (engine.Api is not { } api)
+					return;
+				if (await (await api.Teach.FileThumbnailAsync(libraryId, File.Path, 192)).ToBitmapAsync() is { } bitmap)
+					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() => Thumbnail = bitmap);
+			}
+			catch (Exception)
+			{
+			}
+			finally
+			{
+				thumbnailGate.Release();
+			}
+		}
+
 		public UnprocessedFile File { get; } = file;
 
 		public string Name => System.IO.Path.GetFileName(File.Path);
+
+		public override string ToString() => Name;
 
 		public string AbsPath => File.AbsPath;
 
@@ -272,6 +353,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		public string Text => Person.Name ?? Person.AutoLabel;
 
 		public string CountText => Person.MediaCount.ToString();
+
+		// The row's accessible name (screen readers read the item, not its template).
+		public override string ToString() => Text;
 
 		public BitmapImage? Thumbnail
 		{

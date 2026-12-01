@@ -1956,6 +1956,18 @@
 					</StackPanel>
 				</Button>
 				<Button
+					x:Name="IgnoreFacesButton"
+					AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachIgnore}"
+					Click="IgnoreFacesButton_Click"
+					IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
+					ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_TeachIgnoreTip}"
+					Visibility="{x:Bind ViewModel.IgnoreVisibility, Mode=OneWay}">
+					<StackPanel Orientation="Horizontal" Spacing="8">
+						<FontIcon FontSize="14" Glyph="&#xED1A;" />
+						<TextBlock Text="{helpers:ResourceString Name=MediaMind_TeachIgnore}" />
+					</StackPanel>
+				</Button>
+				<Button
 					x:Name="RemoveExamplesButton"
 					Click="RemoveExamplesButton_Click"
 					Content="{helpers:ResourceString Name=MediaMind_TeachRemoveExamples}"

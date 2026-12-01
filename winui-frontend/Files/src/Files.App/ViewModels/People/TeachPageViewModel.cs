@@ -220,6 +220,8 @@ namespace Files.App.ViewModels.People
 		private bool anySelectedIsExample;
 		public Visibility RemoveExamplesVisibility => anySelectedIsExample ? Visibility.Visible : Visibility.Collapsed;
 
+		public Visibility IgnoreVisibility => anySelectedIsExample ? Visibility.Collapsed : Visibility.Visible;
+
 		private List<TeachFaceTileViewModel> selected = [];
 
 		// The one message area (InfoBar): result of the last action, success or failure.
@@ -764,6 +766,7 @@ namespace Files.App.ViewModels.People
 			SelectedCount = selected.Count;
 			anySelectedIsExample = selected.Any(s => s.IsExample);
 			OnPropertyChanged(nameof(RemoveExamplesVisibility));
+			OnPropertyChanged(nameof(IgnoreVisibility));
 		}
 
 		public async Task<bool> NameSelectedAsync(string name)
@@ -791,6 +794,21 @@ namespace Files.App.ViewModels.People
 				await api.Teach.RemoveExamplesAsync(LibraryId, faces.Select(f => f.Face.FaceId).ToList());
 				ShowStatus(InfoBarSeverity.Informational,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachRemovedTitle.GetLocalizedResource(), faces.Count), string.Empty);
+			});
+
+		// Faces nobody should be asked about (strangers, posters): they leave the page and stay out
+		// after rescans. The file is untouched. Examples are removed first, so none points at nothing.
+		public Task IgnoreSelectedAsync()
+			=> RunAsync(Strings.MediaMind_ActivityIgnoringFaces.GetLocalizedResource(), async api =>
+			{
+				var faces = selected.Where(f => !f.IsExample).ToList();
+				var ignored = new HashSet<long>();
+				foreach (var face in faces.Where(f => !ignored.Contains(f.Face.FaceId)))
+					foreach (var id in (await api.Persons.RejectFaceAsync(LibraryId, face.Face.FaceId)).FaceIds)
+						ignored.Add(id);
+				ShowStatus(InfoBarSeverity.Success,
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachIgnoredTitle.GetLocalizedResource(), faces.Count),
+					Strings.MediaMind_TeachIgnoredMessage.GetLocalizedResource());
 			});
 
 		public Task SortAsync()
@@ -1061,6 +1079,9 @@ namespace Files.App.ViewModels.People
 		public double NameOpacity => Face.PersonName is null ? 0.6 : 1.0;
 
 		public string ToolTip => $"{Face.Path}";
+
+		// The tile's accessible name (screen readers read the item, not its template).
+		public override string ToString() => $"{NameText}, {FileName}";
 
 		private BitmapImage? thumbnail;
 		public BitmapImage? Thumbnail

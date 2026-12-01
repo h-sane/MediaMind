@@ -46,14 +46,31 @@ namespace Files.App.UserControls.MediaMind
 
 		private async void Tag_Click(object sender, RoutedEventArgs e)
 		{
-			if (ItemOf(sender) is not { } item)
+			if (ItemOf(sender) is { } item)
+				await TagAsync([item]);
+		}
+
+		private async void TagSelected_Click(object sender, RoutedEventArgs e)
+			=> await TagAsync(FileList.SelectedItems.OfType<UnprocessedItemViewModel>().ToList());
+
+		private void SelectAll_Click(object sender, RoutedEventArgs e)
+			=> FileList.SelectAll();
+
+		private void FileList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+			=> ViewModel.SelectedCount = FileList.SelectedItems.Count;
+
+		private async Task TagAsync(IReadOnlyList<UnprocessedItemViewModel> items)
+		{
+			if (items.Count == 0)
 				return;
 
 			var chooser = new PersonChooser();
 			var dialog = new ContentDialog
 			{
 				XamlRoot = XamlRoot,
-				Title = "MediaMind_UnprocessedTagTitle".GetLocalizedResource(),
+				Title = items.Count == 1
+					? "MediaMind_UnprocessedTagTitle".GetLocalizedResource()
+					: Utils.MediaMind.Counts.Format("MediaMind_UnprocessedTagManyTitle".GetLocalizedResource(), items.Count),
 				Content = chooser,
 				PrimaryButtonText = "Confirm".GetLocalizedResource(),
 				CloseButtonText = "Cancel".GetLocalizedResource(),
@@ -64,7 +81,7 @@ namespace Files.App.UserControls.MediaMind
 			chooser.SetPeople(await ViewModel.LoadPersonChoicesAsync());
 
 			if (await dialog.ShowAsync() == ContentDialogResult.Primary && chooser.Selected is { } chosen)
-				await ViewModel.TagAsync(item, chosen.Person.Id);
+				await ViewModel.TagAsync(items, chosen.Person.Id);
 		}
 
 		private async void Untag_Click(object sender, RoutedEventArgs e)

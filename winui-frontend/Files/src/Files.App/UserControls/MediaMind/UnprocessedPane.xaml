@@ -47,16 +47,47 @@
 			Padding="16,0,16,12"
 			Spacing="8"
 			Visibility="{x:Bind ViewModel.BodyVisibility, Mode=OneWay}">
+			<Grid ColumnSpacing="12">
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="*" />
+					<ColumnDefinition Width="Auto" />
+				</Grid.ColumnDefinitions>
+				<TextBlock
+					VerticalAlignment="Center"
+					Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					Text="{helpers:ResourceString Name=MediaMind_UnprocessedHint}"
+					TextWrapping="Wrap" />
+				<StackPanel
+					Grid.Column="1"
+					Orientation="Horizontal"
+					Spacing="8">
+					<Button
+						x:Name="SelectAllButton"
+						Click="SelectAll_Click"
+						Content="{helpers:ResourceString Name=MediaMind_UnprocessedSelectAll}" />
+					<Button
+						x:Name="TagSelectedButton"
+						Click="TagSelected_Click"
+						Content="{x:Bind ViewModel.TagSelectedText, Mode=OneWay}"
+						Style="{StaticResource AccentButtonStyle}"
+						Visibility="{x:Bind ViewModel.TagSelectedVisibility, Mode=OneWay}" />
+				</StackPanel>
+			</Grid>
+
 			<TextBlock
-				Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+				Foreground="{ThemeResource SystemFillColorCriticalBrush}"
 				Style="{StaticResource CaptionTextBlockStyle}"
-				Text="{helpers:ResourceString Name=MediaMind_UnprocessedHint}"
-				TextWrapping="Wrap" />
+				Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
+				TextWrapping="Wrap"
+				Visibility="{x:Bind ViewModel.ErrorVisibility, Mode=OneWay}" />
 
 			<ListView
-				MaxHeight="232"
+				x:Name="FileList"
+				MaxHeight="300"
 				ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
-				SelectionMode="None">
+				SelectionChanged="FileList_SelectionChanged"
+				SelectionMode="Multiple">
 				<ListView.ItemContainerStyle>
 					<Style
 						BasedOn="{StaticResource DefaultListViewItemStyle}"
@@ -79,15 +110,18 @@
 								<ColumnDefinition Width="Auto" />
 							</Grid.ColumnDefinitions>
 
-							<Border
-								Width="36"
-								Height="36"
+							<Grid
+								Width="96"
+								Height="60"
 								Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
 								CornerRadius="{StaticResource ControlCornerRadius}">
 								<FontIcon
 									FontSize="16"
 									Glyph="{x:Bind Glyph}" />
-							</Border>
+								<Image
+									Source="{x:Bind Thumbnail, Mode=OneWay}"
+									Stretch="UniformToFill" />
+							</Grid>
 
 							<StackPanel
 								Grid.Column="1"

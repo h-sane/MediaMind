@@ -95,8 +95,10 @@ A scan only reads your files. You can **stop** it from the strip; nothing on
 your drive changes, and the people and duplicates you already had stay as
 they were.
 
-Files that could not be read are listed afterwards under **Not scanned**.
-Open one to see who is in it, then tag it to a person by hand.
+Files that could not be read are listed afterwards under **Not scanned**, at
+the bottom of the folder view, each with a still from it where one can be made.
+Double-click a row (or **Open**) to play it. To tag several at once, tick them
+(or **Select all**), choose **Tag N selected…** and pick the person.
 
 ---
 
@@ -126,6 +128,11 @@ Things to know:
 - **Two faces in one picture are two people.** If two faces in the same
   picture both look like the same person, only the closer match is sorted to
   them; the other waits in Needs your check.
+- **Ignore faces you don't care about.** Select strangers, people in the
+  background or faces on a poster and choose **Ignore** in the bar at the
+  bottom. They leave the page and are not asked about again, also after a
+  rescan; the files stay as they are. (A named example is removed with
+  **Remove examples** first.)
 - **View full size.** Open any face to see the whole picture or video.
   Left and Right move between faces, the number keys 1 to 9 name the face,
   double-click or Ctrl+scroll zooms, 0 fits the picture again, Esc goes back.
