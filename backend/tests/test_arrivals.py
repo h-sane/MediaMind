@@ -168,7 +168,8 @@ def test_batch_reads_examples_from_the_cache_not_from_offline_libraries(tmp_path
         monkeypatch.setattr(teach, "pool_foreign_examples", lambda *a, **k: pytest.fail("opened other libraries"))
         started = time.monotonic()
         arrivals.run_batch(client.app.state.registry, d_id, [str(downloads / "a.png")], P)
-        assert time.monotonic() - started < 2 and probed == []
+        # The offline vault is never touched. The app's own threads may probe Downloads meanwhile.
+        assert time.monotonic() - started < 2 and not [p for p in probed if "VAULT" in str(p)]
         conn = open_library_db(downloads)
         assert conn.execute("SELECT p.name FROM faces f JOIN persons p ON p.id = f.person_id WHERE f.id = ?",
                             (face,)).fetchone()["name"] == "Willow"
