@@ -4,8 +4,8 @@
 
 The inbox (GET /v1/inbox, which the "Copy found" window still reads) with every picture's path,
 plus each folder's duplicate flags and its "is this X?" questions about pictures the watcher
-picked up. Before, the app asked each registered folder two or three times in a row (5-30 s
-with 140 folders); here the folders are read in parallel by a pool that outlives the request.
+picked up. Before, the app asked each registered folder two or three times in a row (slow with
+many folders); here the folders are read in parallel by a pool that outlives the request.
 A folder still being read after WAIT_SECONDS (a vault over the network) is shown from its last
 read and counted as `still_reading`, so one slow folder never holds the page up; the app asks
 again a moment later. An offline folder is counted as `unreachable`, never failing the rest.

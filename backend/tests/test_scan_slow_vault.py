@@ -3,7 +3,7 @@ just its path as the reason).
 
 The watcher's 5-second reachability probe timed out while another scan was reading the vault,
 and that "unreachable" verdict was cached for a minute. The new folder's scan then listed
-3867 files, but opening its first index trusted the cached verdict and refused. A second
+every file, but opening its first index trusted the cached verdict and refused. A second
 listing of the same root timed out, and the scan would have reported "0 files" as a success.
 """
 

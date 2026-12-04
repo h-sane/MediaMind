@@ -26,13 +26,13 @@ MARGIN = 0.08
 TOP_K = 3
 
 # A guest (named only in other folders) is scored this much lower than a member of the folder
-# being sorted. Of 58 answered faces in ORBIT and COMET whose best guess was a guest, 2 were
-# right (2026-10-12); with the penalty, more faces were filed and none wrongly.
+# being sorted. When a guest was the best guess it was almost always wrong; with the penalty,
+# more faces were filed and none wrongly.
 GUEST_PENALTY = 0.10
 
 # Frames of one video that agree: VIDEO_VOTE_FRAMES or more frames whose best guess is the same
-# person at VIDEO_VOTE_SIM or more (with the margin) file those frames under them. On the
-# answered faces this filed ORBIT 233 -> 305 and COMET 158 -> 187 with no new mistakes.
+# person at VIDEO_VOTE_SIM or more (with the margin) file those frames under them. Replayed on
+# answered faces, this filed noticeably more with no new mistakes.
 VIDEO_VOTE_FRAMES = 2
 VIDEO_VOTE_SIM = 0.36
 

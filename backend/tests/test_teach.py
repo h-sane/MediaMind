@@ -211,8 +211,8 @@ def _person_of(conn, face):
 
 
 def test_members_of_this_folder_come_before_guests(tmp_path):
-    """In a group's folder a guest from another folder was the best guess for 33 answered faces,
-    and right once. A member scoring a little lower wins; the guest needs a clearly better match."""
+    """In a group's folder a guest from another folder as the best guess was almost
+    always wrong. A member scoring a little lower wins; the guest needs a clearly better match."""
     rng = np.random.default_rng(5)
     maple, kestrel = _unit(rng.normal(size=256)), _unit(rng.normal(size=256))
     (tmp_path / "orbit").mkdir(); (tmp_path / "prism").mkdir()

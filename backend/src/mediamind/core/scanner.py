@@ -191,7 +191,7 @@ def scan_folder(
     # Size/mtime that arrived with the directory listing itself (on Windows a
     # DirEntry already carries them, no extra request). Only files missing here
     # fall back to the guarded per-file stat below — on a network/WebDAV mount
-    # that per-file request cost ~1.3 s each (23 min for 1063 files).
+    # that per-file request cost over a second each.
     listed: dict[Path, tuple[int, float]] = {}
     found = 0
     limiter = threading.Semaphore(MAX_LEAKED_STALL_THREADS)

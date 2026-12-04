@@ -1,7 +1,7 @@
 """Global cache of named examples (docs/WATCHDOG_PLAN.md D5).
 
 `teach.apply_in_registry` reads every library's database to gather the faces the user named,
-which on a big setup (127 libraries, offline vault folders) made each watched-folder batch slow.
+which on a big setup (many libraries, offline vault folders) made each watched-folder batch slow.
 This keeps those examples (name, embedding, library) in global_people.sqlite3 instead, so an
 arrival batch reads one table.
 

@@ -99,8 +99,8 @@ watched, say so ("x, y, z already being watched, add the others too").
 **D3. A global fingerprint index.** The maintainer asked (2026-10-04) whether comparing each new file
 with every other file is too expensive. It is not, with this index: an exact copy is one
 indexed lookup by content hash (microseconds, whatever the library size); a look-alike compares
-the new pictures' 64-bit perceptual hashes with all stored ones at once in numpy (0.8 s per
-20,000 pictures measured in s102, so about 4 s per batch at 100,000), once per batch, not per
+the new pictures' 64-bit perceptual hashes with all stored ones at once in numpy (a few seconds
+per batch even for a very large collection), once per batch, not per
 file; faces are compared with the named examples (thousands), not with every face. The cost
 that does matter is reading the new file once to hash it, which happens anyway.
  A new table in `global_people.sqlite3`:
@@ -108,7 +108,7 @@ that does matter is reading the new file once to hash it, which happens anyway.
 file is hashed (`ingest.store_file_cache` is the single write point). An arrival whose content
 hash is already there is an **exact copy**; a picture whose perceptual hash is within the
 look-alike distance of one is a **look-alike** (numpy over the stored hashes: 20k pictures took
-0.8 s in the s102 benchmark). A copy is never filed a second time and never deleted
+about a second in the benchmark). A copy is never filed a second time and never deleted
 automatically; Suggestions offers "Remove this copy" (Recycle Bin, asks first) or "Keep both".
 This index also makes the Duplicates page able to check a new subfolder against its library
 without re-reading the library (replacing today's "check the whole folder" notice).

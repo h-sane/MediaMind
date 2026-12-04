@@ -268,7 +268,7 @@ def test_discovery_handler_skips_paths_under_registered_library(tmp_path: Path) 
 
 def test_a_root_busy_at_first_is_watched_natively_once_it_answers_never_re_walked(tmp_path: Path, monkeypatch) -> None:
     """2026-09-28: a vault folder whose first probe timed out (the vault was busy with
-    another scan) fell back to polling for the whole session: its 3867 files were re-listed
+    another scan) fell back to polling for the whole session: all its files were re-listed
     every 8 seconds over the vault, and folder views elsewhere on it froze."""
     from mediamind.core import reachability
 

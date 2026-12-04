@@ -134,8 +134,8 @@ def test_stalled_directory_listing_is_skipped_not_hung(media_library: Path, monk
 
 
 def test_size_and_mtime_come_from_the_directory_listing_not_a_request_per_file(media_library: Path, monkeypatch):
-    """On a network/WebDAV mount the per-file stat cost ~1.3 s each (23 min for
-    1063 files) although the listing already carries size and mtime."""
+    """On a network/WebDAV mount the per-file stat costs over a second each,
+    although the listing already carries size and mtime."""
     import os
 
     real_stat = os.stat

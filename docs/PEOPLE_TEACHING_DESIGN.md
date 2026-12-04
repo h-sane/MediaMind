@@ -4,13 +4,13 @@ Status: proposal, agreed direction pending the maintainer's review. Nothing here
 
 ## 1. Why the bands scan came out wrong (measured, not guessed)
 
-Read-only analysis of the finished bands library (`insightface-buffalo-l`, 2704 faces, 1022 files):
+Read-only analysis of a finished library of look-alike people (`insightface-buffalo-l`):
 
-- The biggest "person" holds **1988 faces from 900 files**. Inside it, the **median pairwise similarity is 0.25** (10th pct 0.10, 90th 0.47). With buffalo_l, 0.25 is the level of *different* people, not the same person. The 900-file person is several members glued together.
-- Cause: `core/faces/clustering.py` runs **DBSCAN, eps 0.42, min_samples 2**. DBSCAN links A to B to C to D: a chain of faces that are each close to the next joins people who look nothing alike end to end. Same-group idols (similar styling, makeup, lighting) give it many bridges. The rest of the 96 "people" are fragments and bystanders.
-- A better unsupervised algorithm helps a little but does not solve it. Average-linkage clustering at several thresholds still gives two giant groups (430 to 834 faces) plus hundreds of small ones. These faces are simply close together for this model (the catalog itself notes every model here is weakest on East Asian faces).
+- The biggest "person" holds a large share of all faces. Inside it, the median pairwise similarity is at the level of *different* people. It is several people glued together.
+- Cause: `core/faces/clustering.py` runs **DBSCAN, eps 0.42, min_samples 2**. DBSCAN links A to B to C to D: a chain of faces that are each close to the next joins people who look nothing alike end to end. Similar styling, makeup and lighting give it many bridges. The rest of the "people" are fragments and bystanders.
+- A better unsupervised algorithm helps a little but does not solve it. Average-linkage clustering at several thresholds still gives a few giant groups plus many small ones. These faces are simply close together for this model (the catalog itself notes every model here is weakest on East Asian faces).
 
-**Conclusion:** The maintainer's instinct is right. A few labelled examples per person, then classifying against them, will beat any zero-shot clustering here. The expensive part (detecting and embedding faces, 75 min) is already cached in `faces.embedding`. Re-sorting with labels is pure numpy and takes seconds, so **no rescan is needed after teaching**.
+**Conclusion:** The maintainer's instinct is right. A few labelled examples per person, then classifying against them, will beat any zero-shot clustering here. The expensive part (detecting and embedding faces) is already cached in `faces.embedding`. Re-sorting with labels is pure numpy and takes seconds, so **no rescan is needed after teaching**.
 
 ## 2. Key design change: teach *after* the scan, not before
 
@@ -38,9 +38,9 @@ For every face that is not already user-assigned:
 
 The thresholds are calibration knobs. Set them from the bands library itself: hold out a few of each person's examples and measure. They are not fixed laws.
 
-- **Members before guests** (2026-10-12). A member is someone with 3 or more examples named in the folder being sorted. Everyone else is a guest, named only in other folders, and scores `GUEST_PENALTY` (0.10) lower. Of 58 answered faces in ORBIT and COMET whose best guess was a guest, 2 were right. A folder with no members of its own (a watched Downloads folder) sorts everyone alike.
+- **Members before guests** (2026-10-12). A member is someone with 3 or more examples named in the folder being sorted. Everyone else is a guest, named only in other folders, and scores `GUEST_PENALTY` (0.10) lower. A guest as the best guess was almost always wrong. A folder with no members of its own (a watched Downloads folder) sorts everyone alike.
 - **Frames of one video vote** (2026-10-12). Two or more frames whose best guess is the same person, each at 0.36 or more and clear of the runner-up by `MARGIN`, file the video under that person. A single frame or a photo at that score is still a question.
-- **Measured before choosing:** the sort was replayed on the faces the user had answered, with those faces held out of the examples. On ORBIT, auto-filed faces went from 160 (0.45 alone) to 305, with no wrong ones. On COMET they went from 122 to 187, with 1 wrong (the same one 0.42 alone gets wrong). Self-training was rejected: adding auto-filed faces as examples raised COMET's mistakes to 1.4%, and a wrong example spreads to later sorts.
+- **Measured before choosing:** the sort was replayed on the faces the user had answered, with those faces held out of the examples. Auto-filed faces went up sharply with almost no wrong ones. Self-training was rejected: adding auto-filed faces as examples raised the mistakes, and a wrong example spreads to later sorts.
 
 ### 3.3 Background people (the "filler faces" worry)
 Several signals, all cheap and already available (bbox size, detector confidence, file id):
