@@ -387,7 +387,7 @@ can't be read says so on its tile and appears once the folder is back.
 ### Inboxes: folders that pictures arrive in
 
 Some folders are where pictures **arrive**: Downloads, Telegram Desktop,
-Kotatogram Desktop, WhatsApp. Nobody belongs there; the pictures are on their way
+another Telegram app, WhatsApp. Nobody belongs there; the pictures are on their way
 to each person's own folder. Other folders are where people's pictures **live**
 (a folder per group or per person). Who's who works differently for the two.
 

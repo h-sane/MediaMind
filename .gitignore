@@ -51,9 +51,9 @@ logs/
 
 # Session handoffs (working notes for continuing across Claude Code sessions).
 # Not committed: these are internal continuity notes, not project
-# documentation. Sessions 01-08 predate this convention and remain committed
-# under docs/handoffs/ as historical record.
+# documentation.
 .claude/handoffs/
+docs/handoffs/
 
 # Local agent tooling: other assistants' rule pointers and the generated
 # code knowledge graph (rebuilt with `graphify update .`).

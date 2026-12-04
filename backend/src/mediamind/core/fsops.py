@@ -384,7 +384,7 @@ def copy_entries(sources: list[Path], dest: Path, dry_run: bool = False) -> Exec
 
 
 # ---------------------------------------------------------------------------
-# Create shortcut (Windows only — see docs/handoffs for the Linux/macOS note)
+# Create shortcut (Windows only — Linux and macOS are not covered)
 # ---------------------------------------------------------------------------
 
 def _ps_quote(value: str) -> str:

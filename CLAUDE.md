@@ -129,7 +129,6 @@ Four rules bind every UI change:
 | Inboxes | Folders pictures arrive in and get sorted out of (s123). `Library.role` "inbox" / "people" / None in `libraries.json`; `core/folder_role.py` guesses (arrival-place names before "people named here") and `is_inbox` (an explicit choice only) gives every `apply_teaching` caller one guest rule. `api/routes/folder_inbox.py`: role, ready list, move plan/move (this folder's index only, `placement.inbox_plan`), already-there copies to the Recycle Bin. Every move and undo fixes the index through `core/reindex.py`: a file landing in another library takes its names, Nos and found faces along (by content hash, people matched by name) and is indexed there at once, watched or not. CLI `mediamind folder role`, `mediamind faces move-out` (`cli_inbox.py`). App: `TeachPageViewModel.Inbox.cs`, `TeachPage.Inbox.cs`. |
 | It's someone else | Who else a face in Who's who could be (s124). `core/faces/pick.py`: `everyone` = every named person from `example_cache` plus `global_persons` (People-view names have no examples), grouped under the registered folder holding most of their examples (inboxes last), else a linked one; `closest` = `classify.person_scores` against every folder's cached examples, no guest penalty. `api/routes/teach_pick.py` (`/teach/names`, `/teach/closest`, which leaves out the asked person, earlier Nos and people already in the picture); CLI `mediamind faces names|closest` (`cli_pick.py`). App: `TeachReviewViewModel` (Closest row, keys 1-5), `TeachPageViewModel.PickGroups`, the `ReviewElseFlyout` search in `TeachPage`. |
 | `docs/WATCHDOG_PLAN.md` | Plan for watched folders (arrivals: copy check across folders, faces, filing, background start, notifications) and Suggestions (now a page, see the Suggestions row). Decisions D1-D14, phases W1-W9; W1-W8 built and live-tested (s107). D14: each watched folder is copies-only unless its faces switch (`Library.watch_faces`) is on. Engine side: `core/watcher_settle.py`, `core/arrivals.py`, `core/example_cache.py`, `core/unknown_faces.py`, `store/fingerprints.py`, `api/routes/inbox.py`. |
-| `docs/handoffs/` | Historical session handoffs (sessions 01-08, committed). |
 | `.claude/handoffs/` | Current session handoffs (session 09+, gitignored — internal continuity notes, not published). |
 
 **Dev environment:** a Python 3.10+ venv with InsightFace/ONNX/OpenCV
@@ -238,6 +237,21 @@ point MediaMind at irreplaceable personal media.
 7. **Undo-friendly.** Prefer reversible operations; keep enough information to
    undo the last organization action.
 
+## Nothing private goes to GitHub (non-negotiable)
+
+This repository is public. No real person's name, and no name of a folder, file,
+drive or account from the maintainer's computer, goes into anything pushed: code,
+tests, comments, docs, commit messages, branch and tag names, issues, release notes
+or release files. Use invented names in examples and fixtures, and never paste real
+paths, file names or log lines.
+
+`scripts/privacy_scan.py` checks this against the names in MediaMind's own app data
+plus the local list `.claude/privacy-terms.txt`. Its `pre-push` and `commit-msg`
+hooks must be installed (`python scripts/privacy_scan.py install`, once per clone)
+and are never bypassed. A hit is fixed by renaming; a term is allowed only when it
+is an ordinary word. Issue text, release notes and release files do not pass
+through git: scan them with the same script before publishing.
+
 ## Git workflow (mandatory, automatic — no confirmation needed)
 
 The maintainer does not manage git for this repo; Claude Code does, every session, without being asked.
@@ -297,7 +311,7 @@ The maintainer does not manage git for this repo; Claude Code does, every sessio
   `prototype/HANDOFF.md` §6). Safety invariants (routing, count checks, dry-run,
   copy-then-delete) are the highest-priority test targets.
 - **Docs:** product docs in `docs/`, session continuity notes in
-  `.claude/handoffs/` (gitignored) or `docs/handoffs/` (historical record),
+  `.claude/handoffs/` (gitignored; the early ones are in its `history/` folder),
   user-facing usage in `README.md` files.
 - **Dependency note:** insightface 1.0.1 + onnxruntime 1.27 work with
   NumPy 2.x (verified in the dev venv). The V0 handoff's `numpy<2` pin applied

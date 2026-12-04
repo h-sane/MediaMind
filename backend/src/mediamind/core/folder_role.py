@@ -16,13 +16,18 @@ INBOX, PEOPLE = "inbox", "people"
 ROLES = (INBOX, PEOPLE)
 
 # Folder names that only ever collect what other people send or the browser saves.
-ARRIVAL_NAMES = ("downloads", "telegram desktop", "kotatogram desktop", "whatsapp", "whatsapp images",
+ARRIVAL_NAMES = ("downloads", "whatsapp", "whatsapp images",
                  "whatsapp video", "telegram", "signal", "airdrop", "received files")
 
 
 def _downloads() -> str | None:
     home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
     return os.path.normcase(os.path.join(home, "Downloads")) if home else None
+
+
+def _arrives(name: str) -> bool:
+    folded = name.casefold()
+    return folded in ARRIVAL_NAMES or folded.endswith("gram desktop")  # Telegram and its forks
 
 
 def guess_role(path: str, folders_inside: int, members: int) -> tuple[str | None, str]:
@@ -36,7 +41,7 @@ def guess_role(path: str, folders_inside: int, members: int) -> tuple[str | None
     dl = _downloads()
     if dl and (p == dl or p.startswith(dl + os.sep)):
         return INBOX, "It is your Downloads folder."
-    if any(part.casefold() in ARRIVAL_NAMES for part in Path(path).parts[1:]):
+    if any(_arrives(part) for part in Path(path).parts[1:]):
         return INBOX, "Chat apps save the pictures you're sent in folders like this one."
     if members:
         return PEOPLE, "People were named here as belonging to it."
