@@ -8,7 +8,8 @@ allows it). Nothing private is stored in
 this script.
 
     python scripts/privacy_scan.py tree [REV]   tracked files (or those at REV)
-    python scripts/privacy_scan.py history      every commit: added lines, paths, messages
+    python scripts/privacy_scan.py history      every commit: added lines, paths, messages, authors
+    python scripts/privacy_scan.py objects      every reachable file version, commit and tag
     python scripts/privacy_scan.py push         git pre-push hook (refs on stdin)
     python scripts/privacy_scan.py message FILE git commit-msg hook
     python scripts/privacy_scan.py install      install both hooks
@@ -29,6 +30,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 LOCAL_TERMS = REPO / ".claude" / "privacy-terms.txt"
+TARGET = Path(os.environ.get("PRIVACY_SCAN_TARGET") or REPO)  # the repository being scanned
+# Third-party translations and tests, where short names are ordinary words.
+UPSTREAM = re.compile(r"winui-frontend/Files/(src/Files\.App/Strings/(?!en-US/)|tests/)")
 APP_DATA = Path(os.environ.get("MEDIAMIND_DATA_DIR") or Path(os.environ.get("APPDATA", "")) / "MediaMind")
 WORD = re.compile(r"[^\W_]+")
 BINARY = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".ttf", ".otf", ".woff", ".woff2", ".dll", ".exe", ".zip", ".msix", ".winmd", ".nupkg"}
@@ -145,7 +149,7 @@ class Matcher:
 
 def git(*args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(REPO), "-c", "core.quotepath=off", *args],
+        ["git", "-C", str(TARGET), "-c", "core.quotepath=off", *args],
         capture_output=True, check=True,
     ).stdout.decode("utf-8", "replace")
 
@@ -159,7 +163,7 @@ def scan_tree(matcher: Matcher, rev: str | None = None):
         if Path(name).suffix.lower() in BINARY:
             continue
         if blobs is None:
-            file = REPO / name
+            file = TARGET / name
             text = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
         else:
             text = blobs.get(name, "")
@@ -171,7 +175,7 @@ def scan_tree(matcher: Matcher, rev: str | None = None):
 def _blobs(rev: str) -> dict[str, str]:
     entries = [line.split(None, 3) for line in git("ls-tree", "-r", rev).splitlines()]
     request = "".join(f"{e[2]}\n" for e in entries).encode()
-    out = subprocess.run(["git", "-C", str(REPO), "cat-file", "--batch"], input=request, capture_output=True, check=True).stdout
+    out = subprocess.run(["git", "-C", str(TARGET), "cat-file", "--batch"], input=request, capture_output=True, check=True).stdout
     result, at = {}, 0
     for entry in entries:
         end = out.index(b"\n", at)
@@ -183,7 +187,8 @@ def _blobs(rev: str) -> dict[str, str]:
 
 def scan_commits(matcher: Matcher, *selection: str):
     """Added lines, touched paths and messages of the selected commits."""
-    log = git("log", *selection, "-p", "--unified=0", "--no-color", "--format=%x01%h%n%B%x02")
+    log = git("log", *selection, "-p", "--diff-merges=separate", "--unified=0", "--no-color",
+              "--format=%x01%h%n%an <%ae>%n%cn <%ce>%n%B%x02")
     for block in log.split("\x01")[1:]:
         commit, _, rest = block.partition("\n")
         message, _, patch = rest.partition("\x02")
@@ -200,10 +205,44 @@ def scan_commits(matcher: Matcher, *selection: str):
                     yield term, f"{commit} {name}"
 
 
+def scan_objects(matcher: Matcher):
+    """Every file version, commit and tag reachable from any ref, without relying on diffs."""
+    listed = dict(line.partition(" ")[::2] for line in git("rev-list", "--objects", "--all").splitlines())
+    for ref in git("for-each-ref", "--format=%(refname) %(objectname)").splitlines():
+        name, oid = ref.split()
+        listed.setdefault(oid, "")
+        for term in matcher.find(name):
+            yield term, f"ref {name}"
+    out = subprocess.run(["git", "-C", str(TARGET), "cat-file", "--batch"],
+                         input="".join(f"{oid}\n" for oid in listed).encode(), capture_output=True, check=True).stdout
+    at = 0
+    while at < len(out):
+        end = out.index(b"\n", at)
+        oid, kind, size = out[at:end].decode().split()
+        data = out[end + 1 : end + 1 + int(size)]
+        at = end + 2 + int(size)
+        path = listed.get(oid, "")
+        if kind == "tree":
+            continue
+        for term in matcher.find(path):
+            yield term, f"{oid[:9]} {path} (file name)"
+        if kind == "blob" and (Path(path).suffix.lower() in BINARY or b"\0" in data):
+            continue
+        for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+            for term in matcher.find(line):
+                if not _upstream_word(matcher, term, path):
+                    yield term, f"{oid[:9]} {path or kind}:{number}"
+
+
+def _upstream_word(matcher: Matcher, term: tuple[str, ...], where: str) -> bool:
+    return matcher.terms[term] in ("person", "name-part") and bool(UPSTREAM.search(where))
+
+
 def report(matcher: Matcher, hits, limit: int = 4) -> int:
     grouped: dict[tuple[str, ...], list[str]] = defaultdict(list)
     for term, where in hits:
-        grouped[term].append(where)
+        if not _upstream_word(matcher, term, where):
+            grouped[term].append(where)
     for term, places in sorted(grouped.items(), key=lambda item: (matcher.terms[item[0]], item[0])):
         print(f"[{matcher.terms[term]}] {' '.join(term)}: {len(places)} hit(s)")
         for where in places[:limit]:
@@ -234,6 +273,8 @@ def main(argv: list[str]) -> int:
         return report(matcher, scan_tree(matcher, argv[1] if len(argv) > 1 else None))
     if mode == "history":
         return report(matcher, scan_commits(matcher, "--all"))
+    if mode == "objects":
+        return report(matcher, scan_objects(matcher))
     if mode == "message":
         text = Path(argv[1]).read_text(encoding="utf-8", errors="replace")
         kept = "\n".join(l for l in text.splitlines() if not l.startswith("#"))
