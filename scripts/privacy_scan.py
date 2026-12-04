@@ -238,6 +238,16 @@ def _upstream_word(matcher: Matcher, term: tuple[str, ...], where: str) -> bool:
     return matcher.terms[term] in ("person", "name-part") and bool(UPSTREAM.search(where))
 
 
+def personal_identities(local: str):
+    """New commits and tags must be signed with a GitHub no-reply address: any other
+    address publishes who wrote them, whether or not it is in the term list."""
+    found = git("log", local, "--not", "--remotes", "--format=%h %ae%n%h %ce").splitlines()
+    if git("cat-file", "-t", local).strip() == "tag":
+        tagger = re.search(r"^tagger .*<([^>]*)>", git("cat-file", "-p", local), re.M)
+        found += [f"{local[:9]} {tagger.group(1)}"] if tagger else []
+    return sorted({line.split()[0] for line in found if not line.endswith(("@users.noreply.github.com", " noreply@github.com"))})
+
+
 def report(matcher: Matcher, hits, limit: int = 4) -> int:
     grouped: dict[tuple[str, ...], list[str]] = defaultdict(list)
     for term, where in hits:
@@ -280,14 +290,17 @@ def main(argv: list[str]) -> int:
         kept = "\n".join(l for l in text.splitlines() if not l.startswith("#"))
         return report(matcher, ((t, "commit message") for t in matcher.find(kept)))
     if mode == "push":
-        hits = []
+        hits, signed = [], []
         for line in sys.stdin.read().splitlines():
             ref, local, _, _ = line.split()
             if set(local) == {"0"}:
                 continue  # deleting a remote ref publishes nothing
             hits.extend((t, f"ref name {ref}") for t in matcher.find(ref))
             hits.extend(scan_commits(matcher, local, "--not", "--remotes"))
-        return report(matcher, hits)
+            signed.extend(personal_identities(local))
+        if signed:
+            print("personal email address on: " + " ".join(signed) + " (set user.email to your GitHub no-reply address)")
+        return report(matcher, hits) or bool(signed)
     raise SystemExit(__doc__)
 
 
