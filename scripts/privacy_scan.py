@@ -8,11 +8,14 @@ allows it). Nothing private is stored in
 this script.
 
     python scripts/privacy_scan.py tree [REV]   tracked files (or those at REV)
-    python scripts/privacy_scan.py history      every commit: added lines, paths, messages, authors
+    python scripts/privacy_scan.py history      every commit: added lines, paths, messages
     python scripts/privacy_scan.py objects      every reachable file version, commit and tag
     python scripts/privacy_scan.py push         git pre-push hook (refs on stdin)
     python scripts/privacy_scan.py message FILE git commit-msg hook
     python scripts/privacy_scan.py install      install both hooks
+
+``tree`` and ``push`` also refuse media, database, log and archive files other
+than the app's shipped assets.
 
 Exit code 1 means something was found, 2 that the term list could not be built.
 """
@@ -36,6 +39,10 @@ UPSTREAM = re.compile(r"winui-frontend/Files/(src/Files\.App/Strings/(?!en-US/)|
 APP_DATA = Path(os.environ.get("MEDIAMIND_DATA_DIR") or Path(os.environ.get("APPDATA", "")) / "MediaMind")
 WORD = re.compile(r"[^\W_]+")
 BINARY = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".ttf", ".otf", ".woff", ".woff2", ".dll", ".exe", ".zip", ".msix", ".winmd", ".nupkg"}
+DATA = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp", ".tif", ".tiff", ".mp4", ".mov", ".mkv", ".avi", ".webm",
+        ".db", ".sqlite", ".sqlite3", ".log", ".csv", ".zip", ".7z", ".rar", ".pdf", ".docx", ".xlsx"}
+# The app's own artwork and the third-party files it is built from.
+SHIPPED = re.compile(r"winui-frontend/Files/(\.github/assets/|tests/.*/(Data|Assets)/|src/[^/]+/Assets/)")
 # Folder and file names that every computer has.
 GENERIC = set("""users desktop documents downloads pictures videos music photos images media files folder
 new test tests data temp backup camera screenshots screenshot assets docs src code codes app apps public
@@ -188,7 +195,7 @@ def _blobs(rev: str) -> dict[str, str]:
 def scan_commits(matcher: Matcher, *selection: str):
     """Added lines, touched paths and messages of the selected commits."""
     log = git("log", *selection, "-p", "--diff-merges=separate", "--unified=0", "--no-color",
-              "--format=%x01%h%n%an <%ae>%n%cn <%ce>%n%B%x02")
+              "--format=%x01%h%n%B%x02")
     for block in log.split("\x01")[1:]:
         commit, _, rest = block.partition("\n")
         message, _, patch = rest.partition("\x02")
@@ -238,14 +245,12 @@ def _upstream_word(matcher: Matcher, term: tuple[str, ...], where: str) -> bool:
     return matcher.terms[term] in ("person", "name-part") and bool(UPSTREAM.search(where))
 
 
-def personal_identities(local: str):
-    """New commits and tags must be signed with a GitHub no-reply address: any other
-    address publishes who wrote them, whether or not it is in the term list."""
-    found = git("log", local, "--not", "--remotes", "--format=%h %ae%n%h %ce").splitlines()
-    if git("cat-file", "-t", local).strip() == "tag":
-        tagger = re.search(r"^tagger .*<([^>]*)>", git("cat-file", "-p", local), re.M)
-        found += [f"{local[:9]} {tagger.group(1)}"] if tagger else []
-    return sorted({line.split()[0] for line in found if not line.endswith(("@users.noreply.github.com", " noreply@github.com"))})
+def data_files(names) -> int:
+    """Media, databases, logs and archives are never published, whatever they are called."""
+    found = sorted({n for n in names if Path(n).suffix.lower() in DATA and not SHIPPED.match(n)})
+    for name in found:
+        print(f"[data-file] {name}")
+    return 1 if found else 0
 
 
 def report(matcher: Matcher, hits, limit: int = 4) -> int:
@@ -280,7 +285,9 @@ def main(argv: list[str]) -> int:
         return install()
     matcher = Matcher(private_terms())
     if mode == "tree":
-        return report(matcher, scan_tree(matcher, argv[1] if len(argv) > 1 else None))
+        rev = argv[1] if len(argv) > 1 else None
+        listing = git("ls-tree", "-r", "--name-only", rev) if rev else git("ls-files")
+        return max(data_files(listing.splitlines()), report(matcher, scan_tree(matcher, rev)))
     if mode == "history":
         return report(matcher, scan_commits(matcher, "--all"))
     if mode == "objects":
@@ -290,17 +297,16 @@ def main(argv: list[str]) -> int:
         kept = "\n".join(l for l in text.splitlines() if not l.startswith("#"))
         return report(matcher, ((t, "commit message") for t in matcher.find(kept)))
     if mode == "push":
-        hits, signed = [], []
+        hits, added = [], []
         for line in sys.stdin.read().splitlines():
             ref, local, _, _ = line.split()
             if set(local) == {"0"}:
                 continue  # deleting a remote ref publishes nothing
             hits.extend((t, f"ref name {ref}") for t in matcher.find(ref))
             hits.extend(scan_commits(matcher, local, "--not", "--remotes"))
-            signed.extend(personal_identities(local))
-        if signed:
-            print("personal email address on: " + " ".join(signed) + " (set user.email to your GitHub no-reply address)")
-        return report(matcher, hits) or bool(signed)
+            added.extend(git("log", local, "--not", "--remotes", "--diff-merges=separate", "--diff-filter=AR",
+                             "--name-only", "--format=").splitlines())
+        return max(data_files(added), report(matcher, hits))
     raise SystemExit(__doc__)
 
 

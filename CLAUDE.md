@@ -243,7 +243,9 @@ This repository is public. No real person's name, and no name of a folder, file,
 drive or account from the maintainer's computer, goes into anything pushed: code,
 tests, comments, docs, commit messages, branch and tag names, issues, release notes
 or release files. Use invented names in examples and fixtures, and never paste real
-paths, file names or log lines.
+paths, file names or log lines. The same holds for the data behind them: no media,
+screenshots, databases, logs, manifests or exports, and no counts or details read
+from the maintainer's own library. The commit email address is not private.
 
 `scripts/privacy_scan.py` checks this against the names in MediaMind's own app data
 plus the local list `.claude/privacy-terms.txt`. Its `pre-push` and `commit-msg`
