@@ -400,7 +400,8 @@ def test_files_found_by_a_catch_up_are_never_filed_by_themselves(tmp_path):
 
         w = client.app.state.watcher
         w._caught_up_paths.add(os.path.normcase(str(downloads / "x.png")))
-        assert w.take_caught_up([str(downloads / "X.png"), str(downloads / "y.png")]) == {os.path.normcase(str(downloads / "x.png"))}
+        asked = "X.png" if os.name == "nt" else "x.png"  # only Windows paths ignore case
+        assert w.take_caught_up([str(downloads / asked), str(downloads / "y.png")]) == {os.path.normcase(str(downloads / "x.png"))}
         assert w.take_caught_up([str(downloads / "x.png")]) == set()  # handed out once
 
 
