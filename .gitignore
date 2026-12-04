@@ -55,6 +55,11 @@ logs/
 # under docs/handoffs/ as historical record.
 .claude/handoffs/
 
+# Local agent tooling: other assistants' rule pointers and the generated
+# code knowledge graph (rebuilt with `graphify update .`).
+.agents/
+graphify-out/
+
 # WinUI frontend: packaging output and local signing material
 winui-frontend/Files/_pkgout/
 winui-frontend/Files/artifacts/
