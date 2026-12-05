@@ -7,10 +7,11 @@
 	xmlns:helpers="using:Files.App.Helpers"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:mm="using:Files.App.ViewModels.UserControls.MediaMind"
+	xmlns:vmp="using:Files.App.ViewModels.People"
 	mc:Ignorable="d">
 
-	<!--  Many cards at once scroll inside the page's height instead of growing off its top, out of
-	      reach; anchored to the end so a new card at the bottom stays in view  -->
+	<!--  The bottom bar's task list (ActivityBar). Many rows scroll inside its height; anchored to the
+	      end so a new row at the bottom stays in view  -->
 	<ScrollViewer
 		HorizontalScrollMode="Disabled"
 		VerticalAnchorRatio="1"
@@ -179,6 +180,84 @@
 										Glyph="&#xE711;" />
 								</Button>
 							</StackPanel>
+						</Grid>
+					</DataTemplate>
+				</ItemsControl.ItemTemplate>
+			</ItemsControl>
+
+			<!--  A long action a page started (Who's who: choosing a folder, a move plan, a move)  -->
+			<ItemsControl ItemsSource="{x:Bind ViewModel.PageActivities, Mode=OneWay}">
+				<ItemsControl.ItemTemplate>
+					<DataTemplate x:DataType="vmp:TeachPageViewModel">
+						<Grid
+							Padding="16,10,12,12"
+							Margin="0,8,0,0"
+							AutomationProperties.LiveSetting="Polite"
+							AutomationProperties.Name="{x:Bind ActivityTitle, Mode=OneWay}"
+							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+							BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+							BorderThickness="1"
+							ColumnSpacing="12"
+							CornerRadius="{StaticResource OverlayCornerRadius}"
+							RowSpacing="2">
+							<Grid.RowDefinitions>
+								<RowDefinition Height="Auto" />
+								<RowDefinition Height="Auto" />
+								<RowDefinition Height="Auto" />
+							</Grid.RowDefinitions>
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="*" />
+								<ColumnDefinition Width="Auto" />
+							</Grid.ColumnDefinitions>
+
+							<TextBlock
+								VerticalAlignment="Center"
+								FontWeight="SemiBold"
+								MaxLines="1"
+								Text="{x:Bind ActivityTitle, Mode=OneWay}"
+								TextTrimming="CharacterEllipsis" />
+							<StackPanel
+								Grid.Column="1"
+								Orientation="Horizontal"
+								Spacing="12">
+								<TextBlock
+									VerticalAlignment="Center"
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind ActivityCounts, Mode=OneWay}" />
+								<TextBlock
+									MinWidth="32"
+									VerticalAlignment="Center"
+									Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind ActivityElapsed, Mode=OneWay}"
+									TextAlignment="Right"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ActivityElapsedTip}" />
+								<Button
+									Padding="10,2"
+									Click="PageCancel_Click"
+									Content="{helpers:ResourceString Name=Cancel}"
+									Tag="{x:Bind}"
+									Visibility="{x:Bind ActivityCancelVisibility, Mode=OneWay}" />
+							</StackPanel>
+
+							<TextBlock
+								Grid.Row="1"
+								Grid.ColumnSpan="2"
+								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+								MaxLines="1"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{x:Bind ActivityDetail, Mode=OneWay}"
+								TextTrimming="CharacterEllipsis"
+								ToolTipService.ToolTip="{x:Bind ActivityDetail, Mode=OneWay}" />
+
+							<ProgressBar
+								Grid.Row="2"
+								Grid.ColumnSpan="2"
+								Margin="0,6,0,0"
+								IsIndeterminate="{x:Bind ActivityIndeterminate, Mode=OneWay}"
+								Maximum="100"
+								Value="{x:Bind ActivityValue, Mode=OneWay}" />
 						</Grid>
 					</DataTemplate>
 				</ItemsControl.ItemTemplate>

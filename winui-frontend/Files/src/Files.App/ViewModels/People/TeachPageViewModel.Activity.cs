@@ -10,13 +10,14 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Files.App.ViewModels.People
 {
-	// The activity card: what a long action on this page is doing right now, where the user
-	// clicked. Choosing a folder, building a move plan, moving, sorting and reloading could each
-	// take a minute on a network drive behind a bare spinner (2026-09-27). The card says what is
-	// happening, how far along it is, the file or folder being worked on, and how long it has
-	// taken. It only appears when an action is still running after ActivityDelay, so quick
-	// actions don't flash it. Engine jobs followed here are kept off the bottom strip meanwhile
-	// (ScanActivityViewModel.ShownOnPage) and go back to it when the user leaves the page.
+	// The activity row: what a long action on this page is doing right now. Choosing a folder,
+	// building a move plan, moving, sorting and reloading could each take a minute on a network
+	// drive behind a bare spinner (2026-09-27). The row says what is happening, how far along it
+	// is, the file or folder being worked on, and how long it has taken. It sits in the window's
+	// bottom bar (ScanActivityViewModel.PageActivities), never over the page, and only once an
+	// action is still running after ActivityDelay, so quick actions don't flash it. Engine jobs
+	// followed here are not listed twice (ScanActivityViewModel.ShownOnPage) and go back to their
+	// own row when the user leaves the page.
 	public sealed partial class TeachPageViewModel
 	{
 		private static readonly TimeSpan ActivityDelay = TimeSpan.FromSeconds(1);
@@ -32,7 +33,6 @@ namespace Files.App.ViewModels.People
 		private bool activityCancelRequested;
 
 		private bool activityOpen;
-		public Visibility ActivityVisibility => activityOpen ? Visibility.Visible : Visibility.Collapsed;
 
 		private string activityTitle = string.Empty;
 		public string ActivityTitle
@@ -109,7 +109,7 @@ namespace Files.App.ViewModels.People
 			if (!activityOpen && elapsed >= ActivityDelay)
 			{
 				activityOpen = true;
-				OnPropertyChanged(nameof(ActivityVisibility));
+				Ioc.Default.GetRequiredService<ScanActivityViewModel>().PageActivities.Add(this);
 			}
 			ActivityElapsed = elapsed.TotalSeconds < 1 ? string.Empty
 				: elapsed.TotalHours >= 1 ? elapsed.ToString(@"h\:mm\:ss") : elapsed.ToString(@"m\:ss");
@@ -135,9 +135,9 @@ namespace Files.App.ViewModels.People
 			{
 				activityTimer?.Stop();
 				activityOpen = false;
+				Ioc.Default.GetRequiredService<ScanActivityViewModel>().PageActivities.Remove(this);
 				activityCancelable = false;
 				activityCancelRequested = false;
-				OnPropertyChanged(nameof(ActivityVisibility));
 				OnPropertyChanged(nameof(ActivityCancelVisibility));
 			});
 		}

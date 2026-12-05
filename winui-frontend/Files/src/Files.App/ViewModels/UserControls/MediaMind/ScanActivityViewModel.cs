@@ -40,13 +40,118 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// True while any job is still running (not just finished and lingering on the strip).
 		public bool IsBusy => Rows.Any(r => !r.IsFinished);
 
-		public Visibility StripVisibility => Rows.Count > 0 || Prompts.Count > 0 || Arrivals.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+		// Long actions a page runs itself (Who's who: choosing a folder, a move plan, a move). One per
+		// page that is busy; the page adds itself while its action runs and removes itself after.
+		public ObservableCollection<Files.App.ViewModels.People.TeachPageViewModel> PageActivities { get; } = [];
+
+		private int ItemCount => Rows.Count + Prompts.Count + Arrivals.Count + PageActivities.Count;
+
+		public Visibility StripVisibility => ItemCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		public bool HasItems => ItemCount > 0;
+
+		// The bottom bar's list: open only when the user opens it, never by itself.
+		private bool isExpanded;
+		public bool IsExpanded
+		{
+			get => isExpanded;
+			set
+			{
+				if (SetProperty(ref isExpanded, value))
+					NotifySummary();
+			}
+		}
+
+		public Visibility PanelVisibility => isExpanded && ItemCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		public string ToggleGlyph => isExpanded ? "" : "";
+
+		public string ToggleTip => (isExpanded ? "MediaMind_TasksHide" : "MediaMind_TasksShow").GetLocalizedResource();
+
+		// The one line the bar shows: what needs the user first, then what is running, then the latest result.
+		public string SummaryText { get; private set; } = string.Empty;
+
+		public bool SummaryNeedsYou { get; private set; }
+
+		public string MoreText => ItemCount > 1 ? Utils.MediaMind.Counts.Format("MediaMind_TasksMore".GetLocalizedResource(), ItemCount - 1) : string.Empty;
+
+		public Visibility AttentionVisibility => SummaryNeedsYou ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility BusyVisibility => !SummaryNeedsYou && IsWorking ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility IdleVisibility => !SummaryNeedsYou && !IsWorking ? Visibility.Visible : Visibility.Collapsed;
+
+		private bool IsWorking => PageActivities.Count > 0 || Rows.Any(r => !r.IsFinished);
+
+		// The progress of the first running task, page actions first (the user just started those).
+		public Visibility SummaryProgressVisibility => IsWorking ? Visibility.Visible : Visibility.Collapsed;
+
+		public bool SummaryIndeterminate => PageActivities.Count > 0
+			? PageActivities[0].ActivityIndeterminate
+			: Rows.FirstOrDefault(r => !r.IsFinished)?.IsIndeterminate ?? true;
+
+		public double SummaryProgress => PageActivities.Count > 0
+			? PageActivities[0].ActivityValue
+			: Rows.FirstOrDefault(r => !r.IsFinished)?.Progress ?? 0;
+
+		private void NotifySummary()
+		{
+			SummaryNeedsYou = false;
+			if (Prompts.FirstOrDefault(p => p.IsAsking || p.IsError) is { } prompt)
+			{
+				SummaryText = prompt.Text;
+				SummaryNeedsYou = true;
+			}
+			else if (Rows.FirstOrDefault(r => r.IsFailed) is { } failed)
+			{
+				SummaryText = $"{failed.Title}   {failed.PhaseText}";
+				SummaryNeedsYou = true;
+			}
+			else if (PageActivities.FirstOrDefault() is { } page)
+				SummaryText = string.IsNullOrEmpty(page.ActivityDetail) ? page.ActivityTitle : $"{page.ActivityTitle}   {page.ActivityDetail}";
+			else if (Rows.FirstOrDefault(r => !r.IsFinished) is { } running)
+				SummaryText = $"{running.Title}   {running.PhaseText}";
+			else if (Rows.FirstOrDefault(r => r.DuplicateGroups > 0) is { } found)
+			{
+				SummaryText = $"{found.Title}   {found.ReviewDuplicatesText}";
+				SummaryNeedsYou = true;
+			}
+			else if (Arrivals.FirstOrDefault() is { } arrivals)
+			{
+				SummaryText = arrivals.Text;
+				SummaryNeedsYou = arrivals.OpenVisibility == Visibility.Visible;
+			}
+			else if (Rows.FirstOrDefault() is { } done)
+				SummaryText = done.CompactText;
+			else if (Prompts.FirstOrDefault() is { } answered)
+				SummaryText = answered.Text;
+			else
+				SummaryText = "MediaMind_TasksIdle".GetLocalizedResource();
+
+			OnPropertyChanged(nameof(SummaryText));
+			OnPropertyChanged(nameof(SummaryNeedsYou));
+			OnPropertyChanged(nameof(MoreText));
+			OnPropertyChanged(nameof(AttentionVisibility));
+			OnPropertyChanged(nameof(BusyVisibility));
+			OnPropertyChanged(nameof(IdleVisibility));
+			OnPropertyChanged(nameof(SummaryProgressVisibility));
+			OnPropertyChanged(nameof(SummaryIndeterminate));
+			OnPropertyChanged(nameof(SummaryProgress));
+			OnPropertyChanged(nameof(StripVisibility));
+			OnPropertyChanged(nameof(HasItems));
+			OnPropertyChanged(nameof(PanelVisibility));
+			OnPropertyChanged(nameof(ToggleGlyph));
+			OnPropertyChanged(nameof(ToggleTip));
+		}
 
 		public ScanActivityViewModel(IMediaMindEngineService engine)
 		{
 			engine.JobUpdated += (_, job) => MainWindow.Instance.DispatcherQueue.TryEnqueue(() => OnJobUpdated(job));
-			Prompts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(StripVisibility));
-			Arrivals.CollectionChanged += (_, _) => OnPropertyChanged(nameof(StripVisibility));
+			Rows.CollectionChanged += (_, _) => NotifySummary();
+			Prompts.CollectionChanged += (_, _) => NotifySummary();
+			Arrivals.CollectionChanged += (_, _) => NotifySummary();
+			PageActivities.CollectionChanged += (_, _) => NotifySummary();
+			NotifySummary();
 
 			timer = MainWindow.Instance.DispatcherQueue.CreateTimer();
 			timer.Interval = TimeSpan.FromSeconds(1);
@@ -94,6 +199,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				row.Absorb(earlier);
 				Rows.Remove(earlier);
 			}
+			NotifySummary();
 		}
 
 		private void UpdateArrivals(JobSnapshot job)
@@ -147,6 +253,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				if (row.IsFinished && !row.IsFailed && row.DuplicateGroups == 0 && DateTimeOffset.UtcNow - row.FinishedAt > FinishedLinger)
 					Dismiss(row);
 			}
+			NotifySummary();
 		}
 
 		public void Dismiss(ScanJobRowViewModel row)

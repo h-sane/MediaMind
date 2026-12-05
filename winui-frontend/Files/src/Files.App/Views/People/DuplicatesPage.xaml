@@ -749,8 +749,8 @@
 			</ScrollViewer>
 		</Grid>
 
-		<!--  A re-check's progress and every result float over the bottom of the page instead of
-		      pushing it down, so the buttons the user is about to click never move  -->
+		<!--  Every result floats over the bottom of the page instead of pushing it down, so the
+		      buttons the user is about to click never move. Progress is in the window's bottom bar  -->
 		<StackPanel
 			x:Name="MessageLayer"
 			Grid.Row="2"
@@ -759,54 +759,6 @@
 			HorizontalAlignment="Left"
 			VerticalAlignment="Bottom"
 			Spacing="8">
-			<Border
-				x:Name="CheckCard"
-				Padding="16,12,12,12"
-				AutomationProperties.LiveSetting="Polite"
-				AutomationProperties.Name="{x:Bind ViewModel.CheckTitle, Mode=OneWay}"
-				Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-				BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-				BorderThickness="1"
-				CornerRadius="{StaticResource OverlayCornerRadius}"
-				Visibility="{x:Bind ViewModel.CheckCardVisibility, Mode=OneWay}">
-				<Grid ColumnSpacing="16" RowSpacing="6">
-					<Grid.RowDefinitions>
-						<RowDefinition Height="Auto" />
-						<RowDefinition Height="Auto" />
-						<RowDefinition Height="Auto" />
-					</Grid.RowDefinitions>
-					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="*" />
-						<ColumnDefinition Width="Auto" />
-					</Grid.ColumnDefinitions>
-					<TextBlock
-						VerticalAlignment="Center"
-						MaxLines="1"
-						Style="{StaticResource BodyStrongTextBlockStyle}"
-						Text="{x:Bind ViewModel.CheckTitle, Mode=OneWay}"
-						TextTrimming="CharacterEllipsis" />
-					<Button
-						Grid.Column="1"
-						Padding="10,3"
-						Click="CheckCancel_Click"
-						Content="{helpers:ResourceString Name=Cancel}"
-						IsEnabled="{x:Bind ViewModel.CanCancelCheck, Mode=OneWay}" />
-					<ProgressBar
-						Grid.Row="1"
-						Grid.ColumnSpan="2"
-						IsIndeterminate="{x:Bind ViewModel.CheckIndeterminate, Mode=OneWay}"
-						Maximum="100"
-						Value="{x:Bind ViewModel.CheckProgress, Mode=OneWay}" />
-					<TextBlock
-						Grid.Row="2"
-						Grid.ColumnSpan="2"
-						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-						MaxLines="1"
-						Style="{StaticResource CaptionTextBlockStyle}"
-						Text="{x:Bind ViewModel.CheckPhase, Mode=OneWay}"
-						TextTrimming="CharacterEllipsis" />
-				</Grid>
-			</Border>
 			<InfoBar
 				x:Name="StatusBar"
 				Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"

@@ -59,6 +59,28 @@ namespace Files.App.UserControls.MediaMind
 			}
 		}
 
+		// A stopped move puts back what it moved, so that one asks first.
+		private async void PageCancel_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.Tag is not ViewModels.People.TeachPageViewModel page)
+				return;
+			if (page.ActivityJobIsMove)
+			{
+				var dialog = new ContentDialog
+				{
+					XamlRoot = XamlRoot,
+					Title = "MediaMind_JobCancelMoveTitle".GetLocalizedResource(),
+					Content = new TextBlock { Text = "MediaMind_JobCancelMoveText".GetLocalizedResource(), TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
+					PrimaryButtonText = "MediaMind_JobCancelConfirm".GetLocalizedResource(),
+					CloseButtonText = "MediaMind_JobCancelKeepGoing".GetLocalizedResource(),
+					DefaultButton = ContentDialogButton.Close,
+				};
+				if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+					return;
+			}
+			await page.CancelActivityAsync();
+		}
+
 		private void Dismiss_Click(object sender, RoutedEventArgs e)
 		{
 			if ((sender as FrameworkElement)?.Tag is ScanJobRowViewModel row)

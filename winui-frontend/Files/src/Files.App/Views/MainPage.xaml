@@ -115,11 +115,12 @@
 			<RowDefinition Height="Auto" />
 			<RowDefinition Height="Auto" />
 			<RowDefinition Height="*" />
+			<RowDefinition Height="Auto" />
 		</Grid.RowDefinitions>
 
 		<!--  Background Image  -->
 		<Image
-			Grid.RowSpan="3"
+			Grid.RowSpan="4"
 			HorizontalAlignment="{x:Bind ViewModel.AppThemeBackgroundImageHorizontalAlignment, Mode=OneWay}"
 			VerticalAlignment="{x:Bind ViewModel.AppThemeBackgroundImageVerticalAlignment, Mode=OneWay}"
 			Opacity="{x:Bind ViewModel.AppThemeBackgroundImageOpacity, Mode=OneWay}"
@@ -339,6 +340,10 @@
 				</StackPanel>
 			</controls:SidebarView.Footer>
 		</controls:SidebarView>
+
+		<!--  MediaMind: every running task, in a bar below the whole window's content. It never covers
+		      the page; its list opens above the bar only when the user asks, and pushes the page up  -->
+		<ucm:ActivityBar Grid.Row="3" />
 
 		<!--  Review Files Prompt  -->
 		<TeachingTip

@@ -169,7 +169,6 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(CanScan));
 					OnPropertyChanged(nameof(IsWorking));
 					OnPropertyChanged(nameof(CheckPanelVisibility));
-					OnPropertyChanged(nameof(CheckCardVisibility));
 					OnPropertyChanged(nameof(CanCancelCheck));
 				}
 			}
@@ -190,16 +189,13 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(ContentVisibility));
 					OnPropertyChanged(nameof(DoneVisibility));
 					OnPropertyChanged(nameof(CheckPanelVisibility));
-					OnPropertyChanged(nameof(CheckCardVisibility));
 				}
 			}
 		}
 
-		// The check's progress: centred while there is nothing else to show, as a card over the
-		// bottom of the list when the sets are being checked again.
+		// The check's progress, centred while there is nothing else to show. A check of sets already
+		// on the page shows only in the window's bottom bar.
 		public Visibility CheckPanelVisibility => IsScanning && FirstCheck ? Visibility.Visible : Visibility.Collapsed;
-
-		public Visibility CheckCardVisibility => IsScanning && !FirstCheck ? Visibility.Visible : Visibility.Collapsed;
 
 		private string checkTitle = string.Empty;
 		public string CheckTitle
@@ -508,7 +504,8 @@ namespace Files.App.ViewModels.People
 		}
 
 		// Polls the job (a small folder can finish before any event could be matched to it) and
-		// shows its phase here; the strip at the bottom leaves it to this page while it is open.
+		// shows its phase here. While it runs it is listed in the window's bottom bar as well; its
+		// result is this page's, so the bar drops the job once it ends.
 		private async Task FollowAsync(MediaMindApiClient api, string libraryId, JobSnapshot job)
 		{
 			var id = job.Id;
@@ -517,7 +514,6 @@ namespace Files.App.ViewModels.People
 			cancelRequested = false;
 			IsScanning = true;
 			OnPropertyChanged(nameof(CanCancelCheck));
-			ScanActivityViewModel.ShownOnPage[id] = true;
 			CheckTitle = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupChecking.GetLocalizedResource(), FolderName());
 			try
 			{
@@ -544,9 +540,9 @@ namespace Files.App.ViewModels.People
 			}
 			finally
 			{
-				// A finished check stays claimed: its result is on this page, not the strip as well.
-				if (job.State is not ("succeeded" or "failed" or "cancelled"))
-					ScanActivityViewModel.ShownOnPage.TryRemove(id, out _);
+				// A finished check's result is on this page, not the bar as well.
+				if (job.State is "succeeded" or "failed" or "cancelled")
+					ScanActivityViewModel.ShownOnPage[id] = true;
 			}
 			if (scanJobId != id)
 				return; // the user left the page

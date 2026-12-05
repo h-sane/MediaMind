@@ -84,14 +84,14 @@ the graphics chip and reads several files at once, which is about four
 times faster and finds exactly the same faces. Elsewhere it runs on the
 processor.
 
-While a scan runs, a card in the bottom-right corner of the page shows what
-it is doing: finding files, reading file details, identifying files, looking
-for faces, looking for duplicates, grouping faces into people, saving. The
-card floats over the page, so nothing you are about to click moves when it
-comes or goes. You can keep browsing. Long videos on a slow or network drive can take a while per
-file; the strip says so when one file is taking long.
+While a scan runs, the task bar along the bottom of the window shows what it
+is doing: finding files, reading file details, identifying files, looking for
+faces, looking for duplicates, grouping faces into people, saving. It never
+covers the page, so you can keep browsing. Click it to open the list of every
+task. Long videos on a slow or network drive can take a while per file; the
+list says so when one file is taking long.
 
-A scan only reads your files. You can **stop** it from the strip; nothing on
+A scan only reads your files. You can **stop** it from the task list; nothing on
 your drive changes, and the people and duplicates you already had stay as
 they were.
 
@@ -433,7 +433,7 @@ How the move behaves:
   copy is complete.
 - A file that is already in the person's folder as an identical copy stays
   where it is and is not copied again.
-- You can **stop** a move from the strip. The files already moved are put
+- You can **stop** a move from the task list. The files already moved are put
   back, and folders the move created are removed again if they are empty.
 - A finished move can be undone from its message (**Undo**) or from the
   People page.
@@ -547,15 +547,26 @@ says so, and it can only be turned back on there.
 
 ---
 
-## Long tasks and the cards in the corner
+## Long tasks and the task bar
 
-Scans, sorts, moves, and duplicate removal show their progress in two
-places: a card on the page where you started them, and cards in the
-bottom-right corner when you go elsewhere. Both say what is happening, how
-far along it is, and which file is being worked on. The corner cards float
-over the page; when there are more than fit, they scroll. Tasks that can be
-stopped safely have a **Stop** button, and it tells you what stopping will
-and will not change before you confirm.
+Scans, sorts, moves, duplicate checks and duplicate removal show their
+progress in the task bar, a thin bar along the bottom of the window, below
+the sidebar and the page. It never covers what you are working on.
+
+- **Closed**, it is one line: the task running now with a small progress bar,
+  and "+2 more" when there are others. When something needs you (a question
+  such as "Watch this folder?", a task that failed, duplicates to review), a
+  warning sign leads the line. With nothing running it says "No tasks
+  running".
+- **Click the line** to open the list of every task above the bar. The page
+  shrinks to make room instead of being covered. Each task says what is
+  happening, how far along it is and which file is being worked on. Click
+  the line again to close the list. It opens only when you click it.
+
+Tasks that can be stopped safely have a **Cancel** button in the list, and it
+tells you what stopping will and will not change before you confirm. The
+first duplicate check of a folder also shows its progress in the middle of
+the empty Duplicates page.
 
 Videos play only while you can see them. One in another tab, scrolled out of
 view, or in a minimised window pauses, and carries on when it is back.
@@ -703,7 +714,7 @@ rename, delete, refresh). The MediaMind ones:
 | What you see | What to do |
 |---|---|
 | A page says the MediaMind engine isn't running | Close the app fully and open it again. If it repeats, look at the end of `engine.log` |
-| A scan seems stuck on one file | Check the strip: it names the file and how long it has been on it. Long videos on a network or encrypted drive are slow. If it is truly stuck, stop the scan and start it again |
+| A scan seems stuck on one file | Open the task list from the bar at the bottom: it names the file and how long it has been on it. Long videos on a network or encrypted drive are slow. If it is truly stuck, stop the scan and start it again |
 | Who's who says the folder hasn't been scanned | Run Scan for People on that folder first, then open Who's who again |
 | Faces couldn't be loaded | The folder's drive is probably not connected or not unlocked. Connect it and open the page again |
 | A video shows one still frame instead of playing | Windows cannot play that video's format inside the app. **Open file** plays it in your video player |

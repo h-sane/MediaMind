@@ -1796,8 +1796,8 @@
 			</Grid>
 		</Grid>
 
-		<!--  Long actions and every action's result float over the bottom of the page instead of
-		      pushing it down, so nothing the user is about to click moves when one appears  -->
+		<!--  Every action's result floats over the bottom of the page instead of pushing it down, so
+		      nothing the user is about to click moves. Progress is in the window's bottom bar  -->
 		<StackPanel
 			x:Name="MessageLayer"
 			Grid.Row="2"
@@ -1806,80 +1806,6 @@
 			HorizontalAlignment="Left"
 			VerticalAlignment="Bottom"
 			Spacing="8">
-			<!--  A long action, live: what it is doing, how far along, the file or folder right now  -->
-			<Border
-				x:Name="ActivityCard"
-				Padding="16,12,12,12"
-				AutomationProperties.LiveSetting="Polite"
-				AutomationProperties.Name="{x:Bind ViewModel.ActivityTitle, Mode=OneWay}"
-				Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-				BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-				BorderThickness="1"
-				CornerRadius="{StaticResource OverlayCornerRadius}"
-				Visibility="{x:Bind ViewModel.ActivityVisibility, Mode=OneWay}">
-				<Grid ColumnSpacing="16" RowSpacing="6">
-					<Grid.RowDefinitions>
-						<RowDefinition Height="Auto" />
-						<RowDefinition Height="Auto" />
-						<RowDefinition Height="Auto" />
-					</Grid.RowDefinitions>
-					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="*" />
-						<ColumnDefinition Width="Auto" />
-					</Grid.ColumnDefinitions>
-					<TextBlock
-						x:Name="ActivityTitleText"
-						VerticalAlignment="Center"
-						MaxLines="1"
-						Style="{StaticResource BodyStrongTextBlockStyle}"
-						Text="{x:Bind ViewModel.ActivityTitle, Mode=OneWay}"
-						TextTrimming="CharacterEllipsis" />
-					<StackPanel
-						Grid.Column="1"
-						VerticalAlignment="Center"
-						Orientation="Horizontal"
-						Spacing="12">
-						<TextBlock
-							x:Name="ActivityCountsText"
-							VerticalAlignment="Center"
-							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-							Style="{StaticResource CaptionTextBlockStyle}"
-							Text="{x:Bind ViewModel.ActivityCounts, Mode=OneWay}" />
-						<TextBlock
-							x:Name="ActivityElapsedText"
-							MinWidth="32"
-							VerticalAlignment="Center"
-							Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-							Style="{StaticResource CaptionTextBlockStyle}"
-							Text="{x:Bind ViewModel.ActivityElapsed, Mode=OneWay}"
-							TextAlignment="Right"
-							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ActivityElapsedTip}" />
-						<Button
-							x:Name="ActivityCancelButton"
-							Padding="10,3"
-							Click="ActivityCancel_Click"
-							Content="{helpers:ResourceString Name=Cancel}"
-							Visibility="{x:Bind ViewModel.ActivityCancelVisibility, Mode=OneWay}" />
-					</StackPanel>
-					<ProgressBar
-						x:Name="ActivityProgress"
-						Grid.Row="1"
-						Grid.ColumnSpan="2"
-						IsIndeterminate="{x:Bind ViewModel.ActivityIndeterminate, Mode=OneWay}"
-						Maximum="100"
-						Value="{x:Bind ViewModel.ActivityValue, Mode=OneWay}" />
-					<TextBlock
-						x:Name="ActivityDetailText"
-						Grid.Row="2"
-						Grid.ColumnSpan="2"
-						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-						MaxLines="1"
-						Style="{StaticResource CaptionTextBlockStyle}"
-						Text="{x:Bind ViewModel.ActivityDetail, Mode=OneWay}"
-						TextTrimming="CharacterEllipsis"
-						ToolTipService.ToolTip="{x:Bind ViewModel.ActivityDetail, Mode=OneWay}" />
-				</Grid>
-			</Border>
 
 			<!--  The single message area: every action's result lands here  -->
 			<InfoBar

@@ -61,25 +61,6 @@ namespace Files.App.Views.People
 				await ViewModel.MoveFilesAsync(personId, plan);
 		}
 
-		private async void ActivityCancel_Click(object sender, RoutedEventArgs e)
-		{
-			if (ViewModel.ActivityJobIsMove)
-			{
-				var dialog = new ContentDialog
-				{
-					XamlRoot = XamlRoot,
-					Title = "MediaMind_JobCancelMoveTitle".GetLocalizedResource(),
-					Content = new TextBlock { Text = "MediaMind_JobCancelMoveText".GetLocalizedResource(), TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
-					PrimaryButtonText = "MediaMind_JobCancelConfirm".GetLocalizedResource(),
-					CloseButtonText = "MediaMind_JobCancelKeepGoing".GetLocalizedResource(),
-					DefaultButton = ContentDialogButton.Close,
-				};
-				if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-					return;
-			}
-			await ViewModel.CancelActivityAsync();
-		}
-
 		private void GroupList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
 		{
 			if (!args.InRecycleQueue && args.Item is TeachGroupItem item)

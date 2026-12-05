@@ -6110,6 +6110,18 @@
   <data name="MediaMind_ActivityPlacingGroup" xml:space="preserve">
     <value>Placing the group picture</value>
   </data>
+  <data name="MediaMind_TasksIdle" xml:space="preserve">
+    <value>No tasks running</value>
+  </data>
+  <data name="MediaMind_TasksMore" xml:space="preserve">
+    <value>+{0} more</value>
+  </data>
+  <data name="MediaMind_TasksShow" xml:space="preserve">
+    <value>Show all tasks</value>
+  </data>
+  <data name="MediaMind_TasksHide" xml:space="preserve">
+    <value>Hide the task list</value>
+  </data>
   <data name="MediaMind_ActivityElapsedTip" xml:space="preserve">
     <value>Time so far</value>
   </data>
