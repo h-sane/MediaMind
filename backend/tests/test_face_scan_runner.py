@@ -112,6 +112,40 @@ def test_a_file_that_only_stalled_once_is_recovered_by_the_second_chance(tmp_pat
     assert conn.execute("SELECT COUNT(*) FROM unprocessed_files").fetchone()[0] == 0
 
 
+def test_a_read_error_on_the_second_chance_skips_the_file_not_the_scan(tmp_path: Path, conn, monkeypatch):
+    """Bug reproduction (2026-12-05): a file that timed out in the first pass and
+    then raised OSError (Errno 22 on an encrypted-drive vault) in the patient retry
+    ended the whole scan. It must be listed as unreadable and the scan finish."""
+    import time
+
+    import mediamind.core.faces.scan as scan_mod
+
+    real_hash_file = scan_mod.hash_file
+    calls = {"broken.jpg": 0}
+
+    def failing_hash_file(path: Path) -> str:
+        if path.name in calls:
+            calls[path.name] += 1
+            if calls[path.name] == 1:
+                time.sleep(3)
+            else:
+                raise OSError(22, "Invalid argument")
+        return real_hash_file(path)
+
+    monkeypatch.setattr(scan_mod, "hash_file", failing_hash_file)
+    monkeypatch.setattr(scan_mod, "DEFAULT_HASH_TIMEOUT_SECONDS", 0.2)
+
+    Image.new("RGB", (64, 64), (255, 0, 0)).save(tmp_path / "broken.jpg")
+    Image.new("RGB", (64, 64), (0, 0, 255)).save(tmp_path / "blue.jpg")
+
+    summary = _run(tmp_path)
+
+    assert calls["broken.jpg"] == 2
+    assert summary["faces"] == 1
+    kept = conn.execute("SELECT path, reason FROM unprocessed_files").fetchall()
+    assert [(r["path"], r["reason"]) for r in kept] == [("broken.jpg", "read_error")]
+
+
 def test_stalled_video_decode_is_skipped_not_hung(tmp_path: Path, conn, monkeypatch):
     """Bug reproduction (2026-09-03): a video with a corrupted stream can make
     cv2.VideoCapture retry internally for a very long time with no timeout of

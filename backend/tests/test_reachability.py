@@ -43,6 +43,43 @@ def test_hung_probe_is_bounded_and_cached(monkeypatch) -> None:
     assert len(calls) == 1
 
 
+def test_a_busy_drive_is_not_reported_closed_when_the_probe_slots_are_full(monkeypatch) -> None:
+    """Bug reproduction (2026-12-05): a face scan kept an open vault busy, the few probe slots
+    filled with slow probes, and every other folder on it was then called offline in no time
+    without being probed (150 of 153 folders, in 1.5 s). A folder known to be there must stay
+    reachable, and a refused probe must not be cached as offline."""
+
+    class _Folder:
+        def __init__(self, key: str) -> None:
+            self._key = key
+
+        def __str__(self) -> str:
+            return self._key
+
+        def is_dir(self):
+            return True
+
+    class _Slow(_Folder):
+        def is_dir(self):
+            time.sleep(10)
+            return True
+
+    monkeypatch.setattr(reachability, "_PROBE_TIMEOUT_SECONDS", 0.2)
+    monkeypatch.setattr(reachability, "_CACHE_TTL_SECONDS", 0.0)
+    monkeypatch.setattr(reachability, "_probe_limiter", threading.Semaphore(reachability._MAX_CONCURRENT_PROBES))
+
+    known = _Folder("V:/vault/known")
+    assert reachability.is_root_reachable(known) is True
+    for i in range(reachability._MAX_CONCURRENT_PROBES):
+        reachability.is_root_reachable(_Slow(f"V:/vault/slow-{i}"))
+
+    # The slots are all held by stuck probes now; nothing below is actually probed.
+    assert reachability.is_root_reachable(known) is True
+    never_seen = _Folder("V:/vault/new")
+    assert reachability.is_root_reachable(never_seen) is False
+    assert str(never_seen) not in reachability._cache
+
+
 def test_many_offline_roots_dont_pay_full_timeout_each(monkeypatch) -> None:
     """A cold sweep across many hung roots (e.g. 44 offline libraries) must
     not cost N * timeout — only the first _MAX_CONCURRENT_PROBES roots should

@@ -202,25 +202,53 @@ def keep_copy(copy_id: int) -> dict:
     return {"status": "ok"}
 
 
-def _has_hash(path: Path, h: str | None, expected_size: int | None) -> bool:
+def _unreadable(exc: OSError) -> str:
+    return f"couldn't be read right now, so its drive may be busy or locked ({exc.strerror or type(exc).__name__})"
+
+
+def _not_there(path: Path) -> str | None:
+    """Why `path` can't be counted on as a copy, or None when it is there."""
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return "is gone"
+    except OSError as exc:
+        return _unreadable(exc)
+    return None
+
+
+def _not_same(path: Path, h: str | None, expected_size: int | None) -> str | None:
+    """Why `path` is not the file the copy check saw, or None when it still is. A drive that
+    doesn't answer is named as such, never as a changed file."""
     try:
         size = path.stat().st_size
-        if expected_size and size != expected_size:
-            return False
-        return h is not None and (sampled_hash(path, size) if is_sampled(h) else hash_file(path)) == h
-    except OSError:
-        return False
+    except FileNotFoundError:
+        return "is gone"
+    except OSError as exc:
+        return _unreadable(exc)
+    if h is None or expected_size and size != expected_size:
+        return "changed"
+    try:
+        actual = sampled_hash(path, size) if is_sampled(h) else hash_file(path)
+    except OSError as exc:
+        return _unreadable(exc)
+    return None if actual == h else "changed"
 
 
-def _unchanged(row) -> bool:
-    """The arrived file is still the one the copy check saw, and the copy it duplicates is still
-    there (an exact copy still identical), so removing it never removes the last one."""
-    if not _has_hash(Path(row["path"]), row["content_hash"], row["size"]):
-        return False
-    other = Path(row["other_path"])
-    if row["kind"] == "exact":
-        return _has_hash(other, row["content_hash"], row["size"])
-    return other.is_file()
+def _why_not_removable(row, side: str) -> str | None:
+    """None when the files are still what the copy check saw and the side to remove is never the
+    last copy; otherwise which file failed the check and why."""
+    arrived, other = Path(row["path"]), Path(row["other_path"])
+    h, size = row["content_hash"], row["size"]
+    checks = [("The copy that arrived", lambda: _not_same(arrived, h, size)),
+              ("The copy already there", lambda: _not_same(other, h, size) if row["kind"] == "exact" else _not_there(other))]
+    if side == "there":
+        checks.reverse()
+    for label, check in checks:
+        problem = check()
+        if problem:
+            return f"{label} {problem}."
+    return None
 
 
 @router.post("/inbox/copies/{copy_id}/remove")
@@ -234,16 +262,6 @@ def remove_copy(copy_id: int, permanent: bool = False) -> dict:
     finally:
         gp.close()
     return {"status": "ok"}
-
-
-def _unchanged_other(row) -> bool:
-    """The copy already there is still the one the check saw, and the arrived file is still an
-    intact copy of it, so removing the one already there never removes the last one."""
-    other = Path(row["other_path"])
-    arrived = Path(row["path"])
-    if row["kind"] == "exact":
-        return _has_hash(other, row["content_hash"], row["size"]) and _has_hash(arrived, row["content_hash"], row["size"])
-    return other.is_file() and _has_hash(arrived, row["content_hash"], row["size"])
 
 
 def _trash_copy(gp, row, targets: list[Path], permanent: bool, how: str, label: str) -> None:
@@ -263,9 +281,10 @@ SIDES = ("new", "there", "both")
 def _remove_side(gp, row, side: str, permanent: bool, label: str) -> None:
     """new: the copy that arrived; there: the one already there; both: the two of them. Only while
     the files are still what the copy check saw; otherwise nothing is removed (409)."""
-    if not (_unchanged_other(row) if side == "there" else _unchanged(row)):
-        raise HTTPException(status_code=409, detail="This file or its other copy changed or is gone since it was checked. "
-                                                    "Nothing was removed.")
+    problem = _why_not_removable(row, side)
+    if problem:
+        logger.warning("inbox: copy %s not removed (side %s): %s", row["id"], side, problem)
+        raise HTTPException(status_code=409, detail=f"{problem} Nothing was removed.")
     targets = {"new": [Path(row["path"])], "there": [Path(row["other_path"])],
                "both": [Path(row["path"]), Path(row["other_path"])]}[side]
     how = {"new": "removed", "there": "removed-other", "both": "removed-both"}[side]

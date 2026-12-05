@@ -19,6 +19,7 @@ from typing import Callable
 import numpy as np
 
 from mediamind.core.concurrency import MAX_FILE_TIMEOUT_SECONDS, TIMED_OUT, hash_timeout_for, run_with_timeout
+from mediamind.core.reachability import mark_reachable
 from mediamind.core.faces.clustering import DEFAULT_EPS, DEFAULT_MIN_SAMPLES, cluster_embeddings
 from mediamind.core.faces.engine import (
     DEFAULT_GIF_FRAMES,
@@ -194,17 +195,16 @@ def make_face_scan_runner(
                     return sampled_hash(scanned.path, scanned.size)
                 return hash_file(scanned.path)
 
-            def _hash_one(scanned: ScannedFile) -> object | None:
+            def _hash_one(scanned: ScannedFile, timeout: float | None = None) -> object | None:
                 """Just the I/O-bound read+hash — no DB access, so this is
                 safe to run from a worker thread. Returns TIMED_OUT, a
                 content-hash string, or None (stat/hash failure)."""
+                if timeout is None:
+                    timeout = hash_timeout_for(scanned.size, floor=DEFAULT_HASH_TIMEOUT_SECONDS)
                 try:
-                    return run_with_timeout(
-                        lambda: _fingerprint(scanned),
-                        hash_timeout_for(scanned.size, floor=DEFAULT_HASH_TIMEOUT_SECONDS),
-                        stall_limiter,
-                    )
-                except Exception:
+                    return run_with_timeout(lambda: _fingerprint(scanned), timeout, stall_limiter)
+                except Exception as exc:
+                    logger.warning("face scan: skipping %s - could not read it: %s", scanned.path, exc)
                     return None
 
             def hash_batch(batch: list[ScannedFile]) -> bool:
@@ -280,6 +280,9 @@ def make_face_scan_runner(
                         content_hashes.append(None)
                         continue
                     content_hash: str = outcome  # type: ignore[assignment]
+                    # Just read: a probe that times out while this scan keeps the drive busy must
+                    # not call the folder offline.
+                    mark_reachable(library_root)
                     try:
                         fid = store_file_cache(conn, library_root, scanned, content_hash, None)
                         file_ids.append(fid)
@@ -450,9 +453,9 @@ def make_face_scan_runner(
                         break
                     progress(n, len(retry), "retrying", scanned.path.name)
                     if file_ids[i] is None or content_hashes[i] is None:
-                        outcome = run_with_timeout(
-                            lambda: _fingerprint(scanned), SECOND_CHANCE_TIMEOUT_SECONDS, stall_limiter
-                        )
+                        outcome = _hash_one(scanned, SECOND_CHANCE_TIMEOUT_SECONDS)
+                        if outcome is None:
+                            failures[i] = (scanned, "read_error")
                         if outcome is TIMED_OUT or outcome is None:
                             continue  # still unreadable — stays in the unprocessed list
                         try:

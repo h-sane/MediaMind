@@ -57,6 +57,33 @@ def test_remove_the_copy_already_there_keeps_the_new_one(tmp_path, monkeypatch):
         assert client.post(f"/v1/inbox/copies/{c3}/remove-other").status_code == 409
 
 
+def test_a_copy_on_a_drive_that_doesnt_answer_is_named_as_unreadable_not_changed(tmp_path, monkeypatch):
+    """2026-12-05: the copy already there sat on a vault kept busy by a scan; the refusal said the
+    files "changed or are gone", which they had not. Still nothing is removed, and it says why."""
+    from mediamind.api.routes import inbox
+
+    trashed = []
+    monkeypatch.setattr("send2trash.send2trash", lambda p: trashed.append(p))
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        a, b, [c1] = _exact_copies(client, tmp_path, ["c1.png"])
+        real_hash = inbox.hash_file
+
+        def busy_drive(path):
+            if Path(path) == a / "orig.png":
+                raise OSError(22, "Invalid argument")
+            return real_hash(path)
+
+        monkeypatch.setattr(inbox, "hash_file", busy_drive)
+        for side in ("remove", "remove-other"):
+            r = client.post(f"/v1/inbox/copies/{c1}/{side}")
+            assert r.status_code == 409 and trashed == []
+            assert r.json()["detail"].startswith("The copy already there couldn't be read right now")
+
+        (b / "c1.png").write_bytes(b"changed since")
+        assert client.post(f"/v1/inbox/copies/{c1}/remove").json()["detail"] == \
+            "The copy that arrived changed. Nothing was removed."
+
+
 def test_remove_many_copies_skips_a_changed_one_and_says_why(tmp_path, monkeypatch):
     trashed = []
     monkeypatch.setattr("send2trash.send2trash", lambda p: trashed.append(p))

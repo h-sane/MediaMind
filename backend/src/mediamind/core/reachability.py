@@ -70,7 +70,14 @@ def is_root_reachable(root: Path) -> bool:
             except OSError:
                 return False
 
+        started = time.monotonic()
         outcome = run_with_timeout(_probe, _PROBE_TIMEOUT_SECONDS, limiter=_probe_limiter)
+        if outcome is TIMED_OUT and time.monotonic() - started < _PROBE_TIMEOUT_SECONDS / 2:
+            # Refused at once: every probe slot is held by a slow probe, so nothing was asked.
+            # A busy drive is not a closed one (2026-12-05: a face scan kept an open vault busy
+            # and 150 of its folders were called offline); keep the last answer, cache nothing.
+            last = _cache.get(key)
+            return last[1] if last is not None else False
         reachable = False if outcome is TIMED_OUT else bool(outcome)
         _cache[key] = (time.monotonic(), reachable)
         return reachable
