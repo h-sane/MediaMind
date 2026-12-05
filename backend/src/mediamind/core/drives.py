@@ -1,0 +1,95 @@
+"""Which drive a path is on, and how many files a long job may read from it at once.
+
+The scheduler (core/jobs.py) runs one long job per drive; this module gives that job its
+reader count. Measured and published reasons (docs/WORK_SCHEDULING.md):
+- An SSD gains from parallel reads up to about 8 (plateau after that).
+- A spinning disk loses 2-10x on parallel *sequential* reads: the heads jump between files.
+- A network share or encrypted vault (WebDAV/WinFsp) serves big files over one link; parallel
+  whole-video reads there were what timed files out, so it gets a small count.
+"""
+
+from __future__ import annotations
+
+import functools
+import logging
+import os
+import sys
+from pathlib import Path
+
+from mediamind.core.safety import _RECYCLE_SAFE_FILESYSTEMS, filesystem_name, is_network_location
+
+logger = logging.getLogger("mediamind.drives")
+
+SSD_READERS = 8
+HDD_READERS = 2
+# Calibration knob: a fast NAS may take more, a slow vault fewer.
+REMOTE_READERS = int(os.environ.get("MEDIAMIND_REMOTE_READERS", "3"))
+
+
+def drive_key(path: Path | str) -> str:
+    """A name for the drive `path` is on: "C:", or "\\\\server\\share" for a UNC path. Only
+    compared, never opened. A vault reached both by a UNC path and a mapped letter counts as
+    two drives; jobs on it then share less, never more, than they should."""
+    text = str(path)
+    if text.startswith(("\\\\", "//")):
+        parts = [p for p in text.replace("/", "\\").split("\\") if p]
+        return ("\\\\" + "\\".join(parts[:2])).lower()
+    drive = os.path.splitdrive(text)[0]
+    return drive.upper() if drive else "/"
+
+
+def read_workers(path: Path | str) -> int:
+    """How many files a long job may read at once from `path`'s drive."""
+    return _workers_for(drive_key(path), str(path))
+
+
+@functools.lru_cache(maxsize=64)
+def _workers_for(key: str, sample: str) -> int:
+    kind = _drive_kind(Path(sample), key)
+    workers = {"remote": REMOTE_READERS, "hdd": HDD_READERS}.get(kind, SSD_READERS)
+    logger.info("Drive %s is %s: long jobs read %d files at once", key if kind != "remote" else "(network)",
+                kind, workers)
+    return max(1, workers)
+
+
+def _drive_kind(path: Path, key: str) -> str:
+    if is_network_location(path):
+        return "remote"
+    if sys.platform != "win32" or not key.endswith(":"):
+        return "ssd"
+    fs = filesystem_name(path)
+    if fs is not None and fs.upper() not in _RECYCLE_SAFE_FILESYSTEMS:
+        return "remote"  # a WinFsp/Dokan vault mounted as a letter
+    try:
+        import ctypes
+
+        if ctypes.windll.kernel32.GetDriveTypeW(f"{key}\\") == 2:  # DRIVE_REMOVABLE: USB sticks, card readers
+            return "hdd"
+    except Exception:
+        pass
+    return "hdd" if _seek_penalty(key) else "ssd"
+
+
+def _seek_penalty(key: str) -> bool:
+    """True when Windows says the volume's disk has a seek penalty (a spinning disk).
+    Unknown answers count as an SSD."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.windll.kernel32
+        k32.CreateFileW.restype = wintypes.HANDLE
+        handle = k32.CreateFileW(f"\\\\.\\{key}", 0, 3, None, 3, 0, None)  # no access rights needed; share r/w; OPEN_EXISTING
+        if handle in (None, wintypes.HANDLE(-1).value):
+            return False
+        try:
+            query = (ctypes.c_uint32 * 3)(7, 0, 0)  # StorageDeviceSeekPenaltyProperty, PropertyStandardQuery
+            out = (ctypes.c_uint8 * 12)()  # DEVICE_SEEK_PENALTY_DESCRIPTOR: Version, Size, IncursSeekPenalty
+            returned = wintypes.DWORD()
+            ok = k32.DeviceIoControl(wintypes.HANDLE(handle), 0x2D1400, query, ctypes.sizeof(query),
+                                     out, ctypes.sizeof(out), ctypes.byref(returned), None)
+            return bool(ok) and returned.value >= 9 and out[8] != 0
+        finally:
+            k32.CloseHandle(wintypes.HANDLE(handle))
+    except Exception:
+        return False

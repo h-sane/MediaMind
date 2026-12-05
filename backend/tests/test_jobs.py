@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -211,3 +212,121 @@ def test_user_action_waits_out_background_ingest_but_not_a_user_job():
         start = time.monotonic()
         assert jm.blocking_for("lib", timeout=5).type == "people-move"
         assert time.monotonic() - start < 0.5  # a user's job blocks at once
+
+
+# ---------------------------------------------------------------------------
+# Queue for long scans (docs/WORK_SCHEDULING.md)
+# ---------------------------------------------------------------------------
+
+def _held(gate: threading.Event):
+    """A runner that keeps running until `gate` is set."""
+    def runner(ctx):
+        while not gate.is_set() and not ctx.cancelled():
+            time.sleep(0.01)
+        return {}
+    return runner
+
+
+def _stays(job: Job, state: str, seconds: float = 0.3) -> None:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        assert job.state == state, f"expected {state!r}, got {job.state!r}"
+        time.sleep(0.02)
+
+
+def test_a_second_scan_on_the_same_drive_waits_and_starts_when_the_first_ends():
+    jm = _make_manager()
+    gate = threading.Event()
+    first = jm.start("a", "dedupe", _held(gate), where=Path("D:/one"))
+    _wait_for(first, {"running"})
+    second = jm.start("b", "dedupe", lambda ctx: {}, where=Path("D:/two"))
+    _stays(second, "queued")
+    assert second.phase == "waiting"
+    gate.set()
+    _wait_for(second, {"succeeded"})
+
+
+def test_scans_on_different_drives_run_at_once():
+    jm = _make_manager()
+    gate = threading.Event()
+    first = jm.start("a", "dedupe", _held(gate), where=Path("D:/one"))
+    second = jm.start("b", "dedupe", _held(gate), where=Path("E:/two"))
+    _wait_for(first, {"running"})
+    _wait_for(second, {"running"})
+    gate.set()
+
+
+def test_only_one_face_scan_runs_in_the_whole_app():
+    jm = _make_manager()
+    gate = threading.Event()
+    first = jm.start("a", "faces", _held(gate), where=Path("D:/one"))
+    _wait_for(first, {"running"})
+    second = jm.start("b", "faces", lambda ctx: {}, where=Path("E:/two"))
+    _stays(second, "queued")
+    gate.set()
+    _wait_for(second, {"succeeded"})
+
+
+def test_a_short_user_action_runs_at_once_during_a_scan():
+    jm = _make_manager()
+    gate = threading.Event()
+    scan = jm.start("a", "faces", _held(gate), where=Path("D:/one"))
+    _wait_for(scan, {"running"})
+    sort = jm.start("a", "teach-sort", lambda ctx: {})
+    _wait_for(sort, {"succeeded"})
+    gate.set()
+
+
+def test_a_waiting_scan_does_not_block_a_move_and_waits_for_it():
+    jm = _make_manager()
+    gate, move_gate = threading.Event(), threading.Event()
+    other = jm.start("x", "dedupe", _held(gate), where=Path("D:/x"))
+    _wait_for(other, {"running"})
+    scan = jm.start("a", "dedupe", lambda ctx: {}, where=Path("D:/a"))
+    _stays(scan, "queued", 0.1)
+    assert jm.running_for("a") is None  # the waiting scan doesn't refuse the user's move
+    assert jm.running_for("a", "dedupe") is scan  # but a second scan of it is still refused
+    move = jm.start("a", "people-move", _held(move_gate))
+    _wait_for(move, {"running"})
+    gate.set()
+    _stays(scan, "queued")  # the drive is free now, but the move works on its folder
+    move_gate.set()
+    _wait_for(scan, {"succeeded"})
+
+
+def test_user_scans_go_before_watcher_scans_that_waited_longer():
+    jm = _make_manager()
+    gate = threading.Event()
+    order: list[str] = []
+    first = jm.start("a", "dedupe", _held(gate), where=Path("D:/a"))
+    _wait_for(first, {"running"})
+    watcher = jm.start("w", "dedupe", lambda ctx: order.append("watcher") or {}, triggered_by="watcher", where=Path("D:/w"))
+    time.sleep(0.05)
+    user = jm.start("u", "dedupe", lambda ctx: order.append("user") or {}, where=Path("D:/u"))
+    _stays(watcher, "queued", 0.1)
+    gate.set()
+    _wait_for(watcher, {"succeeded"})
+    _wait_for(user, {"succeeded"})
+    assert order == ["user", "watcher"]
+
+
+def test_cancelling_a_waiting_scan_ends_it_without_running_and_releases_run_sync():
+    jm = _make_manager()
+    gate = threading.Event()
+    ran: list[bool] = []
+    first = jm.start("a", "faces", _held(gate), where=Path("D:/a"))
+    _wait_for(first, {"running"})
+    result: list[Job] = []
+    waiter = threading.Thread(target=lambda: result.append(
+        jm.run_sync("b", "faces", lambda ctx: ran.append(True) or {}, where=Path("E:/b"))))
+    waiter.start()
+    deadline = time.monotonic() + 2
+    while not jm.active_jobs() or len(jm.active_jobs()) < 2:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    queued = next(j for j in jm.active_jobs() if j.library_id == "b")
+    assert jm.cancel(queued.id)
+    waiter.join(2)
+    assert not waiter.is_alive()
+    assert result[0].state == "cancelled" and not ran
+    gate.set()

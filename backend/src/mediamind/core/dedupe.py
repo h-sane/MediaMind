@@ -15,7 +15,6 @@ from __future__ import annotations
 import hashlib
 import itertools
 import logging
-import os
 import sqlite3
 import threading
 import time
@@ -25,6 +24,7 @@ from pathlib import Path
 from typing import Callable
 
 from mediamind.core.concurrency import TIMED_OUT, hash_timeout_for, run_with_timeout
+from mediamind.core.drives import read_workers
 from mediamind.core.hashing import hash_bytes, hash_file
 from mediamind.core.ingest import _hex_to_imagehash, lookup_file_cache, store_file_cache
 from mediamind.core import video_signature
@@ -52,9 +52,10 @@ DEFAULT_FILE_TIMEOUT_SECONDS = 30.0
 MAX_LEAKED_STALL_THREADS = 64
 
 # Hashing is I/O-bound (hash_file releases the GIL during reads; Pillow's
-# decode is mostly C), so oversubscribing cores pays off — concurrent reads
-# keep the disk's queue busy instead of serializing one file at a time.
-_HASH_WORKERS = min(8, (os.cpu_count() or 4) * 2)
+# decode is mostly C), so concurrent reads keep the disk's queue busy — as many
+# as the drive takes (core/drives.read_workers), never one count for every drive.
+def _workers(files: list) -> int:
+    return read_workers(files[0].path) if files else 1
 
 # A file this big is logged when it is read in full, so a long quiet stretch in a
 # scan's log can be told apart from a hang.
@@ -307,7 +308,7 @@ def find_duplicates(
     # index-aligned. None marks a skipped file (timeout or vanished).
     results: list[tuple | None] = [None] * total
     stage = time.monotonic()
-    with ThreadPoolExecutor(max_workers=_HASH_WORKERS) as pool:
+    with ThreadPoolExecutor(max_workers=_workers(media)) as pool:
         futures = {pool.submit(_task, f, cache_by_index[i]): i for i, f in enumerate(media)}
         done = 0
         for fut in as_completed(futures):
@@ -502,7 +503,7 @@ def _longer_pairs(
         return found
 
     pairs: list[tuple[int, int]] = []
-    with ThreadPoolExecutor(max_workers=_HASH_WORKERS) as pool:
+    with ThreadPoolExecutor(max_workers=_workers(entries)) as pool:
         for result in pool.map(lambda item: _one(*item), by_long.items()):
             pairs.extend(result)
     logger.info(
@@ -559,7 +560,7 @@ def _video_signatures(
         return outcome, "", False
 
     to_store: list[tuple[str, int, float, str]] = []
-    with ThreadPoolExecutor(max_workers=_HASH_WORKERS) as pool:
+    with ThreadPoolExecutor(max_workers=_workers(entries)) as pool:
         futures = {pool.submit(_one, i): i for i in todo}
         for done, fut in enumerate(as_completed(futures), 1):
             i = futures[fut]

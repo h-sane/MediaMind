@@ -272,7 +272,7 @@ def start_scan(library_id: str, body: ScanIn, request: Request):
             detail="No face recognition provider installed — download one first",
         )
 
-    job = jm.start(library_id, body.type, runner)
+    job = jm.start(library_id, body.type, runner, where=Path(lib.path))
     return _snapshot(job)
 
 

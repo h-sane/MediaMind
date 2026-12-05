@@ -50,8 +50,27 @@ def _exit_on_code_change(src: Path) -> None:
         os._exit(3)
 
 
+def _below_the_app() -> None:
+    """Run the engine one step below normal CPU priority, model threads included, so the
+    app's window always gets the processor first while a scan uses every core. CPU only:
+    Windows' background mode would also lower disk priority, but its threads must not share
+    locks, and every engine thread shares Python's GIL with the threads serving the app."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        if k32.SetPriorityClass(ctypes.c_void_p(k32.GetCurrentProcess()), 0x4000):  # BELOW_NORMAL_PRIORITY_CLASS
+            logging.getLogger("mediamind").info("Engine runs below normal CPU priority, under the app")
+    except Exception:
+        logging.getLogger("mediamind").exception("Could not lower the engine's CPU priority")
+
+
 def main() -> None:
     configure_logging()
+    _below_the_app()
     if os.environ.get("MEDIAMIND_DEV_RELOAD") == "1" and not getattr(sys, "frozen", False):
         threading.Thread(target=_exit_on_code_change, args=(Path(__file__).parent,), daemon=True).start()
 

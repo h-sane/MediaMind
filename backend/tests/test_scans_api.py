@@ -197,8 +197,9 @@ def faces_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield c
 
 
-def test_faces_scan_starts_while_dedupe_running(faces_client, tmp_path, monkeypatch):
-    """Different-type scans may run concurrently on one library; same type may not."""
+def test_a_faces_scan_queues_behind_a_dedupe_scan_of_the_same_drive(faces_client, tmp_path, monkeypatch):
+    """A second scan type is accepted and waits its turn (one long scan per drive,
+    docs/WORK_SCHEDULING.md); a second scan of the same type is refused."""
     client = faces_client
     lib_dir = tmp_path / "photos"
     lib_dir.mkdir()
@@ -224,31 +225,29 @@ def test_faces_scan_starts_while_dedupe_running(faces_client, tmp_path, monkeypa
     assert res_dedupe.status_code == 202
     assert started.wait(timeout=5)
 
-    # Different type: allowed while the dedupe scan is mid-run.
+    # Different type: accepted, and waits while the dedupe scan reads the drive.
     res_faces = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "faces"})
     assert res_faces.status_code == 202
+    assert res_faces.json()["state"] == "queued"
 
     # Same type: still refused.
     res_dedupe2 = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "dedupe"})
     assert res_dedupe2.status_code == 409
 
-    # The faces scan completes (writing the shared index.db) while the dedupe
-    # scan is still running — true temporal overlap, both must succeed.
-    faces_snap = _wait_job(client, lib_id, res_faces.json()["id"])
-    assert faces_snap["state"] == "succeeded"
-    dedupe_mid = client.get(
-        f"/v1/libraries/{lib_id}/scans/{res_dedupe.json()['id']}"
-    ).json()
-    assert dedupe_mid["state"] == "running"
+    time.sleep(0.3)
+    faces_mid = client.get(f"/v1/libraries/{lib_id}/scans/{res_faces.json()['id']}").json()
+    assert faces_mid["state"] == "queued" and faces_mid["phase"] == "waiting"
 
     block.set()
     dedupe_snap = _wait_job(client, lib_id, res_dedupe.json()["id"])
     assert dedupe_snap["state"] == "succeeded"
     assert dedupe_snap["result"]["groups"] == 1
+    faces_snap = _wait_job(client, lib_id, res_faces.json()["id"])
+    assert faces_snap["state"] == "succeeded"
 
 
-def test_dedupe_scan_starts_while_faces_running(faces_client, tmp_path, monkeypatch):
-    """The reverse direction: dedupe is allowed mid-faces-scan; second faces scan 409s."""
+def test_a_dedupe_scan_queues_behind_a_faces_scan_of_the_same_drive(faces_client, tmp_path, monkeypatch):
+    """The reverse direction: dedupe is accepted mid-faces-scan and waits; a second faces scan 409s."""
     client = faces_client
     lib_dir = tmp_path / "photos"
     lib_dir.mkdir()
@@ -277,17 +276,17 @@ def test_dedupe_scan_starts_while_faces_running(faces_client, tmp_path, monkeypa
     res_faces2 = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "faces"})
     assert res_faces2.status_code == 409
 
-    # Different type: allowed; runs to completion against the same index.db
-    # while the faces job is still active.
     res_dedupe = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "dedupe"})
     assert res_dedupe.status_code == 202
-    dedupe_snap = _wait_job(client, lib_id, res_dedupe.json()["id"])
-    assert dedupe_snap["state"] == "succeeded"
-    assert dedupe_snap["result"]["groups"] == 1
+    time.sleep(0.3)
+    assert client.get(f"/v1/libraries/{lib_id}/scans/{res_dedupe.json()['id']}").json()["state"] == "queued"
 
     block.set()
     faces_snap = _wait_job(client, lib_id, res_faces.json()["id"])
     assert faces_snap["state"] == "succeeded"
+    dedupe_snap = _wait_job(client, lib_id, res_dedupe.json()["id"])
+    assert dedupe_snap["state"] == "succeeded"
+    assert dedupe_snap["result"]["groups"] == 1
 
 
 def test_unknown_library_returns_404(client):

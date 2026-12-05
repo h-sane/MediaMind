@@ -565,6 +565,16 @@ the sidebar and the page. It never covers what you are working on.
   and its buttons on the right. Click the line again to close the list. It
   opens only when you click it.
 
+Long scans take turns. One face scan runs at a time in the whole app, and one
+scan (faces or duplicates) per drive; scans of folders on different drives
+run side by side. A scan that has to wait shows a clock and "Queued: starts
+when the job ahead finishes", and starts by itself when its turn comes.
+While it waits you can still sort, move and remove copies in that folder.
+Short tasks such as Sort and moves never wait behind a scan. Cancelling a
+queued scan removes it without running it. Scans also read fewer files at
+once from a network drive or an encrypted vault, so pictures keep loading
+while they run, and the engine runs at a lower CPU priority than the window.
+
 Tasks that can be stopped safely have a **Cancel** button in the list, and it
 tells you what stopping will and will not change before you confirm. The
 first duplicate check of a folder also shows its progress in the middle of

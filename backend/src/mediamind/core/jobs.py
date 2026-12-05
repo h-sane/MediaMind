@@ -7,6 +7,10 @@ Concurrency policy: at most one active job of a given *type* per library
 they touch disjoint tables and only read the filesystem). Destructive
 operations (organize, trash) still refuse to start while ANY job is active
 for the library via `running_for(library_id)` with no type filter.
+
+Long scans (HEAVY_JOB_TYPES started with `where=`) queue: one per drive, one
+face scan in the whole app, user before watcher, then first come first served.
+Everything else starts at once. Why, and the full list: docs/WORK_SCHEDULING.md.
 """
 
 from __future__ import annotations
@@ -18,7 +22,10 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, Iterator
+
+from mediamind.core.drives import drive_key
 
 logger = logging.getLogger("mediamind.jobs")
 
@@ -41,6 +48,14 @@ EXCLUSIVE_JOB_TYPES = {
     "faces-materialize-execute",
 }
 
+# Long scans that read a whole folder and, for faces, run the model. They queue
+# (see _blocker); round-robin between two scans of one drive would interleave
+# their reads and slow both, so each runs to the end before the next starts.
+HEAVY_JOB_TYPES = {"dedupe", "faces"}
+# phase of a heavy job still in the queue ("queued" alone also covers the
+# moment between start() and its thread picking it up).
+WAITING = "waiting"
+
 
 @dataclass
 class Job:
@@ -57,7 +72,8 @@ class Job:
     result: dict | None = None
     created_at: float = field(default_factory=time.time)
     finished_at: float | None = None
-    triggered_by: str = "user"  # "user" | "watcher" (Phase 8 auto-scan) — UI copy only
+    triggered_by: str = "user"  # "user" | "watcher" (Phase 8 auto-scan); watcher jobs queue behind user ones
+    device: str = ""  # drive a heavy job reads (core/drives.drive_key); "" = not queued
 
 
 class JobContext:
@@ -121,6 +137,7 @@ class JobManager:
         self._cancel_events: dict[str, threading.Event] = {}
         self._done_events: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
+        self._changed = threading.Condition(self._lock)  # a job ended or was cancelled: queued jobs look again
         self._loop: asyncio.AbstractEventLoop | None = None
         # Set by api/ws.py once the broadcast channel is ready.
         self._broadcast: Callable[[Job], None] | None = None
@@ -145,7 +162,9 @@ class JobManager:
         activity (organize/trash execute). Pass a type to only match same-type
         jobs, which lets independent scan types run concurrently. "queued" is
         included so a double-submit can't slip in before the worker thread
-        flips the state to "running".
+        flips the state to "running". A scan still waiting in the queue does
+        not block other work on its library (job_type=None): it checks again
+        for exclusive jobs before it starts.
         """
         with self._lock:
             for job in self._jobs.values():
@@ -154,6 +173,8 @@ class JobManager:
                 if job.state not in ("queued", "running"):
                     continue
                 if job_type is not None and job.type != job_type:
+                    continue
+                if job_type is None and job.phase == WAITING:
                     continue
                 return job
         return None
@@ -187,9 +208,14 @@ class JobManager:
         job_type: str,
         runner: Callable[["JobContext"], dict],
         triggered_by: str = "user",
+        where: Path | None = None,
     ) -> Job:
+        """`where`: the folder a HEAVY_JOB_TYPES job reads. Given, the job waits its turn on that drive."""
         job_id = uuid.uuid4().hex[:12]
-        job = Job(id=job_id, library_id=library_id, type=job_type, state="queued", triggered_by=triggered_by)
+        job = Job(id=job_id, library_id=library_id, type=job_type, state="queued", triggered_by=triggered_by,
+                  device=drive_key(where) if where is not None and job_type in HEAVY_JOB_TYPES else "")
+        if job.device:
+            job.phase = WAITING
         cancel_event = threading.Event()
         done_event = threading.Event()
 
@@ -212,6 +238,7 @@ class JobManager:
         job_type: str,
         runner: Callable[["JobContext"], dict],
         triggered_by: str = "user",
+        where: Path | None = None,
     ) -> Job:
         """Like `start()`, but blocks until the job reaches a terminal state
         before returning.
@@ -225,7 +252,7 @@ class JobManager:
         usual; nothing currently listens for these job types, which is
         harmless.
         """
-        job = self.start(library_id, job_type, runner, triggered_by)
+        job = self.start(library_id, job_type, runner, triggered_by, where)
         self._done_events[job.id].wait()
         return job
 
@@ -247,8 +274,10 @@ class JobManager:
         try:
             yield
         finally:
-            job.state = "succeeded"
-            job.finished_at = time.time()
+            with self._changed:
+                job.state = "succeeded"
+                job.finished_at = time.time()
+                self._changed.notify_all()
 
     def cancel(self, job_id: str) -> bool:
         with self._lock:
@@ -258,6 +287,8 @@ class JobManager:
             return False
         if event:
             event.set()
+        with self._changed:
+            self._changed.notify_all()
         return True
 
     # ------------------------------------------------------------------
@@ -269,6 +300,54 @@ class JobManager:
         if self._broadcast:
             self._broadcast(job)
 
+    def _blocker(self, job: Job) -> Job | None:
+        """The job `job` must wait for, or None when it may start. Caller holds _lock.
+
+        A heavy job waits while: another heavy job reads the same drive; another face
+        scan runs anywhere (one model, one graphics chip: two at once each run at half
+        speed and hold two models in memory); an exclusive job (a move, a delete) works
+        on its library; or a job ahead of it in the queue wants the same slot."""
+        def conflicts(a: Job, b: Job) -> bool:
+            return a.device == b.device or (a.type == "faces" and b.type == "faces")
+
+        def rank(j: Job) -> tuple:
+            return (j.triggered_by != "user", j.created_at)
+
+        for other in self._jobs.values():
+            if other is job or other.state not in ("queued", "running"):
+                continue
+            if other.library_id == job.library_id and other.type in EXCLUSIVE_JOB_TYPES:
+                return other
+            if other.type not in HEAVY_JOB_TYPES or not other.device:
+                continue
+            ahead = other.phase != WAITING or rank(other) < rank(job)
+            if ahead and conflicts(other, job):
+                return other
+        return None
+
+    def _wait_turn(self, job: Job, cancel_event: threading.Event) -> bool:
+        """Block until `job` may start. False when it was cancelled while waiting."""
+        waited = time.monotonic()
+        logged_for = None
+        with self._changed:
+            while True:
+                if cancel_event.is_set():
+                    return False
+                blocker = self._blocker(job)
+                if blocker is None:
+                    job.phase = ""
+                    job.state = "running"
+                    break
+                if blocker is not logged_for:
+                    logged_for = blocker
+                    logger.info("Job %s (%s) waits for job %s (%s) on the same %s", job.id, job.type, blocker.id,
+                                blocker.type, "library" if blocker.type in EXCLUSIVE_JOB_TYPES else "drive or face model")
+                # The timeout only re-checks a cancel that raced the notify.
+                self._changed.wait(timeout=1.0)
+        if logged_for is not None:
+            logger.info("Job %s (%s) starts after waiting %.1fs", job.id, job.type, time.monotonic() - waited)
+        return True
+
     def _worker(
         self,
         job: Job,
@@ -278,6 +357,23 @@ class JobManager:
         done_event: threading.Event,
     ) -> None:
         loop = self._loop or asyncio.get_event_loop()
+        if job.device:
+            try:
+                loop.call_soon_threadsafe(self._emit, job)  # the task bar shows it as waiting
+            except RuntimeError:
+                pass
+            if not self._wait_turn(job, cancel_event):
+                logger.info("Job %s (%s) cancelled before it started", job.id, job.type)
+                job.finished_at = time.time()
+                with self._changed:
+                    job.state = "cancelled"
+                    self._changed.notify_all()
+                try:
+                    loop.call_soon_threadsafe(self._emit, job)
+                except RuntimeError:
+                    pass
+                done_event.set()
+                return
         job.state = "running"
         started = time.monotonic()
         logger.info("Job %s started (type=%s, library=%s, by=%s)", job.id, job.type, job.library_id, job.triggered_by)
@@ -302,6 +398,8 @@ class JobManager:
             job.finished_at = time.time()
             job.state = "failed"
         finally:
+            with self._changed:
+                self._changed.notify_all()
             logger.info("Job %s %s in %.1fs: %.500s", job.id, job.state, time.monotonic() - started,
                         job.error or job.result)
             # `state` is written last on every path above so that any thread

@@ -19,6 +19,7 @@ from typing import Callable
 import numpy as np
 
 from mediamind.core.concurrency import MAX_FILE_TIMEOUT_SECONDS, TIMED_OUT, hash_timeout_for, run_with_timeout
+from mediamind.core.drives import read_workers
 from mediamind.core.reachability import mark_reachable
 from mediamind.core.faces.clustering import DEFAULT_EPS, DEFAULT_MIN_SAMPLES, cluster_embeddings
 from mediamind.core.faces.engine import (
@@ -69,7 +70,6 @@ _REASONS = {
 # oversubscribing cores pays off — mirrors dedupe.py's find_duplicates()
 # identical constant/rationale (F15's hashing half; detection itself stays
 # sequential, see detect_batch's docstring for why).
-_HASH_WORKERS = min(8, (os.cpu_count() or 4) * 2)
 
 # Same throttle as _make_dedupe_runner's — logging every tick would flood the
 # dev log on a large scan; this is just frequent enough to prove the walk is
@@ -239,7 +239,7 @@ def make_face_scan_runner(
 
                 hash_results: dict[int, object] = {}
                 if to_hash:
-                    with ThreadPoolExecutor(max_workers=_HASH_WORKERS) as pool:
+                    with ThreadPoolExecutor(max_workers=read_workers(library_root)) as pool:
                         futures = {pool.submit(_hash_one, batch[i]): i for i in to_hash}
                         done = 0
                         for fut in as_completed(futures):
@@ -396,7 +396,8 @@ def make_face_scan_runner(
                 if misses and provider is None:
                     provider = provider_factory()
                     provider.prepare()
-                workers = extract_workers(provider) if misses else 1
+                # Decoding reads the file too: never more at once than the drive takes.
+                workers = min(extract_workers(provider), read_workers(library_root)) if misses else 1
                 pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
                 ahead: dict[int, Future] = {}
                 queue = iter(misses)
