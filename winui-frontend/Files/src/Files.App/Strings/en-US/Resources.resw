@@ -5247,7 +5247,7 @@
     <comment>Not-scanned file: how many scans have failed on it.</comment>
   </data>
   <data name="MediaMind_ScanQueued" xml:space="preserve">
-    <value>Waiting to start…</value>
+    <value>Queued: starts when the job ahead finishes</value>
     <comment>Live scan strip: the job is queued behind another.</comment>
   </data>
   <data name="MediaMind_NameFaces" xml:space="preserve">
@@ -6031,7 +6031,7 @@
     <value>Stopping after the current file…</value>
   </data>
   <data name="MediaMind_Activity_queued" xml:space="preserve">
-    <value>Waiting for another task in this folder to finish</value>
+    <value>Queued: starts when the job ahead finishes</value>
   </data>
   <data name="MediaMind_Activity_checking" xml:space="preserve">
     <value>Reading {0}</value>

@@ -330,3 +330,15 @@ def test_cancelling_a_waiting_scan_ends_it_without_running_and_releases_run_sync
     assert not waiter.is_alive()
     assert result[0].state == "cancelled" and not ran
     gate.set()
+
+
+def test_a_drive_is_classified_once_whatever_folder_asks(monkeypatch):
+    from mediamind.core import drives
+
+    calls: list[str] = []
+    monkeypatch.setattr(drives, "_workers_by_drive", {})
+    monkeypatch.setattr(drives, "_drive_kind", lambda path, key: calls.append(key) or "hdd")
+    assert drives.read_workers(r"D:\a\one.jpg") == drives.HDD_READERS
+    assert drives.read_workers(r"d:\b\two.jpg") == drives.HDD_READERS
+    assert calls == ["D:"]
+    assert drives.drive_key(r"\\Server\Share\x") == r"\\server\share"

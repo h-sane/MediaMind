@@ -10,7 +10,6 @@ reader count. Measured and published reasons (docs/WORK_SCHEDULING.md):
 
 from __future__ import annotations
 
-import functools
 import logging
 import os
 import sys
@@ -38,18 +37,19 @@ def drive_key(path: Path | str) -> str:
     return drive.upper() if drive else "/"
 
 
+_workers_by_drive: dict[str, int] = {}
+
+
 def read_workers(path: Path | str) -> int:
-    """How many files a long job may read at once from `path`'s drive."""
-    return _workers_for(drive_key(path), str(path))
-
-
-@functools.lru_cache(maxsize=64)
-def _workers_for(key: str, sample: str) -> int:
-    kind = _drive_kind(Path(sample), key)
-    workers = {"remote": REMOTE_READERS, "hdd": HDD_READERS}.get(kind, SSD_READERS)
-    logger.info("Drive %s is %s: long jobs read %d files at once", key if kind != "remote" else "(network)",
-                kind, workers)
-    return max(1, workers)
+    """How many files a long job may read at once from `path`'s drive. Decided once per drive."""
+    key = drive_key(path)
+    if key not in _workers_by_drive:
+        kind = _drive_kind(Path(path), key)
+        workers = max(1, {"remote": REMOTE_READERS, "hdd": HDD_READERS}.get(kind, SSD_READERS))
+        logger.info("Drive %s is %s: long jobs read %d files at once", key if kind != "remote" else "(network)",
+                    kind, workers)
+        _workers_by_drive[key] = workers
+    return _workers_by_drive[key]
 
 
 def _drive_kind(path: Path, key: str) -> str:

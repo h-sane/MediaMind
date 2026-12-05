@@ -283,6 +283,11 @@
 									Visibility="{x:Bind RunningVisibility, Mode=OneWay}" />
 								<FontIcon
 									FontSize="16"
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									Glyph="&#xE823;"
+									Visibility="{x:Bind QueuedVisibility, Mode=OneWay}" />
+								<FontIcon
+									FontSize="16"
 									Foreground="{ThemeResource SystemFillColorSuccessBrush}"
 									Glyph="&#xE73E;"
 									Visibility="{x:Bind SucceededVisibility, Mode=OneWay}" />

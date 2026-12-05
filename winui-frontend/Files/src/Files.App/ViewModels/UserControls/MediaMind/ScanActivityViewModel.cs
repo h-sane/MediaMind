@@ -513,7 +513,10 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			private set => SetProperty(ref isIndeterminate, value);
 		}
 
-		public Visibility ProgressVisibility => IsFinished ? Visibility.Collapsed : Visibility.Visible;
+		// A queued job does no work yet: no moving bar, no spinner (the engine's queue, docs/WORK_SCHEDULING.md).
+		public bool IsQueued { get; private set; }
+
+		public Visibility ProgressVisibility => IsFinished || IsQueued ? Visibility.Collapsed : Visibility.Visible;
 
 		public Visibility DismissVisibility => IsFailed || DuplicateGroups > 0 || IsFinished && cancelRequested ? Visibility.Visible : Visibility.Collapsed;
 
@@ -578,7 +581,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			OnPropertyChanged(nameof(CompactText));
 		}
 
-		public Visibility RunningVisibility => IsFinished ? Visibility.Collapsed : Visibility.Visible;
+		public Visibility RunningVisibility => IsFinished || IsQueued ? Visibility.Collapsed : Visibility.Visible;
+
+		public Visibility QueuedVisibility => !IsFinished && IsQueued ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility SucceededVisibility => IsFinished && !IsFailed ? Visibility.Visible : Visibility.Collapsed;
 
@@ -599,6 +604,15 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			}
 
 			// Anything that moves counts as alive; the heartbeat only speaks when nothing does.
+			var queued = job.State == "queued";
+			if (queued != IsQueued)
+			{
+				IsQueued = queued;
+				OnPropertyChanged(nameof(ProgressVisibility));
+				OnPropertyChanged(nameof(RunningVisibility));
+				OnPropertyChanged(nameof(QueuedVisibility));
+			}
+
 			var key = $"{job.Phase}|{job.Detail}|{job.Done}";
 			if (key != lastKey)
 			{
