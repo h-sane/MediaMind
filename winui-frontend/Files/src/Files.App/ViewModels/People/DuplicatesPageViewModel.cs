@@ -152,6 +152,7 @@ namespace Files.App.ViewModels.People
 				{
 					OnPropertyChanged(nameof(CanDecide));
 					OnPropertyChanged(nameof(IsWorking));
+					OnPropertyChanged(nameof(RingActive));
 					OnPropertyChanged(nameof(DoneVisibility));
 					OnPropertyChanged(nameof(CanScan));
 				}
@@ -166,8 +167,11 @@ namespace Files.App.ViewModels.People
 			{
 				if (SetProperty(ref isScanning, value))
 				{
+					if (!value)
+						IsCheckQueued = false;
 					OnPropertyChanged(nameof(CanScan));
 					OnPropertyChanged(nameof(IsWorking));
+					OnPropertyChanged(nameof(RingActive));
 					OnPropertyChanged(nameof(CheckPanelVisibility));
 					OnPropertyChanged(nameof(CanCancelCheck));
 				}
@@ -175,6 +179,25 @@ namespace Files.App.ViewModels.People
 		}
 
 		public bool IsWorking => IsScanning || IsLoading;
+
+		// The check waits in the engine's queue (docs/WORK_SCHEDULING.md): say so instead of spinning.
+		private bool isCheckQueued;
+		public bool IsCheckQueued
+		{
+			get => isCheckQueued;
+			private set
+			{
+				if (SetProperty(ref isCheckQueued, value))
+				{
+					OnPropertyChanged(nameof(RingActive));
+					OnPropertyChanged(nameof(QueuedNoteVisibility));
+				}
+			}
+		}
+
+		public bool RingActive => IsWorking && !IsCheckQueued;
+
+		public Visibility QueuedNoteVisibility => IsCheckQueued ? Visibility.Visible : Visibility.Collapsed;
 
 		// No check has finished here yet: the page shows the one running (or why it stopped)
 		// instead of an empty list.
@@ -578,7 +601,8 @@ namespace Files.App.ViewModels.People
 		{
 			string F(string key, params object[] args) => Utils.MediaMind.Counts.Format(key.GetLocalizedResource(), args);
 			var counted = job.Total > 0 && job.Phase is "reading" or "hashing" or "duplicates";
-			CheckIndeterminate = !counted;
+			IsCheckQueued = job.State == "queued" && !cancelRequested;
+			CheckIndeterminate = !counted && !IsCheckQueued; // a queued check does no work yet: a still, empty bar
 			CheckProgress = counted ? Math.Min(100d, job.Done * 100d / job.Total) : 0;
 			if (cancelRequested)
 				CheckPhase = F("MediaMind_ActivityStopping");

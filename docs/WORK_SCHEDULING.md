@@ -24,6 +24,30 @@ took the drive.
 | P2, long user scans | face scan (`faces`), duplicate check (`dedupe`) | Queue: one per drive, and one face scan in the whole app. First come, first served. |
 | P3, background | watched-folder arrivals and ingest, the watcher's catch-up, thumbnail pre-warm, example backfill | Small batches, one file at a time; not queued (see Known limits). |
 
+### Every thread and pool in the engine
+
+| Work | Where | Runs on | At once | Class |
+|---|---|---|---|---|
+| HTTP requests from the app | uvicorn | its thread pool | per request | P0 |
+| Video thumbnails (open a video) | `core/loaders.py` `_VIDEO_OPENS` | request threads | 3 opens | P0 (scans use their own gate, below) |
+| Suggestions read | `api/routes/suggestions.py` | `suggestions` pool | 8 folders | P0: reads each folder's small index, many small reads |
+| Folder face/media counts | `core/folder_stats.py`, `core/media_index.py` | own pools | 4 each | P0: listing and stat calls |
+| People of every folder | `core/global_people.py` | per call | up to 8 folders | P0: one small index per folder |
+| Group folders for a person | `core/placement.py` | per call | 8 listings | P1: folder listings only |
+| Reachability probe | `core/reachability.py` | per probe | 4 | P0 |
+| Short user actions | `core/jobs.py` | one thread per job | unlimited, exclusive per folder | P1 |
+| Face scan | `core/faces/scan.py` | job thread + readers + decoders | 1 app-wide; readers = drive count; decoders = min(3 on a graphics chip, drive count); video opens through `SCAN_VIDEO_OPENS` (2) | P2 |
+| Duplicate check | `core/dedupe.py` | job thread + readers | 1 per drive; readers = drive count | P2 |
+| Watched-folder ingest and arrivals | `core/ingest_worker.py`, `core/arrivals.py` | one worker thread | 1 file at a time | P3 |
+| Watcher and its catch-up | `core/watcher.py` | own threads | 1 per folder caught up | P3 |
+| Thumbnail pre-warm | `core/thumb_prewarm.py` | own pool | 2 | P3 |
+| Example backfill and refresh | `core/example_cache.py` | one thread | 1 | P3 |
+| Move journal resume at start | `api/app.py` | one thread | 1 | P3 |
+
+Small reads (listings, a folder's index file) gain from parallel requests on every kind of
+drive, because the drive or the OS can reorder them. Whole-file reads are what a slow drive
+must not get many of at once, so only those are capped per drive.
+
 P1 jumping ahead of P2 is the practical form of "shortest job first": the job type is a good
 size estimate (a Sort takes seconds, a scan takes minutes), and shortest-first is the proven
 best order for the average wait (Schrage; Harchol-Balter et al., *Analysis of SRPT
@@ -61,7 +85,12 @@ Cancelling a waiting scan ends it at once without it running.
 | Spinning disk or USB stick | 2 | Parallel whole-file reads make the heads jump between files. Detected from Windows' "seek penalty" answer. |
 | Network share, UNC path, encrypted vault (WebDAV, WinFsp) | 3 (`MEDIAMIND_REMOTE_READERS`) | One link serves every read. Whole-video reads in parallel are what timed files out. |
 
+A disk that doesn't answer the seek-penalty question (often a USB disk behind a bridge chip,
+the likeliest spinning disk) gets the cautious count of 2.
+
 The face scan's decode workers also stay under this count, since decoding reads the file.
+Scans open videos through their own gate of 2 (`loaders.SCAN_VIDEO_OPENS`), apart from the 3
+the window's thumbnails use, so a scan on a slow vault can never make video thumbnails wait.
 
 ## CPU
 

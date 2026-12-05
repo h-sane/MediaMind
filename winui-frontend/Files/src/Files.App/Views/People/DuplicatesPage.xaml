@@ -69,10 +69,15 @@
 				VerticalAlignment="Center"
 				Orientation="Horizontal"
 				Spacing="12">
+				<TextBlock
+					VerticalAlignment="Center"
+					Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+					Text="{helpers:ResourceString Name=MediaMind_ScanQueued}"
+					Visibility="{x:Bind ViewModel.QueuedNoteVisibility, Mode=OneWay}" />
 				<ProgressRing
 					Width="20"
 					Height="20"
-					IsActive="{x:Bind ViewModel.IsWorking, Mode=OneWay}" />
+					IsActive="{x:Bind ViewModel.RingActive, Mode=OneWay}" />
 				<Button
 					x:Name="FindButton"
 					Click="FindButton_Click"

@@ -45,7 +45,7 @@ def read_workers(path: Path | str) -> int:
     key = drive_key(path)
     if key not in _workers_by_drive:
         kind = _drive_kind(Path(path), key)
-        workers = max(1, {"remote": REMOTE_READERS, "hdd": HDD_READERS}.get(kind, SSD_READERS))
+        workers = max(1, {"remote": REMOTE_READERS, "hdd": HDD_READERS, "unknown": HDD_READERS}.get(kind, SSD_READERS))
         logger.info("Drive %s is %s: long jobs read %d files at once", key if kind != "remote" else "(network)",
                     kind, workers)
         _workers_by_drive[key] = workers
@@ -67,12 +67,14 @@ def _drive_kind(path: Path, key: str) -> str:
             return "hdd"
     except Exception:
         pass
-    return "hdd" if _seek_penalty(key) else "ssd"
+    penalty = _seek_penalty(key)
+    # No answer: often a USB disk whose bridge hides it, the likeliest spinning disk of all.
+    return "unknown" if penalty is None else "hdd" if penalty else "ssd"
 
 
-def _seek_penalty(key: str) -> bool:
-    """True when Windows says the volume's disk has a seek penalty (a spinning disk).
-    Unknown answers count as an SSD."""
+def _seek_penalty(key: str) -> bool | None:
+    """Whether Windows says the volume's disk has a seek penalty (a spinning disk); None
+    when it doesn't say."""
     try:
         import ctypes
         from ctypes import wintypes
@@ -81,15 +83,17 @@ def _seek_penalty(key: str) -> bool:
         k32.CreateFileW.restype = wintypes.HANDLE
         handle = k32.CreateFileW(f"\\\\.\\{key}", 0, 3, None, 3, 0, None)  # no access rights needed; share r/w; OPEN_EXISTING
         if handle in (None, wintypes.HANDLE(-1).value):
-            return False
+            return None
         try:
             query = (ctypes.c_uint32 * 3)(7, 0, 0)  # StorageDeviceSeekPenaltyProperty, PropertyStandardQuery
             out = (ctypes.c_uint8 * 12)()  # DEVICE_SEEK_PENALTY_DESCRIPTOR: Version, Size, IncursSeekPenalty
             returned = wintypes.DWORD()
             ok = k32.DeviceIoControl(wintypes.HANDLE(handle), 0x2D1400, query, ctypes.sizeof(query),
                                      out, ctypes.sizeof(out), ctypes.byref(returned), None)
-            return bool(ok) and returned.value >= 9 and out[8] != 0
+            if not ok or returned.value < 9:
+                return None
+            return out[8] != 0
         finally:
             k32.CloseHandle(wintypes.HANDLE(handle))
     except Exception:
-        return False
+        return None

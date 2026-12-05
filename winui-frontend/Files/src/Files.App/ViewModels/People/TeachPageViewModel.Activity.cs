@@ -116,11 +116,11 @@ namespace Files.App.ViewModels.People
 		}
 
 		// `unit` names what is counted ("folders", "files"); a zero total shows the moving bar.
-		private void ReportActivity(string detail, long done = 0, long total = 0, string? unit = null)
+		private void ReportActivity(string detail, long done = 0, long total = 0, string? unit = null, bool waiting = false)
 			=> OnUi(() =>
 			{
 				ActivityDetail = detail;
-				ActivityIndeterminate = total <= 0;
+				ActivityIndeterminate = total <= 0 && !waiting;
 				ActivityValue = total > 0 ? Math.Min(100d, done * 100d / total) : 0;
 				ActivityCounts = total > 0
 					? Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityCounts.GetLocalizedResource(), done.ToString("N0"), total.ToString("N0"), unit ?? string.Empty).TrimEnd()
@@ -209,7 +209,7 @@ namespace Files.App.ViewModels.People
 			switch (job.State == "queued" ? "queued" : job.Phase)
 			{
 				case "queued":
-					ReportActivity(F("queued"));
+					ReportActivity(F("queued"), waiting: true);
 					break;
 				case "checking":
 					ReportActivity(what.Length > 0 ? F("checking", what) : F("checkingStart"), job.Done, job.Total, F("folders"));

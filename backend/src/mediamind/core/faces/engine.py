@@ -84,7 +84,7 @@ def _frames_for(file: ScannedFile, video_frames: int, gif_frames: int) -> Iterat
         # Every caller has just listed or read this file: a probe that times out on a busy drive
         # must not turn the video into "could not be decoded". Opening stays bounded in loaders.
         mark_reachable(file.path.parent)
-        yield from loaders.sample_video_frames(file.path, video_frames)
+        yield from loaders.sample_video_frames(file.path, video_frames, loaders.SCAN_VIDEO_OPENS)
 
 
 def extract_file_faces(

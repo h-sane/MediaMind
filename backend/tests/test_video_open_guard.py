@@ -62,3 +62,28 @@ def test_a_video_waits_only_a_while_behind_other_opens(monkeypatch):
     finally:
         for _ in taken:
             loaders._VIDEO_OPENS.release()
+
+
+def test_a_scan_holding_every_scan_open_does_not_hold_up_a_thumbnail(monkeypatch):
+    opened: list[str] = []
+
+    class _Closed:
+        def isOpened(self):
+            return False
+
+        def release(self):
+            pass
+
+    monkeypatch.setattr(loaders, "is_root_reachable", lambda root: True)
+    monkeypatch.setattr(loaders, "_VIDEO_OPEN_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda p: opened.append(p) or _Closed())
+    held = [loaders.SCAN_VIDEO_OPENS.acquire(timeout=1) for _ in range(2)]
+    try:
+        assert all(held)
+        assert list(loaders.sample_video_frames(Path("scan.mp4"), 1, loaders.SCAN_VIDEO_OPENS)) == []
+        assert opened == []  # the scan's own gate is full: it waits
+        list(loaders.sample_video_frames(Path("thumb.mp4"), 1))
+        assert opened == ["thumb.mp4"]  # the window's gate is untouched
+    finally:
+        for _ in held:
+            loaders.SCAN_VIDEO_OPENS.release()

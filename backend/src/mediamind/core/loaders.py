@@ -32,6 +32,9 @@ _MAX_SEQUENTIAL_FRAMES = 6000
 # opens queue behind it: with no limit, thumbnail requests used up every worker thread and the
 # engine stopped answering (2026-12-01). At most this many opens at once; the rest wait a while.
 _VIDEO_OPENS = threading.BoundedSemaphore(3)
+# Scans open videos through their own, smaller gate, so a scan on a slow drive can never take
+# the opens the window's thumbnails need (docs/WORK_SCHEDULING.md, P0 is never queued behind P2).
+SCAN_VIDEO_OPENS = threading.BoundedSemaphore(2)
 _VIDEO_OPEN_WAIT_SECONDS = 30
 
 
@@ -87,22 +90,23 @@ def sample_gif_frames(path: Path, n: int) -> Iterator[np.ndarray]:
         yield np.ascontiguousarray(np.array(frames[i])[:, :, ::-1])
 
 
-def sample_video_frames(path: Path, n: int) -> Iterator[np.ndarray]:
+def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = _VIDEO_OPENS) -> Iterator[np.ndarray]:
     """Yield up to `n` evenly spaced BGR frames from a video. Nothing when its drive doesn't
-    answer or other videos are being opened for too long."""
+    answer or other videos are being opened for too long. `opens`: the gate to wait at
+    (SCAN_VIDEO_OPENS for scans)."""
     import cv2
 
     # The video's own folder, not the drive root: a vault's \\server\share\ root is never a folder.
     if not is_root_reachable(Path(path).parent):
         logger.warning("Video %s not read: its folder doesn't answer", Path(path).name)
         return
-    if not _VIDEO_OPENS.acquire(timeout=_VIDEO_OPEN_WAIT_SECONDS):
+    if not opens.acquire(timeout=_VIDEO_OPEN_WAIT_SECONDS):
         logger.warning("Video %s not read: other videos took over %d s to open", Path(path).name, _VIDEO_OPEN_WAIT_SECONDS)
         return
     try:
         cap = cv2.VideoCapture(str(path))
     finally:
-        _VIDEO_OPENS.release()
+        opens.release()
     if not cap.isOpened():
         cap.release()
         logger.warning("Video %s not read: OpenCV could not open it", Path(path).name)
