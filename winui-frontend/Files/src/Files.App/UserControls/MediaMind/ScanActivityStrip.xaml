@@ -10,6 +10,28 @@
 	xmlns:vmp="using:Files.App.ViewModels.People"
 	mc:Ignorable="d">
 
+	<UserControl.Resources>
+		<!--  Every task is one row of the same table: icon, name, progress, what happened, buttons.
+		      Fixed name and progress widths keep the columns lined up from row to row  -->
+		<Style x:Key="TaskRowStyle" TargetType="Grid">
+			<Setter Property="MinHeight" Value="48" />
+			<Setter Property="Padding" Value="16,6,12,6" />
+			<Setter Property="ColumnSpacing" Value="16" />
+			<Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+			<Setter Property="BorderThickness" Value="0,0,0,1" />
+		</Style>
+		<Style
+			x:Key="TaskDismissButtonStyle"
+			BasedOn="{StaticResource DefaultButtonStyle}"
+			TargetType="Button">
+			<Setter Property="Width" Value="28" />
+			<Setter Property="Height" Value="28" />
+			<Setter Property="Padding" Value="0" />
+			<Setter Property="Background" Value="Transparent" />
+			<Setter Property="BorderThickness" Value="0" />
+		</Style>
+	</UserControl.Resources>
+
 	<!--  The bottom bar's task list (ActivityBar). Many rows scroll inside its height; anchored to the
 	      end so a new row at the bottom stays in view  -->
 	<ScrollViewer
@@ -22,23 +44,17 @@
 			<ItemsControl ItemsSource="{x:Bind ViewModel.Arrivals, Mode=OneWay}">
 				<ItemsControl.ItemTemplate>
 					<DataTemplate x:DataType="mm:ArrivalsLineViewModel">
-						<Grid
-							Padding="16,10,12,10"
-							Margin="0,8,0,0"
-							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-							BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-							BorderThickness="1"
-							CornerRadius="{StaticResource OverlayCornerRadius}"
-							ColumnSpacing="10">
+						<Grid Style="{StaticResource TaskRowStyle}">
 							<Grid.ColumnDefinitions>
-								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="16" />
 								<ColumnDefinition Width="*" />
 								<ColumnDefinition Width="Auto" />
 							</Grid.ColumnDefinitions>
 
-							<Grid Grid.Column="0" Width="16">
+							<Grid Grid.Column="0" VerticalAlignment="Center">
 								<FontIcon
 									FontSize="16"
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 									Glyph="&#xE890;"
 									Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
 								<FontIcon
@@ -49,6 +65,8 @@
 								<ProgressRing
 									Width="16"
 									Height="16"
+									MinWidth="16"
+									MinHeight="16"
 									IsActive="True"
 									Visibility="{x:Bind BusyVisibility, Mode=OneWay}" />
 							</Grid>
@@ -68,25 +86,18 @@
 								Orientation="Horizontal"
 								Spacing="8">
 								<Button
-									Padding="12,3"
 									Click="OpenSuggestions_Click"
 									Content="{helpers:ResourceString Name=MediaMindInbox_OpenSuggestions}"
 									Style="{StaticResource AccentButtonStyle}"
 									Tag="{x:Bind}"
 									Visibility="{x:Bind OpenVisibility, Mode=OneWay}" />
 								<Button
-									Width="24"
-									Height="24"
-									Padding="0"
-									Background="Transparent"
-									BorderThickness="0"
 									Click="DismissArrivals_Click"
+									Style="{StaticResource TaskDismissButtonStyle}"
 									Tag="{x:Bind}"
 									ToolTipService.ToolTip="{helpers:ResourceString Name=Close}"
 									Visibility="{x:Bind CloseVisibility, Mode=OneWay}">
-									<FontIcon
-										FontSize="10"
-										Glyph="&#xE711;" />
+									<FontIcon FontSize="10" Glyph="&#xE711;" />
 								</Button>
 							</StackPanel>
 						</Grid>
@@ -98,23 +109,17 @@
 			<ItemsControl ItemsSource="{x:Bind ViewModel.Prompts, Mode=OneWay}">
 				<ItemsControl.ItemTemplate>
 					<DataTemplate x:DataType="mm:WatchPromptViewModel">
-						<Grid
-							Padding="16,10,12,10"
-							Margin="0,8,0,0"
-							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-							BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-							BorderThickness="1"
-							CornerRadius="{StaticResource OverlayCornerRadius}"
-							ColumnSpacing="10">
+						<Grid Style="{StaticResource TaskRowStyle}">
 							<Grid.ColumnDefinitions>
-								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="16" />
 								<ColumnDefinition Width="*" />
 								<ColumnDefinition Width="Auto" />
 							</Grid.ColumnDefinitions>
 
-							<Grid Grid.Column="0" Width="16">
+							<Grid Grid.Column="0" VerticalAlignment="Center">
 								<FontIcon
 									FontSize="16"
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 									Glyph="&#xE890;"
 									Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
 								<FontIcon
@@ -125,6 +130,8 @@
 								<ProgressRing
 									Width="16"
 									Height="16"
+									MinWidth="16"
+									MinHeight="16"
 									IsActive="{x:Bind IsBusy, Mode=OneWay}"
 									Visibility="{x:Bind BusyVisibility, Mode=OneWay}" />
 							</Grid>
@@ -135,7 +142,8 @@
 								MaxLines="2"
 								Text="{x:Bind Text, Mode=OneWay}"
 								TextTrimming="CharacterEllipsis"
-								TextWrapping="Wrap" />
+								TextWrapping="Wrap"
+								ToolTipService.ToolTip="{x:Bind Text, Mode=OneWay}" />
 
 							<StackPanel
 								Grid.Column="2"
@@ -147,37 +155,28 @@
 									Spacing="8"
 									Visibility="{x:Bind AskVisibility, Mode=OneWay}">
 									<Button
-										Padding="12,3"
 										Click="Watch_Click"
 										Content="{x:Bind WatchText}"
 										Style="{StaticResource AccentButtonStyle}"
 										Tag="{x:Bind}" />
 									<Button
-										Padding="12,3"
 										Click="NotNow_Click"
 										Content="{helpers:ResourceString Name=MediaMind_WatchNotNow}"
 										Tag="{x:Bind}" />
 								</StackPanel>
 								<Button
-									Padding="12,3"
 									Click="AddFaces_Click"
 									Content="{helpers:ResourceString Name=MediaMind_WatchAddFaces}"
 									Tag="{x:Bind}"
 									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_WatchAddFacesTip}"
 									Visibility="{x:Bind AddFacesVisibility, Mode=OneWay}" />
 								<Button
-									Width="24"
-									Height="24"
-									Padding="0"
-									Background="Transparent"
-									BorderThickness="0"
 									Click="DismissPrompt_Click"
+									Style="{StaticResource TaskDismissButtonStyle}"
 									Tag="{x:Bind}"
 									ToolTipService.ToolTip="{helpers:ResourceString Name=Close}"
 									Visibility="{x:Bind CloseVisibility, Mode=OneWay}">
-									<FontIcon
-										FontSize="10"
-										Glyph="&#xE711;" />
+									<FontIcon FontSize="10" Glyph="&#xE711;" />
 								</Button>
 							</StackPanel>
 						</Grid>
@@ -190,207 +189,189 @@
 				<ItemsControl.ItemTemplate>
 					<DataTemplate x:DataType="vmp:TeachPageViewModel">
 						<Grid
-							Padding="16,10,12,12"
-							Margin="0,8,0,0"
 							AutomationProperties.LiveSetting="Polite"
 							AutomationProperties.Name="{x:Bind ActivityTitle, Mode=OneWay}"
-							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-							BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-							BorderThickness="1"
-							ColumnSpacing="12"
-							CornerRadius="{StaticResource OverlayCornerRadius}"
-							RowSpacing="2">
-							<Grid.RowDefinitions>
-								<RowDefinition Height="Auto" />
-								<RowDefinition Height="Auto" />
-								<RowDefinition Height="Auto" />
-							</Grid.RowDefinitions>
+							Style="{StaticResource TaskRowStyle}">
 							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="16" />
+								<ColumnDefinition Width="280" />
+								<ColumnDefinition Width="120" />
 								<ColumnDefinition Width="*" />
 								<ColumnDefinition Width="Auto" />
 							</Grid.ColumnDefinitions>
 
+							<ProgressRing
+								Grid.Column="0"
+								Width="16"
+								Height="16"
+								MinWidth="16"
+								MinHeight="16"
+								VerticalAlignment="Center"
+								IsActive="True" />
+
 							<TextBlock
+								Grid.Column="1"
 								VerticalAlignment="Center"
 								FontWeight="SemiBold"
 								MaxLines="1"
 								Text="{x:Bind ActivityTitle, Mode=OneWay}"
-								TextTrimming="CharacterEllipsis" />
+								TextTrimming="CharacterEllipsis"
+								ToolTipService.ToolTip="{x:Bind ActivityTitle, Mode=OneWay}" />
+
+							<ProgressBar
+								Grid.Column="2"
+								VerticalAlignment="Center"
+								IsIndeterminate="{x:Bind ActivityIndeterminate, Mode=OneWay}"
+								Maximum="100"
+								Value="{x:Bind ActivityValue, Mode=OneWay}" />
+
+							<TextBlock
+								Grid.Column="3"
+								VerticalAlignment="Center"
+								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+								MaxLines="1"
+								TextTrimming="CharacterEllipsis"
+								ToolTipService.ToolTip="{x:Bind ActivityDetail, Mode=OneWay}">
+								<Run Text="{x:Bind ActivityCounts, Mode=OneWay}" />
+								<Run Text="   " />
+								<Run Foreground="{ThemeResource TextFillColorTertiaryBrush}" Text="{x:Bind ActivityDetail, Mode=OneWay}" />
+							</TextBlock>
+
 							<StackPanel
-								Grid.Column="1"
+								Grid.Column="4"
+								VerticalAlignment="Center"
 								Orientation="Horizontal"
 								Spacing="12">
-								<TextBlock
-									VerticalAlignment="Center"
-									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-									Style="{StaticResource CaptionTextBlockStyle}"
-									Text="{x:Bind ActivityCounts, Mode=OneWay}" />
 								<TextBlock
 									MinWidth="32"
 									VerticalAlignment="Center"
 									Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-									Style="{StaticResource CaptionTextBlockStyle}"
 									Text="{x:Bind ActivityElapsed, Mode=OneWay}"
 									TextAlignment="Right"
 									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ActivityElapsedTip}" />
 								<Button
-									Padding="10,2"
 									Click="PageCancel_Click"
 									Content="{helpers:ResourceString Name=Cancel}"
 									Tag="{x:Bind}"
 									Visibility="{x:Bind ActivityCancelVisibility, Mode=OneWay}" />
 							</StackPanel>
-
-							<TextBlock
-								Grid.Row="1"
-								Grid.ColumnSpan="2"
-								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-								MaxLines="1"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind ActivityDetail, Mode=OneWay}"
-								TextTrimming="CharacterEllipsis"
-								ToolTipService.ToolTip="{x:Bind ActivityDetail, Mode=OneWay}" />
-
-							<ProgressBar
-								Grid.Row="2"
-								Grid.ColumnSpan="2"
-								Margin="0,6,0,0"
-								IsIndeterminate="{x:Bind ActivityIndeterminate, Mode=OneWay}"
-								Maximum="100"
-								Value="{x:Bind ActivityValue, Mode=OneWay}" />
 						</Grid>
 					</DataTemplate>
 				</ItemsControl.ItemTemplate>
 			</ItemsControl>
 
-			<!--  What the engine is doing right now. Collapsed when nothing runs; one row per job.  -->
+			<!--  What the engine is doing or did: one row per job  -->
 			<ItemsControl ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}">
 				<ItemsControl.ItemTemplate>
 					<DataTemplate x:DataType="mm:ScanJobRowViewModel">
-						<!--  Running or failed: a card. Done: one small line at the right edge, gone in seconds  -->
-						<Grid
-							Padding="{x:Bind RowPadding, Mode=OneWay}"
-							Margin="0,8,0,0"
-							HorizontalAlignment="{x:Bind RowAlignment, Mode=OneWay}"
-							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-							BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-							BorderThickness="1"
-							CornerRadius="{StaticResource OverlayCornerRadius}"
-							RowSpacing="2"
-							ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}">
-							<Grid.RowDefinitions>
-								<RowDefinition Height="Auto" />
-								<RowDefinition Height="Auto" />
-								<RowDefinition Height="Auto" />
-								<RowDefinition Height="Auto" />
-							</Grid.RowDefinitions>
+						<Grid Style="{StaticResource TaskRowStyle}">
 							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="16" />
+								<ColumnDefinition Width="280" />
+								<ColumnDefinition Width="120" />
 								<ColumnDefinition Width="*" />
 								<ColumnDefinition Width="Auto" />
 							</Grid.ColumnDefinitions>
 
-							<TextBlock
-								Grid.Row="0"
-								Grid.Column="0"
-								VerticalAlignment="Center"
-								MaxLines="1"
-								TextTrimming="CharacterEllipsis"
-								Visibility="{x:Bind FullTitleVisibility, Mode=OneWay}">
-								<Run
-									FontWeight="SemiBold"
-									Text="{x:Bind Title, Mode=OneWay}" />
-								<Run Text="   " />
-								<Run
-									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-									Text="{x:Bind PhaseText, Mode=OneWay}" />
-							</TextBlock>
-							<StackPanel
-								Grid.Row="0"
-								Grid.Column="0"
-								Orientation="Horizontal"
-								Spacing="8"
-								Visibility="{x:Bind DoneIconVisibility, Mode=OneWay}">
+							<Grid Grid.Column="0" VerticalAlignment="Center">
+								<ProgressRing
+									Width="16"
+									Height="16"
+									MinWidth="16"
+									MinHeight="16"
+									IsActive="True"
+									Visibility="{x:Bind RunningVisibility, Mode=OneWay}" />
 								<FontIcon
-									VerticalAlignment="Center"
-									FontSize="14"
+									FontSize="16"
 									Foreground="{ThemeResource SystemFillColorSuccessBrush}"
-									Glyph="&#xE73E;" />
+									Glyph="&#xE73E;"
+									Visibility="{x:Bind SucceededVisibility, Mode=OneWay}" />
+								<FontIcon
+									FontSize="16"
+									Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+									Glyph="&#xE783;"
+									Visibility="{x:Bind FailedVisibility, Mode=OneWay}" />
+							</Grid>
+
+							<TextBlock
+								Grid.Column="1"
+								VerticalAlignment="Center"
+								FontWeight="SemiBold"
+								MaxLines="1"
+								Text="{x:Bind Title, Mode=OneWay}"
+								TextTrimming="CharacterEllipsis"
+								ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
+
+							<ProgressBar
+								Grid.Column="2"
+								VerticalAlignment="Center"
+								IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
+								Maximum="100"
+								Visibility="{x:Bind ProgressVisibility, Mode=OneWay}"
+								Value="{x:Bind Progress, Mode=OneWay}" />
+
+							<!--  What it is doing or did; a failure in its own colour, the full text on hover  -->
+							<StackPanel
+								Grid.Column="3"
+								VerticalAlignment="Center"
+								Spacing="2">
 								<TextBlock
-									VerticalAlignment="Center"
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									MaxLines="1"
+									TextTrimming="CharacterEllipsis"
+									ToolTipService.ToolTip="{x:Bind PhaseText, Mode=OneWay}"
+									Visibility="{x:Bind StatusVisibility, Mode=OneWay}">
+									<Run Text="{x:Bind PhaseText, Mode=OneWay}" />
+									<Run Text="   " />
+									<Run Foreground="{ThemeResource TextFillColorTertiaryBrush}" Text="{x:Bind CountersText, Mode=OneWay}" />
+									<Run Text="   " />
+									<Run Foreground="{ThemeResource TextFillColorTertiaryBrush}" Text="{x:Bind DetailText, Mode=OneWay}" />
+								</TextBlock>
+								<TextBlock
+									Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+									MaxLines="2"
+									Text="{x:Bind PhaseText, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="Wrap"
+									ToolTipService.ToolTip="{x:Bind PhaseText, Mode=OneWay}"
+									Visibility="{x:Bind FailedVisibility, Mode=OneWay}" />
+								<TextBlock
+									Foreground="{ThemeResource SystemFillColorCautionBrush}"
+									MaxLines="2"
 									Style="{StaticResource CaptionTextBlockStyle}"
-									Text="{x:Bind CompactText, Mode=OneWay}" />
+									Text="{x:Bind HeartbeatText, Mode=OneWay}"
+									TextWrapping="Wrap"
+									Visibility="{x:Bind HeartbeatVisibility, Mode=OneWay}" />
 							</StackPanel>
 
 							<StackPanel
-								Grid.Row="0"
-								Grid.Column="1"
+								Grid.Column="4"
+								VerticalAlignment="Center"
 								Orientation="Horizontal"
-								Spacing="12">
-								<TextBlock
-									VerticalAlignment="Center"
-									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-									Style="{StaticResource CaptionTextBlockStyle}"
-									Text="{x:Bind CountersText, Mode=OneWay}" />
+								Spacing="8">
 								<!--  Stop it: a scan saves nothing, a move puts back what it moved (asks first)  -->
 								<Button
-									Padding="10,2"
 									Click="Cancel_Click"
 									Content="{helpers:ResourceString Name=Cancel}"
 									Tag="{x:Bind}"
 									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_JobCancelTip}"
 									Visibility="{x:Bind CancelVisibility, Mode=OneWay}" />
 								<!--  The scan found copies: straight to reviewing them  -->
-								<HyperlinkButton
-									Padding="6,2"
+								<Button
 									Click="ReviewDuplicates_Click"
 									Content="{x:Bind ReviewDuplicatesText, Mode=OneWay}"
+									Style="{StaticResource AccentButtonStyle}"
 									Tag="{x:Bind}"
 									Visibility="{x:Bind ReviewDuplicatesVisibility, Mode=OneWay}" />
 								<Button
-									Width="24"
-									Height="24"
-									Padding="0"
-									Background="Transparent"
-									BorderThickness="0"
 									Click="Dismiss_Click"
+									Style="{StaticResource TaskDismissButtonStyle}"
 									Tag="{x:Bind}"
 									ToolTipService.ToolTip="{helpers:ResourceString Name=Close}"
 									Visibility="{x:Bind DismissVisibility, Mode=OneWay}">
-									<FontIcon
-										FontSize="10"
-										Glyph="&#xE711;" />
+									<FontIcon FontSize="10" Glyph="&#xE711;" />
 								</Button>
 							</StackPanel>
-
-							<TextBlock
-								Grid.Row="1"
-								Grid.ColumnSpan="2"
-								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-								MaxLines="1"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								TextTrimming="CharacterEllipsis"
-								Visibility="{x:Bind DetailVisibility, Mode=OneWay}">
-								<Run Text="{x:Bind DetailText, Mode=OneWay}" />
-							</TextBlock>
-
-							<TextBlock
-								Grid.Row="2"
-								Grid.ColumnSpan="2"
-								Foreground="{ThemeResource SystemFillColorCautionBrush}"
-								MaxLines="2"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								TextWrapping="Wrap"
-								Visibility="{x:Bind HeartbeatVisibility, Mode=OneWay}"
-								Text="{x:Bind HeartbeatText, Mode=OneWay}" />
-
-							<ProgressBar
-								Grid.Row="3"
-								Grid.ColumnSpan="2"
-								Margin="0,6,0,0"
-								IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
-								Maximum="100"
-								Visibility="{x:Bind ProgressVisibility, Mode=OneWay}"
-								Value="{x:Bind Progress, Mode=OneWay}" />
 						</Grid>
 					</DataTemplate>
 				</ItemsControl.ItemTemplate>

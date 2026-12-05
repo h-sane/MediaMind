@@ -578,18 +578,15 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			OnPropertyChanged(nameof(CompactText));
 		}
 
-		// A finished, successful row is one small line at the edge; a running or failed one is a card.
-		public bool IsCompact => IsFinished && !IsFailed && DuplicateGroups == 0;
+		public Visibility RunningVisibility => IsFinished ? Visibility.Collapsed : Visibility.Visible;
 
-		public Thickness RowPadding => IsCompact ? new(12, 6, 12, 6) : new(16, 10, 12, 12);
+		public Visibility SucceededVisibility => IsFinished && !IsFailed ? Visibility.Visible : Visibility.Collapsed;
 
-		public HorizontalAlignment RowAlignment => IsCompact ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+		public Visibility FailedVisibility => IsFailed ? Visibility.Visible : Visibility.Collapsed;
 
-		public Visibility DoneIconVisibility => IsCompact ? Visibility.Visible : Visibility.Collapsed;
+		public Visibility StatusVisibility => IsFailed ? Visibility.Collapsed : Visibility.Visible;
 
-		public Visibility FullTitleVisibility => IsCompact ? Visibility.Collapsed : Visibility.Visible;
-
-		// The result and the folder it happened in; the full title is the tooltip.
+		// The bar's one line for a finished job: the result and the folder it happened in.
 		public string CompactText => string.IsNullOrEmpty(LibraryName) ? PhaseText : $"{PhaseText} ({LibraryName})";
 
 		public void Update(JobSnapshot job)
@@ -664,6 +661,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			IsFailed = failed;
 			FinishedAt = DateTimeOffset.UtcNow;
 			PhaseText = message;
+			// The finished message carries its own counts.
+			CountersText = string.Empty;
 			DetailText = string.Empty;
 			HeartbeatText = string.Empty;
 			IsIndeterminate = false;
@@ -671,11 +670,10 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			OnPropertyChanged(nameof(ProgressVisibility));
 			OnPropertyChanged(nameof(DismissVisibility));
 			OnPropertyChanged(nameof(CancelVisibility));
-			OnPropertyChanged(nameof(RowPadding));
-			OnPropertyChanged(nameof(RowAlignment));
-			OnPropertyChanged(nameof(DoneIconVisibility));
-			OnPropertyChanged(nameof(FullTitleVisibility));
-			OnPropertyChanged(nameof(CompactText));
+			OnPropertyChanged(nameof(RunningVisibility));
+			OnPropertyChanged(nameof(SucceededVisibility));
+			OnPropertyChanged(nameof(FailedVisibility));
+			OnPropertyChanged(nameof(StatusVisibility));
 		}
 
 		private static string PhaseSentence(JobSnapshot job)

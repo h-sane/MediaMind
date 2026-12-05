@@ -20,14 +20,11 @@
 		<Border
 			x:Name="TaskList"
 			Grid.Row="0"
-			Padding="12,0,12,8"
+			Background="{ThemeResource App.Theme.FileArea.BackgroundBrush}"
 			BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
 			BorderThickness="0,1,0,0"
 			Visibility="{x:Bind ViewModel.PanelVisibility, Mode=OneWay}">
-			<local:ScanActivityStrip
-				MaxWidth="640"
-				MaxHeight="320"
-				HorizontalAlignment="Right" />
+			<local:ScanActivityStrip MaxHeight="300" />
 		</Border>
 
 		<!--  Always the same height, busy or not, so the page above never moves when a task starts  -->

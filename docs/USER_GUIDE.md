@@ -559,9 +559,11 @@ the sidebar and the page. It never covers what you are working on.
   warning sign leads the line. With nothing running it says "No tasks
   running".
 - **Click the line** to open the list of every task above the bar. The page
-  shrinks to make room instead of being covered. Each task says what is
-  happening, how far along it is and which file is being worked on. Click
-  the line again to close the list. It opens only when you click it.
+  shrinks to make room instead of being covered. Every task is one row: a
+  sign for running, done (a green tick) or failed (a red sign, with the
+  reason in red), its name, its progress, what it is doing or what it found,
+  and its buttons on the right. Click the line again to close the list. It
+  opens only when you click it.
 
 Tasks that can be stopped safely have a **Cancel** button in the list, and it
 tells you what stopping will and will not change before you confirm. The
