@@ -35,6 +35,12 @@ _lock = threading.Lock()
 _last_flush = time.monotonic()
 
 
+def tells_apart(phash: str) -> bool:
+    """False for a picture with nothing to compare (a black frame, a blank page): its hash is
+    almost all zeros and would "match" every other flat picture."""
+    return bin(int(phash, 16)).count("1") >= 8
+
+
 def note(library_root: Path, abs_path: Path, content_hash: str, size: int, phash: str | None) -> None:
     """Remember a freshly hashed file; written to the global index with the next flush."""
     global _last_flush
@@ -187,7 +193,7 @@ def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
             break
         if hit is not None:
             found.append(Copy(a, "exact", hit["path"], hit["library_id"]))
-        elif a.phash and len(a.phash) == 16:
+        elif a.phash and len(a.phash) == 16 and tells_apart(a.phash):
             rest.append(a)
     if not rest:
         return found

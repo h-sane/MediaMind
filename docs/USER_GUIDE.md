@@ -245,7 +245,9 @@ There are two kinds, on two tabs:
   pixels. Videos count as look-alikes when they are the same length and the
   frames at their start, middle and near their end match. The first check of
   a folder with many videos takes a few minutes for this; later checks reuse
-  what it learned and only look at new or changed videos.
+  what it learned and only look at new or changed videos. A picture with nothing
+  to compare (a black frame, a blank page) is never called a look-alike of
+  another; only an identical file counts as its copy.
 - **Longer versions** (on the Look alike tab, titled "3 versions of one
   video") are videos of different lengths where the longer ones start with
   the whole of a shorter one: a clip and its extended version, or a 15, 30
@@ -699,9 +701,14 @@ rename, delete, refresh). The MediaMind ones:
 ## File safety
 
 1. **Nothing is deleted without you confirming it.** Deletes go to the
-   Recycle Bin wherever the drive has one.
+   Recycle Bin wherever the drive has one. Where it has none, nothing is deleted
+   unless the screen asked you to delete permanently. A file that changed after
+   you reviewed it is kept.
 2. **Moves copy first.** A file is removed from its old place only after the
-   copy is complete, so a crash or a pulled cable mid-move loses nothing.
+   copy is complete, so a crash or a pulled cable mid-move loses nothing. A file
+   that arrives in a folder while it is being moved stays where it landed. A folder
+   that contains a folder shortcut (junction) is not moved to another drive, and
+   scans do not look inside such shortcuts.
 3. **You review before anything is final.** Uncertain matches are questions,
    not decisions, and a move shows you what it will do first.
 4. **Every move is recorded**, which is what lets it be undone.

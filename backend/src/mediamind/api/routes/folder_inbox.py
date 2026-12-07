@@ -207,7 +207,7 @@ def remove_copies(library_id: str, body: RemoveCopiesIn, request: Request):
     lib = _library(request, library_id)
     _, there, _ = _plan(request.app.state.registry, lib, body.person)
     still = {m.file.path: m for m in there}
-    paths = [lib.root / p for p in body.paths if p in still]
+    paths = [lib.root / p for p in body.paths if p in still and placement.unchanged(still[p].file)]
     report = fsops.delete_entries(paths, permanent=False) if paths else None
     conn = open_library_db(lib.root)
     try:

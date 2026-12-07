@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import os
 import shutil
+import stat
 import sys
 import time
 from dataclasses import dataclass, field
@@ -101,6 +102,35 @@ def _fsync_dir(path: Path) -> None:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def copy_durably(source: Path, dest: Path) -> None:
+    """Copy under a temporary name and take the real one only once the copy is whole and flushed,
+    so a failed copy never leaves half a file that looks like the picture. Refuses a source that
+    changed while it was read (a download still arriving), which the caller then keeps."""
+    part = dest.with_name(dest.name + ".mmpart")
+    before = source.stat()
+    try:
+        shutil.copyfile(str(source), str(part))
+        _fsync_file(part)
+        shutil.copystat(str(source), str(part))  # after the flush: a read-only flag would block it
+        after = source.stat()
+        if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+            raise OSError(f"{source.name} changed while it was being copied")
+        (os.rename if sys.platform == "win32" else os.replace)(str(part), str(dest))
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+
+
+def is_junction(entry: os.DirEntry | Path | str) -> bool:
+    """A Windows folder junction or mount point: it passes for a plain folder (not a symlink),
+    but its files live somewhere else, possibly outside the folder being worked on."""
+    try:
+        st = entry.stat(follow_symlinks=False) if isinstance(entry, os.DirEntry) else os.lstat(entry)
+    except OSError:
+        return False
+    return getattr(st, "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
 
 
 def _write_manifest(path: Path, entries: list[ManifestEntry]) -> None:
@@ -199,8 +229,7 @@ def _execute_body(
                     entry = ManifestEntry(str(source), f"dry-run-{action}", str(dest))
                 else:
                     dest = unique_destination(op.dest_folder, source)
-                    shutil.copy2(str(source), str(dest))
-                    _fsync_file(dest)
+                    copy_durably(source, dest)
                     copied_dest_dirs.add(dest.parent)
                     entry = ManifestEntry(str(source), action, str(dest))
                 report.entries.append(entry)

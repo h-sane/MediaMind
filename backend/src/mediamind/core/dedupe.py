@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Callable
 
 from mediamind.core.concurrency import TIMED_OUT, hash_timeout_for, run_with_timeout
+from mediamind.store.fingerprints import tells_apart
 from mediamind.core.drives import read_workers
 from mediamind.core.hashing import hash_bytes, hash_file
 from mediamind.core.ingest import _hex_to_imagehash, lookup_file_cache, store_file_cache
@@ -369,7 +370,7 @@ def find_duplicates(
     # Python this was ~200M comparisons for a 20,000-picture folder.
     # ponytail: O(n^2) vectorised; a BK-tree if folders reach hundreds of thousands of pictures.
     stage = time.monotonic()
-    hashed = [(i, h) for i, h in enumerate(phashes) if h is not None]
+    hashed = [(i, h) for i, h in enumerate(phashes) if h is not None and tells_apart(str(h))]
     if len(hashed) > 1:
         import numpy as np
 

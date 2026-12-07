@@ -34,6 +34,7 @@ from mediamind.core.hashing import hash_file, is_sampled
 from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile, kind_of
 from mediamind.core.thumbnails import media_thumbnail_jpeg
 from mediamind.providers.base import FaceProvider
+from mediamind.store.fingerprints import tells_apart
 from mediamind.store import face_assignments, fingerprints
 from mediamind.store.duplicate_flags import flag_duplicate
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
@@ -195,7 +196,7 @@ def _find_existing_match(
     if row is not None:
         return row["path"], "exact"
 
-    if kind == KIND_IMAGE and phash:
+    if kind == KIND_IMAGE and phash and tells_apart(phash):
         target = _hex_to_imagehash(phash)
         if target is None:
             return None, None

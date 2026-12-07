@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from mediamind.config import LIBRARY_DATA_DIRNAME
+from mediamind.core.safety import is_junction
 from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
 from mediamind.core.reachability import mark_reachable
 
@@ -249,7 +250,7 @@ def scan_folder(
                         is_link = entry.is_symlink()
                     except OSError:
                         is_link = False
-                    if is_link:
+                    if is_link or is_junction(entry):
                         continue  # symlink/junction to a directory — pruned, never recursed
                     subdirs.append(Path(entry.path))
                 else:

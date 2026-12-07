@@ -26,7 +26,7 @@ from mediamind.config import global_moves_dir
 from mediamind.core.faces.teach import name_key
 from mediamind.core.hashing import hash_file, is_sampled, sampled_hash
 from mediamind.core.organize_plan import safe_folder_name
-from mediamind.core.safety import FileOp, execute as safety_execute
+from mediamind.core.safety import FileOp, is_junction, execute as safety_execute
 from mediamind.store import fingerprints
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
@@ -405,7 +405,7 @@ def _sizes_under(folder: str) -> dict[int, list[str]]:
             with os.scandir(stack.pop()) as it:
                 for e in it:
                     try:
-                        if e.is_dir(follow_symlinks=False):
+                        if e.is_dir(follow_symlinks=False) and not is_junction(e):
                             stack.append(e.path)
                         elif e.is_file():
                             out.setdefault(e.stat().st_size, []).append(e.path)
@@ -421,6 +421,14 @@ def _same_content(path: str, f: NamedFile) -> bool:
         if f.content_hash and is_sampled(f.content_hash):
             return sampled_hash(Path(path), f.size) == f.content_hash
         return hash_file(Path(path)) == (f.content_hash or hash_file(f.abs_path))
+    except OSError:
+        return False
+
+
+def unchanged(f: NamedFile) -> bool:
+    """The file on disk still holds the bytes the index recorded (checked before deleting it)."""
+    try:
+        return f.abs_path.stat().st_size == f.size and _same_content(str(f.abs_path), f)
     except OSError:
         return False
 

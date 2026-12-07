@@ -25,15 +25,20 @@ Safety-rule mapping (see CLAUDE.md):
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
+import sys
 import subprocess
 from pathlib import Path
 
 from mediamind.config import fs_ops_dir
 from mediamind.core.oplog import append_op_log
 from mediamind.core.safety import (
+    copy_durably,
+    is_junction,
+    recycle_bin_supported,
     ExecutionReport,
     ManifestEntry,
     _write_manifest,
@@ -46,6 +51,8 @@ _RESERVED_NAMES = {
     *(f"COM{i}" for i in range(1, 10)),
     *(f"LPT{i}" for i in range(1, 10)),
 }
+
+logger = logging.getLogger(__name__)
 
 
 class FsOpError(ValueError):
@@ -169,6 +176,8 @@ def delete_entries(paths: list[Path], permanent: bool, dry_run: bool = False) ->
             if not path.exists() and not os.path.islink(path):
                 raise FileNotFoundError("No longer exists")
             action = "deleted" if permanent else "trashed"
+            if not permanent and not recycle_bin_supported(path):
+                raise FsOpError("This drive has no Recycle Bin, so nothing was deleted")
             if dry_run:
                 report.entries.append(ManifestEntry(str(path), f"dry-run-{action}", "", ""))
             else:
@@ -210,11 +219,11 @@ def delete_entries(paths: list[Path], permanent: bool, dry_run: bool = False) ->
 # Move / copy
 # ---------------------------------------------------------------------------
 
-def _copy_tree_resilient(src_dir: Path, dst_dir: Path) -> tuple[int, list[ManifestEntry]]:
+def _copy_tree_resilient(src_dir: Path, dst_dir: Path) -> tuple[list[Path], list[ManifestEntry]]:
     """Recursively copy a directory, never aborting on one bad file. Returns
-    (files copied, error entries) — the caller decides what to do with the
+    (source files copied, error entries) — the caller decides what to do with the
     source based on whether any errors occurred."""
-    copied = 0
+    copied: list[Path] = []
     errors: list[ManifestEntry] = []
     for root, dirs, files in os.walk(src_dir):
         rel = Path(root).relative_to(src_dir)
@@ -229,8 +238,8 @@ def _copy_tree_resilient(src_dir: Path, dst_dir: Path) -> tuple[int, list[Manife
             src_file = Path(root) / name
             dst_file = target_root / name
             try:
-                shutil.copy2(str(src_file), str(dst_file))
-                copied += 1
+                copy_durably(src_file, dst_file)
+                copied.append(src_file)
             except OSError as exc:
                 errors.append(ManifestEntry(str(src_file), "error", "", str(exc)))
     return copied, errors
@@ -242,6 +251,24 @@ def _reject_if_dest_inside_source(source: Path, dest: Path) -> str | None:
     if source in dest.parents:
         return "Cannot move or copy a folder into itself"
     return None
+
+
+def _move_tree_across_volumes(source: Path, target: Path) -> None:
+    """Delete only what was copied, then only folders left empty: a file that arrives while the
+    copy runs stays where it is. A junction is refused, as deleting through it would remove files
+    that live somewhere else."""
+    if is_junction(source) or any(is_junction(Path(r) / d) for r, dirs, _ in os.walk(source) for d in dirs):
+        raise FsOpError("This folder contains a folder shortcut (junction). Move it separately.")
+    copied, errors = _copy_tree_resilient(source, target)
+    if errors:
+        raise FsCopyTreeError(f"{len(errors)} file(s) failed to copy — original left in place", errors)
+    for path in copied:
+        path.unlink()
+    for root, _, _ in os.walk(source, topdown=False):
+        try:
+            os.rmdir(root)
+        except OSError:
+            logger.warning("move: kept a folder that still holds files that arrived during the move")
 
 
 def move_one(source: Path, dest_folder: Path) -> Path:
@@ -258,14 +285,13 @@ def move_one(source: Path, dest_folder: Path) -> Path:
 
     target = explorer_unique_destination(dest_folder, source, same_folder=False)
     if _same_volume(source, dest_folder):
-        os.replace(str(source), str(target))
+        # Windows rename refuses an existing target; replace would overwrite a file that
+        # appeared there after the free name was picked.
+        (os.rename if sys.platform == "win32" else os.replace)(str(source), str(target))
     elif source.is_dir() and not os.path.islink(source):
-        copied, errors = _copy_tree_resilient(source, target)
-        if errors:
-            raise FsCopyTreeError(f"{len(errors)} file(s) failed to copy — original left in place", errors)
-        shutil.rmtree(source)
+        _move_tree_across_volumes(source, target)
     else:
-        shutil.copy2(str(source), str(target))
+        copy_durably(source, target)
         source.unlink()
     return target
 
@@ -287,7 +313,7 @@ def copy_one(source: Path, dest_folder: Path) -> Path:
         if errors:
             raise FsCopyTreeError(f"{len(errors)} file(s) failed to copy", errors)
     else:
-        shutil.copy2(str(source), str(target))
+        copy_durably(source, target)
     return target
 
 

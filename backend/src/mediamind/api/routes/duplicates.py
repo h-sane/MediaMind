@@ -312,18 +312,24 @@ def _run_trash(
     Returns (report, skipped_ids, skip_entries, attempted) — `attempted` is
     the (member_id, abs_path) pairs actually handed to `trash()`, which
     callers need to work out which ids really got trashed vs. errored.
-    Never touches the DB; callers persist results themselves.
+    A file whose size or date differ from what the duplicate check saw is not the one the user
+    reviewed, and is left alone. Only reads the DB; callers persist results themselves.
     """
     paths_to_trash: list[Path] = []
     attempted: list[tuple[int, Path]] = []
     skipped_ids: list[int] = []
     skip_entries: list[ManifestEntryOut] = []
 
+    conn = _open_library_db(library_root)
+    try:
+        seen = {r["id"]: (r["size"], r["mtime"]) for r in conn.execute("SELECT id, size, mtime FROM duplicate_members")}
+    finally:
+        conn.close()
+
     for mid, rel in zip(member_ids, rel_paths):
         abs_path = library_root / rel
         try:
             stat = abs_path.stat()
-            _ = stat.st_size  # ensures the file is reachable
         except OSError:
             # Vanished or inaccessible — skip with an error entry, never trash blind.
             skipped_ids.append(mid)
@@ -332,6 +338,17 @@ def _run_trash(
                 action="error",
                 destination="",
                 error="file not found or inaccessible at execute time",
+            ))
+            continue
+        size, mtime = seen.get(mid, (None, None))
+        # 2 s: FAT drives round file times that far.
+        if (size is not None and stat.st_size != size) or (mtime is not None and abs(stat.st_mtime - mtime) > 2.0):
+            skipped_ids.append(mid)
+            skip_entries.append(ManifestEntryOut(
+                source=str(abs_path),
+                action="error",
+                destination="",
+                error="changed since the duplicate check, so it was kept. Run the check again",
             ))
             continue
         paths_to_trash.append(abs_path)

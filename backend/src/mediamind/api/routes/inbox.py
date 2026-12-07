@@ -29,6 +29,7 @@ from mediamind.core.arrivals import AUTO_FILE_LABEL
 from mediamind.core.faces import teach
 from mediamind.core.global_people import execute_undo, plan_undo
 from mediamind.core.hashing import hash_file, is_sampled, sampled_hash
+from mediamind.core.ingest import _phash
 from mediamind.store import fingerprints
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
@@ -217,6 +218,18 @@ def _not_there(path: Path) -> str | None:
     return None
 
 
+def _not_lookalike(other: Path, arrived: Path) -> str | None:
+    """Why `other` can't be counted on as the same picture as `arrived`, or None when it still
+    looks like it. A missing arrived file is the other check's to report."""
+    problem = _not_there(other)
+    if problem or _not_there(arrived):
+        return problem
+    a, b = _phash(arrived), _phash(other)
+    if a and b and fingerprints.tells_apart(a) and bin(int(a, 16) ^ int(b, 16)).count("1") <= fingerprints.LOOKALIKE_DISTANCE:
+        return None
+    return "no longer looks like the other copy"
+
+
 def _not_same(path: Path, h: str | None, expected_size: int | None) -> str | None:
     """Why `path` is not the file the copy check saw, or None when it still is. A drive that
     doesn't answer is named as such, never as a changed file."""
@@ -241,7 +254,7 @@ def _why_not_removable(row, side: str) -> str | None:
     arrived, other = Path(row["path"]), Path(row["other_path"])
     h, size = row["content_hash"], row["size"]
     checks = [("The copy that arrived", lambda: _not_same(arrived, h, size)),
-              ("The copy already there", lambda: _not_same(other, h, size) if row["kind"] == "exact" else _not_there(other))]
+              ("The copy already there", lambda: _not_same(other, h, size) if row["kind"] == "exact" else _not_lookalike(other, arrived))]
     if side == "there":
         checks.reverse()
     for label, check in checks:
