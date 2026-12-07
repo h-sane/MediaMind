@@ -52,9 +52,11 @@ and volumes as rows with an online or offline state.
 
 ## Migration
 
-Build the new database beside the old ones, merging files by volume and path, and people by
-name and existing links; where two folder indexes disagree, a user's answer beats an
-automatic one. Verify the counts of files, faces, named people and user decisions. Keep the
+Build the new database beside the old ones, merging files by volume and path. People merge by
+existing links first, and by name only when their faces also match: two different people can
+share a name, so a doubtful pair stays separate and is asked about. Where two folder indexes
+disagree, a user's answer beats an automatic one, and two user answers that disagree go to a
+list for the user to settle, never resolved silently. Verify the counts of files, faces, named people and user decisions. Keep the
 old databases untouched until the user confirms.
 
 ## Open facts to test before building
