@@ -9,7 +9,7 @@ import numpy as np
 from mediamind.core.faces import teach
 from mediamind.core.faces.in_file import faces_in_file
 from mediamind.store import face_assignments, frame_backfill
-from mediamind.store.db import library_db_path, open_db
+from mediamind.store.db import library_db_path, open_db, open_library_db
 from mediamind.store.persons import upsert_file
 
 BOX = (10.0, 10.0, 110.0, 110.0)
@@ -87,3 +87,26 @@ def test_a_sort_ties_a_record_saved_without_a_frame(tmp_path: Path):
     teach.apply_teaching(conn, "fake")
 
     assert [a.frame_no for a in face_assignments.assignments_for(conn, "hash-a", "fake") if a.source == "user"] == [0]
+
+
+def test_in_file_route_gives_the_fields_the_app_reads(tmp_path: Path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mediamind.api.app import create_app
+
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    with TestClient(create_app()) as client:
+        library = client.post("/v1/libraries", json={"path": str(folder)}).json()["id"]
+        conn = open_library_db(folder)
+        fid = upsert_file(conn, "a.mp4", "video", 100, 0.0, "hash-a", True)
+        face = _face(conn, fid, 9, look=0)
+        conn.commit()
+        conn.close()
+
+        out = client.get(f"/v1/libraries/{library}/teach/faces/{face}/in-file").json()
+        assert out["kind"] == "video"
+        assert {k: out["faces"][0][k] for k in ("face_id", "face_ids", "name", "at", "background", "asked")} == {
+            "face_id": face, "face_ids": [face], "name": None, "at": 1.0, "background": False, "asked": True}
+        assert client.get(f"/v1/libraries/{library}/teach/faces/{face + 1}/in-file").status_code == 404
