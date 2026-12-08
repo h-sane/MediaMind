@@ -25,10 +25,9 @@ namespace Files.App.Actions
 		public bool IsOn
 			=> Utils.MediaMind.MediaMindPages.IsTeach(Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage));
 
-		// Also on Who's who and Duplicates, which have no folder view of their own.
+		// Also on Who's who, Duplicates and the Studio, which have no folder view of their own.
 		public bool IsExecutable
-			=> _context.Folder is not null || Utils.MediaMind.MediaMindPages.IsTeach(Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage))
-				|| Utils.MediaMind.MediaMindPages.IsDuplicates(Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage));
+			=> _context.Folder is not null || Utils.MediaMind.MediaMindPages.IsFolderPage(Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage));
 
 		public NameFacesAction()
 		{
@@ -49,7 +48,7 @@ namespace Files.App.Actions
 					here.NavigateHome();
 				return;
 			}
-			if (Utils.MediaMind.MediaMindPages.IsDuplicates(current) && _context.ShellPage is { } there)
+			if ((Utils.MediaMind.MediaMindPages.IsDuplicates(current) || Utils.MediaMind.MediaMindPages.IsStudio(current)) && _context.ShellPage is { } there)
 			{
 				there.NavigateToPath(Utils.MediaMind.MediaMindPages.SwitchAddress(current!, true), typeof(TeachPage));
 				return;
