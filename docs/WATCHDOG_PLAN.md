@@ -168,6 +168,10 @@ available is left alone and checked again every minute; when it appears it is wa
 caught up (D7). Built in W1 for the watch itself (a root that does not answer is retried, never
 polled meanwhile); the catch-up is W2.
 
+**D15. An inbox starts with faces on (the maintainer, 2026-12-08).** Watching a folder marked as
+an inbox turns faces on without asking: sorting what arrives is why it is watched. A folder
+already watched keeps its choice.
+
 **D14. Copies everywhere, faces where chosen (the maintainer, 2026-10-18).** Each watched folder has a
 faces switch (`Library.watch_faces`). Off, an arrival is hashed and copy-checked only: the ingest
 worker passes no face model, and the arrivals batch stops after the copy check (no matching,

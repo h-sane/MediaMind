@@ -27,7 +27,7 @@ namespace Files.App.Actions
 			=> Strings.MediaMind_ScanForPeopleDescription.GetLocalizedResource();
 
 		public bool IsExecutable
-			=> _context.Folder is not null;
+			=> _context.Folder is not null || Utils.MediaMind.MediaMindPages.IsFolderPage(Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage));
 
 		public ScanForPeopleAction()
 		{
@@ -45,16 +45,25 @@ namespace Files.App.Actions
 			// falls back to scanning the current folder.
 			var paths = new List<string>();
 			var names = new List<string>();
+			// Who's who, Duplicates and the Studio load no folder: scan the one the page is about.
+			var address = Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage);
+			var onPage = Utils.MediaMind.MediaMindPages.IsFolderPage(address);
+			if (onPage && await Utils.MediaMind.MediaMindPages.BaseFolderAsync(address!) is { } pageFolder)
+			{
+				paths.Add(Utils.MediaMind.MediaMindPaths.Canonical(pageFolder));
+				names.Add(Utils.MediaMind.WatchedFolders.FolderName(pageFolder));
+			}
+
 			foreach (var item in _context.SelectedItems)
 			{
-				if (item.IsFolder && !string.IsNullOrWhiteSpace(item.ItemPath))
+				if (!onPage && item.IsFolder && !string.IsNullOrWhiteSpace(item.ItemPath))
 				{
 					paths.Add(Utils.MediaMind.MediaMindPaths.Canonical(item.ItemPath));
 					names.Add(string.IsNullOrEmpty(item.Name) ? item.ItemPath : item.Name);
 				}
 			}
 
-			if (paths.Count == 0)
+			if (paths.Count == 0 && !onPage)
 			{
 				var folder = _context.Folder;
 				if (folder is null || string.IsNullOrWhiteSpace(folder.ItemPath))
@@ -117,8 +126,8 @@ namespace Files.App.Actions
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName == nameof(IContentPageContext.Folder))
-				OnPropertyChanged(nameof(IsExecutable));
+			// A MediaMind page changes the answer without changing the folder.
+			OnPropertyChanged(nameof(IsExecutable));
 		}
 	}
 }

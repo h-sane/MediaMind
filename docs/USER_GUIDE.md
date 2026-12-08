@@ -471,13 +471,16 @@ separate choice per folder, so you can catch duplicates everywhere and keep
 strangers' faces out of MediaMind:
 
 - **Copies only** (the start for a folder you watch from the toolbar,
-  Settings or the Suggestions panel): new files are checked against every
+  Settings or the Suggestions panel, unless it is an inbox): new files are checked against every
   picture you already have. No faces are found, nothing is sorted or filed,
   and nobody new is asked about.
 - **Copies and faces**: new pictures are also sorted against the people you
   have named, faces you haven't named are asked about in Suggestions, and
   filing works if you turn it on. Watching from the prompt after Scan for
   People starts here.
+
+A folder you marked as an **inbox** starts with faces on when you watch it, so
+what arrives is sorted and listed on its Who's who page.
 
 To add faces, press **Look for faces too** on the line that says the folder is
 watched, or tick **Look for faces** for the folder in **Settings → Watched
@@ -497,6 +500,7 @@ Three ways to watch a folder:
 - **From the folder.** Press **Watch** (the eye) on the toolbar, next to Scan
   for People. It is lit while the folder is watched. In a subfolder of a
   watched folder it is lit too; pressing it tells you which folder covers it.
+  It works the same on the folder's Who's who and Duplicates pages.
 - **From Settings.** Open **Settings → Watched folders** and choose **Add
   folder…**, or press **Watch** on a suggested folder such as Downloads.
 

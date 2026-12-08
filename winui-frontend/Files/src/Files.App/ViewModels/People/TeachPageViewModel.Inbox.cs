@@ -117,6 +117,23 @@ namespace Files.App.ViewModels.People
 			return true;
 		}
 
+		// Watch was switched while the page is open: "Move by itself" comes and goes with it.
+		public async Task RefreshWatchedAsync()
+		{
+			if (!IsInbox || await ApiAsync() is not { } api)
+				return;
+			try
+			{
+				watched = (await api.Libraries.WatchStatusOfLibraryAsync(LibraryId)).Watched;
+				autoFile = watched && (await api.Teach.AutoFileAsync(LibraryId)).Enabled;
+				OnUi(OnInboxChanged);
+			}
+			// Engine busy or gone: the next load of the page catches up.
+			catch (Exception)
+			{
+			}
+		}
+
 		public Task SetRoleAsync(string? value)
 			=> RunAsync(Strings.MediaMind_ActivityRole.GetLocalizedResource(), async api =>
 			{

@@ -9,6 +9,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from mediamind.core import folder_role
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["libraries"])
@@ -46,7 +48,7 @@ class WatchStatusOut(BaseModel):
 class WatchIn(BaseModel):
     path: str
     watched: bool
-    faces: bool | None = None  # None: as it was (off for a folder never watched)
+    faces: bool | None = None  # None: as it was; turning watching on for an inbox: on
 
 
 @router.get("/libraries", response_model=list[LibraryOut])
@@ -116,7 +118,10 @@ def set_watch(body: WatchIn, request: Request):
             raise HTTPException(status_code=400, detail=f"Not a folder: {e}")
     if lib is not None:
         had_faces = lib.watched and lib.watch_faces
-        registry.set_watched(lib.id, body.watched, body.faces)
+        faces = body.faces
+        if faces is None and body.watched and not lib.watched and lib.role == folder_role.INBOX:
+            faces = True  # a source folder is watched to sort what arrives
+        registry.set_watched(lib.id, body.watched, faces)
         if had_faces and not (lib.watched and lib.watch_faces):  # faces off, or no longer watched
             _forget_unknown_faces(lib.id)
         logger.info("watch %s (faces %s): %s", "on" if body.watched else "off",

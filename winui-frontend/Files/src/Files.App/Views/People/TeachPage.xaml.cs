@@ -35,6 +35,7 @@ namespace Files.App.Views.People
 				return;
 
 			appInstance = parameters.AssociatedTabInstance!;
+			Utils.MediaMind.WatchedFolders.Changed += WatchedFolders_Changed;
 
 			// "teach:{libraryId}:{under}" or "teach::{folderPath}" (not scanned yet)
 			var parts = navPath.Split(':', 3);
@@ -376,8 +377,12 @@ namespace Files.App.Views.People
 			old.Dispose();
 		}
 
+		private void WatchedFolders_Changed(object? sender, EventArgs e)
+			=> _ = ViewModel.RefreshWatchedAsync();
+
 		protected override void OnNavigatedFrom(NavigationEventArgs e)
 		{
+			Utils.MediaMind.WatchedFolders.Changed -= WatchedFolders_Changed;
 			StopVideo();
 			StopViewerVideo();
 			StopGroupVideo();

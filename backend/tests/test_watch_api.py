@@ -87,3 +87,14 @@ def test_libraries_json_without_the_watched_field_loads_as_unwatched(tmp_path: P
     reg_path.write_text('{"libraries": [{"id": "a1", "path": "%s", "name": "Old"}]}'
                         % str(tmp_path).replace("\\", "\\\\"), encoding="utf-8")
     assert LibraryRegistry(registry_path=reg_path).get("a1").watched is False
+
+
+def test_watching_an_inbox_looks_for_faces_too(client, tmp_path: Path):
+    folder = tmp_path / "Inbox"
+    folder.mkdir()
+    lib = client.post("/v1/libraries", json={"path": str(folder)}).json()
+    assert client.put(f"/v1/libraries/{lib['id']}/role", json={"role": "inbox"}).status_code == 200
+    assert _watch(client, folder)["faces"] is True
+
+    client.put("/v1/libraries/watch", json={"path": str(folder), "watched": True, "faces": False})
+    assert _watch(client, folder)["faces"] is False  # already watched: his choice stays

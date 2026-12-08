@@ -17,6 +17,7 @@ namespace Files.App.Actions
 		private readonly IMediaMindEngineService _engine;
 		private WatchStatus? _status;
 		private int _version;
+		private string? _target;
 
 		public string Label
 			=> Strings.MediaMind_WatchCommand.GetLocalizedResource();
@@ -28,7 +29,17 @@ namespace Files.App.Actions
 			=> _status != null && (_status.Watched || _status.CoveredBy != null);
 
 		public bool IsExecutable
-			=> _context.Folder != null && _status != null;
+			=> _status != null;
+
+		// Who's who, Duplicates and the Studio load no folder: their address names it.
+		private string? Target
+		{
+			get
+			{
+				var address = Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage);
+				return Utils.MediaMind.MediaMindPages.IsFolderPage(address) ? address : _context.Folder?.ItemPath;
+			}
+		}
 
 		public WatchFolderAction()
 		{
@@ -58,7 +69,10 @@ namespace Files.App.Actions
 		private async Task RefreshAsync()
 		{
 			var version = ++_version;
-			var folderPath = _context.Folder?.ItemPath;
+			var target = _target = Target;
+			var folderPath = Utils.MediaMind.MediaMindPages.IsFolderPage(target)
+				? await Utils.MediaMind.MediaMindPages.BaseFolderAsync(target!)
+				: target;
 			WatchStatus? status = null;
 			if (!string.IsNullOrWhiteSpace(folderPath) && await _engine.EnsureStartedAsync(CancellationToken.None) && _engine.Api != null)
 			{
@@ -80,7 +94,7 @@ namespace Files.App.Actions
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName == nameof(IContentPageContext.Folder))
+			if (e.PropertyName == nameof(IContentPageContext.Folder) || Target != _target)
 				_ = RefreshAsync();
 		}
 	}
