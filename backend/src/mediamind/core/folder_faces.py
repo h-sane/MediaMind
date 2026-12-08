@@ -59,14 +59,9 @@ _cache_lock = threading.Lock()
 
 
 def _library_for_path(registry: LibraryRegistry, abs_path: Path) -> Library | None:
-    for lib in registry.list():
-        lib_root = Path(lib.path)
-        try:
-            if abs_path == lib_root or abs_path.is_relative_to(lib_root):
-                return lib
-        except ValueError:
-            continue
-    return None
+    # The deepest one: with folders inside folders, the first by name could be a parent or a child.
+    holding = [lib for lib in registry.list() if abs_path.is_relative_to(Path(lib.path))]
+    return max(holding, key=lambda lib: len(Path(lib.path).parts), default=None)
 
 
 def _is_under(file_rel: str, folder_rel: str) -> bool:

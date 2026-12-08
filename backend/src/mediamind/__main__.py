@@ -12,8 +12,8 @@ engine exits as soon as a .py file of the package it was imported from changes,
 and the app starts a fresh engine on the new code (MediaMindEngineService), so
 engine edits show in the open app without restarting it. Uvicorn's own reload
 is not used: on Windows it stops its worker with a Ctrl+C event, which never
-reaches an engine started without a console, so it hangs. Exiting ends any job
-that is running.
+reaches an engine started without a console, so it hangs. It waits for running
+jobs to finish first.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import secrets
 import socket
 import sys
 import threading
+import time
 from pathlib import Path
 
 import uvicorn
@@ -43,13 +44,19 @@ def _listen(host: str, port: int) -> socket.socket:
     return s
 
 
-def _exit_on_code_change(src: Path) -> None:
+def _exit_on_code_change(src: Path, active_jobs) -> None:
     import watchfiles
 
     log = logging.getLogger("mediamind")
     log.info("Engine dev mode: it exits when code under %s changes, and the app restarts it", src)
     for changes in watchfiles.watch(src, watch_filter=watchfiles.PythonFilter()):
         names = ", ".join(sorted({Path(path).name for _, path in changes}))
+        waited = None
+        while running := active_jobs():
+            if waited != running[0].id:
+                waited = running[0].id
+                log.warning("Engine code changed (%s): restart waits for job %s (%s)", names, waited, running[0].type)
+            time.sleep(2)
         log.warning("Engine code changed (%s): exiting so the app starts the new code", names)
         logging.shutdown()
         os._exit(3)
@@ -76,9 +83,6 @@ def _below_the_app() -> None:
 def main() -> None:
     configure_logging()
     _below_the_app()
-    if os.environ.get("MEDIAMIND_DEV_RELOAD") == "1" and not getattr(sys, "frozen", False):
-        threading.Thread(target=_exit_on_code_change, args=(Path(__file__).parent,), daemon=True).start()
-
     parser = argparse.ArgumentParser(prog="mediamind-server")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0, help="0 = pick a free port")
@@ -98,7 +102,11 @@ def main() -> None:
     # protection against a stalled log reader freezing the whole server —
     # see logging_setup.py). Without a handler of their own these loggers
     # propagate to the root logger instead, which does have one.
-    uvicorn.Server(uvicorn.Config(create_app(), log_level="info", log_config=None)).run(sockets=[sock])
+    app = create_app()
+    if os.environ.get("MEDIAMIND_DEV_RELOAD") == "1" and not getattr(sys, "frozen", False):
+        threading.Thread(target=_exit_on_code_change,
+                         args=(Path(__file__).parent, app.state.job_manager.active_jobs), daemon=True).start()
+    uvicorn.Server(uvicorn.Config(app, log_level="info", log_config=None)).run(sockets=[sock])
 
 
 if __name__ == "__main__":

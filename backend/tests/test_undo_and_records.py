@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import csv
 import json
+import sqlite3
+import time
+from types import SimpleNamespace
 
 import imagehash
 import pytest
 
-from mediamind.core import dedupe, fsops, journal, oplog, safety
+from mediamind.core import dedupe, folder_faces, fsops, journal, oplog, safety
 from mediamind.core.scanner import scan_folder
+from mediamind.store.db import open_db
 
 
 def _file(path, text="x"):
@@ -86,3 +90,23 @@ def test_a_series_is_not_chained_into_one_set(tmp_path, monkeypatch):
                         lambda data: (1, 1, imagehash.hex_to_hash(f"{hashes[data.decode()]:016x}")))
     groups = dedupe.find_duplicates(list(scan_folder(tmp_path)))
     assert [len(g.files) for g in groups] == [2]
+
+
+def test_reading_does_not_wait_for_a_writer(tmp_path):
+    db = tmp_path / "index.db"
+    open_db(db).close()
+    writer = sqlite3.connect(db, isolation_level=None)
+    writer.execute("BEGIN IMMEDIATE")
+    started = time.perf_counter()
+    reader = open_db(db)
+    reader.execute("SELECT count(*) FROM files").fetchone()
+    assert time.perf_counter() - started < 2
+    reader.close()
+    writer.close()
+
+
+def test_the_deepest_folder_answers_for_a_path(tmp_path):
+    parent, child = tmp_path / "zeta", tmp_path / "zeta" / "alpha"
+    libs = [SimpleNamespace(path=str(parent)), SimpleNamespace(path=str(child))]
+    registry = SimpleNamespace(list=lambda: libs)
+    assert folder_faces._library_for_path(registry, child / "x.jpg") is libs[1]

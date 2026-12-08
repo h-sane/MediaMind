@@ -166,12 +166,19 @@ def global_people_db_path() -> Path:
     return app_data_dir() / "global_people.sqlite3"
 
 
+_prepared: set[str] = set()
+
+
 def open_global_db(db_path: Path | None = None) -> sqlite3.Connection:
     path = db_path or global_people_db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
+    ready = str(path) in _prepared and path.exists()
     conn = sqlite3.connect(path, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 30000")
+    conn.execute("PRAGMA foreign_keys = ON")
+    if ready:
+        return conn  # as db.open_db: setting up the schema needs the write lock
     # WAL, as the library databases: scans and the watcher write here while Suggestions and the
     # People view read, and with a rollback journal every reader held a writer's commit back.
     # Persistent once set; if another connection blocks the switch, the next open tries again.
@@ -179,7 +186,6 @@ def open_global_db(db_path: Path | None = None) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode = WAL")
     except sqlite3.OperationalError:
         pass
-    conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(_SCHEMA)
     # Migration for stores created before the undo feature: add the `undone`
     # column if this DB predates it (CREATE TABLE IF NOT EXISTS above won't
@@ -190,6 +196,7 @@ def open_global_db(db_path: Path | None = None) -> sqlite3.Connection:
         except sqlite3.OperationalError:
             pass  # column already exists
     conn.commit()
+    _prepared.add(str(path))
     return conn
 
 

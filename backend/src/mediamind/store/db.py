@@ -510,8 +510,14 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
             current = target_version
 
 
+# Databases whose schema this process has already brought up to date. Setting it up needs the write
+# lock, so doing it on every open made each read wait behind whatever scan was writing.
+_prepared: set[str] = set()
+
+
 def open_db(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
+    ready = str(db_path) in _prepared and db_path.exists()
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     # Concurrent jobs (e.g. a dedupe scan and a face scan) each open their own
@@ -520,6 +526,8 @@ def open_db(db_path: Path) -> sqlite3.Connection:
     # other's transaction instead of failing with "database is locked".
     conn.execute("PRAGMA busy_timeout = 30000")
     conn.execute("PRAGMA foreign_keys = ON")
+    if ready:
+        return conn
     # Serialize first-time WAL transition + schema/migration against any other
     # connection racing to create the same brand-new file (see _creation_lock).
     with _creation_lock(db_path):
@@ -530,6 +538,7 @@ def open_db(db_path: Path) -> sqlite3.Connection:
         )
         conn.commit()
         _apply_migrations(conn)
+        _prepared.add(str(db_path))
     return conn
 
 
