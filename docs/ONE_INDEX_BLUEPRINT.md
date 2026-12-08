@@ -53,7 +53,8 @@ resolved duplicates, dismissed flags, folder bindings, review decisions in
 ## Merge rules
 
 1. **Folders**: deepest first, so the closest folder's faces describe a file two folders hold.
-2. **People**: join the pairs linked in `global_people`. Then join the same name and provider
+2. **People**: join the pairs linked in `global_people`, then the people two folders put on the
+   same face (never joining two different names; that is listed). Then join the same name and provider
    only when the face centroids are at least `SUGGEST_MATCH_THRESHOLD` (0.5) alike. A same
    name below that stays two people and is listed. A join that would bring together a pair
    the user answered "not the same" (`dismissed_merge_suggestions`, `dismissed_global_links`),

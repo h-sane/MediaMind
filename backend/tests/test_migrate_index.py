@@ -150,3 +150,26 @@ def test_the_command_prints_counts_and_no_names(tmp_path, capsys):
     assert main(["index", "migrate"]) == 0
     out = capsys.readouterr().out
     assert "dry run" in out and "Asha" not in out
+
+
+def test_a_name_in_the_outer_folder_survives_an_unnamed_inner_copy(tmp_path):
+    _, a = _folder(tmp_path / "all")
+    _, b = _folder(tmp_path / "all" / "inner")
+    _face(a, "inner/x.jpg", _person(a, "Asha"), answer=None)
+    _face(b, "x.jpg", _person(b, None), box=(1, 1, 99, 99), answer=None)
+    _done(a, b)
+    report = migrate(LibraryRegistry(), apply=True)
+    assert report["people"] == "2 rows -> 1 people"
+    assert _built("SELECT p.name FROM faces f JOIN persons p ON p.id = f.person_id") == [("Asha",)]
+
+
+def test_an_unnamed_copy_does_not_join_two_names(tmp_path):
+    _, a = _folder(tmp_path / "all")
+    _, b = _folder(tmp_path / "all" / "mid")
+    _, c = _folder(tmp_path / "all" / "mid" / "inner")
+    _face(a, "mid/inner/x.jpg", _person(a, "Asha"), answer=None)
+    _face(b, "inner/x.jpg", _person(b, "Bela", face=1), answer=None)
+    _face(c, "x.jpg", _person(c, None), answer=None)
+    _done(a, b, c)
+    report = migrate(LibraryRegistry(), apply=True)
+    assert report["people"] == "3 rows -> 2 people" and report["to settle: face_named_two_ways"] >= 1

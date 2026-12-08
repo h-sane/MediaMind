@@ -111,6 +111,9 @@ class _Build:
                 old.close()
         self._apply_answers()
         self._centroids()
+        # The same refused join is met once per shared face; people-level lines are listed once.
+        self.conflicts = [c for i, c in enumerate(self.conflicts)
+                          if c[0] not in ("kept_apart", "face_named_two_ways") or c not in self.conflicts[:i]]
         self.db.executemany("INSERT INTO migration_conflicts (kind, detail) VALUES (?, ?)", self.conflicts)
         return self._check(len(libraries), len(sources))
 
@@ -152,7 +155,8 @@ class _Build:
             for r in old.execute("SELECT person_a_id, person_b_id FROM dismissed_merge_suggestions"):
                 apart.add(frozenset(((lib.id, r[0]), (lib.id, r[1]))))
         self.source["persons"] = len(people)
-        for number, group in enumerate(migrate_people.merge(people, links, apart, self.conflicts), 1):
+        groups = migrate_people.merge(people, links, apart, self.conflicts, self._shared_faces(sources))
+        for number, group in enumerate(groups, 1):
             first = next((p for p in group if p.name), group[0])
             home = next((p.primary_folder for p in group if p.primary_folder), None)
             new_id = self.db.execute(
@@ -166,6 +170,22 @@ class _Build:
                     "INSERT INTO person_folders VALUES (?, ?, ?) ON CONFLICT (person_id, folder_id) "
                     "DO UPDATE SET membership = COALESCE(membership, excluded.membership)",
                     (new_id, p.key[0], p.membership))
+
+    @staticmethod
+    def _shared_faces(sources) -> list[tuple[tuple[str, int], tuple[str, int]]]:
+        """Pairs of people that different folders put on the same face of the same content."""
+        seen: dict[tuple[str, str], list] = {}
+        pairs: dict[tuple, None] = {}
+        for lib, old, _, _ in sources:
+            mine = old.execute("SELECT f.*, files.content_hash FROM faces f JOIN files ON files.id = f.file_id "
+                               "WHERE f.person_id IS NOT NULL AND files.content_hash IS NOT NULL").fetchall()
+            for r in mine:
+                for other, key in seen.get((r["content_hash"], r["provider_id"]), []):
+                    if key[0] != lib.id and _same_face(other, r):
+                        pairs[(key, (lib.id, r["person_id"]))] = None
+            for r in mine:
+                seen.setdefault((r["content_hash"], r["provider_id"]), []).append((r, (lib.id, r["person_id"])))
+        return list(pairs)
 
     def _map(self, library_id: str, kind: str, old_id: int, new_id: int) -> None:
         self.db.execute("INSERT INTO id_map VALUES (?, ?, ?, ?)", (library_id, kind, old_id, new_id))
@@ -190,6 +210,9 @@ class _Build:
                     # One index is out of date about this file: the newer one is right.
                     self.db.execute("UPDATE files SET kind=?, size=?, mtime=?, content_hash=?, decoded_ok=?, phash=? "
                                     "WHERE id=?", (*values, new_id))
+                    # Faces of the old content go; their id_map rows say so with 0.
+                    self.db.execute("UPDATE id_map SET new_id = 0 WHERE kind = 'face' AND new_id IN "
+                                    "(SELECT id FROM faces WHERE file_id = ?)", (new_id,))
                     self.db.execute("DELETE FROM faces WHERE file_id = ?", (new_id,))
                 else:
                     self.db.execute("UPDATE files SET content_hash = COALESCE(content_hash, ?), "
@@ -216,7 +239,10 @@ class _Build:
                 added.add(new_id)
             else:
                 new_id = twin["id"]
-                self.db.execute("UPDATE faces SET person_id = COALESCE(person_id, ?) WHERE id = ?", (person, new_id))
+                # A named person wins over an unnamed one.
+                self.db.execute(
+                    "UPDATE faces SET person_id = ?1 WHERE id = ?2 AND ?1 IS NOT NULL AND (person_id IS NULL OR "
+                    "(SELECT name FROM persons WHERE id = person_id) IS NULL)", (person, new_id))
             self._map(lib.id, "face", r["id"], new_id)
 
     # ------------------------------------------------------------------ the user's answers

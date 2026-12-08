@@ -22,9 +22,10 @@ class Person:
 
 
 def merge(people: list[Person], links: list[list[Key]], not_same: set[frozenset[Key]],
-          conflicts: list[tuple[str, str]]) -> list[list[Person]]:
+          conflicts: list[tuple[str, str]], shared_faces: list[tuple[Key, Key]] = ()) -> list[list[Person]]:
     """Groups of records that are one person. `links` are the user's cross-folder links,
-    `not_same` the pairs the user said are different people."""
+    `not_same` the pairs the user said are different people, `shared_faces` the pairs that two
+    folders put on one and the same face."""
     by_key = {p.key: p for p in people}
     group_of: dict[Key, list[Person]] = {p.key: [p] for p in people}
 
@@ -47,6 +48,17 @@ def merge(people: list[Person], links: list[list[Key]], not_same: set[frozenset[
         for person in known:
             any(join(other, person) for other in done if other.provider_id == person.provider_id)
             done.append(person)
+
+    for first, second in shared_faces:
+        a, b = by_key.get(first), by_key.get(second)
+        if a is None or b is None:
+            continue
+        # Over the whole groups: an unnamed record must not carry two different names together.
+        names = {m.name.casefold() for m in (*group_of[first], *group_of[second]) if m.name}
+        if len(names) > 1:
+            conflicts.append(("face_named_two_ways", " / ".join(sorted(names))))
+        else:
+            join(a, b)
 
     named: dict[tuple[str, str], list[Person]] = {}
     for p in people:
