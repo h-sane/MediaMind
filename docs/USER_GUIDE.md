@@ -394,7 +394,8 @@ you. It is laid out like Who's who:
   - Copies: **Remove the new copies**, **Remove the ones already there**,
     **Delete both**, **Keep both**, **Open the folder they're already in**. Each
     tile is one pair on one card; its tick picks the pair, and these answers say
-    which side goes.
+    which side goes. Both files are checked again before one is removed; if
+    either has changed since it was found, nothing is removed and the page says why.
   - Is this Kestrel?: **Yes**, **No**, or **Someone else…** (type a name, or pick
     one of the people from any of your folders).
   - Someone new: type or pick a name and press Enter; **Not this person** takes
@@ -730,6 +731,15 @@ Add `--json` to any command to get its summary as one line of JSON. The
 command exits with 0 when everything worked, 1 when some files failed (the
 manifest says which), and 2 when the input was wrong. Everything it does is
 written to `cli.log` in MediaMind's logs folder (see below).
+
+`mediamind index migrate` is a preview of a coming change: one index for all your
+folders instead of one each. On its own it only reports what combining them would
+do, as counts, and writes nothing. `--apply` writes the combined file
+(`index.sqlite3`, beside the others). Your current indexes are only read, and the
+app does not use the new file yet.
+
+Links of the `files-dev:` kind that did not come from the app itself cannot open
+network folders, shell locations or MediaMind pages.
 
 ---
 
