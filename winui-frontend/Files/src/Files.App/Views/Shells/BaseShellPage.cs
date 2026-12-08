@@ -529,20 +529,21 @@ namespace Files.App.Views.Shells
 			shellViewModel.CancelSearch();
 			InstanceViewModel.CurrentSearchQuery = query;
 
+			var folder = Utils.MediaMind.MediaMindPages.FolderOf(this) ?? shellViewModel.WorkingDirectory;
 			var args = new NavigationArguments()
 			{
 				AssociatedTabInstance = this,
 				IsSearchResultPage = true,
-				SearchPathParam = shellViewModel.WorkingDirectory,
+				SearchPathParam = folder,
 				SearchQuery = query,
 			};
 
-			var layout = InstanceViewModel.FolderSettings.GetLayoutType(shellViewModel.WorkingDirectory);
+			var layout = InstanceViewModel.FolderSettings.GetLayoutType(folder);
 
 			if (layout == typeof(ColumnsLayoutPage))
-				NavigateToPath(shellViewModel.WorkingDirectory, typeof(DetailsLayoutPage), args);
+				NavigateToPath(folder, typeof(DetailsLayoutPage), args);
 			else
-				NavigateToPath(shellViewModel.WorkingDirectory, layout, args);
+				NavigateToPath(folder, layout, args);
 		}
 
 		public void NavigateWithArguments(Type sourcePageType, NavigationArguments navArgs)

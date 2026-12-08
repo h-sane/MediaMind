@@ -44,6 +44,10 @@ The window works like Windows File Explorer: a sidebar on the left, tabs
 across the top, an address bar, a toolbar, and the folder's contents in the
 middle.
 
+On Who's who, Duplicates, the Studio and a people group, the address bar keeps
+showing the folder you opened them from. Click any part of it to go there; the
+last part takes you back to the folder itself. Search looks in that folder too.
+
 Two things are different from File Explorer:
 
 - **Folders show photos and videos only.** Documents and other files are

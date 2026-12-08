@@ -304,8 +304,9 @@ namespace Files.App.UserControls
 			if (args.Index < 0 || args.Index >= viewModel.PathComponents.Count)
 				return;
 
-			// Navigation to the current folder should not happen
-			if (args.Index == viewModel.PathComponents.Count - 1 ||
+			// Navigation to the current folder should not happen. On a MediaMind page about a
+			// folder it isn't current: the last part goes back to the folder view.
+			if (args.Index == viewModel.PathComponents.Count - 1 && !OnMediaMindFolderPage() ||
 				viewModel.PathComponents[args.Index].Path is not { } path)
 				return;
 
@@ -313,6 +314,9 @@ namespace Files.App.UserControls
 			var openInNewTab = args.PointerRoutedEventArgs?.GetCurrentPoint(null).Properties.PointerUpdateKind is PointerUpdateKind.MiddleButtonReleased;
 			await viewModel.HandleFolderNavigationAsync(path, openInNewTab);
 		}
+
+		private bool OnMediaMindFolderPage()
+			=> Utils.MediaMind.MediaMindPages.IsAboutFolder(Utils.MediaMind.MediaMindPages.CurrentAddress(ContentPageContext.ShellPage));
 
 		private async void BreadcrumbBar_ItemDropDownFlyoutOpening(object sender, BreadcrumbBarItemDropDownFlyoutEventArgs e)
 		{
@@ -415,7 +419,7 @@ namespace Files.App.UserControls
 			if (e.NewMode == OmnibarPathMode)
 			{
 				// Initialize with current working directory or fallback to home path
-				var workingDirectory = ContentPageContext.ShellPage?.ShellViewModel?.WorkingDirectory;
+				var workingDirectory = Utils.MediaMind.MediaMindPages.FolderOf(ContentPageContext.ShellPage);
 				viewModel.PathText = string.IsNullOrEmpty(workingDirectory)
 					? Constants.UserEnvironmentPaths.HomePath
 					: workingDirectory;
@@ -456,7 +460,7 @@ namespace Files.App.UserControls
 				// Path Mode needs special handling when gaining focus since it has an unfocused state
 				if (Omnibar.CurrentSelectedMode == OmnibarPathMode)
 				{
-					var workingDirectory = ContentPageContext.ShellPage?.ShellViewModel?.WorkingDirectory;
+					var workingDirectory = Utils.MediaMind.MediaMindPages.FolderOf(ContentPageContext.ShellPage);
 					viewModel.PathText = string.IsNullOrEmpty(workingDirectory)
 						? Constants.UserEnvironmentPaths.HomePath
 						: workingDirectory;

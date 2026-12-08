@@ -62,12 +62,7 @@ namespace Files.App.Views.People
 
 			await shellViewModel.SetWorkingDirectoryAsync("Home");
 
-			AppInstance.ToolbarViewModel.PathComponents.Clear();
-			AppInstance.ToolbarViewModel.PathComponents.Add(new PathBoxItem()
-			{
-				Title = group?.Text ?? Strings.People.GetLocalizedResource(),
-				Path = navPath,
-			});
+			_ = Utils.MediaMind.MediaMindPages.ShowFolderPathAsync(AppInstance, navPath, group?.Text ?? Strings.People.GetLocalizedResource());
 
 			base.OnNavigatedTo(e);
 		}

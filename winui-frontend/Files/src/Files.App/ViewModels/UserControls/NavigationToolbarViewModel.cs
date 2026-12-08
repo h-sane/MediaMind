@@ -632,7 +632,7 @@ namespace Files.App.ViewModels.UserControls
 							string.IsNullOrEmpty(shellViewModel.WorkingDirectory) ||
 							shellPage.CurrentPageType == typeof(HomePage)
 								? Constants.UserEnvironmentPaths.HomePath
-								: shellViewModel.WorkingDirectory;
+								: Utils.MediaMind.MediaMindPages.FolderOf(shellPage);
 						var pathText = PathText
 							?? throw new InvalidOperationException("The navigation path has not been initialized.");
 
@@ -927,7 +927,7 @@ namespace Files.App.ViewModels.UserControls
 								string.IsNullOrEmpty(shellViewModel.WorkingDirectory) ||
 								shellPage.CurrentPageType == typeof(HomePage) ?
 									Constants.UserEnvironmentPaths.HomePath :
-									shellViewModel.WorkingDirectory;
+									Utils.MediaMind.MediaMindPages.FolderOf(shellPage);
 
 							if (await LaunchApplicationFromPath(currentInput, workingDir))
 								return;
@@ -1087,7 +1087,7 @@ namespace Files.App.ViewModels.UserControls
 				PathModeSuggestionItems.Clear();
 				
 				// Use null-safe access to avoid NullReferenceException during app lifecycle transitions
-				var workingDirectory = ContentPageContext.ShellPage?.ShellViewModel?.WorkingDirectory;
+				var workingDirectory = Utils.MediaMind.MediaMindPages.FolderOf(ContentPageContext.ShellPage);
 				if (string.IsNullOrEmpty(workingDirectory))
 					workingDirectory = Constants.UserEnvironmentPaths.HomePath;
 				
@@ -1208,7 +1208,7 @@ namespace Files.App.ViewModels.UserControls
 					var search = new FolderSearch
 					{
 						Query = OmnibarSearchModeText,
-						Folder = shellViewModel.WorkingDirectory,
+						Folder = Utils.MediaMind.MediaMindPages.FolderOf(ContentPageContext.ShellPage) ?? shellViewModel.WorkingDirectory,
 						MaxItemCount = 10,
 					};
 

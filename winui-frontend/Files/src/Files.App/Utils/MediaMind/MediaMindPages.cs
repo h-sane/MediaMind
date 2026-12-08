@@ -32,6 +32,33 @@ namespace Files.App.Utils.MediaMind
 		public static bool IsFolderPage(string? path)
 			=> IsTeach(path) || IsDuplicates(path) || IsStudio(path);
 
+		// Pages opened on a folder: the path bar shows that folder, not the page's name.
+		public static bool IsAboutFolder(string? path)
+			=> IsFolderPage(path) || path?.StartsWith("group:", StringComparison.Ordinal) == true;
+
+		// The folder's own path, so each part of it still leads there. The title stands in until
+		// the folder is known, and stays if it can't be (engine down).
+		public static async Task ShowFolderPathAsync(IShellPage shell, string address, string title)
+		{
+			var bar = shell.ToolbarViewModel.PathComponents;
+			var placeholder = new PathBoxItem() { Title = title, Path = address };
+			bar.Clear();
+			bar.Add(placeholder);
+			var folder = await BaseFolderAsync(address);
+			// Still ours: another page may have written the bar while the folder was looked up.
+			if (folder is not null && bar.Count == 1 && ReferenceEquals(bar[0], placeholder))
+				await shell.UpdatePathUIToWorkingDirectoryAsync(folder);
+		}
+
+		// The folder the tab is on: what typing, searching and commands start from. MediaMind's
+		// pages work out of "Home", so theirs is the folder the path bar shows.
+		public static string? FolderOf(IShellPage? shell)
+		{
+			var address = CurrentAddress(shell);
+			var shown = IsAboutFolder(address) ? shell!.ToolbarViewModel.PathComponents.LastOrDefault()?.Path : null;
+			return shown is not null && shown != address ? shown : shell?.ShellViewModel?.WorkingDirectory;
+		}
+
 		// The address of the page the tab shows now (teach:…, a folder path, Home).
 		public static string? CurrentAddress(IShellPage? shell)
 			=> (shell as Views.Shells.BaseShellPage)?.TabBarItemParameter?.NavigationParameter as string;
@@ -49,7 +76,9 @@ namespace Files.App.Utils.MediaMind
 		// The folder the page is about, on disk: where Up, and the page's button pressed again, go back to.
 		public static async Task<string?> BaseFolderAsync(string path)
 		{
-			var (libraryId, under, folder) = Parse(path);
+			// group:{libraryId}:{path under it}
+			var group = path.StartsWith("group:", StringComparison.Ordinal) ? path.Split(':', 3) : null;
+			var (libraryId, under, folder) = group is { Length: 3 } ? (group[1], group[2], string.Empty) : Parse(path);
 			if (libraryId.Length == 0)
 				return folder.Length > 0 ? folder : null;
 			await LibraryNameAsync(libraryId);
