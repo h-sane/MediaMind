@@ -104,10 +104,19 @@ def main() -> None:
     # propagate to the root logger instead, which does have one.
     app = create_app()
     if os.environ.get("MEDIAMIND_DEV_RELOAD") == "1" and not getattr(sys, "frozen", False):
-        threading.Thread(target=_exit_on_code_change,
-                         args=(Path(__file__).parent, app.state.job_manager.active_jobs), daemon=True).start()
+        # The job manager appears when the server starts up, so it is looked up at each change.
+        def active_jobs():
+            manager = getattr(app.state, "job_manager", None)
+            return manager.active_jobs() if manager else []
+
+        threading.Thread(target=_exit_on_code_change, args=(Path(__file__).parent, active_jobs), daemon=True).start()
     uvicorn.Server(uvicorn.Config(app, log_level="info", log_config=None)).run(sockets=[sock])
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        logging.getLogger("mediamind").exception("The engine stopped while starting")
+        logging.shutdown()
+        raise
