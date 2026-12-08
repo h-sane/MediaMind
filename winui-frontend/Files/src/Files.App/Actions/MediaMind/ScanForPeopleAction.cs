@@ -72,6 +72,13 @@ namespace Files.App.Actions
 				names.Add(string.IsNullOrEmpty(folder.Name) ? folder.ItemPath : folder.Name);
 			}
 
+			// A page whose folder can't be looked up (engine down) still answers the click.
+			if (paths.Count == 0)
+			{
+				ShowFailedCard(Label);
+				return;
+			}
+
 			if (!await _engine.EnsureStartedAsync(CancellationToken.None) || _engine.Api is null)
 			{
 				// Engine unavailable: one visible error card so the click is never silent.

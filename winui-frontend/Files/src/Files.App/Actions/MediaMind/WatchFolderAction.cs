@@ -81,8 +81,9 @@ namespace Files.App.Actions
 					status = await _engine.Api.Libraries.WatchStatusAsync(Utils.MediaMind.MediaMindPaths.Canonical(folderPath));
 				}
 				// Engine busy or gone: the button stays disabled until the next folder change.
-				catch (Exception)
+				catch (Exception ex)
 				{
+					Ioc.Default.GetRequiredService<ILogger<App>>().LogWarning(ex, "MediaMind: watch status check failed");
 				}
 			}
 			if (version != _version)
