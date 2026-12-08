@@ -25,6 +25,7 @@ import numpy as np
 
 from mediamind.core.faces import classify as clf
 from mediamind.store import face_assignments, rejected_matches
+from mediamind.store import frame_backfill
 from mediamind.store.persons import next_auto_label
 
 
@@ -224,6 +225,8 @@ def apply_teaching(
     """Re-sort this library's faces against every example (local + foreign). An `inbox` (pictures
     arrive there to be sorted out, core/folder_role.py) has no members, so no guests either.
     Returns {"people": [{person_id, name, files, examples}], "attached", "pending", "detached"}."""
+    # An older engine on the same index (MediaMind stable) saves records without a frame.
+    frame_backfill.migrate(conn)
     rows = _faces_with_hash(conn, provider_id)
     local = library_examples(conn, provider_id, rows)
     example_ids = {e.face_id for e in local}

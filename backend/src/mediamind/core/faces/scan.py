@@ -34,6 +34,7 @@ from mediamind.core.ingest import lookup_file_cache, store_file_cache
 from mediamind.core.jobs import JobContext
 from mediamind.core.scanner import KIND_VIDEO, ScannedFile, scan_folder
 from mediamind.providers.base import FaceProvider
+from mediamind.store import frame_backfill
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
 from mediamind.store.persons import FileFaces, file_ids_with_faces, persist_face_scan, upsert_file
@@ -163,6 +164,7 @@ def make_face_scan_runner(
             (slow_files if f.kind == KIND_VIDEO and f.size >= SLOW_VIDEO_BYTES else fast_files).append(f)
 
         conn = open_library_db(library_root)
+        frame_backfill.migrate(conn)  # records an older engine saved without a video frame
         provider: FaceProvider | None = None
         # Shared across both stages below: hashing (I/O) and face/video
         # extraction (decode + inference) each leak a thread on timeout, and

@@ -72,3 +72,18 @@ def test_backfill_ties_an_old_record_to_its_frame(tmp_path: Path):
     frame_backfill.migrate(conn)
 
     assert sorted(a.frame_no for a in face_assignments.assignments_for(conn, "hash-a", "fake")) == [0, 4]
+
+
+def test_a_sort_ties_a_record_saved_without_a_frame(tmp_path: Path):
+    conn, fid = _video(tmp_path)
+    ana = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
+    for frame_no, look in ((0, 0), (7, 1)):
+        _face(conn, fid, frame_no, look, person_id=ana if frame_no == 0 else None)
+        conn.execute(
+            "INSERT INTO embeddings (content_hash, provider_id, vector, dim, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2)"
+            " VALUES ('hash-a', 'fake', ?, 8, ?, ?, ?, ?, ?)", (_vec(look).tobytes(), frame_no, *BOX))
+    face_assignments.record_assignment(conn, "hash-a", "fake", BOX, ana, source="user")  # as stable would
+
+    teach.apply_teaching(conn, "fake")
+
+    assert [a.frame_no for a in face_assignments.assignments_for(conn, "hash-a", "fake") if a.source == "user"] == [0]
