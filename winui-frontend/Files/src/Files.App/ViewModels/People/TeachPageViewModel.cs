@@ -876,12 +876,15 @@ namespace Files.App.ViewModels.People
 				await action(api);
 			}
 
+			var queued = false;
 			try
 			{
 				optimistic?.Invoke();
 				if (queue is null)
 					await Do();
 				else
+				{
+					queued = true;
 					await LibraryQueue.RunAsync(LibraryId, queue, async () =>
 					{
 						var carded = !left;
@@ -897,6 +900,7 @@ namespace Files.App.ViewModels.People
 								EndActivity();
 						}
 					});
+				}
 				return true;
 			}
 			catch (Exception ex)
@@ -907,6 +911,8 @@ namespace Files.App.ViewModels.People
 			}
 			finally
 			{
+				if (queue is not null && !queued)
+					LibraryQueue.Release(LibraryId, queue);
 				Working(-1);
 				if (queue is null)
 				{

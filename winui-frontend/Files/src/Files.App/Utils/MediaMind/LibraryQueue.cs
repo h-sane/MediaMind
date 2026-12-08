@@ -23,6 +23,10 @@ namespace Files.App.Utils.MediaMind
 		public static bool TryClaim(string libraryId, string key)
 			=> pending.TryAdd(libraryId + "|" + key, true);
 
+		// For work that failed before it got to RunAsync.
+		public static void Release(string libraryId, string key)
+			=> pending.TryRemove(libraryId + "|" + key, out _);
+
 		public static async Task RunAsync(string libraryId, string key, Func<Task> work)
 		{
 			var gate = gates.GetOrAdd(libraryId, _ => new SemaphoreSlim(1, 1));

@@ -46,6 +46,7 @@ namespace Files.App.ViewModels.People
 
 		public PeopleGroupPageViewModel(PeopleGroupItem group)
 		{
+			group = App.PeopleManager.FindGroup(group.LibraryId, group.Group.Path) ?? group;
 			this.group = group;
 			libraryId = group.LibraryId;
 			groupPath = group.Group.Path;

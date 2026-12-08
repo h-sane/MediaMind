@@ -583,34 +583,42 @@ namespace Files.App.ViewModels.People
 			var positions = gone.Select(Items.IndexOf).ToList();
 			var next = Items.Skip(positions[^1] + 1).FirstOrDefault(i => !gone.Contains(i))
 				?? Items.FirstOrDefault(i => !gone.Contains(i));
-			foreach (var g in gone)
-				Items.Remove(g);
-			OnPropertyChanged(nameof(CountText));
-			Select(next is null ? [] : [next]);
-
+			onWriting();
 			try
 			{
-				if (!await delete(files))
-					throw new SystemIO.IOException(Strings.MediaMind_ReviewDeleteStillThere.GetLocalizedResource());
-				foreach (var f in files)
-					onFileDeleted(f);
-				// The files are gone: close their questions so they never come back.
-				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-				if (engine.Api is not null)
-					await engine.Api.Pending.DecideAsync(libraryId, gone.Select(g => new PendingDecisionItem(g.Match.Id, "rejected", null, g.Match.FaceId, g.Match.PersonId)).ToList());
-			}
-			catch (Exception ex)
-			{
-				if (gone.Any(g => SystemIO.File.Exists(g.Match.AbsPath)))
+				foreach (var g in gone)
+					Items.Remove(g);
+				OnPropertyChanged(nameof(CountText));
+				Select(next is null ? [] : [next]);
+
+				try
 				{
-					for (var i = 0; i < gone.Count; i++)
-						if (!Items.Contains(gone[i]))
-							Items.Insert(Math.Min(positions[i], Items.Count), gone[i]);
-					OnPropertyChanged(nameof(CountText));
-					ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDeleteFailed.GetLocalizedResource(), SystemIO.Path.GetFileName(files[0]), ex.Message);
+					if (!await delete(files))
+						throw new SystemIO.IOException(Strings.MediaMind_ReviewDeleteStillThere.GetLocalizedResource());
+					foreach (var f in files)
+						onFileDeleted(f);
+					// The files are gone: close their questions so they never come back.
+					var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+					if (engine.Api is not null)
+						await engine.Api.Pending.DecideAsync(libraryId, gone.Select(g => new PendingDecisionItem(g.Match.Id, "rejected", null, g.Match.FaceId, g.Match.PersonId)).ToList());
 				}
-				else
-					ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDecideFailed.GetLocalizedResource(), ex.Message);
+				catch (Exception ex)
+				{
+					if (gone.Any(g => SystemIO.File.Exists(g.Match.AbsPath)))
+					{
+						for (var i = 0; i < gone.Count; i++)
+							if (!Items.Contains(gone[i]))
+								Items.Insert(Math.Min(positions[i], Items.Count), gone[i]);
+						OnPropertyChanged(nameof(CountText));
+						ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDeleteFailed.GetLocalizedResource(), SystemIO.Path.GetFileName(files[0]), ex.Message);
+					}
+					else
+						ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDecideFailed.GetLocalizedResource(), ex.Message);
+				}
+			}
+			finally
+			{
+				onWritten();
 			}
 		}
 
@@ -629,41 +637,47 @@ namespace Files.App.ViewModels.People
 				return;
 			ErrorText = string.Empty;
 			onWriting();
-			var positions = targets.Select(Items.IndexOf).ToList();
-			var next = Items.Skip(positions.Max() + 1).FirstOrDefault(i => !targets.Contains(i))
-				?? Items.FirstOrDefault(i => !targets.Contains(i));
-			foreach (var t in targets)
-				Items.Remove(t);
-			OnPropertyChanged(nameof(CountText));
-			Select(next is null ? [] : [next]);
-
-			var failed = new List<int>();
-			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-			for (var i = 0; i < targets.Count; i++)
+			try
 			{
-				try
+				var positions = targets.Select(Items.IndexOf).ToList();
+				var next = Items.Skip(positions.Max() + 1).FirstOrDefault(i => !targets.Contains(i))
+					?? Items.FirstOrDefault(i => !targets.Contains(i));
+				foreach (var t in targets)
+					Items.Remove(t);
+				OnPropertyChanged(nameof(CountText));
+				Select(next is null ? [] : [next]);
+
+				var failed = new List<int>();
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				for (var i = 0; i < targets.Count; i++)
 				{
-					if (engine.Api is null)
-						throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
-					var ignored = new HashSet<long>();
-					foreach (var faceId in targets[i].FaceIds.Where(id => !ignored.Contains(id)))
+					try
 					{
-						foreach (var id in (await engine.Api.Persons.RejectFaceAsync(libraryId, faceId)).FaceIds)
-							if (ignored.Add(id))
-								onFaceIgnored(id);
+						if (engine.Api is null)
+							throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
+						var ignored = new HashSet<long>();
+						foreach (var faceId in targets[i].FaceIds.Where(id => !ignored.Contains(id)))
+						{
+							foreach (var id in (await engine.Api.Persons.RejectFaceAsync(libraryId, faceId)).FaceIds)
+								if (ignored.Add(id))
+									onFaceIgnored(id);
+						}
+					}
+					catch (Exception ex)
+					{
+						failed.Add(i);
+						ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewIgnoreFailed.GetLocalizedResource(), ex.Message);
 					}
 				}
-				catch (Exception ex)
-				{
-					failed.Add(i);
-					ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewIgnoreFailed.GetLocalizedResource(), ex.Message);
-				}
+				foreach (var i in failed)
+					Items.Insert(Math.Min(positions[i], Items.Count), targets[i]);
+				if (failed.Count > 0)
+					OnPropertyChanged(nameof(CountText));
 			}
-			foreach (var i in failed)
-				Items.Insert(Math.Min(positions[i], Items.Count), targets[i]);
-			if (failed.Count > 0)
-				OnPropertyChanged(nameof(CountText));
-			onWritten();
+			finally
+			{
+				onWritten();
+			}
 		}
 
 		public void Skip()

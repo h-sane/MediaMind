@@ -115,7 +115,13 @@ page shows the faces found there.
 2. Type a name under **Name as**, or pick someone you have already named.
 3. Repeat for the other people.
 4. Choose **Sort people now**. MediaMind matches every photo and video in the
-   folder to your examples.
+   folder to your examples. It sorts only when you choose this.
+
+You never have to wait for the page. A name or an answer shows at once and is
+saved behind. Moves and sorts of one folder take turns: ask for the next one
+while one runs and it says **Next in line**, then runs by itself, also if you
+go to another page. If one fails, the page shows why and puts things back.
+Closing the app drops what is still waiting.
 
 Things to know:
 
@@ -176,7 +182,8 @@ one with the ring is who the question is about. Click any face:
 So a video with many people can be named from one card. A video is looked at
 in up to ten moments spread across it, so someone who appears only between
 them is not listed. The same row shows when you open a single face full size,
-and in Group pictures.
+in Group pictures, and when you open one picture in Suggestions, where a box
+under the row names the face you clicked.
 
 On the same card, **(name)'s examples** shows up to six faces you named as that
 person, to compare against. For someone named in another folder (a guest
@@ -209,13 +216,10 @@ including names given in the People view. Names are grouped under the folder
 each person belongs to: this folder's own people first, then the other
 folders A to Z, each with its names A to Z. Type to find a name; **Enter**
 picks it when only one is left. A name nobody has yet shows **Add "name" as
-someone new**. A new name joins the people list at once, and MediaMind
-sorts the folder again with that face as an example, so questions that look
-more like the new person change to them while the list keeps its order. The
-name is also used in every other folder you scan later, so scanning that
-person's own folder already recognises them. Your other yes answers become
-examples too; the folder is sorted again when the questions run out or when
-you leave the page.
+someone new**. A new name joins the people list at once, and is also used in
+every other folder you scan later, so scanning that person's own folder
+already recognises them. Every yes becomes an example, but nothing is sorted
+by itself: choose **Sort people now** when you want the new examples applied.
 
 ### No faces found
 

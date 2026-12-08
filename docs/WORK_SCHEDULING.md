@@ -124,3 +124,10 @@ once".
   watched folder's faces can both hold one.
 - Arrivals and ingest are not queued behind scans: they are small and you are waiting for
   them in Suggestions. They read one file at a time.
+
+## Who's who: moves and sorts take turns in the app
+
+The engine refuses a second move in a folder while one runs, so the app lines them up
+(`Utils/MediaMind/LibraryQueue.cs`): one per folder, in the order asked, for sorts, person
+and inbox moves, group-picture placement, copy removal, move undo and no-face moves.
+Names and answers don't queue. The line lives only while the app is open.
