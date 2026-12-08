@@ -274,11 +274,17 @@ namespace Files.App.Services.MediaMind
 		private static FrameworkElement Target(JsonObject request)
 		{
 			var target = (string?)request["target"] ?? throw new InvalidOperationException("Give a target: an id or a label from find.");
+			FrameworkElement? first = null;
 			foreach (var root in Roots())
 				foreach (var element in Shown(root))
 					if (element is Control && (Id(element) == target || Label(element) == target))
-						return element;
-			throw new InvalidOperationException($"Nothing on screen is called '{target}'.");
+					{
+						// A button wins over a sidebar row or list item of the same name.
+						if (element is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase)
+							return element;
+						first ??= element;
+					}
+			return first ?? throw new InvalidOperationException($"Nothing on screen is called '{target}'.");
 		}
 
 		private static AutomationPeer Peer(FrameworkElement element)
