@@ -47,7 +47,45 @@ namespace Files.App.Utils.MediaMind
 			_ = RefreshAsync();
 		}
 
-		public async Task RefreshAsync()
+		private readonly object gate = new();
+		private Task? running;
+		private bool again;
+
+		// About ten places ask for a refresh and each walks every folder: one runs at a time, and
+		// asks that arrive meanwhile make it run once more.
+		public Task RefreshAsync()
+		{
+			lock (gate)
+			{
+				if (running is { IsCompleted: false })
+				{
+					again = true;
+					return running;
+				}
+
+				return running = RunRefreshesAsync();
+			}
+		}
+
+		private async Task RunRefreshesAsync()
+		{
+			while (true)
+			{
+				await LoadTreesAsync();
+				lock (gate)
+				{
+					if (!again)
+					{
+						running = null;
+						return;
+					}
+
+					again = false;
+				}
+			}
+		}
+
+		private async Task LoadTreesAsync()
 		{
 			// Safe to call more than once; guarantees Api is populated even if this
 			// runs before AppLifecycleHelper's own EnsureStartedAsync call finishes.
