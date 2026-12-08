@@ -817,6 +817,10 @@ namespace Files.App.Services.MediaMind
 
 			public Task<StatusResult> DismissAsync(string libraryId, long flagId, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/duplicate-flags/{flagId}/dismiss", MediaMindJsonContext.Default.StatusResult, ct);
+
+			// The engine re-reads both files first and answers 409 with the reason if either changed.
+			public Task<StatusResult> RemoveAsync(string libraryId, long flagId, bool both, bool permanent, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/duplicate-flags/{flagId}/remove?both={(both ? "true" : "false")}&permanent={(permanent ? "true" : "false")}", MediaMindJsonContext.Default.StatusResult, ct);
 		}
 
 		// -------------------------------------------------------------------

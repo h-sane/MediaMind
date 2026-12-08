@@ -63,6 +63,8 @@ namespace Files.App.Services.MediaMind
 					RedirectStandardOutput = true,
 					RedirectStandardError = true,
 					CreateNoWindow = true,
+					// Never the folder the app was started from: Python loads code from there.
+					WorkingDirectory = AppContext.BaseDirectory,
 				};
 				foreach (var arg in arguments)
 					startInfo.ArgumentList.Add(arg);
@@ -216,9 +218,18 @@ namespace Files.App.Services.MediaMind
 			if (SystemIO.File.Exists(bundledExe))
 				return (bundledExe, Array.Empty<string>());
 
-			var python = Environment.GetEnvironmentVariable("MEDIAMIND_PYTHON") ?? "python";
+			var python = Environment.GetEnvironmentVariable("MEDIAMIND_PYTHON") ?? FindOnPath("python.exe");
 			return (python, new[] { "-m", "mediamind" });
 		}
+
+		// A bare name would also be looked for in the current folder.
+		private static string FindOnPath(string name)
+			=> (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+				.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+				.Where(SystemIO.Path.IsPathFullyQualified)
+				.Select(folder => SystemIO.Path.Combine(folder, name))
+				.FirstOrDefault(SystemIO.File.Exists)
+			?? throw new SystemIO.FileNotFoundException("Python was not found on PATH. Set MEDIAMIND_PYTHON.");
 
 		private async Task<int?> ReadPortAsync(Process process, CancellationToken cancellationToken)
 		{

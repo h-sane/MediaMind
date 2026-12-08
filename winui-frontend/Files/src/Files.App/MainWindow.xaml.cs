@@ -108,17 +108,27 @@ namespace Files.App
 					}
 					else
 					{
-						var parsedArgs = eventArgs.Uri.Query.TrimStart('?').Split('=');
-						var unescapedValue = Uri.UnescapeDataString(parsedArgs[1].Split('&')[0]);
+						var parsedArgs = LinkGuard.Read(eventArgs.Uri, out var ours).Split('=');
+						var unescapedValue = parsedArgs.Length > 1 ? Uri.UnescapeDataString(parsedArgs[1].Split('&')[0]) : string.Empty;
+						// Checked before anything looks the target up: a network lookup is itself the harm.
+						if (!ours && parsedArgs[0] != "cmd" && !LinkGuard.IsSafeTarget(unescapedValue))
+						{
+							App.Logger.LogWarning("Ignored a link that points somewhere a link may not open");
+							rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
+							break;
+						}
 						if (parsedArgs[0] == "tab" && parsedArgs.Length > 3 &&
 							int.TryParse(parsedArgs[2].Split('&')[0], out var dx) &&
 							int.TryParse(parsedArgs[3], out var dy))
 							AppWindow?.Move(new(dx - 100, dy - 16));
-						var folderResult = await FilesystemTasks.Wrap(() => StorageFolder.GetFolderFromPathAsync(unescapedValue).AsTask());
-						if (folderResult.Result is { } folder && !string.IsNullOrEmpty(folder.Path))
+						if (parsedArgs[0] != "cmd")
 						{
-							// Convert short name to long name (#6190)
-							unescapedValue = folder.Path;
+							var folderResult = await FilesystemTasks.Wrap(() => StorageFolder.GetFolderFromPathAsync(unescapedValue).AsTask());
+							if (folderResult.Result is { } folder && !string.IsNullOrEmpty(folder.Path))
+							{
+								// Convert short name to long name (#6190)
+								unescapedValue = folder.Path;
+							}
 						}
 						switch (parsedArgs[0])
 						{
@@ -136,6 +146,8 @@ namespace Files.App
 
 							case "cmd":
 								var ppm = CommandLineParser.ParseUntrustedCommands(unescapedValue);
+								if (!ours)
+									ppm = LinkGuard.Restrict(ppm);
 								if (ppm.IsEmpty())
 									rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
 								else

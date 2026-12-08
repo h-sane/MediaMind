@@ -155,6 +155,8 @@ namespace Files.App
 			if (commandLineArgs is not null)
 			{
 				var parsedCommands = CommandLineParser.ParseUntrustedCommands(commandLineArgs);
+				if (activatedArgs.Data is IProtocolActivatedEventArgs)
+					parsedCommands = LinkGuard.Restrict(parsedCommands);
 
 				if (parsedCommands is not null)
 				{
@@ -217,7 +219,7 @@ namespace Files.App
 				}
 				else if (activatedArgs.Data is IProtocolActivatedEventArgs protocolArgs)
 				{
-					var parsedArgs = protocolArgs.Uri.Query.TrimStart('?').Split('=');
+					var parsedArgs = LinkGuard.Read(protocolArgs.Uri, out _).Split('=');
 					if (parsedArgs.Length == 1)
 					{
 						var activePid = ApplicationData.Current.LocalSettings.Values.Get("INSTANCE_ACTIVE", -1);

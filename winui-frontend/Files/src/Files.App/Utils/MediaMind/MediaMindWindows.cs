@@ -147,7 +147,7 @@ namespace Files.App.Utils.MediaMind
 				}
 				catch (Exception)
 				{
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("rundll32.exe", $"shell32.dll,OpenAs_RunDLL {MediaMindPaths.OnMappedDrive(path)}"));
+					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "rundll32.exe"), $"shell32.dll,OpenAs_RunDLL {MediaMindPaths.OnMappedDrive(path)}"));
 				}
 			};
 			failed.Children.Add(otherApp);

@@ -340,6 +340,10 @@ def app_request(request: dict, app: str | None = None) -> dict:
     if not names:
         raise RuntimeError("no MediaMind window is running" + (f" for {app}" if app else ""))
     with open(_PIPES + names[0], "r+b", buffering=0) as pipe:
+        from mediamind.core.pipe_owner import served_by_this_user
+
+        if not served_by_this_user(pipe.fileno()):
+            raise RuntimeError("that window belongs to another account; nothing was sent")
         pipe.write((json.dumps(request) + "\n").encode("utf-8"))
         reply = b""
         while not reply.endswith(b"\n"):

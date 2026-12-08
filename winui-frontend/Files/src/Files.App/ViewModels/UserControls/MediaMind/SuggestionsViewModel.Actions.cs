@@ -143,13 +143,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		// Duplicate flags: the flagged file and the one it matched, both to the Recycle Bin.
 		public Task DeleteBothFlaggedAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries, bool permanent)
-			=> EachAsync(group, entries, F(Strings.MediaMindSugg_Removing, entries.Count), F(Strings.MediaMindSugg_RemovedBoth, entries.Count), async (api, e) =>
-			{
-				var report = await api.FsOps.DeleteAsync(new[] { e.Path, e.OtherPath }, permanent);
-				if (!report.Ok)
-					throw new InvalidOperationException(report.Entries.FirstOrDefault(r => !string.IsNullOrEmpty(r.Error))?.Error ?? T(Strings.MediaMindInbox_CopyRemoveFailed));
-				await api.DuplicateFlags.DismissAsync(e.LibraryId, e.FlagId);
-			});
+			=> EachAsync(group, entries, F(Strings.MediaMindSugg_Removing, entries.Count), F(Strings.MediaMindSugg_RemovedBoth, entries.Count),
+				(api, e) => api.DuplicateFlags.RemoveAsync(e.LibraryId, e.FlagId, both: true, permanent));
 
 		public Task KeepCopiesAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries)
 			=> EachAsync(group, entries, T(Strings.MediaMindInbox_Working), F(Strings.MediaMindSugg_Kept, entries.Count), (api, e) => api.Inbox.KeepCopyAsync(e.CopyId));
@@ -157,13 +152,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// ---- Duplicate flags ----
 
 		public Task RemoveFlaggedAsync(SuggestionGroup group, SuggestionEntry entry, bool permanent)
-			=> EachAsync(group, new[] { entry }, T(Strings.MediaMindInbox_Removing), T(Strings.MediaMindInbox_CopyRemoved), async (api, e) =>
-			{
-				var report = await api.FsOps.DeleteAsync([e.Path], permanent);
-				if (!report.Ok)
-					throw new InvalidOperationException(report.Entries.FirstOrDefault(r => !string.IsNullOrEmpty(r.Error))?.Error ?? T(Strings.MediaMindInbox_CopyRemoveFailed));
-				await api.DuplicateFlags.DismissAsync(e.LibraryId, e.FlagId);
-			});
+			=> EachAsync(group, new[] { entry }, T(Strings.MediaMindInbox_Removing), T(Strings.MediaMindInbox_CopyRemoved),
+				(api, e) => api.DuplicateFlags.RemoveAsync(e.LibraryId, e.FlagId, both: false, permanent));
 
 		public Task NotDuplicatesAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries)
 			=> EachAsync(group, entries, T(Strings.MediaMindInbox_Working), F(Strings.MediaMindSugg_Kept, entries.Count), (api, e) => api.DuplicateFlags.DismissAsync(e.LibraryId, e.FlagId));

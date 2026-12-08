@@ -21,6 +21,9 @@ from mediamind.providers.catalog import CATALOG
 from mediamind.store.db import open_library_db
 from mediamind.store.duplicate_flags import flag_duplicate
 
+if os.name == "nt":
+    import _winapi
+
 windows = pytest.mark.skipif(os.name != "nt", reason="Windows behaviour")
 
 
@@ -180,3 +183,18 @@ def test_flagged_copy_that_changed_is_not_removed(tmp_path, monkeypatch):
     (root / "a.jpg").write_text("same")
     duplicate_flags.remove_duplicate_flag("lib", flag_id, None)
     assert trashed == [root / "b.jpg"]
+
+
+@windows
+def test_cli_recognises_a_pipe_served_by_this_user():
+    from mediamind.core.pipe_owner import served_by_this_user
+
+    name = chr(92) * 2 + "." + chr(92) + "pipe" + chr(92) + f"mediamind-test-{os.getpid()}"
+    server = _winapi.CreateNamedPipe(name, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT, 1, 512, 512, 0, 0)
+    try:
+        with open(name, "r+b", buffering=0) as client:
+            assert served_by_this_user(client.fileno())
+    finally:
+        _winapi.CloseHandle(server)
+    with open(__file__, "rb") as not_a_pipe:
+        assert not served_by_this_user(not_a_pipe.fileno())
