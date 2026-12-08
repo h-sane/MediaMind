@@ -2,7 +2,9 @@
 // Licensed under the MIT License.
 
 using Files.App.Services.MediaMind;
+using Files.App.Utils.MediaMind;
 using Files.App.ViewModels.UserControls.MediaMind;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -30,19 +32,22 @@ namespace Files.App.ViewModels.People
 
 		public IReadOnlyList<string> AllPersonNames { get; private set; } = [];
 
-		private IReadOnlyList<TeachFaceTileViewModel> visibleFaces = [];
-		public IReadOnlyList<TeachFaceTileViewModel> VisibleFaces
+		private ObservableCollection<TeachFaceTileViewModel> visibleFaces = [];
+		public ObservableCollection<TeachFaceTileViewModel> VisibleFaces
 		{
 			get => visibleFaces;
 			private set
 			{
 				if (SetProperty(ref visibleFaces, value))
-				{
-					OnPropertyChanged(nameof(GridVisibility));
-					OnPropertyChanged(nameof(EmptyVisibility));
-					OnPropertyChanged(nameof(ShownText));
-				}
+					OnVisibleFacesChanged();
 			}
+		}
+
+		private void OnVisibleFacesChanged()
+		{
+			OnPropertyChanged(nameof(GridVisibility));
+			OnPropertyChanged(nameof(EmptyVisibility));
+			OnPropertyChanged(nameof(ShownText));
 		}
 
 		private string libraryPath = string.Empty;
@@ -105,23 +110,20 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
-		private bool isBusy;
-		public bool IsBusy
+		// The spinner in the header: something asked for here is still being done. It blocks nothing.
+		private int working;
+		public bool IsBusy => working > 0;
+
+		private void Working(int step)
 		{
-			get => isBusy;
-			private set
-			{
-				if (SetProperty(ref isBusy, value))
-				{
-					OnPropertyChanged(nameof(CanAct));
-					OnPropertyChanged(nameof(CanSort));
-					OnPropertyChanged(nameof(CanMoveFiles));
-					OnPropertyChanged(nameof(CanMoveAll));
-				}
-			}
+			working += step;
+			OnPropertyChanged(nameof(IsBusy));
+			OnPropertyChanged(nameof(CanSort));
+			OnPropertyChanged(nameof(CanMoveFiles));
+			OnPropertyChanged(nameof(CanMoveAll));
 		}
 
-		public bool CanAct => !IsBusy && SelectedCount > 0;
+		public bool CanAct => SelectedCount > 0;
 
 		// The switch under the folder row: a person of this folder, or a guest in a few of its pictures.
 		public Visibility MembershipVisibility
@@ -145,14 +147,13 @@ namespace Files.App.ViewModels.People
 				ShowStatus(InfoBarSeverity.Success, string.Format((member
 					? Strings.MediaMind_TeachMovedToMembers : Strings.MediaMind_TeachMovedToGuests).GetLocalizedResource(), name), string.Empty);
 			});
-			// Didn't happen (busy, engine down): put the switch back where it was.
+			// Didn't happen (engine down): put the switch back where it was.
 			if (!done)
 				OnPropertyChanged(nameof(BelongsHere));
 		}
 
-		// Not held back by a background refresh (2026-10-12: it looked randomly disabled, with no
-		// spinner); only an action running (the spinner shows) or nobody named yet.
-		public bool CanSort => !IsBusy && string.IsNullOrEmpty(BlockingText) && Filters.Any(f => f.PersonId is not null || f.IsElsewhereOnly);
+		// Only a sort already asked for, or nobody named yet, holds it back.
+		public bool CanSort => !LibraryQueue.IsPending(LibraryId, "sort") && string.IsNullOrEmpty(BlockingText) && Filters.Any(f => f.PersonId is not null || f.IsElsewhereOnly);
 
 		// Set when the page cannot work at all (not scanned, engine down): replaces the whole body.
 		private string blockingText = string.Empty;
@@ -302,7 +303,7 @@ namespace Files.App.ViewModels.People
 			LibraryId = libraryId;
 			initialUnder = under;
 			UnscannedFolder = unscannedFolder;
-			Review = new TeachReviewViewModel(libraryId, ExamplesOf, OnReviewDecided, OnFileDeleted, OnFaceIgnored);
+			Review = new TeachReviewViewModel(libraryId, ExamplesOf, OnReviewDecided, OnFileDeleted, OnFaceIgnored, BeginWrite, EndWrite);
 			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync, NameFacesAsync);
 			Viewer.PropertyChanged += (_, e) =>
 			{
@@ -340,16 +341,11 @@ namespace Files.App.ViewModels.People
 		}
 
 		// Named from the viewer: the same call as the selection bar's Name as, for this one face.
-		private async Task<bool> NameTileAsync(TeachFaceTileViewModel tile, string name)
-		{
-			if (IsBusy)
-				return false;
-			SetSelection([tile]);
-			return await NameSelectedAsync(name);
-		}
+		private Task<bool> NameTileAsync(TeachFaceTileViewModel tile, string name)
+			=> NameFacesAsync([tile.Face.FaceId], name);
 
 		public void OpenViewer(TeachFaceTileViewModel tile)
-			=> Viewer.Open(tile, VisibleFaces);
+			=> Viewer.Open(tile, VisibleFaces.ToList());
 
 		// Files deleted anywhere (in review, in Explorer) leave index rows behind, and with them
 		// questions and tiles for files that are gone. Clear them after load and after a delete;
@@ -364,7 +360,7 @@ namespace Files.App.ViewModels.People
 			try
 			{
 				if (await ApiAsync() is { } api && (await api.Teach.ForgetMissingAsync(LibraryId)).Removed > 0)
-					await LoadAsync();
+					await RefreshAsync();
 			}
 			// Best-effort: an offline drive keeps its index, and the page stays as it is.
 			catch (Exception)
@@ -384,6 +380,47 @@ namespace Files.App.ViewModels.People
 			return await engine.EnsureStartedAsync(CancellationToken.None) ? engine.Api : null;
 		}
 
+		private int writing;
+		private int writeVersion;
+		private bool refreshWanted;
+		private bool refreshing;
+
+		// An answer is on its way to the engine: what is on screen is newer than what a refresh
+		// would read, so refreshes wait for it.
+		private void BeginWrite()
+		{
+			writing++;
+			writeVersion++;
+		}
+
+		private void EndWrite()
+		{
+			if (--writing == 0 && refreshWanted)
+				_ = RefreshAsync();
+		}
+
+		// Brings the page up to date in place, without hiding anything. Asks made while one runs
+		// fold into one more pass.
+		public async Task RefreshAsync()
+		{
+			refreshWanted = true;
+			if (refreshing)
+				return;
+			refreshing = true;
+			try
+			{
+				while (refreshWanted && writing == 0)
+				{
+					refreshWanted = false;
+					await LoadAsync(quiet: true);
+				}
+			}
+			finally
+			{
+				refreshing = false;
+			}
+		}
+
 		// `quiet`: a refresh after an action, without the activity card (2026-10-12: the card came up
 		// after nearly every answer, naming the page's parts as they arrived).
 		public async Task LoadAsync(bool firstLoad = false, bool quiet = false)
@@ -396,7 +433,10 @@ namespace Files.App.ViewModels.People
 				return;
 			}
 
-			IsLoading = true;
+			// Only the first load hides the page behind its spinner.
+			if (firstLoad)
+				IsLoading = true;
+			var version = writeVersion;
 			if (!quiet)
 				BeginActivity(Strings.MediaMind_ActivityLoading.GetLocalizedResource());
 			try
@@ -487,6 +527,12 @@ namespace Files.App.ViewModels.People
 				await inboxTask;
 				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
 				{
+					// Answered while this was being read: read again.
+					if (!firstLoad && version != writeVersion)
+					{
+						refreshWanted = true;
+						return;
+					}
 					SetNoFaces(noFaces);
 					if (library is not null)
 					{
@@ -510,19 +556,25 @@ namespace Files.App.ViewModels.People
 					regroupReview = false;
 					LoadViewerPeople();
 					BuildFilters(people);
-					ApplyFilter();
+					ApplyFilter(keepOrder: !firstLoad);
 					OnPropertyChanged(nameof(CanSort));
 				});
 				if (firstLoad)
 					_ = ForgetMissingAsync();
 			}
-			catch (MediaMindApiException ex)
+			// A failed refresh keeps the page as it is and says so.
+			catch (MediaMindApiException ex) when (firstLoad)
 			{
 				BlockingText = ex.Message;
 			}
-			catch (Exception)
+			catch (Exception) when (firstLoad)
 			{
 				BlockingText = Strings.MediaMind_TeachLoadFailed.GetLocalizedResource();
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: could not refresh Who's who");
+				ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachLoadFailed.GetLocalizedResource(), ex.Message);
 			}
 			finally
 			{
@@ -535,44 +587,43 @@ namespace Files.App.ViewModels.People
 		private void BuildFilters(IReadOnlyList<TeachPerson> people)
 		{
 			var previous = SelectedFilter;
-			Filters.Clear();
-			Filters.Add(reviewFilter = TeachFilterItem.ForReview(Review.Items.Count));
+			var shown = Filters.ToList();
+			var rows = new List<TeachFilterItem> { TeachFilterItem.ForReview(Review.Items.Count) };
 			if (Groups.Count > 0)
-				Filters.Add(TeachFilterItem.ForGroups(Groups.Count));
+				rows.Add(TeachFilterItem.ForGroups(Groups.Count));
 			if (NoFaceFiles.Count > 0)
-				Filters.Add(TeachFilterItem.ForNoFaces(NoFaceFiles.Count));
+				rows.Add(TeachFilterItem.ForNoFaces(NoFaceFiles.Count));
 			var sorted = SortedFiles();
 			var here = allFaces.Where(f => InFolder(f.Face.Path)).ToList();
 			var noOne = here.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && !sorted.Contains(f.Face.FileId)).ToList();
-			Filters.Add(TeachFilterItem.NoOneNamed(noOne.Select(f => f.Face.FileId).Distinct().Count()));
-			Filters.Add(TeachFilterItem.Others(here.Count(f => string.IsNullOrEmpty(f.Face.PersonName)) - noOne.Count));
-			Filters.Add(TeachFilterItem.All(here.Count));
+			rows.Add(TeachFilterItem.NoOneNamed(noOne.Select(f => f.Face.FileId).Distinct().Count()));
+			rows.Add(TeachFilterItem.Others(here.Count(f => string.IsNullOrEmpty(f.Face.PersonName)) - noOne.Count));
+			rows.Add(TeachFilterItem.All(here.Count));
 			TeachFilterItem ForPerson(TeachPerson p) => TeachFilterItem.ForPerson(p, p.PersonId is long id
 				? here.Where(f => f.Face.PersonId == id).Select(f => f.Face.FileId).Distinct().Count()
 				: 0);
 			if (IsInbox)
-				AddInboxPeople(people, ForPerson);
+				AddInboxPeople(rows, shown, people, ForPerson);
 			else
 				foreach (var p in people.Where(p => !p.Guest))
-					Filters.Add(ForPerson(p));
+					rows.Add(ForPerson(p));
 			if (!IsInbox && people.Any(p => p.Guest))
 			{
-				Filters.Add(TeachFilterItem.GuestsHeader());
+				rows.Add(TeachFilterItem.GuestsHeader());
 				foreach (var p in people.Where(p => p.Guest))
-					Filters.Add(ForPerson(p));
+					rows.Add(ForPerson(p));
 			}
 
-			PersonNames.Clear();
-			foreach (var p in people)
-				PersonNames.Add(p.Name);
+			Filters.SyncTo(rows, f => f.Key, (old, fresh) => old.TakeDetail(fresh));
+			reviewFilter = Filters[0];
+
+			PersonNames.SyncTo(people.Select(p => p.Name).ToList(), n => n);
 			// Typing a name suggests every name given anywhere; the list to click stays this folder's.
 			AllPersonNames = people.Select(p => p.Name).Concat(allNames.Select(n => n.Name))
 				.Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
 
-			selectedFilter = (openReviewNext && Review.Items.Count > 0 ? reviewFilter : null)
-				?? Filters.FirstOrDefault(f => previous is not null && f.Key == previous.Key)
+			selectedFilter = Filters.FirstOrDefault(f => previous is not null && f.Key == previous.Key)
 				?? Filters[1];
-			openReviewNext = false;
 			OnPropertyChanged(nameof(SelectedFilter));
 			OnPropertyChanged(nameof(IsReviewing));
 			OnPropertyChanged(nameof(ReviewVisibility));
@@ -591,7 +642,6 @@ namespace Files.App.ViewModels.People
 			=> copies.TryGetValue(path, out var c) ? c : null;
 
 		private TeachFilterItem? reviewFilter;
-		private bool openReviewNext;
 
 		// Set by a finished sort: the next load regroups Needs your check by person.
 		private bool regroupReview;
@@ -599,92 +649,33 @@ namespace Files.App.ViewModels.People
 		private IEnumerable<TeachFaceTileViewModel> ExamplesOf(long? personId)
 			=> allFaces.Where(f => f.Face.PersonId == personId && f.IsExample).OrderByDescending(f => f.Face.Width);
 
-		// A decision in the review tab: the face joins a person (and becomes an example) or stays unnamed.
-		private int answersSinceSort;
-
-		// Every yes is a new example; they only change the sorting once a sort runs. Sort by
-		// itself when the queue runs out, and quietly when the user leaves with answers unsorted.
-		private void SortIfQueueDone()
-		{
-			if (Review.Items.Count > 0 || answersSinceSort == 0 || IsBusy)
-				return;
-			answersSinceSort = 0;
-			_ = SortAsync();
-		}
-
-		private readonly HashSet<long> resortingFor = [];
-
-		// Someone new was named from Needs your check: they join the people list at once, and the
-		// folder is sorted again with their example, so open questions their face answers better
-		// now ask about them (or are settled). The queue keeps its order (TeachReviewViewModel.Load),
-		// and answers given meanwhile still land (decisions carry their face and person).
-		private async Task ResortWithNewPersonAsync(string name, long personId)
-		{
-			// Wait for an action already running (the page runs one at a time).
-			for (var i = 0; i < 100 && IsBusy; i++)
-				await Task.Delay(300);
-			var done = await RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityResortingWith.GetLocalizedResource(), name), async api =>
-			{
-				var job = await FollowJobAsync(api, await api.Teach.StartApplyAsync(LibraryId), cancelable: false);
-				if (job.State != "succeeded")
-					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
-				answersSinceSort = 0;
-				regroupReview = true;
-				ShowStatus(InfoBarSeverity.Success, Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachResortedWith.GetLocalizedResource(), name),
-					Strings.MediaMind_TeachResortedWithMessage.GetLocalizedResource());
-				_ = App.PeopleManager.RefreshAsync();
-			});
-			if (!done)
-				resortingFor.Remove(personId);
-		}
-
 		public void OnLeaving()
-		{
-			ReleaseJobsToStrip();
-			if (answersSinceSort == 0 || LibraryId.Length == 0)
-				return;
-			answersSinceSort = 0;
-			var libraryId = LibraryId;
-			_ = Task.Run(async () =>
-			{
-				try
-				{
-					if (await ApiAsync() is { } api)
-						await api.Teach.ApplyAsync(libraryId);
-				}
-				// Best-effort: the next scan or sort applies the answers anyway.
-				catch (Exception)
-				{
-				}
-			});
-		}
+			=> ReleaseJobsToStrip();
 
+		// A decision in the review tab: the face joins a person (and becomes an example) or stays
+		// unnamed. Sorting with the new examples waits for Sort people now.
 		private void OnReviewDecided(long faceId, long? personId, string? name)
 		{
-			if (personId is long id && !lastPeople.Any(p => p.PersonId == id) && resortingFor.Add(id))
-				_ = ResortWithNewPersonAsync(name ?? string.Empty, id);
-			if (personId is not null)
-				answersSinceSort++;
 			var tile = allFaces.FirstOrDefault(f => f.Face.FaceId == faceId);
 			tile?.Update(tile.Face with { PersonId = personId ?? tile.Face.PersonId, PersonName = personId is null ? tile.Face.PersonName : name, IsExample = personId is not null });
 			reviewFilter?.SetCount(Review.Items.Count);
-			SortIfQueueDone();
+			// Someone new joins the people list at once.
+			if (personId is long id && !lastPeople.Any(p => p.PersonId == id))
+				refreshWanted = true;
 		}
 
 		private void OnFaceIgnored(long faceId)
 		{
 			allFaces.RemoveAll(f => f.Face.FaceId == faceId);
 			reviewFilter?.SetCount(Review.Items.Count);
-			ApplyFilter();
-			SortIfQueueDone();
+			ApplyFilter(keepOrder: true);
 		}
 
 		private void OnFileDeleted(string absPath)
 		{
 			allFaces.RemoveAll(f => string.Equals(f.Face.AbsPath, absPath, StringComparison.OrdinalIgnoreCase));
 			reviewFilter?.SetCount(Review.Items.Count);
-			ApplyFilter();
-			SortIfQueueDone();
+			ApplyFilter(keepOrder: true);
 			// The file's other faces and questions leave the index too, so they are never asked.
 			_ = ForgetMissingAsync();
 		}
@@ -715,26 +706,42 @@ namespace Files.App.ViewModels.People
 			return option;
 		}
 
-		private void ApplyFilter()
+		// `keepOrder`: the same view after an answer or a refresh. What is gone leaves, what is new
+		// joins at the end, nothing else moves and the selection stays.
+		private void ApplyFilter(bool keepOrder = false)
 		{
 			var filter = SelectedFilter;
 			if (filter is null)
 				return;
 
 			var q = allFaces.Where(f => InFolder(f.Face.Path));
+			var sorted = filter.Kind is TeachFilterKind.NoOneNamed or TeachFilterKind.Others ? SortedFiles() : [];
 			q = filter.Kind switch
 			{
-				TeachFilterKind.NoOneNamed => q.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && !SortedFiles().Contains(f.Face.FileId)),
-				TeachFilterKind.Others => q.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && SortedFiles().Contains(f.Face.FileId)),
+				TeachFilterKind.NoOneNamed => q.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && !sorted.Contains(f.Face.FileId)),
+				TeachFilterKind.Others => q.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && sorted.Contains(f.Face.FileId)),
 				TeachFilterKind.Person => q.Where(f => f.Face.PersonId == filter.PersonId),
 				TeachFilterKind.Review or TeachFilterKind.Groups => [],
 				_ => q,
 			};
-			// A new list means the grid drops its selection; mirror that here.
-			SetSelection([]);
 			// Examples first, then the largest (clearest) faces: the best picks sit on top.
-			VisibleFaces = q.OrderByDescending(f => f.IsExample).ThenByDescending(f => f.Face.Width).ToList();
-			Viewer.SetList(VisibleFaces);
+			var list = q.OrderByDescending(f => f.IsExample).ThenByDescending(f => f.Face.Width).ToList();
+			if (keepOrder)
+			{
+				var wanted = list.ToHashSet();
+				var staying = VisibleFaces.Where(wanted.Contains).ToList();
+				var known = staying.ToHashSet();
+				VisibleFaces.SyncTo([.. staying, .. list.Where(f => !known.Contains(f))], f => f);
+				SetSelection(selected.Where(wanted.Contains).ToList());
+				OnVisibleFacesChanged();
+			}
+			else
+			{
+				// A new list means the grid drops its selection; mirror that here.
+				SetSelection([]);
+				VisibleFaces = new(list);
+			}
+			Viewer.SetList(VisibleFaces.ToList());
 
 			EmptyText = filter.Kind switch
 			{
@@ -765,6 +772,7 @@ namespace Files.App.ViewModels.People
 		public Task<bool> NameSelectedAsync(string name)
 			=> NameFacesAsync(selected.Select(f => f.Face.FaceId).ToList(), name);
 
+		// Shown at once; the engine is told behind. A failure puts the page right again.
 		private async Task<bool> NameFacesAsync(IReadOnlyList<long> faceIds, string name)
 		{
 			name = string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries));
@@ -773,38 +781,56 @@ namespace Files.App.ViewModels.People
 
 			var existing = Filters.FirstOrDefault(f => f.Kind == TeachFilterKind.Person && f.PersonId is not null
 				&& string.Equals(f.Name, name, StringComparison.CurrentCultureIgnoreCase));
+			var ids = faceIds.ToHashSet();
 			return await RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityNaming.GetLocalizedResource(), name), async api =>
 			{
 				await api.Teach.AddExamplesAsync(LibraryId, faceIds, existing?.PersonId, existing is null ? name : null);
 				ShowStatus(InfoBarSeverity.Success,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachNamedTitle.GetLocalizedResource(), faceIds.Count, name),
 					Strings.MediaMind_TeachNamedMessage.GetLocalizedResource());
-			});
+			}, optimistic: () => ShowFaces(ids, f => f with { PersonId = existing?.PersonId, PersonName = name, IsExample = true }));
+		}
+
+		private void ShowFaces(HashSet<long> ids, Func<TeachFace, TeachFace> change)
+		{
+			foreach (var tile in allFaces.Where(f => ids.Contains(f.Face.FaceId)))
+				tile.Update(change(tile.Face));
+			BuildFilters(lastPeople);
+			ApplyFilter(keepOrder: true);
 		}
 
 		public Task RemoveSelectedExamplesAsync()
-			=> RunAsync(Strings.MediaMind_ActivityRemovingExamples.GetLocalizedResource(), async api =>
+		{
+			var ids = selected.Where(f => f.IsExample).Select(f => f.Face.FaceId).ToList();
+			return RunAsync(Strings.MediaMind_ActivityRemovingExamples.GetLocalizedResource(), async api =>
 			{
-				var faces = selected.Where(f => f.IsExample).ToList();
-				await api.Teach.RemoveExamplesAsync(LibraryId, faces.Select(f => f.Face.FaceId).ToList());
+				await api.Teach.RemoveExamplesAsync(LibraryId, ids);
 				ShowStatus(InfoBarSeverity.Informational,
-					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachRemovedTitle.GetLocalizedResource(), faces.Count), string.Empty);
-			});
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachRemovedTitle.GetLocalizedResource(), ids.Count), string.Empty);
+			}, optimistic: () => ShowFaces(ids.ToHashSet(), f => f with { PersonId = null, PersonName = null, IsExample = false }));
+		}
 
 		// Faces nobody should be asked about (strangers, posters): they leave the page and stay out
 		// after rescans. The file is untouched. Examples are removed first, so none points at nothing.
 		public Task IgnoreSelectedAsync()
-			=> RunAsync(Strings.MediaMind_ActivityIgnoringFaces.GetLocalizedResource(), async api =>
+		{
+			var ids = selected.Where(f => !f.IsExample).Select(f => f.Face.FaceId).ToList();
+			return RunAsync(Strings.MediaMind_ActivityIgnoringFaces.GetLocalizedResource(), async api =>
 			{
-				var faces = selected.Where(f => !f.IsExample).ToList();
 				var ignored = new HashSet<long>();
-				foreach (var face in faces.Where(f => !ignored.Contains(f.Face.FaceId)))
-					foreach (var id in (await api.Persons.RejectFaceAsync(LibraryId, face.Face.FaceId)).FaceIds)
+				foreach (var face in ids.Where(id => !ignored.Contains(id)))
+					foreach (var id in (await api.Persons.RejectFaceAsync(LibraryId, face)).FaceIds)
 						ignored.Add(id);
 				ShowStatus(InfoBarSeverity.Success,
-					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachIgnoredTitle.GetLocalizedResource(), faces.Count),
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachIgnoredTitle.GetLocalizedResource(), ids.Count),
 					Strings.MediaMind_TeachIgnoredMessage.GetLocalizedResource());
+			}, optimistic: () =>
+			{
+				allFaces.RemoveAll(f => ids.Contains(f.Face.FaceId));
+				BuildFilters(lastPeople);
+				ApplyFilter(keepOrder: true);
 			});
+		}
 
 		public Task SortAsync()
 			=> RunAsync(Strings.MediaMind_TeachSorting.GetLocalizedResource(), async api =>
@@ -812,7 +838,6 @@ namespace Files.App.ViewModels.People
 				var job = await FollowJobAsync(api, await api.Teach.StartApplyAsync(LibraryId), cancelable: false);
 				if (job.State != "succeeded" || ResultAs(job, MediaMindJsonContext.Default.TeachApplyResult) is not { } result)
 					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
-				openReviewNext = result.Pending > 0;
 				regroupReview = true;
 				var people = string.Join(", ", result.People.Where(p => p.Files > 0).Select(p =>
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSortedPerson.GetLocalizedResource(), p.Name, p.Files)));
@@ -824,46 +849,73 @@ namespace Files.App.ViewModels.People
 				// Both surfaces a sort changes: person tiles (new counts) and Suggestions (new questions).
 				_ = App.PeopleManager.RefreshAsync();
 				_ = Ioc.Default.GetRequiredService<SuggestionsViewModel>().RefreshAsync();
-			});
+			}, queue: "sort");
 
-		// True when the action ran and the page reloaded. `activity` is the card's title while it runs.
-		private async Task<bool> RunAsync(string activity, Func<MediaMindApiClient, Task> action)
+		// Does `action` without holding up the page; true when it worked. `optimistic` shows the
+		// result at once. `queue` marks work on files or a sort: it waits its turn behind earlier
+		// ones (LibraryQueue), and the same key can't be asked for twice meanwhile. `activity` is
+		// the bottom bar's title while queued work runs.
+		private async Task<bool> RunAsync(string activity, Func<MediaMindApiClient, Task> action, Action? optimistic = null, string? queue = null)
 		{
-			if (IsBusy)
-				return false;
-			IsBusy = true;
-			BeginActivity(activity);
-			var ended = false;
+			var waits = false;
+			if (queue is not null)
+			{
+				waits = LibraryQueue.IsBusy(LibraryId);
+				if (!LibraryQueue.TryClaim(LibraryId, queue))
+					return false;
+			}
+			else
+				BeginWrite();
+			Working(1);
+			if (waits)
+				ShowStatus(InfoBarSeverity.Informational, Strings.MediaMind_TeachQueuedTitle.GetLocalizedResource(), activity);
+
+			async Task Do()
+			{
+				var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_TeachEngineDown.GetLocalizedResource());
+				await action(api);
+			}
+
 			try
 			{
-				var api = await ApiAsync();
-				if (api is null)
-				{
-					ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachEngineDown.GetLocalizedResource(), string.Empty);
-					return false;
-				}
-				await action(api);
-				// The action is done and its result shown; refreshing the page is not news.
-				EndActivity();
-				ended = true;
-				await LoadAsync(quiet: true);
+				optimistic?.Invoke();
+				if (queue is null)
+					await Do();
+				else
+					await LibraryQueue.RunAsync(LibraryId, queue, async () =>
+					{
+						var carded = !left;
+						if (carded)
+							BeginActivity(activity);
+						try
+						{
+							await Do();
+						}
+						finally
+						{
+							if (carded)
+								EndActivity();
+						}
+					});
 				return true;
-			}
-			catch (MediaMindApiException ex)
-			{
-				ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachActionFailed.GetLocalizedResource(), ex.Message);
 			}
 			catch (Exception ex)
 			{
+				App.Logger.LogWarning(ex, "MediaMind: Who's who action failed");
 				ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachActionFailed.GetLocalizedResource(), ex.Message);
+				return false;
 			}
 			finally
 			{
-				IsBusy = false;
-				if (!ended)
-					EndActivity();
+				Working(-1);
+				if (queue is null)
+				{
+					refreshWanted = true;
+					EndWrite();
+				}
+				else
+					_ = RefreshAsync();
 			}
-			return false;
 		}
 
 		private int statusVersion;
@@ -949,6 +1001,15 @@ namespace Files.App.ViewModels.People
 			Detail = detail,
 			Glyph = string.Empty,
 		};
+
+		// A refresh keeps the row on screen and takes only its new text.
+		public bool TakeDetail(TeachFilterItem fresh)
+		{
+			if (fresh.Kind != Kind || fresh.Name != Name || fresh.IsGuest != IsGuest || fresh.PersonId != PersonId)
+				return false;
+			Detail = fresh.Detail;
+			return true;
+		}
 
 		public TeachFilterItem WithDetail(string value)
 		{

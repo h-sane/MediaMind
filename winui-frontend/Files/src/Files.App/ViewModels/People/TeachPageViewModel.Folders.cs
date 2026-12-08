@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Services.MediaMind;
+using Files.App.Utils.MediaMind;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -45,9 +46,16 @@ namespace Files.App.ViewModels.People
 
 		public double PrimaryFolderOpacity => SelectedPerson?.PrimaryLocation is null ? 0.7 : 1.0;
 
-		public bool CanMoveFiles => !IsBusy && (IsInbox
+		public bool CanMoveFiles => (IsInbox
 			? SelectedInboxPerson is { Ready: > 0, Folder: not null }
-			: SelectedPerson?.PrimaryLocation is not null);
+			: SelectedPerson?.PrimaryLocation is not null)
+			&& !LibraryQueue.IsPending(LibraryId, MoveKey(SelectedPersonName));
+
+		// Null: everyone's.
+		private static string MoveKey(string? person)
+			=> "move:" + person?.ToLowerInvariant();
+
+		private bool planning;
 
 		private void OnPersonBarChanged()
 		{
@@ -75,9 +83,10 @@ namespace Files.App.ViewModels.People
 		// so it runs as a job and the card names the folder being read.
 		public async Task<PersonMovePlan?> GetMovePlanAsync()
 		{
-			if (IsBusy || SelectedPerson is not { PersonId: long id } person || await ApiAsync() is not { } api)
+			if (planning || SelectedPerson is not { PersonId: long id } person || await ApiAsync() is not { } api)
 				return null;
-			IsBusy = true;
+			planning = true;
+			Working(1);
 			BeginActivity(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityPlanning.GetLocalizedResource(), person.Name));
 			try
 			{
@@ -95,7 +104,8 @@ namespace Files.App.ViewModels.People
 			}
 			finally
 			{
-				IsBusy = false;
+				planning = false;
+				Working(-1);
 				EndActivity();
 			}
 		}
@@ -124,7 +134,8 @@ namespace Files.App.ViewModels.People
 				ShowStatus(moved == plan.Moves ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMovedTitle.GetLocalizedResource(), moved, plan.Moves, plan.Name),
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMovedMessage.GetLocalizedResource(), plan.PrimaryLocation) + waiting);
-			});
+				_ = App.PeopleManager.RefreshAsync();
+			}, queue: MoveKey(plan.Name));
 
 		// --- group pictures ---
 
@@ -147,32 +158,61 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
+		// Answered and still being moved: left out of what a refresh reads meanwhile.
+		private readonly HashSet<long> placing = [];
+
 		private void SetGroups(IEnumerable<GroupQuestion> questions)
 		{
 			// The one on screen stays selected; after an answer, the next one in the list takes its place.
 			var index = CurrentGroup is { } current ? Groups.IndexOf(current) : 0;
 			var keepId = CurrentGroup?.Question.FileId;
-			Groups.Clear();
-			foreach (var q in questions.Where(q => InFolder(q.Path)))
-				Groups.Add(new TeachGroupItem(LibraryId, q));
+			var known = Groups.ToDictionary(g => g.Question.FileId);
+			var fresh = questions.Where(q => InFolder(q.Path) && !placing.Contains(q.FileId))
+				.Select(q => known.TryGetValue(q.FileId, out var old) && old.Question.AbsPath == q.AbsPath ? old : new TeachGroupItem(LibraryId, q))
+				.ToList();
+			Groups.SyncTo(fresh, g => g.Question.FileId);
 			CurrentGroup = Groups.FirstOrDefault(g => g.Question.FileId == keepId)
 				?? (Groups.Count > 0 ? Groups[Math.Clamp(index, 0, Groups.Count - 1)] : null);
 		}
 
+		private void DropGroup(TeachGroupItem item)
+		{
+			var index = Groups.IndexOf(item);
+			if (index < 0)
+				return;
+			if (CurrentGroup == item)
+				CurrentGroup = Groups.Count > 1 ? Groups[index + 1 < Groups.Count ? index + 1 : index - 1] : null;
+			Groups.Remove(item);
+		}
+
 		// choice: "person" (into `person`'s folder), "new" (a new folder called `folderName`),
 		// "existing" (the folder at `folderPath`, already there) or "stay".
-		public Task PlaceGroupAsync(TeachGroupItem item, string choice, string? person, string? folderName, bool remember, string? folderPath = null)
-			=> RunAsync(Strings.MediaMind_ActivityPlacingGroup.GetLocalizedResource(), async api =>
+		public async Task PlaceGroupAsync(TeachGroupItem item, string choice, string? person, string? folderName, bool remember, string? folderPath = null)
+		{
+			var id = item.Question.FileId;
+			if (!placing.Add(id))
+				return;
+			try
 			{
-				var result = await api.Teach.PlaceGroupAsync(LibraryId, new GroupPlaceBody(item.Question.FileId, choice, person, folderName, remember, folderPath));
-				Utils.MediaMind.FolderPicker.Remember(result.Dest);
-				var title = choice == "stay"
-					? Strings.MediaMind_TeachGroupStayed.GetLocalizedResource()
-					: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupMoved.GetLocalizedResource(), result.Moved);
-				ShowStatus(InfoBarSeverity.Success, title, remember
-					? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupRemembered.GetLocalizedResource(), string.Join(", ", item.Question.People))
-					: string.Empty);
-			});
+				await RunAsync(Strings.MediaMind_ActivityPlacingGroup.GetLocalizedResource(), async api =>
+				{
+					var result = await api.Teach.PlaceGroupAsync(LibraryId, new GroupPlaceBody(id, choice, person, folderName, remember, folderPath));
+					Utils.MediaMind.FolderPicker.Remember(result.Dest);
+					var title = choice == "stay"
+						? Strings.MediaMind_TeachGroupStayed.GetLocalizedResource()
+						: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupMoved.GetLocalizedResource(), result.Moved);
+					ShowStatus(InfoBarSeverity.Success, title, remember
+						? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupRemembered.GetLocalizedResource(), string.Join(", ", item.Question.People))
+						: string.Empty);
+				}, optimistic: () => DropGroup(item), queue: $"group:{id}");
+			}
+			finally
+			{
+				// A failed one comes back with the next read.
+				placing.Remove(id);
+				_ = RefreshAsync();
+			}
+		}
 	}
 
 	public sealed partial class TeachGroupItem : ObservableObject

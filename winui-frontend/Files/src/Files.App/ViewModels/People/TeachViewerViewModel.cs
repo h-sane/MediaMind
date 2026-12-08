@@ -151,19 +151,6 @@ namespace Files.App.ViewModels.People
 
 		public Visibility ErrorVisibility => Error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		private bool isBusy;
-		public bool IsBusy
-		{
-			get => isBusy;
-			private set
-			{
-				if (SetProperty(ref isBusy, value))
-					OnPropertyChanged(nameof(CanName));
-			}
-		}
-
-		public bool CanName => !IsBusy;
-
 		public void Open(TeachFaceTileViewModel tile, IReadOnlyList<TeachFaceTileViewModel> list)
 		{
 			faces = list;
@@ -212,20 +199,19 @@ namespace Files.App.ViewModels.People
 		// Names the face and moves on: the face after it, or the one that took its place.
 		public async Task NameAsync(string person)
 		{
-			if (Current is not { } tile || IsBusy || string.IsNullOrWhiteSpace(person))
+			if (Current is not { } tile || string.IsNullOrWhiteSpace(person))
 				return;
-			IsBusy = true;
-			try
+			if (picked is { } face)
 			{
-				if (picked is { } face)
-					await nameFaces(face.Face.FaceIds, person);
-				else if (await name(tile, person) && Current == tile)
-					Next();
+				await nameFaces(face.Face.FaceIds, person);
+				return;
 			}
-			finally
-			{
-				IsBusy = false;
-			}
+			// Named in the background; the next face shows at once. One that left the list has
+			// already given way to the next.
+			var naming = name(tile, person);
+			if (Current == tile)
+				Next();
+			await naming;
 		}
 
 		// The page's player could not decode the video: show the frame the face was found in.

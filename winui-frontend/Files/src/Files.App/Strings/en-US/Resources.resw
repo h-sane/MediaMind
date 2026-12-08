@@ -6095,14 +6095,8 @@
   <data name="MediaMind_ActivityNaming" xml:space="preserve">
     <value>Naming faces {0}</value>
   </data>
-  <data name="MediaMind_ActivityResortingWith" xml:space="preserve">
-    <value>Sorting this folder again with {0}</value>
-  </data>
-  <data name="MediaMind_TeachResortedWith" xml:space="preserve">
-    <value>Sorted again with {0}</value>
-  </data>
-  <data name="MediaMind_TeachResortedWithMessage" xml:space="preserve">
-    <value>Questions about faces that look more like them now ask about them. The list kept its order.</value>
+  <data name="MediaMind_TeachQueuedTitle" xml:space="preserve">
+    <value>Next in line</value>
   </data>
   <data name="MediaMind_ActivityRemovingExamples" xml:space="preserve">
     <value>Removing examples</value>

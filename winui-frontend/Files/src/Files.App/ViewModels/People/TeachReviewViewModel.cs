@@ -19,6 +19,8 @@ namespace Files.App.ViewModels.People
 		private readonly Action<long, long?, string?> onDecided;
 		private readonly Action<string> onFileDeleted;
 		private readonly Action<long> onFaceIgnored;
+		private readonly Action onWriting;
+		private readonly Action onWritten;
 		private long previewFaceId;
 
 		public ObservableCollection<TeachReviewItemViewModel> Items { get; } = [];
@@ -134,20 +136,7 @@ namespace Files.App.ViewModels.People
 
 		public Visibility DoneVisibility => Current is null ? Visibility.Visible : Visibility.Collapsed;
 
-		private bool isBusy;
-		public bool IsBusy
-		{
-			get => isBusy;
-			private set
-			{
-				if (!SetProperty(ref isBusy, value))
-					return;
-				OnPropertyChanged(nameof(CanDecide));
-				OnPropertyChanged(nameof(CanAnswer));
-			}
-		}
-
-		public bool CanDecide => !IsBusy && Current is not null;
+		public bool CanDecide => Current is not null;
 
 		public string QuestionText => Current is null
 			? string.Empty
@@ -206,8 +195,11 @@ namespace Files.App.ViewModels.People
 
 		public Visibility ErrorVisibility => ErrorText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public TeachReviewViewModel(string libraryId, Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf, Action<long, long?, string?> onDecided, Action<string> onFileDeleted, Action<long> onFaceIgnored)
+		public TeachReviewViewModel(string libraryId, Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf, Action<long, long?, string?> onDecided, Action<string> onFileDeleted, Action<long> onFaceIgnored,
+			Action onWriting, Action onWritten)
 		{
+			this.onWriting = onWriting;
+			this.onWritten = onWritten;
 			this.onFaceIgnored = onFaceIgnored;
 			this.libraryId = libraryId;
 			this.examplesOf = examplesOf;
@@ -425,7 +417,7 @@ namespace Files.App.ViewModels.People
 		// one is clicked again. The page moves a video to it; a picture outlines it here.
 		public void PickFace(FileFaceViewModel face)
 		{
-			if (Current is not { } item || IsBusy)
+			if (Current is not { } item)
 				return;
 			FileFaces.Select(face);
 			Picked = face.IsAsked ? null : face;
@@ -438,10 +430,10 @@ namespace Files.App.ViewModels.People
 		private async Task NameFaceAsync(FileFaceViewModel face, long? personId, string name)
 		{
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-			if (Current is not { } item || IsBusy || engine.Api is null)
+			if (Current is not { } item || engine.Api is null)
 				return;
-			IsBusy = true;
 			ErrorText = string.Empty;
+			onWriting();
 			try
 			{
 				var ids = face.Face.FaceIds;
@@ -460,7 +452,7 @@ namespace Files.App.ViewModels.People
 			}
 			finally
 			{
-				IsBusy = false;
+				onWritten();
 			}
 		}
 
@@ -479,10 +471,10 @@ namespace Files.App.ViewModels.People
 		private async Task IgnorePickedAsync(FileFaceViewModel face)
 		{
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-			if (Current is not { } item || IsBusy || engine.Api is null)
+			if (Current is not { } item || engine.Api is null)
 				return;
-			IsBusy = true;
 			ErrorText = string.Empty;
+			onWriting();
 			try
 			{
 				var ignored = new HashSet<long>();
@@ -498,7 +490,7 @@ namespace Files.App.ViewModels.People
 			}
 			finally
 			{
-				IsBusy = false;
+				onWritten();
 			}
 		}
 
@@ -581,7 +573,7 @@ namespace Files.App.ViewModels.People
 		public async Task DeleteSelectedFilesAsync(Func<IReadOnlyList<string>, Task<bool>> confirm, Func<IReadOnlyList<string>, Task<bool>> delete)
 		{
 			var files = SelectedFiles();
-			if (files.Count == 0 || IsBusy || !await confirm(files))
+			if (files.Count == 0 || !await confirm(files))
 				return;
 			ErrorText = string.Empty;
 
@@ -633,9 +625,10 @@ namespace Files.App.ViewModels.People
 				return;
 			}
 			var targets = selection.Count > 0 ? selection.ToList() : Current is null ? [] : [Current];
-			if (targets.Count == 0 || IsBusy)
+			if (targets.Count == 0)
 				return;
 			ErrorText = string.Empty;
+			onWriting();
 			var positions = targets.Select(Items.IndexOf).ToList();
 			var next = Items.Skip(positions.Max() + 1).FirstOrDefault(i => !targets.Contains(i))
 				?? Items.FirstOrDefault(i => !targets.Contains(i));
@@ -670,6 +663,7 @@ namespace Files.App.ViewModels.People
 				Items.Insert(Math.Min(positions[i], Items.Count), targets[i]);
 			if (failed.Count > 0)
 				OnPropertyChanged(nameof(CountText));
+			onWritten();
 		}
 
 		public void Skip()
@@ -681,45 +675,48 @@ namespace Files.App.ViewModels.People
 		}
 
 		// `send` replaces the pending decision call and returns the person the faces went to.
+		// The answered cards go and the next face shows at once; the engine is told behind, and
+		// the cards come back with the reason if that fails.
 		private async Task DecideAsync(string decision, long? reassignTo, string? reassignName,
 			Func<MediaMindApiClient, List<TeachReviewItemViewModel>, Task<long>>? send = null)
 		{
 			var targets = selection.Count > 0 ? selection.ToList() : Current is null ? [] : [Current];
-			if (targets.Count == 0 || IsBusy)
+			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+			if (targets.Count == 0 || engine.Api is null)
 				return;
-			IsBusy = true;
 			ErrorText = string.Empty;
+
+			// One answer settles every question about that file and person (store/pending_repeats.py),
+			// including the person it went to. Cards for them left on screen since the last load
+			// (other frames, a question a re-sort moved) go now, not on the next reload.
+			var settled = new HashSet<(string, long)>();
+			foreach (var t in targets)
+			{
+				settled.Add((t.Match.Path, t.Match.PersonId));
+				if (decision == "confirmed" && reassignTo.HasValue)
+					settled.Add((t.Match.Path, reassignTo.Value));
+			}
+			var gone = Items.Where(i => targets.Contains(i) || settled.Contains((i.Match.Path, i.Match.PersonId))).ToList();
+			var positions = gone.Select(Items.IndexOf).ToList();
+			var nextIndex = Items.IndexOf(targets[^1]) + 1;
+			var next = Items.Skip(nextIndex).FirstOrDefault(i => !gone.Contains(i))
+				?? Items.FirstOrDefault(i => !gone.Contains(i));
+			onWriting();
 			try
 			{
-				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-				if (engine.Api is null)
-					return;
+				foreach (var g in gone)
+					Items.Remove(g);
+				OnPropertyChanged(nameof(CountText));
+				Select(next is null ? [] : [next]);
+
 				if (send is not null)
 					reassignTo = await send(engine.Api, targets);
 				else
 					await engine.Api.Pending.DecideAsync(libraryId,
 						targets.Select(t => new PendingDecisionItem(t.Match.Id, decision, reassignTo, t.Match.FaceId, t.Match.PersonId)).ToList());
 
-				// One answer settles every question about that file and person (store/pending_repeats.py),
-				// including the person it went to. Cards for them left on screen since the last load
-				// (other frames, a question a re-sort moved) go now, not on the next reload.
-				var settled = new HashSet<(string, long)>();
+				// The server decided the folded frames too; mirror them in the face grid.
 				foreach (var t in targets)
-				{
-					settled.Add((t.Match.Path, t.Match.PersonId));
-					if (decision == "confirmed" && reassignTo.HasValue)
-						settled.Add((t.Match.Path, reassignTo.Value));
-				}
-				var gone = Items.Where(i => targets.Contains(i) || settled.Contains((i.Match.Path, i.Match.PersonId))).ToList();
-				var nextIndex = Items.IndexOf(targets[^1]) + 1;
-				var next = Items.Skip(nextIndex).FirstOrDefault(i => !gone.Contains(i))
-					?? Items.FirstOrDefault(i => !gone.Contains(i));
-				foreach (var g in gone.Except(targets))
-					Items.Remove(g);
-				foreach (var t in targets)
-				{
-					Items.Remove(t);
-					// The server decided the folded frames too; mirror them in the face grid.
 					foreach (var faceId in t.FaceIds)
 					{
 						if (decision == "confirmed")
@@ -727,17 +724,18 @@ namespace Files.App.ViewModels.People
 						else
 							onDecided(faceId, null, null);
 					}
-				}
-				OnPropertyChanged(nameof(CountText));
-				Select(next is null ? [] : [next]);
 			}
 			catch (Exception ex)
 			{
+				for (var i = 0; i < gone.Count; i++)
+					if (!Items.Contains(gone[i]))
+						Items.Insert(Math.Clamp(positions[i], 0, Items.Count), gone[i]);
+				OnPropertyChanged(nameof(CountText));
 				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDecideFailed.GetLocalizedResource(), ex.Message);
 			}
 			finally
 			{
-				IsBusy = false;
+				onWritten();
 			}
 		}
 	}

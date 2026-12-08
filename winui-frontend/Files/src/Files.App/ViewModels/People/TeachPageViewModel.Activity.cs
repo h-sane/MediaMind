@@ -155,19 +155,25 @@ namespace Files.App.ViewModels.People
 		// left half-copied). Returns the last snapshot.
 		private async Task<JobSnapshot> FollowJobAsync(MediaMindApiClient api, JobSnapshot job, bool cancelable)
 		{
-			activityJobId = job.Id;
-			ActivityJobIsMove = job.Type == "people-move";
-			ScanActivityViewModel.ShownOnPage[job.Id] = true;
-			OnUi(() =>
+			// The bar shows one job at a time: a plan asked for while a move runs is followed quietly.
+			var shown = activityJobId is null && !left;
+			if (shown)
 			{
-				activityCancelable = cancelable;
-				OnPropertyChanged(nameof(ActivityCancelVisibility));
-			});
+				activityJobId = job.Id;
+				ActivityJobIsMove = job.Type == "people-move";
+				ScanActivityViewModel.ShownOnPage[job.Id] = true;
+				OnUi(() =>
+				{
+					activityCancelable = cancelable;
+					OnPropertyChanged(nameof(ActivityCancelVisibility));
+				});
+			}
 			try
 			{
 				while (true)
 				{
-					DescribeJob(job);
+					if (shown)
+						DescribeJob(job);
 					if (job.State is "succeeded" or "failed" or "cancelled")
 						return job;
 					await Task.Delay(500);
@@ -177,9 +183,10 @@ namespace Files.App.ViewModels.People
 			finally
 			{
 				// A finished job stays claimed: its result is on this page, not the strip as well.
-				if (job.State is not ("succeeded" or "failed" or "cancelled"))
+				if (shown && job.State is not ("succeeded" or "failed" or "cancelled"))
 					ScanActivityViewModel.ShownOnPage.TryRemove(job.Id, out _);
-				activityJobId = null;
+				if (shown)
+					activityJobId = null;
 			}
 		}
 
@@ -230,8 +237,11 @@ namespace Files.App.ViewModels.People
 		}
 
 		// Pages follow their own jobs; when the user leaves, the bottom strip takes them over.
+		private bool left;
+
 		private void ReleaseJobsToStrip()
 		{
+			left = true;
 			if (activityJobId is { } id)
 				ScanActivityViewModel.ShownOnPage.TryRemove(id, out _);
 		}

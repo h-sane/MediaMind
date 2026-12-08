@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Services.MediaMind;
+using Files.App.Utils.MediaMind;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -62,7 +63,7 @@ namespace Files.App.ViewModels.People
 
 		public string MoveAllText => Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxMoveAll.GetLocalizedResource(), ReadyTotal);
 
-		public bool CanMoveAll => !IsBusy && ReadyTotal > 0;
+		public bool CanMoveAll => ReadyTotal > 0 && !LibraryQueue.IsPending(LibraryId, MoveKey(null));
 
 		private InboxPerson? SelectedInboxPerson
 			=> IsInbox && SelectedFilter is { Kind: TeachFilterKind.Person } f
@@ -150,23 +151,30 @@ namespace Files.App.ViewModels.People
 
 		// The left list in an inbox: who can move now, then who needs a folder first. People only
 		// named elsewhere, with nothing here, are left out: there is nothing of theirs to sort.
-		private void AddInboxPeople(IReadOnlyList<TeachPerson> people, Func<TeachPerson, TeachFilterItem> row)
+		private void AddInboxPeople(List<TeachFilterItem> rows, List<TeachFilterItem> shown,
+			IReadOnlyList<TeachPerson> people, Func<TeachPerson, TeachFilterItem> row)
 		{
+			// Someone already listed keeps their place; counts changing must not reshuffle the list.
+			int Place(TeachPerson p)
+			{
+				var at = shown.FindIndex(f => f.PersonId == p.PersonId);
+				return at < 0 ? int.MaxValue : at;
+			}
 			var here = (inboxReady?.People ?? []).ToDictionary(p => p.Name, StringComparer.CurrentCultureIgnoreCase);
 			var listed = people.Where(p => p.PersonId is not null && here.ContainsKey(p.Name)).ToList();
-			var ready = listed.Where(p => here[p.Name].Folder is not null).OrderByDescending(p => here[p.Name].Ready).ToList();
-			var homeless = listed.Where(p => here[p.Name].Folder is null).OrderByDescending(p => here[p.Name].FilesHere).ToList();
+			var ready = listed.Where(p => here[p.Name].Folder is not null).OrderBy(Place).ThenByDescending(p => here[p.Name].Ready).ToList();
+			var homeless = listed.Where(p => here[p.Name].Folder is null).OrderBy(Place).ThenByDescending(p => here[p.Name].FilesHere).ToList();
 			if (ready.Count > 0)
 			{
-				Filters.Add(TeachFilterItem.Header(Strings.MediaMind_InboxReadyHeader.GetLocalizedResource(), Strings.MediaMind_InboxReadyDetail.GetLocalizedResource()));
+				rows.Add(TeachFilterItem.Header(Strings.MediaMind_InboxReadyHeader.GetLocalizedResource(), Strings.MediaMind_InboxReadyDetail.GetLocalizedResource()));
 				foreach (var p in ready)
-					Filters.Add(row(p).WithDetail(InboxDetail(here[p.Name])));
+					rows.Add(row(p).WithDetail(InboxDetail(here[p.Name])));
 			}
 			if (homeless.Count > 0)
 			{
-				Filters.Add(TeachFilterItem.Header(Strings.MediaMind_InboxNoFolderHeader.GetLocalizedResource(), Strings.MediaMind_InboxNoFolderDetail.GetLocalizedResource()));
+				rows.Add(TeachFilterItem.Header(Strings.MediaMind_InboxNoFolderHeader.GetLocalizedResource(), Strings.MediaMind_InboxNoFolderDetail.GetLocalizedResource()));
 				foreach (var p in homeless)
-					Filters.Add(row(p).WithDetail(InboxDetail(here[p.Name])));
+					rows.Add(row(p).WithDetail(InboxDetail(here[p.Name])));
 			}
 		}
 
@@ -178,9 +186,10 @@ namespace Files.App.ViewModels.People
 		// What Move would do (one person, or everyone with null); null when it can't or was cancelled.
 		public async Task<InboxMovePlan?> GetInboxPlanAsync(string? person)
 		{
-			if (IsBusy || await ApiAsync() is not { } api)
+			if (planning || await ApiAsync() is not { } api)
 				return null;
-			IsBusy = true;
+			planning = true;
+			Working(1);
 			BeginActivity(person is null
 				? Strings.MediaMind_ActivityPlanningAll.GetLocalizedResource()
 				: Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityPlanning.GetLocalizedResource(), person));
@@ -200,7 +209,8 @@ namespace Files.App.ViewModels.People
 			}
 			finally
 			{
-				IsBusy = false;
+				planning = false;
+				Working(-1);
 				EndActivity();
 			}
 		}
@@ -232,7 +242,7 @@ namespace Files.App.ViewModels.People
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxMovedTitle.GetLocalizedResource(), moved, where),
 					Strings.MediaMind_InboxMovedMessage.GetLocalizedResource(), undo: moved > 0);
 				_ = App.PeopleManager.RefreshAsync();
-			});
+			}, queue: MoveKey(plan.Person));
 
 		public Task RemoveCopiesAsync(InboxMovePlan plan)
 			=> RunAsync(Strings.MediaMind_ActivityRemovingCopies.GetLocalizedResource(), async api =>
@@ -242,7 +252,7 @@ namespace Files.App.ViewModels.People
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxCopiesRemovedTitle.GetLocalizedResource(), result.Removed),
 					result.Kept == 0 ? Strings.MediaMind_InboxCopiesRemovedMessage.GetLocalizedResource()
 						: Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxCopiesKept.GetLocalizedResource(), result.Kept));
-			});
+			}, queue: "copies:" + plan.Person);
 
 		// The message's Undo: puts that move back, files and names (by its manifest, so a file
 		// auto-filed meanwhile is not what gets undone).
@@ -259,6 +269,6 @@ namespace Files.App.ViewModels.People
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxUndoneTitle.GetLocalizedResource(), report.Handled),
 					report.Ok ? string.Empty : Strings.MediaMind_InboxUndonePartly.GetLocalizedResource());
 				_ = App.PeopleManager.RefreshAsync();
-			});
+			}, queue: "undo");
 	}
 }

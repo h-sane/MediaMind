@@ -92,7 +92,7 @@ namespace Files.App.ViewModels.People
 				await api.Teach.ForgetMissingAsync(LibraryId);
 				ShowStatus(InfoBarSeverity.Success,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceDeletedTitle.GetLocalizedResource(), item.FileName), string.Empty);
-			});
+			}, optimistic: () => DropGroup(item));
 
 		public ObservableCollection<GroupFolderOption>? GroupFolders => CurrentGroup?.Folders;
 
