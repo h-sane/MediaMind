@@ -130,4 +130,5 @@ once".
 The engine refuses a second move in a folder while one runs, so the app lines them up
 (`Utils/MediaMind/LibraryQueue.cs`): one per folder, in the order asked, for sorts, person
 and inbox moves, group-picture placement, copy removal, move undo and no-face moves.
-Names and answers don't queue. The line lives only while the app is open.
+Names and answers don't queue. The line lives in the app's process: closing the window to the tray keeps it, Quit drops it
+(Quit also stops the engine).

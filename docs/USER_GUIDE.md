@@ -121,7 +121,8 @@ You never have to wait for the page. A name or an answer shows at once and is
 saved behind. Moves and sorts of one folder take turns: ask for the next one
 while one runs and it says **Next in line**, then runs by itself, also if you
 go to another page. If one fails, the page shows why and puts things back.
-Closing the app drops what is still waiting.
+Closing the window keeps them going in the tray; **Quit** from the tray (or
+shutting down) stops MediaMind and drops what is still waiting.
 
 Things to know:
 
