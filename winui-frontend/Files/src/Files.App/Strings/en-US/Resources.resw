@@ -5489,11 +5489,20 @@
   <data name="MediaMind_ReviewExamplesOf" xml:space="preserve">
     <value>{0}'s examples</value>
   </data>
-  <data name="MediaMind_ReviewInFile" xml:space="preserve">
-    <value>Already named in this file</value>
+  <data name="MediaMind_FileFacesVideo" xml:space="preserve">
+    <value>People in this video ({0})</value>
   </data>
-  <data name="MediaMind_ReviewInFileNone" xml:space="preserve">
-    <value>No one is named in this file yet</value>
+  <data name="MediaMind_FileFacesPicture" xml:space="preserve">
+    <value>People in this picture ({0})</value>
+  </data>
+  <data name="MediaMind_FileFacesFailed" xml:space="preserve">
+    <value>Couldn't list the faces in this file.</value>
+  </data>
+  <data name="MediaMind_ReviewWhoIsThis" xml:space="preserve">
+    <value>Who is this?</value>
+  </data>
+  <data name="MediaMind_ReviewNotThem" xml:space="preserve">
+    <value>{0}. Not them?</value>
   </data>
   <data name="MediaMind_ReviewRemaining" xml:space="preserve">
     <value>{0} faces to check, likeliest matches first</value>
@@ -5580,7 +5589,7 @@
     <value>{0}, the same face in {1} frames of this video</value>
   </data>
   <data name="MediaMind_ReviewIgnore" xml:space="preserve">
-    <value>Ignore face (I)</value>
+    <value>Ignore (I)</value>
   </data>
   <data name="MediaMind_ReviewIgnoreTip" xml:space="preserve">
     <value>Ignore only this face in this photo or video, for example someone in the background. This file won't be linked to that person, even after a rescan. Their other photos and videos aren't affected, and the file stays as it is.</value>

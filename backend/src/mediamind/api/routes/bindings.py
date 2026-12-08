@@ -337,7 +337,7 @@ def merge_suggestion(library_id: str, suggestion_id: int, body: SuggestionMergeI
                         placeholders = ",".join("?" * len(body.confirmed_outlier_file_ids))
                         confirmed_faces = conn.execute(
                             f"""
-                            SELECT f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+                            SELECT f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
                             FROM faces f JOIN files fi ON fi.id = f.file_id
                             WHERE f.provider_id = ? AND f.file_id IN ({placeholders})
                             """,
@@ -355,6 +355,7 @@ def merge_suggestion(library_id: str, suggestion_id: int, body: SuggestionMergeI
                             bbox = (cf["bbox_x1"], cf["bbox_y1"], cf["bbox_x2"], cf["bbox_y2"])
                             face_assignments.record_assignment(
                                 conn, cf["content_hash"], provider_id, bbox, plan.person_id, source="user",
+                                frame_no=cf["frame_no"],
                             )
 
                 undo_data = json.dumps({

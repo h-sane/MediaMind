@@ -16,7 +16,6 @@ namespace Files.App.ViewModels.People
 	{
 		private readonly string libraryId;
 		private readonly Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf;
-		private readonly Func<string, IEnumerable<TeachFaceTileViewModel>> namedIn;
 		private readonly Action<long, long?, string?> onDecided;
 		private readonly Action<string> onFileDeleted;
 		private readonly Action<long> onFaceIgnored;
@@ -26,17 +25,24 @@ namespace Files.App.ViewModels.People
 
 		public ObservableCollection<TeachFaceTileViewModel> CandidateExamples { get; } = [];
 
-		// One face per person already named in the card's file (other frames of a video, other faces
-		// of a photo), so a blurry frame of someone already there can be ignored instead of named.
-		public ObservableCollection<TeachFaceTileViewModel> FilePeople { get; } = [];
+		public FileFacesViewModel FileFaces { get; } = new();
 
-		public string FilePeopleHeader => Current is null
-			? string.Empty
-			: FilePeople.Count > 0
-				? Strings.MediaMind_ReviewInFile.GetLocalizedResource()
-				: Strings.MediaMind_ReviewInFileNone.GetLocalizedResource();
+		// A face of the file other than the one asked about, clicked to be named here.
+		private FileFaceViewModel? picked;
+		private FileFaceViewModel? Picked
+		{
+			get => picked;
+			set
+			{
+				if (!SetProperty(ref picked, value))
+					return;
+				OnPropertyChanged(nameof(QuestionText));
+				OnPropertyChanged(nameof(CanAnswer));
+			}
+		}
 
-		public Visibility FilePeopleVisibility => FilePeople.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+		// Yes and No answer the question, so they wait while another face is picked.
+		public bool CanAnswer => CanDecide && Picked is null;
 
 		// Who else the face looks most like, best first: one click (or 1-5) says it's them.
 		public ObservableCollection<TeachPickPerson> Closest { get; } = [];
@@ -64,10 +70,12 @@ namespace Files.App.ViewModels.People
 			{
 				if (SetProperty(ref current, value))
 				{
+					Picked = null;
 					videoFailed = false;
 					OnPropertyChanged(nameof(VideoNote));
 					OnPropertyChanged(nameof(VideoNoteVisibility));
 					OnPropertyChanged(nameof(CanDecide));
+					OnPropertyChanged(nameof(CanAnswer));
 					OnPropertyChanged(nameof(QuestionText));
 					OnPropertyChanged(nameof(YesText));
 					OnPropertyChanged(nameof(DeleteText));
@@ -132,8 +140,10 @@ namespace Files.App.ViewModels.People
 			get => isBusy;
 			private set
 			{
-				if (SetProperty(ref isBusy, value))
-					OnPropertyChanged(nameof(CanDecide));
+				if (!SetProperty(ref isBusy, value))
+					return;
+				OnPropertyChanged(nameof(CanDecide));
+				OnPropertyChanged(nameof(CanAnswer));
 			}
 		}
 
@@ -141,7 +151,11 @@ namespace Files.App.ViewModels.People
 
 		public string QuestionText => Current is null
 			? string.Empty
-			: Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewQuestion.GetLocalizedResource(), Current.Match.PersonName);
+			: Picked is null
+				? Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewQuestion.GetLocalizedResource(), Current.Match.PersonName)
+				: Picked.Face.Name is { } named
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewNotThem.GetLocalizedResource(), named)
+					: Strings.MediaMind_ReviewWhoIsThis.GetLocalizedResource();
 
 		public string YesText => selection.Count > 1
 			? Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewYesMany.GetLocalizedResource(), selection.Count)
@@ -192,9 +206,8 @@ namespace Files.App.ViewModels.People
 
 		public Visibility ErrorVisibility => ErrorText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public TeachReviewViewModel(string libraryId, Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf, Func<string, IEnumerable<TeachFaceTileViewModel>> namedIn, Action<long, long?, string?> onDecided, Action<string> onFileDeleted, Action<long> onFaceIgnored)
+		public TeachReviewViewModel(string libraryId, Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf, Action<long, long?, string?> onDecided, Action<string> onFileDeleted, Action<long> onFaceIgnored)
 		{
-			this.namedIn = namedIn;
 			this.onFaceIgnored = onFaceIgnored;
 			this.libraryId = libraryId;
 			this.examplesOf = examplesOf;
@@ -264,7 +277,9 @@ namespace Files.App.ViewModels.People
 			var askedPerson = current?.Match.PersonId;
 			foreach (var item in Items.ToList())
 			{
-				var match = item.FaceIds.Select(f => byFace.GetValueOrDefault(f)).FirstOrDefault(m => m is not null);
+				var match = item.FaceIds.Select(f => byFace.GetValueOrDefault(f))
+					// A rescan reuses face ids, so an id alone can now mean another file.
+					.FirstOrDefault(m => m is not null && m.Path == item.Match.Path);
 				if (match is null || !placed.Add(match.Id))
 					Items.Remove(item);
 				else
@@ -279,7 +294,7 @@ namespace Files.App.ViewModels.People
 				if (current.Match.FaceId == askedFace && current.Match.PersonId == askedPerson)
 				{
 					// A sort may have named more faces of this file meanwhile.
-					FillFilePeople();
+					_ = FileFaces.LoadAsync(libraryId, askedFace);
 					return;
 				}
 				// Same card, a new question about it: show its picture, name and colour afresh.
@@ -313,8 +328,8 @@ namespace Files.App.ViewModels.People
 				if (CandidateExamples.Count < ExampleCount && next.Match.PersonName is { } name)
 					_ = AddExamplesElsewhereAsync(next, name);
 			}
-			_ = LoadClosestAsync(next);
-			FillFilePeople();
+			_ = LoadClosestAsync(next?.Match.FaceId);
+			_ = FileFaces.LoadAsync(libraryId, next?.Match.FaceId);
 			_ = LoadPreviewAsync(next, false);
 		}
 
@@ -358,18 +373,18 @@ namespace Files.App.ViewModels.People
 		// Only the latest card's answer is shown, even when the same card is shown twice quickly.
 		private int closestLoad;
 
-		private async Task LoadClosestAsync(TeachReviewItemViewModel? item)
+		private async Task LoadClosestAsync(long? faceId)
 		{
 			var load = ++closestLoad;
 			Closest.Clear();
 			ClosestNote = string.Empty;
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-			if (item is null || engine.Api is null)
+			if (faceId is not long id || engine.Api is null)
 				return;
 			List<TeachName> names;
 			try
 			{
-				names = await engine.Api.Teach.ClosestAsync(libraryId, item.Match.FaceId, ClosestCount);
+				names = await engine.Api.Teach.ClosestAsync(libraryId, id, ClosestCount);
 			}
 			catch (Exception)
 			{
@@ -403,21 +418,88 @@ namespace Files.App.ViewModels.People
 		// "It's someone else" with a name from the closest row or the list. Someone not yet a person
 		// of this folder is made one by name, with this face as their first example here.
 		public Task PickAsync(TeachPickPerson person)
-			=> person.PersonId is long id ? SomeoneElseAsync(id, person.Name) : SomeoneNewAsync(person.Name);
+			=> Picked is { } face ? NameFaceAsync(face, person.PersonId, person.Name)
+				: person.PersonId is long id ? SomeoneElseAsync(id, person.Name) : SomeoneNewAsync(person.Name);
 
-		private void FillFilePeople()
+		// A face in "People in this video" was clicked: the answers are about it until the asked
+		// one is clicked again. The page moves a video to it; a picture outlines it here.
+		public void PickFace(FileFaceViewModel face)
 		{
-			FilePeople.Clear();
-			if (Current is not null)
+			if (Current is not { } item || IsBusy)
+				return;
+			FileFaces.Select(face);
+			Picked = face.IsAsked ? null : face;
+			var faceId = Picked?.Face.FaceId ?? item.Match.FaceId;
+			_ = LoadClosestAsync(faceId);
+			if (!item.IsVideo || videoFailed)
+				_ = ShowFrameAsync(faceId);
+		}
+
+		private async Task NameFaceAsync(FileFaceViewModel face, long? personId, string name)
+		{
+			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+			if (Current is not { } item || IsBusy || engine.Api is null)
+				return;
+			IsBusy = true;
+			ErrorText = string.Empty;
+			try
 			{
-				foreach (var f in namedIn(Current.Match.Path).Where(f => !Current.FaceIds.Contains(f.Face.FaceId)).Take(12))
-				{
-					f.EnsureThumbnail();
-					FilePeople.Add(f);
-				}
+				var ids = face.Face.FaceIds;
+				var person = (await engine.Api.Teach.AddExamplesAsync(libraryId, ids, personId, personId is null ? name : null)).PersonId;
+				foreach (var id in ids)
+					onDecided(id, person, name);
+				// Naming a face also answers any question waiting about it.
+				foreach (var other in Items.Where(i => i != item && i.FaceIds.Any(ids.Contains)).ToList())
+					Items.Remove(other);
+				OnPropertyChanged(nameof(CountText));
+				BackToQuestion(item);
 			}
-			OnPropertyChanged(nameof(FilePeopleHeader));
-			OnPropertyChanged(nameof(FilePeopleVisibility));
+			catch (Exception ex)
+			{
+				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDecideFailed.GetLocalizedResource(), ex.Message);
+			}
+			finally
+			{
+				IsBusy = false;
+			}
+		}
+
+		private void BackToQuestion(TeachReviewItemViewModel item)
+		{
+			if (Current != item)
+				return;
+			Picked = null;
+			FileFaces.Select(null);
+			_ = LoadClosestAsync(item.Match.FaceId);
+			_ = FileFaces.LoadAsync(libraryId, item.Match.FaceId);
+			if (!item.IsVideo || videoFailed)
+				_ = ShowFrameAsync(item.Match.FaceId);
+		}
+
+		private async Task IgnorePickedAsync(FileFaceViewModel face)
+		{
+			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+			if (Current is not { } item || IsBusy || engine.Api is null)
+				return;
+			IsBusy = true;
+			ErrorText = string.Empty;
+			try
+			{
+				var ignored = new HashSet<long>();
+				foreach (var faceId in face.Face.FaceIds.Where(id => !ignored.Contains(id)))
+					foreach (var id in (await engine.Api.Persons.RejectFaceAsync(libraryId, faceId)).FaceIds)
+						if (ignored.Add(id))
+							onFaceIgnored(id);
+				BackToQuestion(item);
+			}
+			catch (Exception ex)
+			{
+				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewIgnoreFailed.GetLocalizedResource(), ex.Message);
+			}
+			finally
+			{
+				IsBusy = false;
+			}
 		}
 
 		private async Task LoadPreviewAsync(TeachReviewItemViewModel? item, bool videoFrame)
@@ -426,7 +508,14 @@ namespace Files.App.ViewModels.People
 			PreviewError = string.Empty;
 			if (item is null || item.IsVideo && !videoFrame)
 				return;
-			var faceId = previewFaceId = item.Match.FaceId;
+			await ShowFrameAsync(Picked?.Face.FaceId ?? item.Match.FaceId);
+		}
+
+		// The picture (or video frame) a face came from, with that face outlined.
+		private async Task ShowFrameAsync(long faceId)
+		{
+			previewFaceId = faceId;
+			PreviewError = string.Empty;
 			IsPreviewLoading = true;
 			try
 			{
@@ -481,7 +570,9 @@ namespace Files.App.ViewModels.People
 		// Someone not among this folder's people (another group, say): naming them makes them a
 		// person here, and the name is recognised in every other folder that gets scanned.
 		public Task SomeoneNewAsync(string name)
-			=> string.IsNullOrWhiteSpace(name) ? Task.CompletedTask : DecideAsync("confirmed", null, name.Trim(), async (api, targets) =>
+			=> string.IsNullOrWhiteSpace(name) ? Task.CompletedTask
+				: Picked is { } face ? NameFaceAsync(face, null, name.Trim())
+				: DecideAsync("confirmed", null, name.Trim(), async (api, targets) =>
 				(await api.Teach.AddExamplesAsync(libraryId, targets.SelectMany(t => t.FaceIds).Distinct().ToList(), null, name.Trim())).PersonId);
 
 		// Once `confirm` says yes, the cards go and the next face shows at once; `delete` (the app's
@@ -536,6 +627,11 @@ namespace Files.App.ViewModels.People
 		// and the server call follows; on failure the card comes back with the reason.
 		public async Task IgnoreAsync()
 		{
+			if (Picked is { } face)
+			{
+				await IgnorePickedAsync(face);
+				return;
+			}
 			var targets = selection.Count > 0 ? selection.ToList() : Current is null ? [] : [Current];
 			if (targets.Count == 0 || IsBusy)
 				return;

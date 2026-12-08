@@ -278,7 +278,7 @@ def persist_face_scan(
             ff.content_hash, face_assignments.assignments_for(conn, ff.content_hash, provider_id)
         )
         for cached_face in ff.faces:
-            match = face_assignments.find_assignment(hash_assignments, cached_face.bbox)
+            match = face_assignments.find_assignment(hash_assignments, cached_face.bbox, cached_face.frame_no)
             if match is not None:
                 preassigned[flat_face_idx] = match.person_id
             flat_face_idx += 1
@@ -514,6 +514,7 @@ def persist_face_scan(
                     cached_face.bbox,
                     final_pid,
                     source="cluster",
+                    frame_no=cached_face.frame_no,
                     existing=assignments_by_hash.get(ff.content_hash),
                 )
 
@@ -752,7 +753,7 @@ def reassign_face(conn: sqlite3.Connection, face_id: int, person_id: int) -> boo
     pending match (`source="user"`), surviving future rescans the same way."""
     row = conn.execute(
         """
-        SELECT f.provider_id, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+        SELECT f.provider_id, f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
         FROM faces f JOIN files fi ON fi.id = f.file_id
         WHERE f.id = ?
         """,
@@ -764,7 +765,7 @@ def reassign_face(conn: sqlite3.Connection, face_id: int, person_id: int) -> boo
     if row["content_hash"]:
         bbox = (row["bbox_x1"], row["bbox_y1"], row["bbox_x2"], row["bbox_y2"])
         face_assignments.record_assignment(
-            conn, row["content_hash"], row["provider_id"], bbox, person_id, source="user",
+            conn, row["content_hash"], row["provider_id"], bbox, person_id, source="user", frame_no=row["frame_no"],
         )
     conn.commit()
     return True

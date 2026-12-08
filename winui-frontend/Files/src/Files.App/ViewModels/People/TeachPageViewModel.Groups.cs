@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Microsoft.Extensions.Logging;
 using Files.App.Services.MediaMind;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -52,23 +53,36 @@ namespace Files.App.ViewModels.People
 
 		public string GroupNewFolderHint => CurrentGroup?.NewFolderHint ?? string.Empty;
 
-		// The people in the picture as round faces, as in Needs your check.
-		public ObservableCollection<TeachFaceTileViewModel> GroupFaces { get; } = [];
-
-		public Visibility GroupFacesVisibility => GroupFaces.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+		// The people in the picture, as in Needs your check.
+		public FileFacesViewModel GroupFileFaces { get; } = new();
 
 		private void FillGroupFaces()
 		{
-			GroupFaces.Clear();
-			if (CurrentGroup is { } item)
+			var any = CurrentGroup is { } item
+				? allFaces.FirstOrDefault(f => string.Equals(f.Face.Path, item.Question.Path, StringComparison.OrdinalIgnoreCase))
+				: null;
+			GroupFileFaces.Select(null);
+			_ = GroupFileFaces.LoadAsync(LibraryId, any?.Face.FaceId, markAsked: false);
+		}
+
+		// A face was clicked: a picture outlines it (the page moves a video to it).
+		public async Task ShowGroupFaceAsync(FileFaceViewModel face)
+		{
+			GroupFileFaces.Select(face);
+			if (CurrentGroup is not { } item || item.IsVideo && !groupVideoFailed)
+				return;
+			try
 			{
-				foreach (var f in NamedIn(item.Question.Path).Take(12))
-				{
-					f.EnsureThumbnail();
-					GroupFaces.Add(f);
-				}
+				if (await ApiAsync() is not { } api)
+					return;
+				var bitmap = await (await api.Teach.FrameAsync(LibraryId, face.Face.FaceId)).ToBitmapAsync();
+				if (CurrentGroup == item && face.IsSelected)
+					GroupPreview = bitmap;
 			}
-			OnPropertyChanged(nameof(GroupFacesVisibility));
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: could not show a face of a group picture");
+			}
 		}
 
 		// Deleted from Group pictures: the index forgets it and the list moves on to the next one.

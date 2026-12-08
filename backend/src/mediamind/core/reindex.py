@@ -55,10 +55,10 @@ def _knowledge(conn: sqlite3.Connection, rel: str) -> dict | None:
     return {
         "file": dict(f),
         "assignments": [(r["provider_id"], (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]),
-                         names[r["person_id"]], r["source"])
+                         names[r["person_id"]], r["source"], r["frame_no"])
                         for r in conn.execute("SELECT * FROM face_assignments WHERE content_hash = ?", (h,))
                         if r["person_id"] in names],
-        "nos": [(r["provider_id"], (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), names[r["person_id"]])
+        "nos": [(r["provider_id"], (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), names[r["person_id"]], r["frame_no"])
                 for r in conn.execute("SELECT * FROM rejected_matches WHERE content_hash = ?", (h,))
                 if r["person_id"] in names],
         "embeddings": [tuple(r) for r in conn.execute(
@@ -79,18 +79,18 @@ def _receive(conn: sqlite3.Connection, root: Path, rel: str, k: dict) -> int:
         "INSERT INTO embeddings (content_hash, provider_id, vector, dim, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [(h, *e) for e in k["embeddings"] if e[0] not in have])
-    for provider_id, bbox, name, source in k["assignments"]:
+    for provider_id, bbox, name, source, frame_no in k["assignments"]:
         pid = _ensure_person(conn, provider_id, name)
         existing = face_assignments.assignments_for(conn, h, provider_id)
-        prior = face_assignments.find_assignment(existing, bbox)
+        prior = face_assignments.find_assignment(existing, bbox, frame_no)
         if prior is None or not (prior.source == "user" and source == "cluster"):  # never weaken an answer
-            face_assignments.record_assignment(conn, h, provider_id, bbox, pid, source, existing)
+            face_assignments.record_assignment(conn, h, provider_id, bbox, pid, source, existing, frame_no)
     said_no = {}
-    for provider_id, bbox, name in k["nos"]:
+    for provider_id, bbox, name, frame_no in k["nos"]:
         pid = _ensure_person(conn, provider_id, name)
         loaded = said_no.setdefault(provider_id, rejected_matches.load(conn, provider_id))
-        if not rejected_matches.is_rejected(loaded, h, bbox, pid):
-            rejected_matches.record(conn, h, provider_id, bbox, pid)
+        if not rejected_matches.is_rejected(loaded, h, bbox, pid, frame_no):
+            rejected_matches.record(conn, h, provider_id, bbox, pid, frame_no)
     f = k["file"]
     # The hash cache: copy2 kept size and mtime, so indexing below reads nothing from the file.
     upsert_file(conn, rel, f["kind"], f["size"], f["mtime"], h, f["decoded_ok"], phash=f["phash"])

@@ -302,8 +302,8 @@ namespace Files.App.ViewModels.People
 			LibraryId = libraryId;
 			initialUnder = under;
 			UnscannedFolder = unscannedFolder;
-			Review = new TeachReviewViewModel(libraryId, ExamplesOf, NamedIn, OnReviewDecided, OnFileDeleted, OnFaceIgnored);
-			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync, NamedIn);
+			Review = new TeachReviewViewModel(libraryId, ExamplesOf, OnReviewDecided, OnFileDeleted, OnFaceIgnored);
+			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync, NameFacesAsync);
 			Viewer.PropertyChanged += (_, e) =>
 			{
 				if (e.PropertyName == nameof(TeachViewerViewModel.IsOpen))
@@ -498,7 +498,7 @@ namespace Files.App.ViewModels.People
 					var keep = allFaces.ToDictionary(f => f.Face.FaceId);
 					backgroundNamedFiles = faces.Faces.Where(f => f.Background && !f.IsExample && !string.IsNullOrEmpty(f.PersonName)).Select(f => f.FileId).ToHashSet();
 					allFaces = faces.Faces.Where(f => !f.Background || f.IsExample)
-						.Select(f => keep.TryGetValue(f.FaceId, out var old) ? old.Update(f) : new TeachFaceTileViewModel(LibraryId, f)).ToList();
+						.Select(f => keep.TryGetValue(f.FaceId, out var old) && old.IsSameFace(f) ? old.Update(f) : new TeachFaceTileViewModel(LibraryId, f)).ToList();
 					lastPeople = people;
 					lastPending = pending;
 					OnInboxChanged();
@@ -598,13 +598,6 @@ namespace Files.App.ViewModels.People
 
 		private IEnumerable<TeachFaceTileViewModel> ExamplesOf(long? personId)
 			=> allFaces.Where(f => f.Face.PersonId == personId && f.IsExample).OrderByDescending(f => f.Face.Width);
-
-		// The clearest face of each person named in a file (library-relative path).
-		private IEnumerable<TeachFaceTileViewModel> NamedIn(string path)
-			=> allFaces.Where(f => f.Face.PersonId is not null && string.Equals(f.Face.Path, path, StringComparison.OrdinalIgnoreCase))
-				.GroupBy(f => f.Face.PersonId)
-				.Select(g => g.OrderByDescending(f => f.IsExample).ThenByDescending(f => f.Face.Width).First())
-				.OrderBy(f => f.Face.PersonName, StringComparer.CurrentCultureIgnoreCase);
 
 		// A decision in the review tab: the face joins a person (and becomes an example) or stays unnamed.
 		private int answersSinceSort;
@@ -769,20 +762,22 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(IgnoreVisibility));
 		}
 
-		public async Task<bool> NameSelectedAsync(string name)
+		public Task<bool> NameSelectedAsync(string name)
+			=> NameFacesAsync(selected.Select(f => f.Face.FaceId).ToList(), name);
+
+		private async Task<bool> NameFacesAsync(IReadOnlyList<long> faceIds, string name)
 		{
 			name = string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-			if (name.Length == 0 || selected.Count == 0)
+			if (name.Length == 0 || faceIds.Count == 0)
 				return false;
 
 			var existing = Filters.FirstOrDefault(f => f.Kind == TeachFilterKind.Person && f.PersonId is not null
 				&& string.Equals(f.Name, name, StringComparison.CurrentCultureIgnoreCase));
 			return await RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityNaming.GetLocalizedResource(), name), async api =>
 			{
-				var faces = selected;
-				await api.Teach.AddExamplesAsync(LibraryId, faces.Select(f => f.Face.FaceId).ToList(), existing?.PersonId, existing is null ? name : null);
+				await api.Teach.AddExamplesAsync(LibraryId, faceIds, existing?.PersonId, existing is null ? name : null);
 				ShowStatus(InfoBarSeverity.Success,
-					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachNamedTitle.GetLocalizedResource(), faces.Count, name),
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachNamedTitle.GetLocalizedResource(), faceIds.Count, name),
 					Strings.MediaMind_TeachNamedMessage.GetLocalizedResource());
 			});
 		}
@@ -1103,6 +1098,10 @@ namespace Files.App.ViewModels.People
 			var i = path.LastIndexOf('/');
 			return i > 0 ? path[..i] : string.Empty;
 		}
+
+		// A rescan reuses face ids: the same id can be another face, whose thumbnail must not be this one.
+		public bool IsSameFace(TeachFace face)
+			=> face.Path == Face.Path && face.FrameNo == Face.FrameNo && face.Width == Face.Width;
 
 		public TeachFaceTileViewModel Update(TeachFace face)
 		{

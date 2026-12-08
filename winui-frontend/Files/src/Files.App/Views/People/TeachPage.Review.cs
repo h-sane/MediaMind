@@ -73,11 +73,11 @@ namespace Files.App.Views.People
 			var review = ViewModel.Review;
 			switch (e.Key)
 			{
-				case VirtualKey.Y when review.CanDecide:
+				case VirtualKey.Y when review.CanAnswer:
 					e.Handled = true;
 					await review.YesAsync();
 					break;
-				case VirtualKey.N when review.CanDecide:
+				case VirtualKey.N when review.CanAnswer:
 					e.Handled = true;
 					await review.NoAsync();
 					break;
@@ -126,6 +126,29 @@ namespace Files.App.Views.People
 			if (key >= VirtualKey.NumberPad1 && key <= VirtualKey.NumberPad5)
 				return (int)key - (int)VirtualKey.NumberPad1;
 			return -1;
+		}
+
+		// A face of "People in this video": the video goes to where it was seen.
+		private void ReviewFace_Clicked(object? sender, ViewModels.People.FileFaceViewModel face)
+		{
+			ViewModel.Review.PickFace(face);
+			if (face.Face.At is double at && PreviewMedia.Player is { } player)
+				FileFacesStrip.Seek(player, at);
+			FocusQueue();
+		}
+
+		private void ViewerFace_Clicked(object? sender, ViewModels.People.FileFaceViewModel face)
+		{
+			ViewModel.Viewer.PickFace(face);
+			if (face.Face.At is double at && ViewerMedia.Player is { } player)
+				FileFacesStrip.Seek(player, at);
+		}
+
+		private async void GroupFace_Clicked(object? sender, ViewModels.People.FileFaceViewModel face)
+		{
+			if (face.Face.At is double at && GroupMedia.Player is { } player)
+				FileFacesStrip.Seek(player, at);
+			await ViewModel.ShowGroupFaceAsync(face);
 		}
 
 		private async void ReviewIgnore_Click(object sender, RoutedEventArgs e)

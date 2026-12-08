@@ -1,0 +1,77 @@
+"""Every distinct face in one file, for Who's who's "People in this video"."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections import defaultdict
+
+from mediamind.core.faces.engine import DEFAULT_VIDEO_FRAMES
+from mediamind.core.faces.teach import name_key
+from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
+
+# A face narrower than this share of its frame's largest face, or not among the
+# frame's two largest, is treated as a background face (bystander, crowd).
+BACKGROUND_WIDTH_RATIO = 0.5
+
+
+def is_background(width: float, frame_widths: list[float]) -> bool:
+    """`frame_widths`: every face width in that frame, widest first."""
+    return width < BACKGROUND_WIDTH_RATIO * frame_widths[0] or (len(frame_widths) > 2 and width < frame_widths[1])
+
+
+def video_position(frame_no: int) -> float:
+    """Where in a video a sampled frame is, 0 (start) to 1 (end): frames are spread evenly.
+    ponytail: a frame OpenCV failed to read shifts the later numbers by one sample, and a video
+    that reports no length is sampled from its first 6000 frames only. Store the timestamp at
+    scan time if either shows up."""
+    return min(1.0, frame_no / (DEFAULT_VIDEO_FRAMES - 1))
+
+
+def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
+    """The faces of the file `face_id` is in, one entry per person: that face first, then the
+    unnamed, then the named. Faces with one name are one entry; unnamed ones join the entry
+    they look like. Two faces of one frame are never the same entry. None for an unknown face."""
+    asked = conn.execute(
+        "SELECT f.file_id, f.provider_id, fi.kind FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?",
+        (face_id,)).fetchone()
+    if asked is None:
+        return None
+    rows = conn.execute(
+        """SELECT f.id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.embedding, f.person_id, p.name
+           FROM faces f LEFT JOIN persons p ON p.id = f.person_id
+           WHERE f.file_id = ? AND f.provider_id = ?""", (asked["file_id"], asked["provider_id"])).fetchall()
+    widths: dict[int, list[float]] = defaultdict(list)
+    for r in rows:
+        widths[r["frame_no"]].append(r["w"])
+    for w in widths.values():
+        w.sort(reverse=True)
+
+    groups: list[dict] = []
+    for r in sorted(rows, key=lambda r: (r["id"] != face_id, not r["name"], -r["w"])):
+        name = name_key(r["name"]) if r["name"] else None
+        look = _unit(r["embedding"])
+        best, best_score = None, SAME_FACE_SIM
+        for g in groups:
+            if r["frame_no"] in g["frames"] or (name and name != g["key"]):
+                continue
+            score = 2.0 if name else float(look @ g["look"])
+            if score >= best_score:
+                best, best_score = g, score
+        background = is_background(r["w"], widths[r["frame_no"]])
+        if best is None:
+            groups.append({"key": name, "look": look, "frames": {r["frame_no"]}, "face_ids": [r["id"]],
+                           "face": r, "background": background})
+        else:
+            best["frames"].add(r["frame_no"])
+            best["face_ids"].append(r["id"])
+            best["background"] = best["background"] and background
+
+    def out(g: dict) -> dict:
+        r = g["face"]
+        return {"face_id": r["id"], "face_ids": g["face_ids"], "person_id": r["person_id"] if g["key"] else None,
+                "name": r["name"] or None, "frame_no": r["frame_no"],
+                "at": video_position(r["frame_no"]) if asked["kind"] == "video" else None,
+                "background": g["background"], "asked": r["id"] == face_id}
+
+    faces = sorted((out(g) for g in groups), key=lambda f: (not f["asked"], f["name"] is not None, f["background"]))
+    return {"kind": asked["kind"], "faces": faces}

@@ -291,7 +291,7 @@ def _match_faces_to_existing_persons(
     new_faces = 0
     pending_faces = 0
     for f in faces:
-        a = face_assignments.find_assignment(known, f.bbox)
+        a = face_assignments.find_assignment(known, f.bbox, f.frame_no)
         if a is not None:
             conn.execute(
                 """INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2,
@@ -329,7 +329,7 @@ def _match_faces_to_existing_persons(
             pending_faces += 1
         elif decision.record_assignment and decision.person_id is not None:
             face_assignments.record_assignment(
-                conn, content_hash, provider_id, f.bbox, decision.person_id, source="cluster",
+                conn, content_hash, provider_id, f.bbox, decision.person_id, source="cluster", frame_no=f.frame_no,
             )
 
     conn.commit()
@@ -364,7 +364,7 @@ def _detect_and_cache(
         pass
 
     regions = regions_for(conn, content_hash, provider_id)
-    return [cf for cf in cached_faces if not is_rejected(regions, cf.bbox)]
+    return [cf for cf in cached_faces if not is_rejected(regions, cf.bbox, cf.frame_no)]
 
 
 # ---------------------------------------------------------------------------

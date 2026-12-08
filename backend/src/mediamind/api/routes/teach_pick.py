@@ -6,6 +6,8 @@
 `closest` leaves out the person the face's question asks about, anyone already said No to for
 this face, and anyone already named in the same picture (one person per picture). The CLI's
 `mediamind faces names|closest` calls `names_for` and `closest_for` directly.
+
+  GET /v1/libraries/{id}/teach/faces/{face_id}/in-file   every distinct face of that face's file
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from mediamind.api.models import TeachNameOut
 from mediamind.api.routes.teach import _provider
 from mediamind.core import example_cache
 from mediamind.core.faces import pick, teach
+from mediamind.core.faces.in_file import faces_in_file
 from mediamind.store import global_people as gp_store
 from mediamind.store import rejected_matches
 from mediamind.store.db import open_library_db
@@ -75,7 +78,8 @@ def closest_for(registry, lib, face_id: int, limit: int) -> list[TeachNameOut] |
                                                          (face_id,))}
         said_no = rejected_matches.load(conn, provider_id)
         bbox = (face["bbox_x1"], face["bbox_y1"], face["bbox_x2"], face["bbox_y2"])
-        left_out |= {pid for pid in by_id if rejected_matches.is_rejected(said_no, face["content_hash"], bbox, pid)}
+        left_out |= {pid for pid in by_id if rejected_matches.is_rejected(
+            said_no, face["content_hash"], bbox, pid, face["frame_no"])}
         left_out |= {r["person_id"] for r in conn.execute(
             "SELECT person_id FROM faces WHERE file_id = ? AND frame_no = ? AND id != ? AND person_id IS NOT NULL",
             (face["file_id"], face["frame_no"], face_id))}
@@ -115,6 +119,18 @@ def closest(
     limit: int = Query(default=5, ge=1, le=20),
 ) -> list[TeachNameOut]:
     out = closest_for(request.app.state.registry, _lib(request, library_id), face_id, limit)
+    if out is None:
+        raise HTTPException(status_code=404, detail="Unknown face")
+    return out
+
+
+@router.get("/libraries/{library_id}/teach/faces/{face_id}/in-file")
+def in_file(library_id: str, face_id: int, request: Request) -> dict:
+    conn = open_library_db(Path(_lib(request, library_id).path))
+    try:
+        out = faces_in_file(conn, face_id)
+    finally:
+        conn.close()
     if out is None:
         raise HTTPException(status_code=404, detail="Unknown face")
     return out

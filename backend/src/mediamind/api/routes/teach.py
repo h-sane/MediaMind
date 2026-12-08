@@ -33,14 +33,11 @@ from mediamind.api.models import (
     TeachPersonOut,
 )
 from mediamind.core.faces import teach
+from mediamind.core.faces.in_file import is_background
 from mediamind.store.db import open_library_db
 from mediamind.store.persons import latest_faces_scan
 
 router = APIRouter(tags=["teach"])
-
-# A face narrower than this share of its frame's largest face, or not among the
-# frame's two largest, is treated as a background face (bystander, crowd).
-BACKGROUND_WIDTH_RATIO = 0.5
 
 # A person in fewer files than 1/GUEST_SHARE of this folder's most-seen person is a guest here
 # (someone from another group in a few shared pictures), unless the user says otherwise. Someone
@@ -125,7 +122,7 @@ def teach_faces(
     out = []
     for r in rows:
         ws = frames[(r["file_id"], r["frame_no"])]
-        background = r["w"] < BACKGROUND_WIDTH_RATIO * ws[0] or (len(ws) > 2 and r["w"] < ws[1])
+        background = is_background(r["w"], ws)
         if prefix and not r["path"].replace("\\", "/").startswith(prefix):
             continue
         if person_id is not None and r["person_id"] != person_id:

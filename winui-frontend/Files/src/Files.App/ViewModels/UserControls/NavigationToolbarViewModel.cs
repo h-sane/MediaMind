@@ -632,7 +632,7 @@ namespace Files.App.ViewModels.UserControls
 							string.IsNullOrEmpty(shellViewModel.WorkingDirectory) ||
 							shellPage.CurrentPageType == typeof(HomePage)
 								? Constants.UserEnvironmentPaths.HomePath
-								: Utils.MediaMind.MediaMindPages.FolderOf(shellPage);
+								: Utils.MediaMind.MediaMindPages.FolderOf(shellPage) ?? Constants.UserEnvironmentPaths.HomePath;
 						var pathText = PathText
 							?? throw new InvalidOperationException("The navigation path has not been initialized.");
 
@@ -927,7 +927,7 @@ namespace Files.App.ViewModels.UserControls
 								string.IsNullOrEmpty(shellViewModel.WorkingDirectory) ||
 								shellPage.CurrentPageType == typeof(HomePage) ?
 									Constants.UserEnvironmentPaths.HomePath :
-									Utils.MediaMind.MediaMindPages.FolderOf(shellPage);
+									Utils.MediaMind.MediaMindPages.FolderOf(shellPage) ?? Constants.UserEnvironmentPaths.HomePath;
 
 							if (await LaunchApplicationFromPath(currentInput, workingDir))
 								return;

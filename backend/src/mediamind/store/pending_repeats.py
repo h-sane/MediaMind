@@ -34,7 +34,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from mediamind.store.face_assignments import ASSIGNMENT_IOU_THRESHOLD
+from mediamind.store.face_assignments import ASSIGNMENT_IOU_THRESHOLD, same_frame
 from mediamind.store.rejected_faces import _iou
 
 SAME_FACE_SIM = 0.45
@@ -45,7 +45,7 @@ SAME_FRAME_SIM = 0.95
 
 _ROWS = """
     SELECT pm.id, pm.person_id, pm.confidence, f.embedding, f.provider_id,
-           f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash,
+           f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, f.frame_no, fi.content_hash,
            COALESCE(fi.content_hash, 'file:' || fi.id) AS file_key
     FROM pending_matches pm
     JOIN faces f ON f.id = pm.face_id
@@ -93,9 +93,11 @@ def _answered(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> set[int]:
     """Pending ids the user has in effect already answered (see the module docstring)."""
     user: dict[str, list] = defaultdict(list)
     for a in conn.execute(
-        "SELECT content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id FROM face_assignments WHERE source = 'user'"
+        "SELECT content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, frame_no"
+        " FROM face_assignments WHERE source = 'user'"
     ):
-        user[a["content_hash"]].append(((a["bbox_x1"], a["bbox_y1"], a["bbox_x2"], a["bbox_y2"]), a["person_id"]))
+        user[a["content_hash"]].append(
+            ((a["bbox_x1"], a["bbox_y1"], a["bbox_x2"], a["bbox_y2"]), a["person_id"], a["frame_no"]))
     said_no = {(a["content_hash"], a["person_id"]) for a in conn.execute("SELECT content_hash, person_id FROM rejected_matches")}
 
     done: set[int] = set()
@@ -104,8 +106,8 @@ def _answered(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> set[int]:
         if not ch:
             continue
         answers = user.get(ch, [])
-        if (any(pid == r["person_id"] for _, pid in answers)
-                or any(_iou(b, bbox) >= ASSIGNMENT_IOU_THRESHOLD for b, _ in answers)
+        if (any(pid == r["person_id"] for _, pid, _ in answers)
+                or any(_iou(b, bbox) >= ASSIGNMENT_IOU_THRESHOLD and same_frame(f, r["frame_no"]) for b, _, f in answers)
                 or (ch, r["person_id"]) in said_no):
             done.add(r["id"])
 

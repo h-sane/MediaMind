@@ -39,24 +39,25 @@ def _iou(a: BBox, b: BBox) -> float:
     return inter / union if union > 0 else 0.0
 
 
-def regions_for(conn: sqlite3.Connection, content_hash: str, provider_id: str) -> list[BBox]:
+def regions_for(conn: sqlite3.Connection, content_hash: str, provider_id: str) -> list[tuple[BBox, int | None]]:
     """All rejected regions for one file's content, for one provider."""
     rows = conn.execute(
         """
-        SELECT bbox_x1, bbox_y1, bbox_x2, bbox_y2
+        SELECT bbox_x1, bbox_y1, bbox_x2, bbox_y2, frame_no
         FROM rejected_face_regions WHERE content_hash = ? AND provider_id = ?
         """,
         (content_hash, provider_id),
     ).fetchall()
-    return [(r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]) for r in rows]
+    return [((r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), r["frame_no"]) for r in rows]
 
 
-def is_rejected(regions: list[BBox], bbox: BBox) -> bool:
-    return any(_iou(r, bbox) >= IOU_REJECT_THRESHOLD for r in regions)
+def is_rejected(regions: list[tuple[BBox, int | None]], bbox: BBox, frame_no: int | None = None) -> bool:
+    return any(_iou(r, bbox) >= IOU_REJECT_THRESHOLD and (f is None or frame_no is None or f == frame_no)
+               for r, f in regions)
 
 
 _FACE_ROW = """
-    SELECT f.id, f.file_id, f.person_id, f.provider_id, f.embedding,
+    SELECT f.id, f.file_id, f.person_id, f.provider_id, f.embedding, f.frame_no,
            f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
     FROM faces f JOIN files fi ON fi.id = f.file_id
 """
@@ -81,7 +82,7 @@ def _same_face_in_file(conn: sqlite3.Connection, row: sqlite3.Row) -> list[sqlit
     for o in others:
         if o["embedding"] is None or float(v @ _unit(o["embedding"])) < SAME_FACE_SIM:
             continue
-        m = face_assignments.find_assignment(user, (o["bbox_x1"], o["bbox_y1"], o["bbox_x2"], o["bbox_y2"]))
+        m = face_assignments.find_assignment(user, (o["bbox_x1"], o["bbox_y1"], o["bbox_x2"], o["bbox_y2"]), o["frame_no"])
         if m is not None and m.person_id == o["person_id"]:
             continue
         out.append(o)
@@ -99,14 +100,14 @@ def _reject_one(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
         for p in conn.execute(
             "SELECT DISTINCT person_id FROM pending_matches WHERE face_id = ? AND decision IS NULL", (row["id"],)
         ).fetchall():
-            rejected_matches.record(conn, content_hash, row["provider_id"], bbox, p["person_id"])
+            rejected_matches.record(conn, content_hash, row["provider_id"], bbox, p["person_id"], row["frame_no"])
         conn.execute(
             """
             INSERT INTO rejected_face_regions
-              (content_hash, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+              (content_hash, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, created_at, frame_no)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (content_hash, row["provider_id"], *bbox, time.time()),
+            (content_hash, row["provider_id"], *bbox, time.time(), row["frame_no"]),
         )
     conn.execute("DELETE FROM faces WHERE id = ?", (row["id"],))
 

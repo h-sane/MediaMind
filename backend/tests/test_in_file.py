@@ -1,0 +1,74 @@
+"""Faces of one file, and records about a face staying with their video frame."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from mediamind.core.faces import teach
+from mediamind.core.faces.in_file import faces_in_file
+from mediamind.store import face_assignments, frame_backfill
+from mediamind.store.db import library_db_path, open_db
+from mediamind.store.persons import upsert_file
+
+BOX = (10.0, 10.0, 110.0, 110.0)
+
+
+def _vec(i: int) -> np.ndarray:
+    v = np.zeros(8, dtype=np.float32)
+    v[i] = 1.0
+    return v
+
+
+def _face(conn, file_id, frame_no, look, person_id=None) -> int:
+    return conn.execute(
+        "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
+        " VALUES (?, 'fake', ?, ?, ?, ?, ?, ?, ?)", (file_id, frame_no, *BOX, _vec(look).tobytes(), person_id)).lastrowid
+
+
+def _video(tmp_path: Path):
+    conn = open_db(library_db_path(tmp_path))
+    return conn, upsert_file(conn, "a.mp4", "video", 100, 0.0, "hash-a", True)
+
+
+def test_one_entry_per_person_asked_first_with_its_moment(tmp_path: Path):
+    conn, fid = _video(tmp_path)
+    ana = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
+    _face(conn, fid, 0, look=0, person_id=ana)
+    _face(conn, fid, 3, look=1, person_id=ana)  # same name, different pose: one entry
+    asked = _face(conn, fid, 9, look=2)
+    again = _face(conn, fid, 6, look=2)         # the asked face in another frame
+    _face(conn, fid, 9, look=3)
+
+    out = faces_in_file(conn, asked)["faces"]
+
+    assert [f["name"] for f in out] == [None, None, "Ana"]
+    assert out[0]["asked"] and out[0]["face_ids"] == [asked, again] and out[0]["at"] == 1.0
+    assert len(out[2]["face_ids"]) == 2
+
+
+def test_naming_one_frame_leaves_the_other_person_in_that_spot_alone(tmp_path: Path):
+    conn, fid = _video(tmp_path)
+    first = _face(conn, fid, 0, look=0)
+    second = _face(conn, fid, 5, look=1)
+
+    ana = teach.add_examples(conn, [first], name="Ana")
+    bea = teach.add_examples(conn, [second], name="Bea")
+
+    assert {(e.face_id, e.person_id) for e in teach.library_examples(conn, "fake")} == {(first, ana), (second, bea)}
+
+
+def test_backfill_ties_an_old_record_to_its_frame(tmp_path: Path):
+    conn, _ = _video(tmp_path)
+    ana = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
+    for frame_no, look in ((0, 0), (4, 0), (7, 1)):  # Ana twice, then someone else in her spot
+        box = BOX if frame_no == 0 else (12.0, 10.0, 112.0, 110.0)
+        conn.execute(
+            "INSERT INTO embeddings (content_hash, provider_id, vector, dim, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2)"
+            " VALUES ('hash-a', 'fake', ?, 8, ?, ?, ?, ?, ?)", (_vec(look).tobytes(), frame_no, *box))
+    face_assignments.record_assignment(conn, "hash-a", "fake", BOX, ana, source="user")
+
+    frame_backfill.migrate(conn)
+
+    assert sorted(a.frame_no for a in face_assignments.assignments_for(conn, "hash-a", "fake")) == [0, 4]

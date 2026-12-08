@@ -16,42 +16,41 @@ namespace Files.App.ViewModels.People
 	{
 		private readonly string libraryId;
 		private readonly Func<TeachFaceTileViewModel, string, Task<bool>> name;
-		private readonly Func<string, IEnumerable<TeachFaceTileViewModel>> namedIn;
+		private readonly Func<IReadOnlyList<long>, string, Task<bool>> nameFaces;
 		private IReadOnlyList<TeachFaceTileViewModel> faces = [];
 		private long previewFaceId;
 		private bool videoFailed;
 
-		public TeachViewerViewModel(string libraryId, Func<TeachFaceTileViewModel, string, Task<bool>> name, Func<string, IEnumerable<TeachFaceTileViewModel>> namedIn)
+		public TeachViewerViewModel(string libraryId, Func<TeachFaceTileViewModel, string, Task<bool>> name, Func<IReadOnlyList<long>, string, Task<bool>> nameFaces)
 		{
 			this.libraryId = libraryId;
 			this.name = name;
-			this.namedIn = namedIn;
+			this.nameFaces = nameFaces;
 		}
 
 		public ObservableCollection<TeachViewerPerson> People { get; } = [];
 
-		// One round face per person named in this file, as in Needs your check.
-		public ObservableCollection<TeachFaceTileViewModel> FilePeople { get; } = [];
+		public FileFacesViewModel FileFaces { get; } = new();
 
-		public string FilePeopleHeader => FilePeople.Count > 0
-			? Strings.MediaMind_ReviewInFile.GetLocalizedResource()
-			: Strings.MediaMind_ReviewInFileNone.GetLocalizedResource();
+		// Another face of this file, clicked in the strip: the names then go to it.
+		private FileFaceViewModel? picked;
 
-		public Visibility FilePeopleVisibility => FilePeople.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-		private void FillFilePeople()
+		public void PickFace(FileFaceViewModel face)
 		{
-			FilePeople.Clear();
-			if (Current is not null)
-			{
-				foreach (var f in namedIn(Current.Face.Path).Where(f => f.Face.FaceId != Current.Face.FaceId).Take(12))
-				{
-					f.EnsureThumbnail();
-					FilePeople.Add(f);
-				}
-			}
-			OnPropertyChanged(nameof(FilePeopleHeader));
-			OnPropertyChanged(nameof(FilePeopleVisibility));
+			if (Current is not { } tile)
+				return;
+			FileFaces.Select(face);
+			picked = face.IsAsked ? null : face;
+			OnPropertyChanged(nameof(NowText));
+			if (!IsVideo || videoFailed)
+				_ = LoadFrameAsync(picked?.Face.FaceId ?? tile.Face.FaceId);
+		}
+
+		private void LoadFileFaces()
+		{
+			picked = null;
+			FileFaces.Select(null);
+			_ = FileFaces.LoadAsync(libraryId, Current?.Face.FaceId);
 		}
 
 		private TeachFaceTileViewModel? current;
@@ -74,7 +73,7 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(VideoNoteVisibility));
 				OnPropertyChanged(nameof(CanGoBack));
 				OnPropertyChanged(nameof(CanGoForward));
-				FillFilePeople();
+				LoadFileFaces();
 				_ = LoadPreviewAsync(value, false);
 			}
 		}
@@ -88,10 +87,18 @@ namespace Files.App.ViewModels.People
 		public string FileName => Current?.FileName ?? string.Empty;
 
 		// Who this face is now, so a named face can be checked or renamed.
-		public string NowText => Current is null ? string.Empty
-			: string.IsNullOrEmpty(Current.Face.PersonName)
-				? Strings.MediaMind_ViewerNoName.GetLocalizedResource()
-				: Utils.MediaMind.Counts.Format(Strings.MediaMind_ViewerNamed.GetLocalizedResource(), Current.Face.PersonName);
+		public string NowText
+		{
+			get
+			{
+				if (Current is null)
+					return string.Empty;
+				var named = picked is null ? Current.Face.PersonName : picked.Face.Name;
+				return string.IsNullOrEmpty(named)
+					? Strings.MediaMind_ViewerNoName.GetLocalizedResource()
+					: Utils.MediaMind.Counts.Format(Strings.MediaMind_ViewerNamed.GetLocalizedResource(), named);
+			}
+		}
 
 		private int Index => Current is null ? -1 : IndexOf(Current);
 
@@ -188,7 +195,7 @@ namespace Files.App.ViewModels.People
 			if (IndexOf(Current) < 0)
 				Current = list.Count == 0 ? null : list[Math.Min(at, list.Count - 1)];
 			else
-				FillFilePeople();
+				LoadFileFaces();
 			OnPropertyChanged(nameof(NowText));
 			OnPropertyChanged(nameof(PositionText));
 			OnPropertyChanged(nameof(CanGoBack));
@@ -210,7 +217,9 @@ namespace Files.App.ViewModels.People
 			IsBusy = true;
 			try
 			{
-				if (await name(tile, person) && Current == tile)
+				if (picked is { } face)
+					await nameFaces(face.Face.FaceIds, person);
+				else if (await name(tile, person) && Current == tile)
 					Next();
 			}
 			finally
@@ -240,7 +249,13 @@ namespace Files.App.ViewModels.People
 			Error = string.Empty;
 			if (tile is null || tile.Face.Kind == "video" && !videoFrame)
 				return;
-			var faceId = previewFaceId = tile.Face.FaceId;
+			await LoadFrameAsync(picked?.Face.FaceId ?? tile.Face.FaceId);
+		}
+
+		private async Task LoadFrameAsync(long faceId)
+		{
+			previewFaceId = faceId;
+			Error = string.Empty;
 			IsLoading = true;
 			try
 			{

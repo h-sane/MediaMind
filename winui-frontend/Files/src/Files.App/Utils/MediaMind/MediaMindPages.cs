@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Microsoft.Extensions.Logging;
 using Files.App.Views.People;
 using Files.App.Views.Studio;
 using System.Collections.Concurrent;

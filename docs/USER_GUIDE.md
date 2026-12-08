@@ -161,12 +161,22 @@ In a group's folder, the people named there come first. Someone named only in
 another folder is suggested only when the match is clearly better. Two or more
 frames of a video that agree on a person file the video without asking.
 
-Under the answers, **Already named in this file** shows a round picture of
-each person already found in the same video or photo. If the question is a
-blurry frame of someone who is already there (it asks "Is this YARROW?" but
-NETTLE is already in the list), press **Ignore face**: the file stays with
-NETTLE and the blurry face never becomes an example. The same row shows under
-the names when you open a single face full size, and in Group pictures.
+Below the closest people, **People in this video** (or **picture**) shows a
+round face for everyone found in the file, named or not, one per person. The
+one with the ring is who the question is about. Click any face:
+
+- a video jumps to the moment that face was seen and plays from there; a
+  picture outlines it;
+- for a face other than the ringed one, **Yes** and **No** wait and the other
+  answers are about the face you clicked: pick a name under **Or is it one of
+  them?** or in **It's someone else** to name it there and then (any question
+  waiting about that face is answered too), or **Ignore** it;
+- click the ringed face to go back to the question.
+
+So a video with many people can be named from one card. A video is looked at
+in up to ten moments spread across it, so someone who appears only between
+them is not listed. The same row shows when you open a single face full size,
+and in Group pictures.
 
 On the same card, **(name)'s examples** shows up to six faces you named as that
 person, to compare against. For someone named in another folder (a guest
@@ -672,7 +682,9 @@ Recycle Bin and are refused if either file changed since the check.
 "D:\Inbox"` lists everyone named in any folder, by the folder they belong to:
 the names It's someone else offers. `mediamind faces closest "D:\Inbox" 123`
 lists the five people face 123 looks most like after the one its question
-asks about (`--limit` for more).
+asks about (`--limit` for more). `mediamind faces in-file "D:\Inbox" 123`
+lists everyone in the file that face 123 is in, and how far into a video each
+one is.
 
 **A collage from the terminal**, like the Studio:
 `mediamind studio collage a.jpg b.jpg c.jpg` saves the pictures side by side as
@@ -698,7 +710,7 @@ rename, delete, refresh). The MediaMind ones:
 | `Ctrl+M` | Any folder | Show all files / photos and videos only |
 | `1`–`9` | Who's who viewer | Name the face as that person |
 | `Left` / `Right` | Viewers | Previous / next |
-| `Y` `N` `I` `S` `D` | Needs your check | Yes, No, Ignore face, Skip, Delete file |
+| `Y` `N` `I` `S` `D` | Needs your check | Yes, No, Ignore, Skip, Delete file |
 | `K` `N` `S` | Duplicates | Keep and remove others, Not duplicates, Skip |
 | `F` | Any picture or video viewer | Full screen |
 | `0` | Any viewer | Fit the picture again |

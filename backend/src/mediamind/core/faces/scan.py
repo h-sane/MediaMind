@@ -311,7 +311,7 @@ def make_face_scan_runner(
                 cached = get_cached_faces(conn, content_hash, provider_id)
                 if cached is not None:
                     regions = regions_for(conn, content_hash, provider_id)
-                    kept = [cf for cf in cached if not is_rejected(regions, cf.bbox)]
+                    kept = [cf for cf in cached if not is_rejected(regions, cf.bbox, cf.frame_no)]
                     if not kept:
                         no_face_files += 1
                         stats["no_face"] += 1
@@ -361,7 +361,7 @@ def make_face_scan_runner(
                 conn.commit()
 
                 regions = regions_for(conn, content_hash, provider_id)
-                kept = [cf for cf in cached_faces if not is_rejected(regions, cf.bbox)]
+                kept = [cf for cf in cached_faces if not is_rejected(regions, cf.bbox, cf.frame_no)]
                 stats["faces"] += len(kept)
                 if not mf.decoded_ok:
                     unreadable_files += 1

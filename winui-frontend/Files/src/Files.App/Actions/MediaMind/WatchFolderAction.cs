@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Microsoft.Extensions.Logging;
 using Files.App.Data.Contracts;
 using Files.App.Services.MediaMind;
 using Files.App.ViewModels.UserControls.MediaMind;

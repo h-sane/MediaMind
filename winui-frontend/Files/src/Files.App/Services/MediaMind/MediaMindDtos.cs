@@ -633,6 +633,19 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("person_id")] long? PersonId,
 		[property: JsonPropertyName("name")] string? Name);
 
+	// One person of a file: At is where their face is in a video, 0 (start) to 1 (end).
+	public sealed record FileFace(
+		[property: JsonPropertyName("face_id")] long FaceId,
+		[property: JsonPropertyName("face_ids")] List<long> FaceIds,
+		[property: JsonPropertyName("name")] string? Name,
+		[property: JsonPropertyName("at")] double? At,
+		[property: JsonPropertyName("background")] bool Background,
+		[property: JsonPropertyName("asked")] bool Asked);
+
+	public sealed record FileFaceList(
+		[property: JsonPropertyName("kind")] string Kind,
+		[property: JsonPropertyName("faces")] List<FileFace> Faces);
+
 	public sealed record TeachExamplesResult(
 		[property: JsonPropertyName("person_id")] long PersonId,
 		[property: JsonPropertyName("added")] int Added);

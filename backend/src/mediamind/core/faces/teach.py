@@ -56,12 +56,12 @@ def library_examples(conn: sqlite3.Connection, provider_id: str, rows=None) -> l
     """Faces in this library that carry a user assignment to their current person."""
     by_hash: dict[str, list[face_assignments.Assignment]] = defaultdict(list)
     for a in conn.execute(
-        """SELECT id, content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source
+        """SELECT id, content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, frame_no
            FROM face_assignments WHERE provider_id = ? AND source = 'user'""",
         (provider_id,),
     ):
         by_hash[a["content_hash"]].append(face_assignments.Assignment(
-            id=a["id"], person_id=a["person_id"], source=a["source"],
+            id=a["id"], person_id=a["person_id"], source=a["source"], frame_no=a["frame_no"],
             bbox=(a["bbox_x1"], a["bbox_y1"], a["bbox_x2"], a["bbox_y2"]),
         ))
     if not by_hash:
@@ -72,7 +72,8 @@ def library_examples(conn: sqlite3.Connection, provider_id: str, rows=None) -> l
         cands = by_hash.get(r["content_hash"])
         if not cands:
             continue
-        m = face_assignments.find_assignment(cands, (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]))
+        m = face_assignments.find_assignment(
+            cands, (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), r["frame_no"])
         if m is not None and m.person_id == r["person_id"]:
             out.append(Example(r["id"], m.person_id, names.get(m.person_id),
                                np.frombuffer(r["embedding"], dtype=np.float32)))
@@ -142,7 +143,7 @@ def add_examples(conn: sqlite3.Connection, face_ids: list[int], *, person_id: in
         person_id = _ensure_person(conn, row["provider_id"], name)
     for fid in face_ids:
         f = conn.execute(
-            """SELECT f.provider_id, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+            """SELECT f.provider_id, f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
                FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""", (fid,)).fetchone()
         if f is None:
             continue
@@ -154,8 +155,9 @@ def add_examples(conn: sqlite3.Connection, face_ids: list[int], *, person_id: in
             for q in conn.execute("SELECT person_id FROM pending_matches WHERE face_id = ? AND decision IS NULL",
                                   (fid,)).fetchall():
                 if q["person_id"] != person_id:
-                    rejected_matches.record(conn, f["content_hash"], f["provider_id"], bbox, q["person_id"])
-            face_assignments.record_assignment(conn, f["content_hash"], f["provider_id"], bbox, person_id, source="user")
+                    rejected_matches.record(conn, f["content_hash"], f["provider_id"], bbox, q["person_id"], f["frame_no"])
+            face_assignments.record_assignment(conn, f["content_hash"], f["provider_id"], bbox, person_id, source="user",
+                                               frame_no=f["frame_no"])
         conn.execute("DELETE FROM pending_matches WHERE face_id = ? AND decision IS NULL", (fid,))
     conn.commit()
     return person_id
@@ -165,12 +167,13 @@ def remove_examples(conn: sqlite3.Connection, face_ids: list[int]) -> None:
     """Un-teach: drop the user assignment and detach the face (the next sort decides again)."""
     for fid in face_ids:
         f = conn.execute(
-            """SELECT f.provider_id, f.person_id, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+            """SELECT f.provider_id, f.person_id, f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
                FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""", (fid,)).fetchone()
         if f is None or f["person_id"] is None:
             continue
         existing = face_assignments.assignments_for(conn, f["content_hash"], f["provider_id"])
-        m = face_assignments.find_assignment(existing, (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"]))
+        m = face_assignments.find_assignment(
+            existing, (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"]), f["frame_no"])
         if m is not None:
             conn.execute("DELETE FROM face_assignments WHERE id = ?", (m.id,))
         conn.execute("UPDATE faces SET person_id = NULL WHERE id = ?", (fid,))
@@ -279,21 +282,22 @@ def apply_teaching(
         bbox = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
         target = person_for(v.person) if v.decision in (clf.AUTO, clf.PENDING) else None
         refused = (r["id"], target) in rejected or (
-            target is not None and rejected_matches.is_rejected(said_no, r["content_hash"], bbox, target))
+            target is not None and rejected_matches.is_rejected(said_no, r["content_hash"], bbox, target, r["frame_no"]))
         if v.decision == clf.AUTO and not refused:
             if r["person_id"] != target:
                 conn.execute("UPDATE faces SET person_id = ? WHERE id = ?", (target, r["id"]))
                 attached += 1
             if r["content_hash"]:
-                face_assignments.record_assignment(conn, r["content_hash"], provider_id, bbox, target, source="cluster")
+                face_assignments.record_assignment(conn, r["content_hash"], provider_id, bbox, target, source="cluster",
+                                                   frame_no=r["frame_no"])
             continue
         if r["person_id"] is not None and r["person_id"] in taught_ids | ({target} if target else set()):
             conn.execute("UPDATE faces SET person_id = NULL WHERE id = ?", (r["id"],))
             if r["content_hash"]:
                 conn.execute(
                     """DELETE FROM face_assignments WHERE content_hash = ? AND provider_id = ?
-                       AND person_id = ? AND source = 'cluster'""",
-                    (r["content_hash"], provider_id, r["person_id"]))
+                       AND person_id = ? AND source = 'cluster' AND (frame_no IS NULL OR frame_no = ?)""",
+                    (r["content_hash"], provider_id, r["person_id"], r["frame_no"]))
             detached += 1
         if v.decision == clf.PENDING and not refused:
             conn.execute(

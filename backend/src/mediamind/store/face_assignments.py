@@ -28,13 +28,20 @@ class Assignment:
     person_id: int
     bbox: BBox
     source: str  # 'cluster' | 'user'
+    frame_no: int | None = None  # which sampled video frame; None = not known, matches any
+
+
+def same_frame(a: int | None, b: int | None) -> bool:
+    """Two people can stand in one spot at different moments of a video, so a record about a
+    face only applies to its own sampled frame."""
+    return a is None or b is None or a == b
 
 
 def assignments_for(conn: sqlite3.Connection, content_hash: str, provider_id: str) -> list[Assignment]:
     """All durable assignments recorded for one file's content, for one provider."""
     rows = conn.execute(
         """
-        SELECT id, person_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, source
+        SELECT id, person_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, source, frame_no
         FROM face_assignments WHERE content_hash = ? AND provider_id = ?
         """,
         (content_hash, provider_id),
@@ -45,18 +52,19 @@ def assignments_for(conn: sqlite3.Connection, content_hash: str, provider_id: st
             person_id=r["person_id"],
             bbox=(r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]),
             source=r["source"],
+            frame_no=r["frame_no"],
         )
         for r in rows
     ]
 
 
-def find_assignment(assignments: list[Assignment], bbox: BBox) -> Assignment | None:
+def find_assignment(assignments: list[Assignment], bbox: BBox, frame_no: int | None = None) -> Assignment | None:
     """Best IOU match for this bbox among a file's existing assignments, if any clears the bar."""
     best: Assignment | None = None
     best_iou = ASSIGNMENT_IOU_THRESHOLD
     for a in assignments:
         score = _iou(a.bbox, bbox)
-        if score >= best_iou:
+        if score >= best_iou and same_frame(a.frame_no, frame_no):
             best_iou = score
             best = a
     return best
@@ -70,6 +78,7 @@ def record_assignment(
     person_id: int,
     source: str,
     existing: list[Assignment] | None = None,
+    frame_no: int | None = None,
 ) -> None:
     """Durably record that this face region belongs to this person.
 
@@ -78,16 +87,16 @@ def record_assignment(
     without leaving stale duplicate rows behind.
     """
     existing = existing if existing is not None else assignments_for(conn, content_hash, provider_id)
-    prior = find_assignment(existing, bbox)
+    prior = find_assignment(existing, bbox, frame_no)
     if prior is not None:
         conn.execute("DELETE FROM face_assignments WHERE id = ?", (prior.id,))
     conn.execute(
         """
         INSERT INTO face_assignments
-          (content_hash, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (content_hash, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, created_at, frame_no)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (content_hash, provider_id, *bbox, person_id, source, time.time()),
+        (content_hash, provider_id, *bbox, person_id, source, time.time(), frame_no),
     )
 
 

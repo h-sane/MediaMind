@@ -21,7 +21,7 @@ def test_iou_disjoint_boxes_is_zero():
 
 
 def test_is_rejected_uses_overlap_threshold():
-    regions = [(0.0, 0.0, 10.0, 10.0)]
+    regions = [((0.0, 0.0, 10.0, 10.0), None)]
     assert is_rejected(regions, (0.0, 0.0, 10.0, 10.0)) is True
     assert is_rejected(regions, (100.0, 100.0, 110.0, 110.0)) is False
 
@@ -45,7 +45,7 @@ def test_reject_face_persists_region_and_deletes_face_row(tmp_path: Path):
 
     assert conn.execute("SELECT 1 FROM faces WHERE id = ?", (face_id,)).fetchone() is None
     regions = regions_for(conn, "hash-a", "fake")
-    assert regions == [(5.0, 5.0, 15.0, 15.0)]
+    assert regions == [((5.0, 5.0, 15.0, 15.0), 0)]
 
 
 def test_reject_face_unknown_id_returns_none(tmp_path: Path):

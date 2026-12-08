@@ -145,7 +145,7 @@ def decide_pending(library_id: str, body: PendingDecisionsIn, request: Request):
 
 _QUESTION = """
     SELECT pm.id, pm.face_id, pm.person_id, f.provider_id,
-           f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+           f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
     FROM pending_matches pm
     JOIN faces f ON f.id = pm.face_id
     JOIN files fi ON fi.id = f.file_id
@@ -169,7 +169,7 @@ def _questions_answered(conn, item, folded: dict[int, list[int]]) -> list:
         if q is None:
             face = conn.execute(
                 """SELECT NULL AS id, f.id AS face_id, ? AS person_id, f.provider_id,
-                          f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+                          f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
                    FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""",
                 (item.person_id, item.face_id)).fetchone()
             return [face] if face is not None else []
@@ -189,12 +189,13 @@ def _apply(conn, q, decision: str, reassign_to: int | None) -> None:
         # Durably record it — a user-confirmed match must never be
         # un-named by re-clustering on a later rescan.
         if q["content_hash"]:
-            face_assignments.record_assignment(conn, q["content_hash"], q["provider_id"], bbox, target, source="user")
+            face_assignments.record_assignment(conn, q["content_hash"], q["provider_id"], bbox, target, source="user",
+                                               frame_no=q["frame_no"])
             # "It's someone else" is also a No to the suggested person, so the file's
             # other frames aren't asked about them again (store.pending_repeats).
             if target != q["person_id"]:
-                rejected_matches.record(conn, q["content_hash"], q["provider_id"], bbox, q["person_id"])
+                rejected_matches.record(conn, q["content_hash"], q["provider_id"], bbox, q["person_id"], q["frame_no"])
     elif q["content_hash"]:
-        rejected_matches.record(conn, q["content_hash"], q["provider_id"], bbox, q["person_id"])
+        rejected_matches.record(conn, q["content_hash"], q["provider_id"], bbox, q["person_id"], q["frame_no"])
     if q["id"] is not None:
         conn.execute("UPDATE pending_matches SET decision = ? WHERE id = ?", (decision, q["id"]))
