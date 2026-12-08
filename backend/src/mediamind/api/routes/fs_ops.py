@@ -36,13 +36,15 @@ from mediamind.api.models_fs_ops import (
 from mediamind.core import archive, fsops, oplog
 from mediamind.core.fsops import FsNameCollisionError, FsOpError
 from mediamind.core.pathsafe import resolve_os_path
+from mediamind.core.safety import is_junction
 
 router = APIRouter(prefix="/fs", tags=["fs-ops"])
 
 
 def _reject_symlink(raw: str) -> None:
-    if os.path.islink(raw):
-        raise HTTPException(status_code=422, detail="Symlinks are not supported")
+    # A junction passes for a plain folder, and acting on it would act on whatever it points at.
+    if os.path.islink(raw) or is_junction(raw):
+        raise HTTPException(status_code=422, detail="Links to other folders are not supported")
 
 
 def _resolve_dir(raw: str) -> Path:

@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import secrets
 import socket
 import sys
 import threading
@@ -32,10 +33,14 @@ from mediamind.api.app import create_app
 from mediamind.logging_setup import configure_logging
 
 
-def _free_port(host: str) -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind((host, 0))
-        return s.getsockname()[1]
+def _listen(host: str, port: int) -> socket.socket:
+    """Bound and listening before the port is announced, so no other program can take it between."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    s.bind((host, port))
+    s.listen(2048)
+    return s
 
 
 def _exit_on_code_change(src: Path) -> None:
@@ -79,8 +84,13 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=0, help="0 = pick a free port")
     args = parser.parse_args()
 
-    port = args.port or _free_port(args.host)
+    sock = _listen(args.host, args.port)
+    port = sock.getsockname()[1]
     print(f"MEDIAMIND_PORT={port}", flush=True)
+    if not os.environ.get("MEDIAMIND_TOKEN"):
+        # Started by hand: still never serve without one. stderr only, so it stays out of the log file.
+        os.environ["MEDIAMIND_TOKEN"] = secrets.token_hex(32)
+        print(f"MEDIAMIND_TOKEN={os.environ['MEDIAMIND_TOKEN']}", file=sys.stderr, flush=True)
 
     # log_config=None: skip uvicorn's own logging setup, which installs its
     # own direct-to-stderr handlers on the uvicorn/uvicorn.access loggers,
@@ -88,7 +98,7 @@ def main() -> None:
     # protection against a stalled log reader freezing the whole server —
     # see logging_setup.py). Without a handler of their own these loggers
     # propagate to the root logger instead, which does have one.
-    uvicorn.run(create_app(), host=args.host, port=port, log_level="info", log_config=None)
+    uvicorn.Server(uvicorn.Config(create_app(), log_level="info", log_config=None)).run(sockets=[sock])
 
 
 if __name__ == "__main__":

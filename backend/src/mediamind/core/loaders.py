@@ -77,17 +77,19 @@ def load_image(path: Path) -> np.ndarray | None:
 def sample_gif_frames(path: Path, n: int) -> Iterator[np.ndarray]:
     """Yield up to `n` evenly spaced BGR frames from a GIF."""
     try:
-        from PIL import Image, ImageSequence
+        from PIL import Image
 
         with Image.open(str(path)) as im:
-            frames = [f.convert("RGB") for f in ImageSequence.Iterator(im)]
+            total = getattr(im, "n_frames", 1)
+            # Only the sampled frames are converted: a small GIF can declare thousands of huge ones.
+            frames = []
+            for i in sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist())):
+                im.seek(i)
+                frames.append(im.convert("RGB"))
     except Exception:
         return
-    if not frames:
-        return
-    idxs = sorted(set(np.linspace(0, len(frames) - 1, min(n, len(frames))).astype(int).tolist()))
-    for i in idxs:
-        yield np.ascontiguousarray(np.array(frames[i])[:, :, ::-1])
+    for frame in frames:
+        yield np.ascontiguousarray(np.array(frame)[:, :, ::-1])
 
 
 def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = _VIDEO_OPENS) -> Iterator[np.ndarray]:
@@ -113,25 +115,32 @@ def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = 
         return
     try:
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        got = False
         if total > 0:
-            idxs = sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist()))
-            for idx in idxs:
+            for idx in sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist())):
                 cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
                 ok, frame = cap.read()
                 if ok and frame is not None:
+                    got = True
                     yield frame
-        else:
-            # Unknown length: read sequentially with a hard cap on the work.
+        if not got:
+            # Unknown length, or a stream that cannot seek (some .ts files): read from the start.
+            # Every step-th frame is kept and the step doubles when full, so at most 2n are held.
+            if total > 0:
+                cap.release()
+                cap = cv2.VideoCapture(str(path))
             frames: list[np.ndarray] = []
+            step, seen = 1, 0
             ok, frame = cap.read()
-            while ok and len(frames) < _MAX_SEQUENTIAL_FRAMES:
-                frames.append(frame)
+            while ok and seen < _MAX_SEQUENTIAL_FRAMES:
+                if seen % step == 0:
+                    frames.append(frame)
+                    if len(frames) >= 2 * max(n, 1):
+                        frames, step = frames[::2], step * 2
+                seen += 1
                 ok, frame = cap.read()
             if frames:
-                idxs = sorted(
-                    set(np.linspace(0, len(frames) - 1, min(n, len(frames))).astype(int).tolist())
-                )
-                for i in idxs:
+                for i in sorted(set(np.linspace(0, len(frames) - 1, min(n, len(frames))).astype(int).tolist())):
                     yield frames[i]
     finally:
         cap.release()

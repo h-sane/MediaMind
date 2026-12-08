@@ -23,7 +23,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class DownloadFile:
     url: str
-    sha256: str | None    # None = skip verification (pin real hash before release)
+    sha256: str | None    # every real download is pinned: a fixed URL and its hash
     filename: str         # target filename under the extract directory
     size_bytes: int = 0   # approximate download size for progress display
 
@@ -99,14 +99,14 @@ CATALOG: list[CatalogEntry] = [
         ),
         downloads=[
             DownloadFile(
-                url="https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
-                sha256=None,
+                url="https://github.com/opencv/opencv_zoo/raw/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+                sha256="8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
                 filename="face_detection_yunet_2023mar.onnx",
                 size_bytes=241_000,
             ),
             DownloadFile(
-                url="https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
-                sha256=None,
+                url="https://github.com/opencv/opencv_zoo/raw/ba91a3b91d00d76e86540d4013f944bd6b514e39/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+                sha256="0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
                 filename="face_recognition_sface_2021dec.onnx",
                 size_bytes=38_000_000,
             ),

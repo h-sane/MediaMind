@@ -419,7 +419,10 @@ def _ps_quote(value: str) -> str:
     double-quoted ones), so the only escaping needed is doubling an embedded
     `'` — this is what keeps a filename containing `$` or `` ` `` from being
     misinterpreted as PowerShell syntax."""
-    return "'" + value.replace("'", "''") + "'"
+    # PowerShell also ends a single-quoted string at the typographic quotes U+2018 to U+201B.
+    for quote in "'‘’‚‛":
+        value = value.replace(quote, quote * 2)
+    return "'" + value + "'"
 
 
 def create_shortcut(target: Path, dest_folder: Path, name: str | None = None) -> Path:

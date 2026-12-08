@@ -19,6 +19,7 @@ from typing import Callable
 
 from mediamind.config import LIBRARY_DATA_DIRNAME, library_index_db_path
 from mediamind.core.reachability import is_root_reachable
+from mediamind.store import legacy_scrub
 
 SCHEMA_VERSION = 18
 
@@ -553,7 +554,7 @@ class LibraryOffline(RuntimeError):
         self.root = str(root)
 
 
-def _migrate_legacy_index(legacy: Path, dest: Path) -> None:
+def _migrate_legacy_index(legacy: Path, dest: Path, root: Path) -> None:
     """One-time move of a pre-ADR-0004 on-drive index into app-data. Checkpoints
     the WAL first so no committed writes are left in a sidecar, copies to the
     destination, verifies the byte count, then deletes the legacy files. Copy
@@ -570,6 +571,7 @@ def _migrate_legacy_index(legacy: Path, dest: Path) -> None:
     if tmp.stat().st_size != legacy.stat().st_size:
         tmp.unlink(missing_ok=True)
         raise OSError(f"index migration size mismatch for {legacy}")
+    legacy_scrub.scrub(tmp, root)
     tmp.replace(dest)
     for p in (legacy, legacy.with_name(legacy.name + "-wal"), legacy.with_name(legacy.name + "-shm")):
         try:
@@ -593,7 +595,7 @@ def open_library_db(library_root: Path) -> sqlite3.Connection:
         except OSError:
             legacy_exists = False
         if legacy_exists:
-            _migrate_legacy_index(legacy, dest)
+            _migrate_legacy_index(legacy, dest, library_root)
         elif not is_root_reachable(library_root):
             raise LibraryOffline(library_root)
     return open_db(dest)

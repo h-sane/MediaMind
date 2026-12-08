@@ -11,7 +11,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Query, Request, WebSocket
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from mediamind import __version__
@@ -227,23 +226,6 @@ def create_app(
                 duration_ms,
             )
             return response
-
-    # CORS: the Electron renderer calls this API from a different origin than
-    # the engine (a different localhost port in dev, a `file://` origin once
-    # packaged). Every request carries the X-MediaMind-Token header, which is
-    # non-"simple" per the CORS spec and always triggers a preflight OPTIONS —
-    # without this middleware that preflight gets 401'd by TokenAuthMiddleware
-    # and the browser aborts the real request with "Failed to fetch" before it
-    # is ever sent. Added last so it is outermost and answers preflights before
-    # they reach auth. The token (not origin) is the actual access control here
-    # (see security.py), so a permissive origin list is safe.
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
 
     @app.exception_handler(LibraryOffline)
     async def library_offline_handler(request: Request, exc: LibraryOffline) -> JSONResponse:

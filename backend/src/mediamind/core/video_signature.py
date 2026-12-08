@@ -34,6 +34,8 @@ import bisect
 from dataclasses import dataclass
 from pathlib import Path
 
+from mediamind.core.untrusted import VIDEO_FORMATS
+
 SAMPLE_POINTS = (0.0, 0.5, 0.9)
 MAX_FRAME_DISTANCE = 8
 SINGLE_FRAME_DISTANCE = 6
@@ -76,7 +78,7 @@ def compute(path: Path) -> VideoSignature:
 def _open(path: Path):
     import av
 
-    container = av.open(str(path))
+    container = av.open(str(path), options={"format_whitelist": VIDEO_FORMATS})
     stream = container.streams.video[0]
     stream.thread_count = 1  # parallelism comes from the caller's pool
     stream.codec_context.options = {"skip_loop_filter": "all", "flags2": "+fast"}

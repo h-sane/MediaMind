@@ -3,9 +3,8 @@ V4 Phase 3) — advisory notices raised by `core.ingest`'s per-file dedupe
 check (exact content-hash / near phash match against an existing files row),
 surfaced without running the full Dedupe tool scan.
 
-Flags are advisory only: nothing is trashed here. Resolution happens through
-the existing manifest-audited dedupe-execute path once a user opens the
-Dedupe tool from a flag's deep link.
+Flags are advisory only: nothing is trashed here. The user resolves one from
+Suggestions (api/routes/duplicate_flags.py) or the Dedupe tool.
 """
 
 from __future__ import annotations

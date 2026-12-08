@@ -38,6 +38,7 @@ import uuid
 from pathlib import Path
 
 from mediamind.config import LIBRARY_DATA_DIRNAME, logs_dir
+from mediamind.core.pathsafe import within
 from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, DuplicateFile, keeper_key
 from mediamind.core.jobs import Job, JobContext
 from mediamind.core.libraries import LibraryRegistry
@@ -286,8 +287,20 @@ def cmd_undo(args) -> int:
     except (OSError, KeyError) as exc:
         logger.error("Cannot read manifest %s: %s", manifest, exc)
         return 2
-    ops = [FileOp(Path(r["destination"]), Path(r["source"]).parent) for r in rows if Path(r["destination"]).exists()]
-    summary = {"to_restore": len(ops), "already_gone_from_quarantine": len(rows) - len(ops)}
+    # A manifest is a file anyone can write: restore only from its own quarantine folder, and only
+    # to a place inside the folder that quarantine belongs to.
+    run_dir = manifest.resolve().parent
+    root = run_dir.parent.parent.parent
+    if run_dir.parent.name != "duplicates" or run_dir.parent.parent.name != LIBRARY_DATA_DIRNAME:
+        logger.error("Not a duplicates quarantine manifest: %s", manifest)
+        return 2
+    safe = [r for r in rows if within(run_dir, r["destination"]) and within(root, r["source"])]
+    for r in rows:
+        if r not in safe:
+            logger.error("Refused a manifest row that leaves the folder: %s", r["source"])
+    ops = [FileOp(Path(r["destination"]), Path(r["source"]).parent) for r in safe if Path(r["destination"]).exists()]
+    summary = {"to_restore": len(ops), "already_gone_from_quarantine": len(safe) - len(ops),
+               "refused": len(rows) - len(safe)}
     if not args.yes:
         summary["dry_run"] = "nothing changed; add --yes to restore"
         _emit(summary, args.json)

@@ -11,10 +11,14 @@ short denylist (MediaMind's own app data, or any `.mediamind` folder).
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 
 from mediamind.config import LIBRARY_DATA_DIRNAME, app_data_dir
+
+
+BS = chr(92)
 
 
 @lru_cache(maxsize=8)
@@ -24,6 +28,31 @@ def _resolved_app_data(_override: str | None) -> Path:
     MEDIAMIND_DATA_DIR override so tests (which vary it per-test) and the
     isolated-app-data workflow still see the right directory."""
     return app_data_dir().resolve()
+
+
+def _plain(raw: str) -> str | None:
+    """`raw` without Windows' extended-length prefix, which `resolve()` can keep and which would
+    then not compare equal to the plain app-data path. Other device paths are refused."""
+    if os.name != "nt":
+        return raw
+    s = raw.replace("/", BS)
+    if s[:4] not in (BS * 2 + "?" + BS, BS * 2 + "." + BS):
+        return raw
+    rest = s[4:]
+    if rest[:4].upper() == "UNC" + BS:
+        return BS * 2 + rest[4:]
+    return rest if re.match("[A-Za-z]:", rest) and rest[2:3] == BS else None
+
+
+def within(root: Path, path: str | Path) -> bool:
+    """Whether a path read from a file (an index, a manifest) stays inside `root`. Textual on
+    purpose: it must hold with the drive offline."""
+    text = str(path)
+    if not text or chr(0) in text:
+        return False
+    base = os.path.normcase(os.path.abspath(root))
+    full = os.path.normcase(os.path.abspath(os.path.join(base, text)))
+    return full == base or full.startswith(base.rstrip(os.sep) + os.sep)
 
 
 def resolve_os_path(raw: str) -> Path | None:
@@ -36,6 +65,9 @@ def resolve_os_path(raw: str) -> Path | None:
     to the canonical destination, not the raw string.
     """
     if not raw:
+        return None
+    raw = _plain(raw)
+    if raw is None:
         return None
     try:
         candidate = Path(raw)
