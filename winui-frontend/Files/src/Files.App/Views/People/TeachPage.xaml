@@ -959,6 +959,7 @@
 							<local:FileFacesStrip
 								x:Name="GroupFileFacesStrip"
 								Margin="0,8,0,0"
+								CanName="True"
 								FaceClicked="GroupFace_Clicked"
 								Model="{x:Bind ViewModel.GroupFileFaces, Mode=OneWay}" />
 							<TextBlock
@@ -1807,7 +1808,7 @@
 			BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
 			BorderThickness="0,1,0,0"
 			Visibility="{x:Bind ViewModel.SelectionBarVisibility, Mode=OneWay}">
-			<StackPanel Orientation="Horizontal" Spacing="12">
+			<toolkit:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
 				<TextBlock
 					MinWidth="96"
 					VerticalAlignment="Center"
@@ -1846,6 +1847,12 @@
 					</DropDownButton.Flyout>
 				</DropDownButton>
 				<Button
+					x:Name="NotThemButton"
+					Click="NotThemButton_Click"
+					Content="{x:Bind ViewModel.NotThemText, Mode=OneWay}"
+					IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
+					Visibility="{x:Bind ViewModel.NotThemVisibility, Mode=OneWay}" />
+				<Button
 					x:Name="ViewButton"
 					Click="ViewButton_Click"
 					IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}">
@@ -1876,7 +1883,7 @@
 					x:Name="ClearSelectionButton"
 					Click="ClearSelectionButton_Click"
 					Content="{helpers:ResourceString Name=MediaMind_TeachClearSelection}" />
-			</StackPanel>
+			</toolkit:WrapPanel>
 		</Border>
 	</Grid>
 </Page>

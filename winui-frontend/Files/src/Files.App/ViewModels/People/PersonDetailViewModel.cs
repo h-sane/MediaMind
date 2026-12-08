@@ -19,6 +19,40 @@ namespace Files.App.ViewModels.People
 
 		public string Path => Tile.Path;
 
+		// Everyone in the picked photo.
+		public FileFacesViewModel FileFaces { get; } = new();
+
+		private PersonMediaThumbViewModel? checking;
+
+		public Visibility CheckVisibility => checking is null ? Visibility.Collapsed : Visibility.Visible;
+
+		// Opens with this person's face picked, so "Not them" is one click.
+		public async Task CheckAsync(PersonMediaThumbViewModel? thumb)
+		{
+			checking = thumb;
+			OnPropertyChanged(nameof(CheckVisibility));
+			if (thumb is null)
+				FileFaces.Clear();
+			else if (thumb.FaceId is long id)
+			{
+				await FileFaces.LoadAsync(thumb.LibraryId, id);
+				if (checking == thumb)
+					FileFaces.Select(FileFaces.Faces.FirstOrDefault(f => f.IsAsked));
+			}
+			else
+				await FileFaces.LoadByPathAsync(thumb.AbsPath);
+		}
+
+		// A photo whose face is no longer this person leaves their set.
+		public void AfterCorrection(FaceCorrection correction)
+		{
+			if (checking is not { FaceId: long id } thumb || !correction.FaceIds.Contains(id)
+				|| string.Equals(correction.Name, Tile.Entry.Name, StringComparison.CurrentCultureIgnoreCase))
+				return;
+			Items.Remove(thumb);
+			CountText = Utils.MediaMind.Counts.Format("MediaMind_PersonDetailCount".GetLocalizedResource(), Items.Count);
+		}
+
 		private string name;
 		public string Name
 		{
@@ -63,6 +97,7 @@ namespace Files.App.ViewModels.People
 		{
 			Tile = tile;
 			name = tile.Entry.Name ?? string.Empty;
+			FileFaces.Corrected += AfterCorrection;
 			_ = LoadAsync();
 		}
 
@@ -153,6 +188,10 @@ namespace Files.App.ViewModels.People
 		private readonly string libraryId;
 
 		public string AbsPath => item.AbsPath;
+
+		public string LibraryId => libraryId;
+
+		public long? FaceId => item.FaceId;
 
 		public bool IsVideo => item.Kind == "video";
 

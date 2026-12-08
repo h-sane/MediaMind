@@ -98,6 +98,9 @@ namespace Files.App.Views.People
 			await Ioc.Default.GetRequiredService<ICommandManager>().ScanForPeople.ExecuteAsync();
 		}
 
+		private async void NotThemButton_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.NotThemSelectedAsync();
+
 		private void NameBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
 		{
 			if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)

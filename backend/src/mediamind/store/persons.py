@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from mediamind.store import face_assignments
+from mediamind.store import face_assignments, rejected_matches
 from mediamind.store.embeddings import CachedFace
 
 # Threshold for auto-attaching a new/reclustered cluster's centroid to an
@@ -267,6 +267,7 @@ def persist_face_scan(
             rejected_pairs.add((row["content_hash"], row["frame_no"], row["person_id"]))
 
     conn.execute("DELETE FROM faces WHERE provider_id = ?", (provider_id,))
+    said_no = rejected_matches.load(conn, provider_id)
 
     # --- 2. durable re-attachment: find each face's prior assignment, if any ---
     assignments_by_hash: dict[str, list[face_assignments.Assignment]] = {}
@@ -426,6 +427,9 @@ def persist_face_scan(
             # matching and pending review entirely for it, whatever DBSCAN
             # clustered it with this time.
             assigned_pid = prior_pid if prior_pid is not None else cluster_to_person.get(label)
+            if prior_pid is None and assigned_pid is not None and rejected_matches.is_rejected(
+                    said_no, ff.content_hash, cached_face.bbox, assigned_pid, cached_face.frame_no):
+                assigned_pid = None
 
             embedding_blob = np.asarray(cached_face.embedding, dtype=np.float32).tobytes()
             cur = conn.execute(
@@ -467,7 +471,9 @@ def persist_face_scan(
                 # Not a question about someone this save just dropped (no faces left to show).
                 if best is not None and best[0] not in dropped_person_ids:
                     best_pid, best_sim = best
-                    was_rejected = (ff.content_hash, cached_face.frame_no, best_pid) in rejected_pairs
+                    was_rejected = (ff.content_hash, cached_face.frame_no, best_pid) in rejected_pairs or (
+                        rejected_matches.is_rejected(said_no, ff.content_hash, cached_face.bbox, best_pid,
+                                                     cached_face.frame_no))
                     decision = gate_face_match(
                         best_pid, best_sim,
                         pending_enabled=pending_for_named, was_rejected=was_rejected,
@@ -743,32 +749,6 @@ def get_face(conn: sqlite3.Connection, face_id: int) -> FaceInfo | None:
         person_id=row["person_id"],
         confidence=row["confidence"],
     )
-
-
-def reassign_face(conn: sqlite3.Connection, face_id: int, person_id: int) -> bool:
-    """Manually move an already-confirmed (or already-auto-attached) face to
-    a different person, straight from a person's media view — e.g. "this
-    photo/video doesn't belong to this person, it's actually that one." A
-    direct, explicit user action, so it's recorded as durably as a confirmed
-    pending match (`source="user"`), surviving future rescans the same way."""
-    row = conn.execute(
-        """
-        SELECT f.provider_id, f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
-        FROM faces f JOIN files fi ON fi.id = f.file_id
-        WHERE f.id = ?
-        """,
-        (face_id,),
-    ).fetchone()
-    if row is None:
-        return False
-    conn.execute("UPDATE faces SET person_id = ? WHERE id = ?", (person_id, face_id))
-    if row["content_hash"]:
-        bbox = (row["bbox_x1"], row["bbox_y1"], row["bbox_x2"], row["bbox_y2"])
-        face_assignments.record_assignment(
-            conn, row["content_hash"], row["provider_id"], bbox, person_id, source="user", frame_no=row["frame_no"],
-        )
-    conn.commit()
-    return True
 
 
 @dataclass(frozen=True)

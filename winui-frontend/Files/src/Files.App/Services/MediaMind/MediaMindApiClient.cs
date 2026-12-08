@@ -791,6 +791,10 @@ namespace Files.App.Services.MediaMind
 			public Task<TeachRemoveResult> RemoveExamplesAsync(string libraryId, IReadOnlyList<long> faceIds, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/examples/remove", new TeachRemoveBody(faceIds), MediaMindJsonContext.Default.TeachRemoveBody, MediaMindJsonContext.Default.TeachRemoveResult, ct);
 
+			// "That is not them": the faces lose their name and no sort gives it back.
+			public Task<TeachRemoveResult> NotThemAsync(string libraryId, IReadOnlyList<long> faceIds, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/examples/remove", new TeachRemoveBody(faceIds, true), MediaMindJsonContext.Default.TeachRemoveBody, MediaMindJsonContext.Default.TeachRemoveResult, ct);
+
 			public Task<byte[]> FrameAsync(string libraryId, long faceId, int size = 1600, CancellationToken ct = default)
 				=> c.GetBytesAsync($"/v1/libraries/{Q(libraryId)}/teach/faces/{faceId}/frame?size={size}", ct);
 

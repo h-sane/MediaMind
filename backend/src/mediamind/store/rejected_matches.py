@@ -23,6 +23,19 @@ def record(conn: sqlite3.Connection, content_hash: str, provider_id: str, bbox: 
     )
 
 
+def forget(conn: sqlite3.Connection, content_hash: str, provider_id: str, bbox: BBox, person_id: int,
+           frame_no: int | None = None) -> None:
+    """The user now says it IS this person: take back an earlier No."""
+    for r in conn.execute(
+        "SELECT id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, frame_no FROM rejected_matches"
+        " WHERE content_hash = ? AND provider_id = ? AND person_id = ?",
+        (content_hash, provider_id, person_id),
+    ).fetchall():
+        box = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
+        if _iou(box, bbox) >= ASSIGNMENT_IOU_THRESHOLD and same_frame(r["frame_no"], frame_no):
+            conn.execute("DELETE FROM rejected_matches WHERE id = ?", (r["id"],))
+
+
 def load(conn: sqlite3.Connection, provider_id: str) -> dict[str, list[tuple[BBox, int, int | None]]]:
     """Every durable No for a provider, by content hash: [(bbox, person_id, frame_no)]."""
     out: dict[str, list[tuple[BBox, int, int | None]]] = {}

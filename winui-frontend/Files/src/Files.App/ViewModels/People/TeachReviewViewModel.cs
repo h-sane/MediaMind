@@ -456,6 +456,13 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
+		// After "Not them" in the strip: back to the question.
+		public void AfterCorrection()
+		{
+			if (Current is { } item)
+				BackToQuestion(item);
+		}
+
 		private void BackToQuestion(TeachReviewItemViewModel item)
 		{
 			if (Current != item)

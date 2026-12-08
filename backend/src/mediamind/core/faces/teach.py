@@ -26,6 +26,7 @@ import numpy as np
 from mediamind.core.faces import classify as clf
 from mediamind.store import face_assignments, rejected_matches
 from mediamind.store import frame_backfill
+from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
 from mediamind.store.persons import next_auto_label
 
 
@@ -132,9 +133,42 @@ def _ensure_person(conn: sqlite3.Connection, provider_id: str, name: str) -> int
     return cur.lastrowid
 
 
+def _face_row(conn: sqlite3.Connection, face_id: int):
+    return conn.execute(
+        """SELECT f.id, f.file_id, f.provider_id, f.person_id, f.frame_no, f.embedding, p.name,
+                  f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+           FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
+           WHERE f.id = ?""", (face_id,)).fetchone()
+
+
+def _with_same_wrong_faces(conn: sqlite3.Connection, face_ids: list[int], person_id: int | None) -> list[int]:
+    """A correction of a wrongly named face also covers the other frames of that file where the
+    sort gave the same face the same wrong name. Faces the user named themselves stay."""
+    out = dict.fromkeys(face_ids)
+    for fid in face_ids:
+        f = _face_row(conn, fid)
+        if f is None or not f["name"] or f["person_id"] == person_id:
+            continue
+        mine = {e.face_id for e in library_examples(conn, f["provider_id"])}
+        look = _unit(f["embedding"])
+        for r in conn.execute("SELECT id, embedding FROM faces WHERE file_id = ? AND provider_id = ? AND person_id = ?",
+                              (f["file_id"], f["provider_id"], f["person_id"])).fetchall():
+            if r["id"] not in mine and float(look @ _unit(r["embedding"])) >= SAME_FACE_SIM:
+                out[r["id"]] = None
+    return list(out)
+
+
+def _say_no(conn: sqlite3.Connection, f, person_id: int) -> None:
+    bbox = (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"])
+    loaded = rejected_matches.load(conn, f["provider_id"])
+    if not rejected_matches.is_rejected(loaded, f["content_hash"], bbox, person_id, f["frame_no"]):
+        rejected_matches.record(conn, f["content_hash"], f["provider_id"], bbox, person_id, f["frame_no"])
+
+
 def add_examples(conn: sqlite3.Connection, face_ids: list[int], *, person_id: int | None = None,
                  name: str | None = None) -> int:
-    """Mark faces as examples of a person (existing id, or a name — found or created)."""
+    """Mark faces as examples of a person (existing id, or a name — found or created). A face
+    that carried another name is also recorded as not that person, so no sort puts it back."""
     row = conn.execute("SELECT provider_id FROM faces WHERE id = ?", (face_ids[0],)).fetchone() if face_ids else None
     if row is None:
         raise ValueError("unknown face")
@@ -142,26 +176,48 @@ def add_examples(conn: sqlite3.Connection, face_ids: list[int], *, person_id: in
         if not name or not name.strip():
             raise ValueError("a person id or a name is required")
         person_id = _ensure_person(conn, row["provider_id"], name)
-    for fid in face_ids:
-        f = conn.execute(
-            """SELECT f.provider_id, f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
-               FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""", (fid,)).fetchone()
+    for fid in _with_same_wrong_faces(conn, face_ids, person_id):
+        f = _face_row(conn, fid)
         if f is None:
             continue
         bbox = (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"])
         conn.execute("UPDATE faces SET person_id = ? WHERE id = ?", (person_id, fid))
         if f["content_hash"]:
-            # A face named as someone else answers its open question with a No to the person
-            # it suggested, so the file isn't asked about that person again.
-            for q in conn.execute("SELECT person_id FROM pending_matches WHERE face_id = ? AND decision IS NULL",
-                                  (fid,)).fetchall():
-                if q["person_id"] != person_id:
-                    rejected_matches.record(conn, f["content_hash"], f["provider_id"], bbox, q["person_id"], f["frame_no"])
+            # The name it carried, and the one an open question suggested, are both answered No.
+            wrong = {q["person_id"] for q in conn.execute(
+                "SELECT person_id FROM pending_matches WHERE face_id = ? AND decision IS NULL", (fid,))}
+            if f["name"]:
+                wrong.add(f["person_id"])
+            for pid in wrong - {person_id}:
+                _say_no(conn, f, pid)
+            rejected_matches.forget(conn, f["content_hash"], f["provider_id"], bbox, person_id, f["frame_no"])
             face_assignments.record_assignment(conn, f["content_hash"], f["provider_id"], bbox, person_id, source="user",
                                                frame_no=f["frame_no"])
-        conn.execute("DELETE FROM pending_matches WHERE face_id = ? AND decision IS NULL", (fid,))
+        conn.execute("DELETE FROM pending_matches WHERE face_id = ? AND (decision IS NULL OR person_id = ?)",
+                     (fid, person_id))
     conn.commit()
     return person_id
+
+
+def not_person(conn: sqlite3.Connection, face_ids: list[int]) -> list[int]:
+    """"That is not them", without saying who it is: the face loses its name and no sort gives it
+    that name again. Returns every face changed."""
+    changed = []
+    for fid in _with_same_wrong_faces(conn, face_ids, None):
+        f = _face_row(conn, fid)
+        if f is None or f["person_id"] is None:
+            continue
+        if f["content_hash"]:
+            _say_no(conn, f, f["person_id"])
+            bbox = (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"])
+            m = face_assignments.find_assignment(
+                face_assignments.assignments_for(conn, f["content_hash"], f["provider_id"]), bbox, f["frame_no"])
+            if m is not None:
+                conn.execute("DELETE FROM face_assignments WHERE id = ?", (m.id,))
+        conn.execute("UPDATE faces SET person_id = NULL WHERE id = ?", (fid,))
+        changed.append(fid)
+    conn.commit()
+    return changed
 
 
 def remove_examples(conn: sqlite3.Connection, face_ids: list[int]) -> None:

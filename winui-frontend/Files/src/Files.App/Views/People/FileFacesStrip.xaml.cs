@@ -19,6 +19,9 @@ namespace Files.App.Views.People
 			set => SetValue(ModelProperty, value);
 		}
 
+		// False where the screen already has its own name picker for the picked face.
+		public bool CanName { get; set; }
+
 		public event EventHandler<FileFaceViewModel>? FaceClicked;
 
 		public FileFacesStrip()
@@ -29,6 +32,25 @@ namespace Files.App.Views.People
 			if ((sender as FrameworkElement)?.DataContext is FileFaceViewModel face)
 				FaceClicked?.Invoke(this, face);
 		}
+
+		private async void NameBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+		{
+			var name = args.ChosenSuggestion as string ?? sender.Text;
+			sender.Text = string.Empty;
+			await Model.CorrectAsync(name);
+		}
+
+		private void NameBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+		{
+			if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
+				return;
+			var typed = sender.Text.Trim();
+			sender.ItemsSource = typed.Length == 0 ? null
+				: Model.Names.Where(n => n.Contains(typed, StringComparison.CurrentCultureIgnoreCase)).Distinct().Take(8).ToList();
+		}
+
+		private async void NotThem_Click(object sender, RoutedEventArgs e)
+			=> await Model.CorrectAsync(null);
 
 		// Plays a video from just before the moment a face was seen (0 = start, 1 = end).
 		public static void Seek(MediaPlayer player, double at)

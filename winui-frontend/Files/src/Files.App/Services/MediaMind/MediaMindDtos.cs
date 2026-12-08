@@ -652,10 +652,12 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("added")] int Added);
 
 	public sealed record TeachRemoveBody(
-		[property: JsonPropertyName("face_ids")] IReadOnlyList<long> FaceIds);
+		[property: JsonPropertyName("face_ids")] IReadOnlyList<long> FaceIds,
+		[property: JsonPropertyName("not_them")] bool NotThem = false);
 
 	public sealed record TeachRemoveResult(
-		[property: JsonPropertyName("removed")] int Removed);
+		[property: JsonPropertyName("removed")] int Removed,
+		[property: JsonPropertyName("face_ids")] IReadOnlyList<long>? FaceIds = null);
 
 	public sealed record TeachApplyPerson(
 		[property: JsonPropertyName("person_id")] long PersonId,

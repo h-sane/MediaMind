@@ -44,6 +44,7 @@ from mediamind.store.persons import (
     load_person_centroids,
     upsert_file,
 )
+from mediamind.store import rejected_matches
 from mediamind.store.rejected_faces import is_rejected, regions_for
 
 logger = logging.getLogger("mediamind.ingest")
@@ -287,6 +288,7 @@ def _match_faces_to_existing_persons(
     # A face the user (or an earlier sort) already put on someone keeps them, wherever the file
     # was when that was decided (core/reindex.py carries these along with a moved file).
     known = face_assignments.assignments_for(conn, content_hash, provider_id)
+    said_no = rejected_matches.load(conn, provider_id)
 
     new_faces = 0
     pending_faces = 0
@@ -300,7 +302,9 @@ def _match_faces_to_existing_persons(
             new_faces += 1
             continue
         pid, sim = _best_person(f.embedding, persons)
-        was_rejected = pid is not None and _was_rejected(conn, content_hash, f.frame_no, pid)
+        was_rejected = pid is not None and (
+            _was_rejected(conn, content_hash, f.frame_no, pid)
+            or rejected_matches.is_rejected(said_no, content_hash, f.bbox, pid, f.frame_no))
         decision = gate_face_match(pid, sim, pending_enabled=True, was_rejected=was_rejected)
 
         embedding_blob = np.asarray(f.embedding, dtype=np.float32).tobytes()

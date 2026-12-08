@@ -7159,4 +7159,40 @@
   <data name="MediaMind_UnprocessedTagFailed" xml:space="preserve">
     <value>Couldn't tag them: {0}</value>
   </data>
+  <data name="MediaMind_FaceNotThem" xml:space="preserve">
+    <value>Not {0}</value>
+  </data>
+  <data name="MediaMind_FaceWhoReally" xml:space="preserve">
+    <value>Who is this really?</value>
+  </data>
+  <data name="MediaMind_FaceNowNamed" xml:space="preserve">
+    <value>Saved. This is {0}.</value>
+  </data>
+  <data name="MediaMind_FaceCleared" xml:space="preserve">
+    <value>Saved. This is no longer {0}.</value>
+  </data>
+  <data name="MediaMind_FaceCorrectFailed" xml:space="preserve">
+    <value>Couldn't save that: {0}</value>
+  </data>
+  <data name="MediaMind_FileFacesHint" xml:space="preserve">
+    <value>Click a face to name it or correct it.</value>
+  </data>
+  <data name="MediaMind_TeachNotThemMany" xml:space="preserve">
+    <value>Not these people</value>
+  </data>
+  <data name="MediaMind_TeachClearedTitle" xml:space="preserve">
+    <value>Names taken off: {0}</value>
+  </data>
+  <data name="MediaMind_TeachClearedMessage" xml:space="preserve">
+    <value>MediaMind won't give these faces that name again.</value>
+  </data>
+  <data name="MediaMind_PersonDetailCheck" xml:space="preserve">
+    <value>Wrong face? Click a photo to check it.</value>
+  </data>
+  <data name="MediaMind_FileFacesMenu" xml:space="preserve">
+    <value>People in this file</value>
+  </data>
+  <data name="MediaMind_FileFacesNone" xml:space="preserve">
+    <value>No faces are on record for this file. Scan its folder for people first.</value>
+  </data>
 </root>

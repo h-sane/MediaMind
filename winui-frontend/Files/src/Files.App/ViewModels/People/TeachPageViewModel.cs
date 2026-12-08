@@ -225,6 +225,21 @@ namespace Files.App.ViewModels.People
 
 		private List<TeachFaceTileViewModel> selected = [];
 
+		// Offered when every selected face carries a name, however it got it.
+		public Visibility NotThemVisibility
+			=> selected.Count > 0 && selected.All(s => !string.IsNullOrEmpty(s.Face.PersonName)) ? Visibility.Visible : Visibility.Collapsed;
+
+		public string NotThemText
+		{
+			get
+			{
+				var names = selected.Select(s => s.Face.PersonName).Distinct().ToList();
+				return names.Count == 1 && !string.IsNullOrEmpty(names[0])
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_FaceNotThem.GetLocalizedResource(), names[0])
+					: Strings.MediaMind_TeachNotThemMany.GetLocalizedResource();
+			}
+		}
+
 		// The one message area (InfoBar): result of the last action, success or failure.
 		private bool statusOpen;
 		public bool StatusOpen
@@ -310,6 +325,13 @@ namespace Files.App.ViewModels.People
 				if (e.PropertyName == nameof(TeachViewerViewModel.IsOpen))
 					OnPropertyChanged(nameof(FacesAreaVisibility));
 			};
+			Review.FileFaces.Corrected += c =>
+			{
+				Review.AfterCorrection();
+				OnFaceCorrected(c);
+			};
+			Viewer.FileFaces.Corrected += OnFaceCorrected;
+			GroupFileFaces.Corrected += OnFaceCorrected;
 			_ = LoadAsync(firstLoad: true);
 		}
 
@@ -767,6 +789,8 @@ namespace Files.App.ViewModels.People
 			anySelectedIsExample = selected.Any(s => s.IsExample);
 			OnPropertyChanged(nameof(RemoveExamplesVisibility));
 			OnPropertyChanged(nameof(IgnoreVisibility));
+			OnPropertyChanged(nameof(NotThemVisibility));
+			OnPropertyChanged(nameof(NotThemText));
 		}
 
 		public Task<bool> NameSelectedAsync(string name)
@@ -797,6 +821,35 @@ namespace Files.App.ViewModels.People
 				tile.Update(change(tile.Face));
 			BuildFilters(lastPeople);
 			ApplyFilter(keepOrder: true);
+		}
+
+		public Task NotThemSelectedAsync()
+		{
+			var ids = selected.Select(f => f.Face.FaceId).ToList();
+			var said = NotThemText;
+			return RunAsync(said, async api =>
+			{
+				await api.Teach.NotThemAsync(LibraryId, ids);
+				// The same wrong face in other frames of a video was cleared too.
+				refreshWanted = true;
+				ShowStatus(InfoBarSeverity.Success,
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachClearedTitle.GetLocalizedResource(), ids.Count),
+					Strings.MediaMind_TeachClearedMessage.GetLocalizedResource());
+			}, optimistic: () => ShowFaces(ids.ToHashSet(), f => f with { PersonId = null, PersonName = null, IsExample = false }));
+		}
+
+		// Renamed or un-named in a "People in this ..." strip: the tiles follow at once, the
+		// counts and lists on the next refresh.
+		private void OnFaceCorrected(FaceCorrection correction)
+		{
+			var name = correction.Name;
+			ShowFaces(correction.FaceIds.ToHashSet(), f => f with
+			{
+				PersonId = lastPeople.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase))?.PersonId,
+				PersonName = name,
+				IsExample = name is not null,
+			});
+			_ = RefreshAsync();
 		}
 
 		public Task RemoveSelectedExamplesAsync()

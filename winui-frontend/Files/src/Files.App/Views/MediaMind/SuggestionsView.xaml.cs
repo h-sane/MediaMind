@@ -27,6 +27,7 @@ namespace Files.App.Views.MediaMind
 			SuggestionsViewModel.UseDispatcher(DispatcherQueue);
 			InitializeComponent();
 			ViewerFaces.Model = fileFaces;
+			fileFaces.Corrected += FileFace_Corrected;
 			ViewModel.PropertyChanged += ViewModel_PropertyChanged;
 			Loaded += (_, _) =>
 			{

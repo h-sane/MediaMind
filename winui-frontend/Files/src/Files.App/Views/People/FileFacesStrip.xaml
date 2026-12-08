@@ -3,6 +3,7 @@
 	x:Class="Files.App.Views.People.FileFacesStrip"
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:helpers="using:Files.App.Helpers"
 	xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
 	xmlns:vm="using:Files.App.ViewModels.People">
 
@@ -59,5 +60,35 @@
 				</DataTemplate>
 			</ItemsControl.ItemTemplate>
 		</ItemsControl>
+		<TextBlock
+			Opacity="0.7"
+			Style="{StaticResource CaptionTextBlockStyle}"
+			Text="{helpers:ResourceString Name=MediaMind_FileFacesHint}"
+			TextWrapping="Wrap" />
+		<!--  The picked face: say who it is, or that it isn't who it's called  -->
+		<StackPanel Spacing="6" Visibility="{x:Bind Model.CorrectVisibility, Mode=OneWay}">
+			<AutoSuggestBox
+				x:Name="NameBox"
+				AutomationProperties.Name="{x:Bind Model.NamePrompt, Mode=OneWay}"
+				IsEnabled="{x:Bind Model.IsIdle, Mode=OneWay}"
+				PlaceholderText="{x:Bind Model.NamePrompt, Mode=OneWay}"
+				QueryIcon="Accept"
+				QuerySubmitted="NameBox_QuerySubmitted"
+				TextChanged="NameBox_TextChanged"
+				Visibility="{x:Bind CanName}" />
+			<Button
+				HorizontalAlignment="Stretch"
+				HorizontalContentAlignment="Left"
+				Click="NotThem_Click"
+				Content="{x:Bind Model.NotThemText, Mode=OneWay}"
+				IsEnabled="{x:Bind Model.IsIdle, Mode=OneWay}"
+				Visibility="{x:Bind Model.NotThemVisibility, Mode=OneWay}" />
+		</StackPanel>
+		<TextBlock
+			AutomationProperties.LiveSetting="Polite"
+			Style="{StaticResource CaptionTextBlockStyle}"
+			Text="{x:Bind Model.Status, Mode=OneWay}"
+			TextWrapping="Wrap"
+			Visibility="{x:Bind Model.StatusVisibility, Mode=OneWay}" />
 	</StackPanel>
 </UserControl>

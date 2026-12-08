@@ -6,6 +6,7 @@ import sqlite3
 from collections import defaultdict
 from pathlib import Path
 
+from mediamind.core.faces.classify import SUGGEST_SIM
 from mediamind.core.faces.engine import DEFAULT_VIDEO_FRAMES
 from mediamind.core.faces.teach import name_key
 from mediamind.store.db import open_library_db
@@ -50,8 +51,8 @@ def faces_of_path(libraries, path: str) -> dict | None:
 
 def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
     """The faces of the file `face_id` is in, one entry per person: that face first, then the
-    unnamed, then the named. Faces with one name are one entry; unnamed ones join the entry
-    they look like. Two faces of one frame are never the same entry. None for an unknown face."""
+    unnamed, then the named. A face joins the entry it looks like (looser for one name, so a
+    wrongly named face still stands apart and can be corrected). Two faces of one frame are never the same entry. None for an unknown face."""
     asked = conn.execute(
         "SELECT f.file_id, f.provider_id, fi.kind FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?",
         (face_id,)).fetchone()
@@ -71,18 +72,19 @@ def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
     for r in sorted(rows, key=lambda r: (r["id"] != face_id, not r["name"], -r["w"])):
         name = name_key(r["name"]) if r["name"] else None
         look = _unit(r["embedding"])
-        best, best_score = None, SAME_FACE_SIM
+        best, best_score = None, SUGGEST_SIM if name else SAME_FACE_SIM
         for g in groups:
             if r["frame_no"] in g["frames"] or (name and name != g["key"]):
                 continue
-            score = 2.0 if name else float(look @ g["look"])
+            score = max(float(look @ other) for other in g["looks"])
             if score >= best_score:
                 best, best_score = g, score
         background = is_background(r["w"], widths[r["frame_no"]])
         if best is None:
-            groups.append({"key": name, "look": look, "frames": {r["frame_no"]}, "face_ids": [r["id"]],
+            groups.append({"key": name, "looks": [look], "frames": {r["frame_no"]}, "face_ids": [r["id"]],
                            "face": r, "background": background})
         else:
+            best["looks"].append(look)
             best["frames"].add(r["frame_no"])
             best["face_ids"].append(r["id"])
             best["background"] = best["background"] and background

@@ -8,12 +8,121 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Files.App.ViewModels.People
 {
-	// "People in this video": every distinct face of the file on screen, one per person.
+	// A face renamed (Name) or told it is not who it was called (Name null).
+	public sealed record FaceCorrection(string LibraryId, IReadOnlyList<long> FaceIds, string? Name);
+
+	// "People in this video": every distinct face of the file on screen, one per person. The one
+	// picked can be named, renamed or told it is not that person, wherever the strip is shown.
 	public sealed partial class FileFacesViewModel : ObservableObject
 	{
 		private int load;
 		private string shownFor = string.Empty;
 		private string shown = string.Empty;
+		private Func<Task>? reload;
+
+		public event Action<FaceCorrection>? Corrected;
+
+		private FileFaceViewModel? selected;
+		public FileFaceViewModel? Selected
+		{
+			get => selected;
+			private set
+			{
+				if (!SetProperty(ref selected, value))
+					return;
+				OnPropertyChanged(nameof(CorrectVisibility));
+				OnPropertyChanged(nameof(NotThemVisibility));
+				OnPropertyChanged(nameof(NotThemText));
+				OnPropertyChanged(nameof(NamePrompt));
+			}
+		}
+
+		public Visibility CorrectVisibility => Selected is null ? Visibility.Collapsed : Visibility.Visible;
+
+		public Visibility NotThemVisibility => Selected?.Face.Name is null ? Visibility.Collapsed : Visibility.Visible;
+
+		public string NotThemText => Selected?.Face.Name is { } name
+			? Utils.MediaMind.Counts.Format(Strings.MediaMind_FaceNotThem.GetLocalizedResource(), name)
+			: string.Empty;
+
+		public string NamePrompt => (Selected?.Face.Name is null ? Strings.MediaMindSugg_NameThisFace : Strings.MediaMind_FaceWhoReally).GetLocalizedResource();
+
+		// Names to offer while typing: everyone named in any folder.
+		public IReadOnlyList<string> Names { get; private set; } = [];
+
+		private string status = string.Empty;
+		public string Status
+		{
+			get => status;
+			private set
+			{
+				if (SetProperty(ref status, value))
+					OnPropertyChanged(nameof(StatusVisibility));
+			}
+		}
+
+		public Visibility StatusVisibility => Status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		private bool isIdle = true;
+		public bool IsIdle
+		{
+			get => isIdle;
+			private set => SetProperty(ref isIdle, value);
+		}
+
+		// name null: "not them". The faces are the picked entry's.
+		public async Task CorrectAsync(string? name)
+		{
+			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+			if (Selected is not { } face || !IsIdle || engine.Api is null)
+				return;
+			name = name is null ? null : string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+			if (name?.Length == 0)
+				return;
+			var was = face.Face.Name;
+			var mine = shownFor;
+			IsIdle = false;
+			Status = string.Empty;
+			try
+			{
+				IReadOnlyList<long> ids = face.Face.FaceIds;
+				if (name is null)
+					ids = (await engine.Api.Teach.NotThemAsync(face.LibraryId, ids)).FaceIds ?? ids;
+				else
+					await engine.Api.Teach.AddExamplesAsync(face.LibraryId, ids, null, name);
+				if (mine == shownFor && reload is not null)
+				{
+					shown = string.Empty;
+					await reload();
+					Status = Utils.MediaMind.Counts.Format((name is null ? Strings.MediaMind_FaceCleared : Strings.MediaMind_FaceNowNamed).GetLocalizedResource(), name ?? was);
+				}
+				Corrected?.Invoke(new(face.LibraryId, ids, name));
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: could not correct a face");
+				Status = Utils.MediaMind.Counts.Format(Strings.MediaMind_FaceCorrectFailed.GetLocalizedResource(), ex.Message);
+			}
+			finally
+			{
+				IsIdle = true;
+			}
+		}
+
+		private async Task LoadNamesAsync(string libraryId)
+		{
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (engine.Api is not null)
+					Names = (await engine.Api.Teach.NamesAsync(libraryId)).Select(n => n.Name).ToList();
+			}
+			// Best-effort: a name can still be typed in full.
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: could not list names");
+			}
+		}
 
 		public ObservableCollection<FileFaceViewModel> Faces { get; } = [];
 
@@ -41,10 +150,12 @@ namespace Files.App.ViewModels.People
 		public Task LoadByPathAsync(string path)
 			=> LoadAsync(path, string.Empty, false, api => api.Teach.InFileByPathAsync(path));
 
+
 		private async Task LoadAsync(string key, string libraryId, bool markAsked, Func<MediaMindApiClient, Task<FileFaceList>>? fetch)
 		{
 			if (key != shownFor)
 				Clear();
+			reload = fetch is null ? null : () => LoadAsync(key, libraryId, markAsked, fetch);
 			var mine = ++load;
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 			if (fetch is null || engine.Api is null)
@@ -71,6 +182,7 @@ namespace Files.App.ViewModels.People
 				return;
 			shownFor = key;
 			shown = now;
+			Selected = null;
 			Faces.Clear();
 			foreach (var f in file.Faces)
 				Faces.Add(new FileFaceViewModel(file.LibraryId ?? libraryId, f, markAsked));
@@ -83,6 +195,8 @@ namespace Files.App.ViewModels.People
 			load++;
 			shownFor = string.Empty;
 			shown = string.Empty;
+			Selected = null;
+			Status = string.Empty;
 			Faces.Clear();
 			Header = string.Empty;
 		}
@@ -91,6 +205,13 @@ namespace Files.App.ViewModels.People
 		{
 			foreach (var f in Faces)
 				f.IsSelected = f == face;
+			Selected = face;
+			// Unpicking keeps the message: screens do it right after a save.
+			if (face is not null)
+			{
+				Status = string.Empty;
+				_ = LoadNamesAsync(face.LibraryId);
+			}
 		}
 	}
 

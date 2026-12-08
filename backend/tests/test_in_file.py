@@ -36,7 +36,7 @@ def test_one_entry_per_person_asked_first_with_its_moment(tmp_path: Path):
     conn, fid = _video(tmp_path)
     ana = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
     _face(conn, fid, 0, look=0, person_id=ana)
-    _face(conn, fid, 3, look=1, person_id=ana)  # same name, different pose: one entry
+    _face(conn, fid, 3, look=0, person_id=ana)  # same name, looks alike: one entry
     asked = _face(conn, fid, 9, look=2)
     again = _face(conn, fid, 6, look=2)         # the asked face in another frame
     _face(conn, fid, 9, look=3)
@@ -113,3 +113,37 @@ def test_in_file_route_gives_the_fields_the_app_reads(tmp_path: Path, monkeypatc
         by_path = client.get("/v1/faces/in-file", params={"path": str(folder / "a.mp4")}).json()
         assert (by_path["library_id"], by_path["faces"][0]["face_id"]) == (library, face)
         assert client.get("/v1/faces/in-file", params={"path": str(folder / "b.mp4")}).json()["faces"] == []
+
+
+def test_a_wrongly_named_face_stands_apart_from_the_real_one(tmp_path: Path):
+    conn, fid = _video(tmp_path)
+    ana = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
+    _face(conn, fid, 0, look=0, person_id=ana)
+    wrong = _face(conn, fid, 5, look=1, person_id=ana)
+
+    assert [wrong] in [f["face_ids"] for f in faces_in_file(conn, wrong)["faces"]]
+    assert len(faces_in_file(conn, wrong)["faces"]) == 2
+
+
+def test_a_correction_sticks(tmp_path: Path):
+    conn, fid = _video(tmp_path)
+    teach_face = _face(conn, upsert_file(conn, "b.jpg", "photo", 1, 0.0, "hash-b", True), 0, look=0)
+    ana = teach.add_examples(conn, [teach_face], name="Ana")
+    seen, again = _face(conn, fid, 0, look=0), _face(conn, fid, 4, look=0)
+    teach.apply_teaching(conn, "fake")  # both frames are filed under Ana by the sort
+    who = lambda: [conn.execute("SELECT person_id FROM faces WHERE id = ?", (f,)).fetchone()[0] for f in (seen, again)]
+    assert who() == [ana, ana]
+
+    assert teach.not_person(conn, [seen]) == [seen, again]
+    teach.apply_teaching(conn, "fake")
+    assert who() == [None, None]
+
+    bea = teach.add_examples(conn, [seen], name="Bea")
+    teach.remove_examples(conn, [seen])
+    teach.apply_teaching(conn, "fake")
+    assert ana not in who()
+
+    teach.add_examples(conn, [seen], person_id=ana)  # he changes his mind: the No is taken back
+    teach.remove_examples(conn, [seen])
+    teach.apply_teaching(conn, "fake")
+    assert who()[0] == ana and bea

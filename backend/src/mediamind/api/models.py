@@ -938,6 +938,7 @@ class TeachExamplesIn(BaseModel):
 
 class TeachExamplesRemoveIn(BaseModel):
     face_ids: list[int]
+    not_them: bool = False
 
 
 class TeachApplyPersonOut(BaseModel):

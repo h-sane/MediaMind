@@ -384,6 +384,15 @@ namespace Files.App.Data.Factories
 					IsVisible = currentInstanceViewModel.IsPageTypeRecycleBin && itemsSelected,
 				}.Build(),
 				new ContextMenuFlyoutItemViewModelBuilder(Commands.OpenItem).Build(),
+				new ContextMenuFlyoutItemViewModel()
+				{
+					Text = Strings.MediaMind_FileFacesMenu.GetLocalizedResource(),
+					Glyph = "\uE716",
+					Command = new AsyncRelayCommand(() => Utils.MediaMind.FileFacesDialog.ShowAsync(selectedItems[0].ItemPath!)),
+					ShowItem = itemsSelected && selectedItems.Count == 1 && !currentInstanceViewModel.IsPageTypeRecycleBin
+						&& selectedItems[0].PrimaryItemAttribute == StorageItemTypes.File
+						&& (FileExtensionHelpers.IsImageFile(selectedItems[0].FileExtension) || FileExtensionHelpers.IsVideoFile(selectedItems[0].FileExtension)),
+				},
 				new ContextMenuFlyoutItemViewModelBuilder(Commands.OpenItemWithApplicationPicker)
 				{
 					Tag = "OpenWith",

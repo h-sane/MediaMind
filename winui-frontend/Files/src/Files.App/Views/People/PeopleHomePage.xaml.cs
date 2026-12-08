@@ -163,6 +163,21 @@ namespace Files.App.Views.People
 				await ViewModel.RefreshAsync();
 		}
 
+		private async void DetailGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+		{
+			if (ViewModel.Detail is not { } detail)
+				return;
+			if (DetailFaces.Model != detail.FileFaces)
+			{
+				DetailFaces.Model = detail.FileFaces;
+				detail.FileFaces.Corrected += async _ => await ViewModel.RefreshAsync();
+			}
+			await detail.CheckAsync((sender as GridView)?.SelectedItem as PersonMediaThumbViewModel);
+		}
+
+		private void DetailFace_Clicked(object? sender, FileFaceViewModel face)
+			=> ViewModel.Detail?.FileFaces.Select(face);
+
 		private async void MediaThumb_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
 		{
 			if (TagOf(sender) is not PersonMediaThumbViewModel thumb)

@@ -1004,21 +1004,8 @@
 						<people:FileFacesStrip
 							x:Name="ViewerFaces"
 							Margin="0,8,0,0"
+							CanName="True"
 							FaceClicked="ViewerFace_Clicked" />
-						<AutoSuggestBox
-							x:Name="ViewerFaceName"
-							AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_NameThisFace}"
-							PlaceholderText="{helpers:ResourceString Name=MediaMindSugg_NameThisFace}"
-							QueryIcon="Accept"
-							QuerySubmitted="ViewerFaceName_QuerySubmitted"
-							TextChanged="NameBox_TextChanged"
-							Visibility="Collapsed" />
-						<TextBlock
-							x:Name="ViewerFaceStatus"
-							Style="{StaticResource CaptionTextBlockStyle}"
-							TextWrapping="Wrap"
-							Visibility="Collapsed" />
-
 						<Grid
 							Margin="0,8,0,0"
 							ColumnSpacing="8"

@@ -6,6 +6,7 @@
 	xmlns:converters="using:Files.App.Converters"
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 	xmlns:helpers="using:Files.App.Helpers"
+	xmlns:local="using:Files.App.Views.People"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:vm="using:Files.App.ViewModels.People"
 	DataContext="{x:Bind ViewModel, Mode=OneWay}"
@@ -546,6 +547,11 @@
 							Opacity="0.7"
 							Style="{StaticResource CaptionTextBlockStyle}"
 							Text="{x:Bind ViewModel.Detail.CountText, Mode=OneWay}" />
+						<TextBlock
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{helpers:ResourceString Name=MediaMind_PersonDetailCheck}"
+							TextWrapping="Wrap" />
 					</StackPanel>
 
 					<StackPanel
@@ -576,12 +582,29 @@
 					Text="{x:Bind ViewModel.Detail.ErrorText, Mode=OneWay}"
 					Visibility="{x:Bind ViewModel.Detail.ErrorVisibility, Mode=OneWay}" />
 
-				<GridView
-					Grid.Row="2"
-					IsItemClickEnabled="False"
-					ItemTemplate="{StaticResource PersonMediaThumbTemplate}"
-					ItemsSource="{x:Bind ViewModel.Detail.Items, Mode=OneWay}"
-					SelectionMode="None" />
+				<!--  Their photos, and beside them who is in the picked one, to put a wrong face right  -->
+				<Grid Grid.Row="2" ColumnSpacing="16">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="Auto" />
+					</Grid.ColumnDefinitions>
+					<GridView
+						IsItemClickEnabled="False"
+						ItemTemplate="{StaticResource PersonMediaThumbTemplate}"
+						ItemsSource="{x:Bind ViewModel.Detail.Items, Mode=OneWay}"
+						SelectionChanged="DetailGrid_SelectionChanged"
+						SelectionMode="Single" />
+					<ScrollViewer
+						Grid.Column="1"
+						Width="240"
+						VerticalScrollBarVisibility="Auto"
+						Visibility="{x:Bind ViewModel.Detail.CheckVisibility, Mode=OneWay, FallbackValue=Collapsed}">
+						<local:FileFacesStrip
+							x:Name="DetailFaces"
+							CanName="True"
+							FaceClicked="DetailFace_Clicked" />
+					</ScrollViewer>
+				</Grid>
 				<ProgressRing
 					Grid.Row="2"
 					Width="32"

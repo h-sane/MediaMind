@@ -25,6 +25,7 @@ from mediamind.api.models import (
     RecurringUnnamedOut,
 )
 from mediamind.config import face_thumb_cache_dir
+from mediamind.core.faces import teach
 from mediamind.core.faces.engine import load_frame
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.organize_plan import safe_dest_folder_rel
@@ -41,7 +42,6 @@ from mediamind.store.persons import (
     merge_suggestions,
     person_media,
     person_placement_media,
-    reassign_face,
     rename_person,
     set_primary_folder,
     latest_faces_scan,
@@ -377,7 +377,9 @@ def reassign_face_endpoint(library_id: str, face_id: int, body: FaceReassignIn, 
     _, library_root = _get_library_and_root(request, library_id)
     conn = _open_library_db(library_root)
     try:
-        ok = reassign_face(conn, face_id, body.person_id)
+        ok = get_face(conn, face_id) is not None
+        if ok:
+            teach.add_examples(conn, [face_id], person_id=body.person_id)
     finally:
         conn.close()
     if not ok:

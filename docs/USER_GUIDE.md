@@ -183,8 +183,27 @@ one with the ring is who the question is about. Click any face:
 So a video with many people can be named from one card. A video is looked at
 in up to ten moments spread across it, so someone who appears only between
 them is not listed. The same row shows when you open a single face full size,
-in Group pictures, and when you open one picture in Suggestions, where a box
-under the row names the face you clicked.
+in Group pictures, and when you open one picture in Suggestions.
+
+### Putting a wrong name right
+
+MediaMind names faces by itself when they match closely, and sometimes it is
+wrong. Any name can be changed, whoever gave it:
+
+- **In a row of people** (as above), click the wrong face. **Not (name)** takes
+  the name off. To give the right one, use the names on that screen; in Group
+  pictures and Suggestions, type it in the box under the row.
+- **In a person's face grid**, select the wrong faces, then **Name as** for the
+  right person, or **Not (name)** if you don't know who they are.
+- **On the People page**, open the person and click a photo that isn't them.
+  Everyone in it shows beside the photos: **Not (name)**, or type who it is.
+- **In any folder**, right-click a picture or video and choose **People in this
+  file**. This also works after files have been moved into a person's folder.
+
+MediaMind remembers the correction: later sorts and scans do not give that face
+the wrong name again. Naming it that person yourself undoes this. In a video,
+the same wrong face in other moments is corrected with it; names you gave
+yourself are left alone. Correcting a name does not move any file.
 
 On the same card, **(name)'s examples** shows up to six faces you named as that
 person, to compare against. For someone named in another folder (a guest
@@ -349,7 +368,8 @@ you can remove the originals if you no longer want them.
   them back.
 - **Possible duplicates** flags two entries that may be one person. Answer
   **Same person** or **Different people**.
-- Open a person to see all their photos and videos.
+- Open a person to see all their photos and videos. Click one that isn't them
+  to put it right (see *Putting a wrong name right*).
 - People with the same name in different folders are one tile, with their
   faces and counts from every folder.
 
@@ -643,6 +663,12 @@ page does the same with pictures in front of you):
    delete it yourself to free the space. The app stops listing moved copies.
 4. A file, or the copy being kept, that changed after the scan is skipped and
    listed in the manifest. Scan again to include it.
+
+**Correcting a name from the terminal:**
+`mediamind faces in-file "D:\Photos" "Tripeach.mp4"` lists the faces in a
+file with their numbers. `mediamind faces rename "D:\Photos" "Alex" 41` says
+face 41 is Alex; `mediamind faces not-them "D:\Photos" 41` only takes the
+wrong name off.
 
 **Deleting a whole set from the terminal**, like **Delete all** in the app:
 `mediamind dupes groups "D:\Photos"` lists the sets of the last scan with

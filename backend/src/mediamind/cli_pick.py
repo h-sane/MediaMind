@@ -1,4 +1,4 @@
-"""`mediamind faces names` and `mediamind faces closest`: Who's who's "It's someone else" choices
+"""`mediamind faces names|closest|in-file|rename|not-them`: Who's who's face choices
 on the command line (api/routes/teach_pick.py; the same code the app runs)."""
 
 from __future__ import annotations
@@ -70,6 +70,33 @@ def cmd_in_file(args) -> int:
     return 0
 
 
+def cmd_correct(args) -> int:
+    """`rename` and `not-them`: the same corrections the app's screens make."""
+    from mediamind.cli import _emit
+    from mediamind.core.faces import teach
+    from mediamind.store.db import open_library_db
+
+    lib = _lib(LibraryRegistry(), args.folder)
+    if lib is None:
+        return 2
+    conn = open_library_db(lib.root)
+    try:
+        if args.name is None:
+            changed = teach.not_person(conn, args.face_ids)
+            result = {"folder": lib.name, "faces cleared": len(changed)}
+        else:
+            teach.add_examples(conn, args.face_ids, name=args.name)
+            result = {"folder": lib.name, "now": args.name, "faces named": len(args.face_ids)}
+    except ValueError as e:
+        logger.error("%s", e)
+        return 2
+    finally:
+        conn.close()
+    logger.info("face correction in %s: %s", lib.name, result)
+    _emit(result, args.json)
+    return 0
+
+
 def add_parsers(faces) -> list:
     n = faces.add_parser("names", help="everyone named in any folder, by the folder they belong to")
     n.add_argument("folder")
@@ -83,4 +110,13 @@ def add_parsers(faces) -> list:
     i.add_argument("folder")
     i.add_argument("face_id", help="a face id, or a file's path inside the folder")
     i.set_defaults(func=cmd_in_file)
-    return [n, c, i]
+    r = faces.add_parser("rename", help="say who a face really is, also when it already has a name")
+    r.add_argument("folder")
+    r.add_argument("name")
+    r.add_argument("face_ids", type=int, nargs="+")
+    r.set_defaults(func=cmd_correct)
+    x = faces.add_parser("not-them", help="take a wrong name off a face and keep it off")
+    x.add_argument("folder")
+    x.add_argument("face_ids", type=int, nargs="+")
+    x.set_defaults(func=cmd_correct, name=None)
+    return [n, c, i, r, x]

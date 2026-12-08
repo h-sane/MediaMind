@@ -5,7 +5,8 @@
   GET  /v1/libraries/{id}/teach/examples-elsewhere?name=   a person's example faces in other libraries
   PUT  /v1/libraries/{id}/teach/people/{person_id}/membership   {membership: member | guest | null}
   POST /v1/libraries/{id}/teach/examples    {face_ids, person_id | name}
-  POST /v1/libraries/{id}/teach/examples/remove   {face_ids}
+  POST /v1/libraries/{id}/teach/examples/remove   {face_ids, not_them}   (not_them: "that is not
+                                            them", remembered so no sort names them so again)
   POST /v1/libraries/{id}/teach/apply       re-sort against every library's examples
   POST /v1/libraries/{id}/teach/apply-job   the same, as a job with progress
   POST /v1/libraries/{id}/files/forget-missing   drop index rows of files gone from disk
@@ -281,10 +282,14 @@ def add_examples(library_id: str, body: TeachExamplesIn, request: Request):
 def remove_examples(library_id: str, body: TeachExamplesRemoveIn, request: Request):
     conn = open_library_db(_library_root(request, library_id))
     try:
-        teach.remove_examples(conn, body.face_ids)
+        if body.not_them:
+            changed = teach.not_person(conn, body.face_ids)
+        else:
+            teach.remove_examples(conn, body.face_ids)
+            changed = body.face_ids
     finally:
         conn.close()
-    return {"removed": len(body.face_ids)}
+    return {"removed": len(changed), "face_ids": changed}
 
 
 @router.post("/libraries/{library_id}/teach/apply", response_model=TeachApplyOut)
