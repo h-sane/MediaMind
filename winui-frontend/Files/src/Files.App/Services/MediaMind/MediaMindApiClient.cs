@@ -119,32 +119,33 @@ namespace Files.App.Services.MediaMind
 		internal async Task<byte[]> PostForBytesAsync<TBody>(string path, TBody body, JsonTypeInfo<TBody> bodyType, CancellationToken ct)
 		{
 			using var request = BuildRequest(HttpMethod.Post, path, JsonSerializer.Serialize(body, bodyType));
-			using var response = await _http.SendAsync(request, ct);
-			await EnsureSuccessAsync(response, ct);
-			return await response.Content.ReadAsByteArrayAsync(ct);
+			using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+			return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
 		}
 
 		internal Uri BuildUri(string path)
 			=> new(_http.BaseAddress!, path);
 
+		// Nothing here comes back to the calling thread, so replies are parsed off the UI thread.
 		private async Task<TResponse> SendAsync<TResponse>(HttpMethod method, string path, string? jsonBody, JsonTypeInfo<TResponse> responseType, CancellationToken ct)
 		{
 			using var request = BuildRequest(method, path, jsonBody);
-			using var response = await _http.SendAsync(request, ct);
-			await EnsureSuccessAsync(response, ct);
+			using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
 
 			if (response.StatusCode is HttpStatusCode.NoContent)
 				return default!;
 
-			var stream = await response.Content.ReadAsStreamAsync(ct);
-			return (await JsonSerializer.DeserializeAsync(stream, responseType, ct))!;
+			var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+			return (await JsonSerializer.DeserializeAsync(stream, responseType, ct).ConfigureAwait(false))!;
 		}
 
 		private async Task SendAsync(HttpMethod method, string path, string? jsonBody, CancellationToken ct)
 		{
 			using var request = BuildRequest(method, path, jsonBody);
-			using var response = await _http.SendAsync(request, ct);
-			await EnsureSuccessAsync(response, ct);
+			using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
 		}
 
 		private static HttpRequestMessage BuildRequest(HttpMethod method, string path, string? jsonBody)
@@ -163,7 +164,7 @@ namespace Files.App.Services.MediaMind
 			var detail = response.ReasonPhrase ?? response.StatusCode.ToString();
 			try
 			{
-				var body = await response.Content.ReadAsStringAsync(ct);
+				var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
 				using var doc = JsonDocument.Parse(body);
 				if (doc.RootElement.TryGetProperty("detail", out var d) && d.ValueKind is JsonValueKind.String)
 					detail = d.GetString() ?? detail;
