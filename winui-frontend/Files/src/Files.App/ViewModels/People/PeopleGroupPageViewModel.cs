@@ -3,6 +3,7 @@
 
 using Files.App.Data.Contracts;
 using Files.App.Data.Items.MediaMind;
+using Files.App.Utils.MediaMind;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System.Collections.Specialized;
@@ -78,16 +79,15 @@ namespace Files.App.ViewModels.People
 
 		private void RebuildSubgroups()
 		{
-			Subgroups.Clear();
-			foreach (var subgroup in Group.Subgroups)
-				Subgroups.Add(new GroupTileViewModel(subgroup));
+			Subgroups.SyncTo(Group.Subgroups.Select(g => new GroupTileViewModel(g)).ToList(), g => g.Item.Group.Path,
+				(old, fresh) => old.Text == fresh.Text && old.TotalPersons == fresh.TotalPersons);
 		}
 
 		private void RebuildPersons()
 		{
-			Persons.Clear();
-			foreach (var person in OrderForDisplay(CollectPersons(Group, showEverythingBelow)))
-				Persons.Add(new PersonTileViewModel(person));
+			Persons.SyncTo(OrderForDisplay(CollectPersons(Group, showEverythingBelow)).Select(p => new PersonTileViewModel(p)).ToList(),
+				p => (p.Item.LibraryId, p.Item.Person.Id),
+				(old, fresh) => old.Text == fresh.Text && old.MediaCount == fresh.MediaCount && old.IsUnnamed == fresh.IsUnnamed);
 		}
 
 		public void Dispose()

@@ -1,12 +1,14 @@
-"""Every distinct face in one file, for Who's who's "People in this video"."""
+"""Every distinct face in one file, for "People in this video" (Who's who, Suggestions)."""
 
 from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
+from pathlib import Path
 
 from mediamind.core.faces.engine import DEFAULT_VIDEO_FRAMES
 from mediamind.core.faces.teach import name_key
+from mediamind.store.db import open_library_db
 from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
 
 # A face narrower than this share of its frame's largest face, or not among the
@@ -25,6 +27,25 @@ def video_position(frame_no: int) -> float:
     that reports no length is sampled from its first 6000 frames only. Store the timestamp at
     scan time if either shows up."""
     return min(1.0, frame_no / (DEFAULT_VIDEO_FRAMES - 1))
+
+
+def faces_of_path(libraries, path: str) -> dict | None:
+    """The same list for a file known only by its path, with the `library_id` its faces belong
+    to. The innermost registered folder that has faces for it answers; None when none does."""
+    target = Path(path)
+    for lib in sorted(libraries, key=lambda lib: len(lib.path), reverse=True):
+        if not target.is_relative_to(lib.path):
+            continue
+        conn = open_library_db(Path(lib.path))
+        try:
+            row = conn.execute(
+                "SELECT f.id FROM faces f JOIN files fi ON fi.id = f.file_id WHERE fi.path = ? ORDER BY f.id DESC LIMIT 1",
+                (target.relative_to(lib.path).as_posix(),)).fetchone()
+            if row is not None:
+                return {"library_id": lib.id, **faces_in_file(conn, row["id"])}
+        finally:
+            conn.close()
+    return None
 
 
 def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:

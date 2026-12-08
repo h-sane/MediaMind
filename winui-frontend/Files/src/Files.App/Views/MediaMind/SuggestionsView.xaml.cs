@@ -26,6 +26,7 @@ namespace Files.App.Views.MediaMind
 			ViewModel = Ioc.Default.GetRequiredService<SuggestionsViewModel>();
 			SuggestionsViewModel.UseDispatcher(DispatcherQueue);
 			InitializeComponent();
+			ViewerFaces.Model = fileFaces;
 			ViewModel.PropertyChanged += ViewModel_PropertyChanged;
 			Loaded += (_, _) =>
 			{

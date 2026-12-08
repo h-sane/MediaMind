@@ -644,7 +644,8 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record FileFaceList(
 		[property: JsonPropertyName("kind")] string Kind,
-		[property: JsonPropertyName("faces")] List<FileFace> Faces);
+		[property: JsonPropertyName("faces")] List<FileFace> Faces,
+		[property: JsonPropertyName("library_id")] string? LibraryId = null);
 
 	public sealed record TeachExamplesResult(
 		[property: JsonPropertyName("person_id")] long PersonId,

@@ -3,6 +3,7 @@
 
 using Files.App.Data.Contracts;
 using Files.App.Services.MediaMind;
+using Files.App.Utils.MediaMind;
 using Microsoft.UI.Xaml;
 using System.Collections.Specialized;
 using Windows.Storage;
@@ -319,20 +320,20 @@ namespace Files.App.ViewModels.People
 			BuildHidden();
 			BuildBreadcrumb();
 
-			MainPeople.Clear();
-			DuplicatePeople.Clear();
-			FolderCards.Clear();
+			var main = new List<PeopleTileViewModel>();
+			var duplicates = new List<PeopleTileViewModel>();
+			var cards = new List<FolderCardViewModel>();
 
 			if (IsFoldersMode)
 			{
 				var current = navStack.Count > 0 ? nodesById[navStack[^1]] : null;
 				var subgroups = current?.Subgroups ?? overview.Tree;
 				foreach (var node in subgroups)
-					FolderCards.Add(new FolderCardViewModel(node, entriesById));
+					cards.Add(new FolderCardViewModel(node, entriesById));
 
 				foreach (var id in current?.PersonIds ?? [])
 					if (entriesById.TryGetValue(id, out var entry) && Matches(entry))
-						MainPeople.Add(Track(new PeopleTileViewModel(entry)));
+						main.Add(Track(new PeopleTileViewModel(entry)));
 			}
 			else
 			{
@@ -341,11 +342,15 @@ namespace Files.App.ViewModels.People
 				foreach (var entry in Ordered(overview.Entries.Where(Matches)))
 				{
 					if (entry.Duplicates.Count > 0)
-						DuplicatePeople.Add(Track(new PeopleTileViewModel(entry, DuplicateLabelFor(entry))));
+						duplicates.Add(Track(new PeopleTileViewModel(entry, DuplicateLabelFor(entry))));
 					else
-						MainPeople.Add(Track(new PeopleTileViewModel(entry)));
+						main.Add(Track(new PeopleTileViewModel(entry)));
 				}
 			}
+
+			Show(MainPeople, main);
+			Show(DuplicatePeople, duplicates);
+			Show(FolderCards, cards);
 
 			RaiseVisibility();
 		}
@@ -379,12 +384,9 @@ namespace Files.App.ViewModels.People
 
 		private void BuildCollections()
 		{
-			Collections.Clear();
-			foreach (var collection in overview!.Collections)
-			{
-				var count = nodesById.TryGetValue(collection.Id, out var node) ? node.TotalPersons : 0;
-				Collections.Add(new CollectionChipViewModel(collection, count));
-			}
+			Collections.SyncTo(overview!.Collections
+				.Select(c => new CollectionChipViewModel(c, nodesById.TryGetValue(c.Id, out var node) ? node.TotalPersons : 0))
+				.ToList(), c => c.Id, (old, fresh) => old.Text == fresh.Text);
 		}
 
 		private PeopleTileViewModel Track(PeopleTileViewModel tile)
@@ -408,9 +410,7 @@ namespace Files.App.ViewModels.People
 
 		private void BuildHidden()
 		{
-			HiddenPeople.Clear();
-			foreach (var entry in overview!.Hidden ?? [])
-				HiddenPeople.Add(new PeopleTileViewModel(entry));
+			Show(HiddenPeople, (overview!.Hidden ?? []).Select(e => new PeopleTileViewModel(e)).ToList());
 
 			OnPropertyChanged(nameof(HiddenVisibility));
 			OnPropertyChanged(nameof(HiddenLabel));
@@ -418,26 +418,34 @@ namespace Files.App.ViewModels.People
 
 		private void BuildPinned()
 		{
-			PinnedPeople.Clear();
-			PinnedFolders.Clear();
+			var people = new List<PeopleTileViewModel>();
+			var folders = new List<FolderCardViewModel>();
 			foreach (var pin in overview!.Pins)
 			{
 				if (pin.Kind == "person" && pin.Available && pin.RefId is not null && entriesById.TryGetValue(pin.RefId, out var entry))
-					PinnedPeople.Add(Track(new PeopleTileViewModel(entry) { IsPinned = true }));
+					people.Add(Track(new PeopleTileViewModel(entry) { IsPinned = true }));
 				else if (pin.Available && pin.RefId is not null && nodesById.TryGetValue(pin.RefId, out var node))
-					PinnedFolders.Add(new FolderCardViewModel(node, entriesById) { IsPinned = true });
+					folders.Add(new FolderCardViewModel(node, entriesById) { IsPinned = true });
 				else
-					PinnedFolders.Add(new FolderCardViewModel(pin));
+					folders.Add(new FolderCardViewModel(pin));
 			}
+			Show(PinnedPeople, people);
+			Show(PinnedFolders, folders);
 		}
+
+		private static void Show(ObservableCollection<PeopleTileViewModel> list, List<PeopleTileViewModel> fresh)
+			=> list.SyncTo(fresh, t => t.Entry.Id, (old, now) => old.SameAs(now));
+
+		private static void Show(ObservableCollection<FolderCardViewModel> list, List<FolderCardViewModel> fresh)
+			=> list.SyncTo(fresh, c => c.Key, (old, now) => old.SameAs(now));
 
 		private void BuildBreadcrumb()
 		{
-			Breadcrumb.Clear();
-			Breadcrumb.Add(new BreadcrumbItemViewModel(null, "People"));
+			var crumbs = new List<BreadcrumbItemViewModel> { new(null, "People") };
 			foreach (var id in navStack)
 				if (nodesById.TryGetValue(id, out var node))
-					Breadcrumb.Add(new BreadcrumbItemViewModel(node.Id, node.Name));
+					crumbs.Add(new BreadcrumbItemViewModel(node.Id, node.Name));
+			Breadcrumb.SyncTo(crumbs, c => c.NodeId ?? string.Empty, (old, fresh) => old.Text == fresh.Text);
 		}
 
 		private void RaiseVisibility()

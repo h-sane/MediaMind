@@ -12,7 +12,7 @@ namespace Files.App.ViewModels.People
 	public sealed partial class FileFacesViewModel : ObservableObject
 	{
 		private int load;
-		private long shownFor;
+		private string shownFor = string.Empty;
 		private string shown = string.Empty;
 
 		public ObservableCollection<FileFaceViewModel> Faces { get; } = [];
@@ -32,18 +32,27 @@ namespace Files.App.ViewModels.People
 
 		// markAsked: ring the face the screen is about. A reload that changes nothing keeps
 		// the tiles (and the one picked) as they are.
-		public async Task LoadAsync(string libraryId, long? faceId, bool markAsked = true)
+		public Task LoadAsync(string libraryId, long? faceId, bool markAsked = true)
+			=> faceId is long id
+				? LoadAsync($"{libraryId}:{id}", libraryId, markAsked, api => api.Teach.InFileAsync(libraryId, id))
+				: LoadAsync(string.Empty, libraryId, markAsked, null);
+
+		// For a screen that knows only the file.
+		public Task LoadByPathAsync(string path)
+			=> LoadAsync(path, string.Empty, false, api => api.Teach.InFileByPathAsync(path));
+
+		private async Task LoadAsync(string key, string libraryId, bool markAsked, Func<MediaMindApiClient, Task<FileFaceList>>? fetch)
 		{
-			var mine = ++load;
-			if (faceId != shownFor)
+			if (key != shownFor)
 				Clear();
+			var mine = ++load;
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-			if (faceId is not long id || engine.Api is null)
+			if (fetch is null || engine.Api is null)
 				return;
 			FileFaceList file;
 			try
 			{
-				file = await engine.Api.Teach.InFileAsync(libraryId, id);
+				file = await fetch(engine.Api);
 			}
 			catch (Exception ex)
 			{
@@ -58,20 +67,21 @@ namespace Files.App.ViewModels.People
 			if (mine != load)
 				return;
 			var now = string.Join(';', file.Faces.Select(f => $"{f.FaceId}:{f.Name}:{f.FaceIds.Count}"));
-			if (id == shownFor && now == shown)
+			if (key == shownFor && now == shown)
 				return;
-			shownFor = id;
+			shownFor = key;
 			shown = now;
 			Faces.Clear();
 			foreach (var f in file.Faces)
-				Faces.Add(new FileFaceViewModel(libraryId, f, markAsked));
+				Faces.Add(new FileFaceViewModel(file.LibraryId ?? libraryId, f, markAsked));
 			var title = file.Kind == "video" ? Strings.MediaMind_FileFacesVideo : Strings.MediaMind_FileFacesPicture;
-			Header = Utils.MediaMind.Counts.Format(title.GetLocalizedResource(), Faces.Count);
+			Header = Faces.Count == 0 ? string.Empty : Utils.MediaMind.Counts.Format(title.GetLocalizedResource(), Faces.Count);
 		}
 
-		private void Clear()
+		public void Clear()
 		{
-			shownFor = 0;
+			load++;
+			shownFor = string.Empty;
 			shown = string.Empty;
 			Faces.Clear();
 			Header = string.Empty;
@@ -87,6 +97,9 @@ namespace Files.App.ViewModels.People
 	public sealed partial class FileFaceViewModel : ObservableObject
 	{
 		public FileFace Face { get; }
+
+		// The folder this face is on record in.
+		public string LibraryId { get; }
 
 		public bool IsAsked { get; }
 
@@ -120,6 +133,7 @@ namespace Files.App.ViewModels.People
 		public FileFaceViewModel(string libraryId, FileFace face, bool markAsked)
 		{
 			Face = face;
+			LibraryId = libraryId;
 			IsAsked = markAsked && face.Asked;
 			_ = LoadAsync(libraryId);
 		}

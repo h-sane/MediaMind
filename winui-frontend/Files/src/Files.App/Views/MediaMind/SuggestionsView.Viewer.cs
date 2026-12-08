@@ -2,8 +2,10 @@
 // Licensed under the MIT License.
 
 using Files.App.Utils.MediaMind;
+using Files.App.ViewModels.People;
 using Files.App.ViewModels.UserControls.MediaMind;
 using Files.App.Views.People;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -24,6 +26,8 @@ namespace Files.App.Views.MediaMind
 		private bool fullScreen;
 		private bool maximizedForFullScreen;
 		private readonly List<MediaPlayer> players = [];
+		private readonly FileFacesViewModel fileFaces = new();
+		private FileFaceViewModel? pickedFace;
 
 		private bool IsViewerOpen => ViewerPanel.Visibility == Visibility.Visible;
 
@@ -113,6 +117,97 @@ namespace Files.App.Views.MediaMind
 			ShowMedia(ViewerMedia, ViewerMediaError, entry.Path, entry);
 			if (entry.IsPair)
 				ShowMedia(ViewerOtherMedia, ViewerOtherError, entry.OtherPath, entry);
+			ShowFileFaces(group.Kind, entry);
+		}
+
+		// ---- The people in the file ----
+
+		// Copies and duplicates ask about the files, not about who is in them.
+		private void ShowFileFaces(SuggestionKind kind, SuggestionEntry entry)
+		{
+			PickFace(null);
+			ViewerFaceStatus.Visibility = Visibility.Collapsed;
+			if (entry.IsPair || kind is SuggestionKind.Copy or SuggestionKind.Duplicate || entry.Path.Length == 0)
+				fileFaces.Clear();
+			else if (entry.FaceId > 0 && entry.FaceLibraryId.Length > 0)
+				_ = fileFaces.LoadAsync(entry.FaceLibraryId, entry.FaceId);
+			else
+				_ = fileFaces.LoadByPathAsync(entry.Path);
+		}
+
+		// While a face other than the asked one is picked, the answers wait: they are not about it.
+		private void PickFace(FileFaceViewModel? face)
+		{
+			pickedFace = face;
+			fileFaces.Select(face);
+			ViewerFaceName.Text = string.Empty;
+			ViewerFaceName.Visibility = Show(face is not null);
+			ViewerYesButton.IsEnabled = ViewerNoButton.IsEnabled = ViewerElseButton.IsEnabled = face is null;
+		}
+
+		// A video goes to where the face was seen; a picture outlines it.
+		private async void ViewerFace_Clicked(object? sender, FileFaceViewModel face)
+		{
+			if (CurrentEntry is not { } entry)
+				return;
+			var unpick = pickedFace == face || face.IsAsked && shownGroup?.Kind == SuggestionKind.Question;
+			var wasPicture = pickedFace is not null && !entry.IsVideo;
+			PickFace(unpick ? null : face);
+			if (face.Face.At is double at && ViewerMedia.Player is { } player)
+				FileFacesStrip.Seek(player, at);
+			if (entry.IsVideo)
+				return;
+			if (unpick)
+			{
+				if (wasPicture)
+					ShowMedia(ViewerMedia, ViewerMediaError, entry.Path, entry);
+				return;
+			}
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (engine.Api is null)
+					return;
+				var outlined = await (await engine.Api.Teach.FrameAsync(face.LibraryId, face.Face.FaceId)).ToBitmapAsync();
+				if (CurrentEntry == entry && pickedFace == face && outlined is not null)
+					ViewerMedia.ImageSource = outlined;
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: could not outline a face in a suggestion");
+			}
+		}
+
+		private async void ViewerFaceName_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+		{
+			var name = (args.ChosenSuggestion as string ?? sender.Text).Trim();
+			if (name.Length == 0 || pickedFace is not { } face || CurrentEntry is not { } entry)
+				return;
+			var kind = shownGroup?.Kind ?? SuggestionKind.Question;
+			PickFace(null);
+			string said;
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (engine.Api is null)
+					throw new InvalidOperationException(Strings.MediaMind_TeachEngineDown.GetLocalizedResource());
+				await engine.Api.Teach.AddExamplesAsync(face.LibraryId, face.Face.FaceIds, null, name);
+				said = Counts.Format(Strings.MediaMind_TeachNamedTitle.GetLocalizedResource(), face.Face.FaceIds.Count, name);
+				_ = ViewModel.RefreshAsync();
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: could not name a face in a suggestion");
+				said = Counts.Format(Strings.MediaMind_ReviewDecideFailed.GetLocalizedResource(), ex.Message);
+			}
+			if (CurrentEntry != entry)
+				return;
+			ViewerFaceStatus.Text = said;
+			ViewerFaceStatus.Visibility = Visibility.Visible;
+			if (entry.FaceId > 0 && entry.FaceLibraryId.Length > 0 && kind is not (SuggestionKind.Copy or SuggestionKind.Duplicate))
+				_ = fileFaces.LoadAsync(entry.FaceLibraryId, entry.FaceId);
+			else
+				_ = fileFaces.LoadByPathAsync(entry.Path);
 		}
 
 		// Size and date of the picture (and of the one already there), so two copies can be told apart.
@@ -376,10 +471,10 @@ namespace Files.App.Views.MediaMind
 				case VirtualKey.Delete when kind == SuggestionKind.Duplicate:
 					ViewerRemoveFlagged_Click(this, new RoutedEventArgs());
 					break;
-				case VirtualKey.Y when kind == SuggestionKind.Question:
+				case VirtualKey.Y when kind == SuggestionKind.Question && pickedFace is null:
 					ViewerYes_Click(this, new RoutedEventArgs());
 					break;
-				case VirtualKey.N when kind == SuggestionKind.Question:
+				case VirtualKey.N when kind == SuggestionKind.Question && pickedFace is null:
 					ViewerNo_Click(this, new RoutedEventArgs());
 					break;
 				default:

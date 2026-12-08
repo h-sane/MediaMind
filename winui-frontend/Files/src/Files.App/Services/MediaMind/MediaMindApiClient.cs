@@ -707,6 +707,9 @@ namespace Files.App.Services.MediaMind
 			public Task<FileFaceList> InFileAsync(string libraryId, long faceId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/faces/{faceId}/in-file", MediaMindJsonContext.Default.FileFaceList, ct);
 
+			public Task<FileFaceList> InFileByPathAsync(string path, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/faces/in-file?path={Q(path)}", MediaMindJsonContext.Default.FileFaceList, ct);
+
 			public Task<TeachExamplesResult> AddExamplesAsync(string libraryId, IReadOnlyList<long> faceIds, long? personId, string? name, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/examples", new TeachExamplesBody(faceIds, personId, name), MediaMindJsonContext.Default.TeachExamplesBody, MediaMindJsonContext.Default.TeachExamplesResult, ct);
 

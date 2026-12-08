@@ -8,6 +8,7 @@ this face, and anyone already named in the same picture (one person per picture)
 `mediamind faces names|closest` calls `names_for` and `closest_for` directly.
 
   GET /v1/libraries/{id}/teach/faces/{face_id}/in-file   every distinct face of that face's file
+  GET /v1/faces/in-file?path=                            the same, for a file known only by its path
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from mediamind.api.models import TeachNameOut
 from mediamind.api.routes.teach import _provider
 from mediamind.core import example_cache
 from mediamind.core.faces import pick, teach
-from mediamind.core.faces.in_file import faces_in_file
+from mediamind.core.faces.in_file import faces_in_file, faces_of_path
 from mediamind.store import global_people as gp_store
 from mediamind.store import rejected_matches
 from mediamind.store.db import open_library_db
@@ -122,6 +123,12 @@ def closest(
     if out is None:
         raise HTTPException(status_code=404, detail="Unknown face")
     return out
+
+
+@router.get("/faces/in-file")
+def in_file_by_path(request: Request, path: str) -> dict:
+    # A file with no faces on record is an empty list, not an error.
+    return faces_of_path(request.app.state.registry.list(), path) or {"library_id": None, "kind": "image", "faces": []}
 
 
 @router.get("/libraries/{library_id}/teach/faces/{face_id}/in-file")

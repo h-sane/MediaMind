@@ -46,19 +46,22 @@ def cmd_closest(args) -> int:
 
 def cmd_in_file(args) -> int:
     from mediamind.cli import _emit
-    from mediamind.core.faces.in_file import faces_in_file
+    from mediamind.core.faces.in_file import faces_in_file, faces_of_path
     from mediamind.store.db import open_library_db
 
     lib = _lib(LibraryRegistry(), args.folder)
     if lib is None:
         return 2
-    conn = open_library_db(lib.root)
-    try:
-        out = faces_in_file(conn, args.face_id)
-    finally:
-        conn.close()
+    if args.face_id.isdigit():
+        conn = open_library_db(lib.root)
+        try:
+            out = faces_in_file(conn, int(args.face_id))
+        finally:
+            conn.close()
+    else:
+        out = faces_of_path([lib], str(lib.root / args.face_id))
     if out is None:
-        logger.error("face %d isn't in %s", args.face_id, lib.name)
+        logger.error("no face %s in %s", args.face_id, lib.name)
         return 2
     _emit({"folder": lib.name, "kind": out["kind"], "faces": len(out["faces"]),
            **{str(f["face_id"]): f"{f['name'] or 'no name'}"
@@ -78,6 +81,6 @@ def add_parsers(faces) -> list:
     c.set_defaults(func=cmd_closest)
     i = faces.add_parser("in-file", help="every distinct face of the file a face is in, and where it is in a video")
     i.add_argument("folder")
-    i.add_argument("face_id", type=int)
+    i.add_argument("face_id", help="a face id, or a file's path inside the folder")
     i.set_defaults(func=cmd_in_file)
     return [n, c, i]

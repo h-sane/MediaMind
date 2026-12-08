@@ -6095,6 +6095,9 @@
   <data name="MediaMind_ActivityNaming" xml:space="preserve">
     <value>Naming faces {0}</value>
   </data>
+  <data name="MediaMindSugg_NameThisFace" xml:space="preserve">
+    <value>Name this face</value>
+  </data>
   <data name="MediaMind_TeachQueuedTitle" xml:space="preserve">
     <value>Next in line</value>
   </data>

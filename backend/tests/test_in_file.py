@@ -110,3 +110,6 @@ def test_in_file_route_gives_the_fields_the_app_reads(tmp_path: Path, monkeypatc
         assert {k: out["faces"][0][k] for k in ("face_id", "face_ids", "name", "at", "background", "asked")} == {
             "face_id": face, "face_ids": [face], "name": None, "at": 1.0, "background": False, "asked": True}
         assert client.get(f"/v1/libraries/{library}/teach/faces/{face + 1}/in-file").status_code == 404
+        by_path = client.get("/v1/faces/in-file", params={"path": str(folder / "a.mp4")}).json()
+        assert (by_path["library_id"], by_path["faces"][0]["face_id"]) == (library, face)
+        assert client.get("/v1/faces/in-file", params={"path": str(folder / "b.mp4")}).json()["faces"] == []

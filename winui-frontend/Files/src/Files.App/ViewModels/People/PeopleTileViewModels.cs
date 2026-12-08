@@ -115,6 +115,13 @@ namespace Files.App.ViewModels.People
 			isPinned = entry.Pinned;
 		}
 
+		// Nothing the tile shows has changed: a refresh keeps the one on screen.
+		public bool SameAs(PeopleTileViewModel other)
+			=> Entry.Name == other.Entry.Name && Entry.AutoLabel == other.Entry.AutoLabel
+				&& MediaCount == other.MediaCount && Entry.FaceCount == other.Entry.FaceCount
+				&& Entry.Members.SequenceEqual(other.Entry.Members)
+				&& DuplicateLabel == other.DuplicateLabel && IsPinned == other.IsPinned;
+
 		// Raised (on the UI thread) when the engine finds this is not a person at all.
 		public event Action<PeopleTileViewModel>? Unusable;
 
@@ -287,6 +294,14 @@ namespace Files.App.ViewModels.People
 			CountText = "MediaMind_PeopleUnavailable".GetLocalizedResource();
 			isPinned = true;
 		}
+
+		public bool SameAs(FolderCardViewModel other)
+			=> Text == other.Text && CountText == other.CountText && IsPinned == other.IsPinned
+				&& Node?.Id == other.Node?.Id && RemainingCount == other.RemainingCount
+				&& Same(Person1, other.Person1) && Same(Person2, other.Person2) && Same(Person3, other.Person3);
+
+		private static bool Same(PeopleTileViewModel? a, PeopleTileViewModel? b)
+			=> a is null ? b is null : b is not null && a.Entry.Id == b.Entry.Id;
 
 		// Depth-first: this level's own people first, then descend, so a folder with
 		// direct members previews those.
