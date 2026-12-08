@@ -37,7 +37,7 @@ namespace Files.App.Actions
 			get
 			{
 				var address = Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage);
-				return Utils.MediaMind.MediaMindPages.IsFolderPage(address) ? address : _context.Folder?.ItemPath;
+				return Utils.MediaMind.MediaMindPages.IsAboutFolder(address) ? address : _context.Folder?.ItemPath;
 			}
 		}
 
@@ -70,7 +70,7 @@ namespace Files.App.Actions
 		{
 			var version = ++_version;
 			var target = _target = Target;
-			var folderPath = Utils.MediaMind.MediaMindPages.IsFolderPage(target)
+			var folderPath = Utils.MediaMind.MediaMindPages.IsAboutFolder(target)
 				? await Utils.MediaMind.MediaMindPages.BaseFolderAsync(target!)
 				: target;
 			WatchStatus? status = null;

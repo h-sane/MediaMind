@@ -29,7 +29,7 @@ namespace Files.App.Actions
 
 		public Task ExecuteAsync(object? parameter = null)
 		{
-			var path = ContentPageContext.ShellPage?.ShellViewModel?.WorkingDirectory;
+			var path = Utils.MediaMind.MediaMindPages.FolderOf(ContentPageContext.ShellPage);
 			if (string.IsNullOrEmpty(path))
 				return Task.CompletedTask;
 

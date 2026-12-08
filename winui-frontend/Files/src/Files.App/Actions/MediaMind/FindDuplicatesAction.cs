@@ -27,7 +27,7 @@ namespace Files.App.Actions
 
 		// Also on Who's who, Duplicates and the Studio, which have no folder view of their own.
 		public bool IsExecutable
-			=> _context.Folder is not null || Utils.MediaMind.MediaMindPages.IsFolderPage(Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage));
+			=> _context.Folder is not null || Utils.MediaMind.MediaMindPages.IsAboutFolder(Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage));
 
 		public FindDuplicatesAction()
 		{
@@ -54,7 +54,8 @@ namespace Files.App.Actions
 				return;
 			}
 
-			var folderPath = _context.Folder?.ItemPath;
+			// A people group loads no folder either.
+			var folderPath = Utils.MediaMind.MediaMindPages.IsAboutFolder(current) ? await Utils.MediaMind.MediaMindPages.BaseFolderAsync(current!) : _context.Folder?.ItemPath;
 			var shell = _context.ShellPage;
 			if (string.IsNullOrWhiteSpace(folderPath) || shell is null)
 				return;

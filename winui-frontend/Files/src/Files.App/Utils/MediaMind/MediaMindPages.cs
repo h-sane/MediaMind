@@ -44,10 +44,17 @@ namespace Files.App.Utils.MediaMind
 			var placeholder = new PathBoxItem() { Title = title, Path = address };
 			bar.Clear();
 			bar.Add(placeholder);
-			var folder = await BaseFolderAsync(address);
-			// Still ours: another page may have written the bar while the folder was looked up.
-			if (folder is not null && bar.Count == 1 && ReferenceEquals(bar[0], placeholder))
-				await shell.UpdatePathUIToWorkingDirectoryAsync(folder);
+			try
+			{
+				var folder = await BaseFolderAsync(address);
+				// Still ours: another page may have written the bar while the folder was looked up.
+				if (folder is not null && bar.Count == 1 && ReferenceEquals(bar[0], placeholder))
+					await shell.UpdatePathUIToWorkingDirectoryAsync(folder);
+			}
+			catch (Exception ex)
+			{
+				Ioc.Default.GetRequiredService<ILogger<App>>().LogWarning(ex, "MediaMind: path bar update failed");
+			}
 		}
 
 		// The folder the tab is on: what typing, searching and commands start from. MediaMind's
@@ -80,11 +87,12 @@ namespace Files.App.Utils.MediaMind
 			var group = path.StartsWith("group:", StringComparison.Ordinal) ? path.Split(':', 3) : null;
 			var (libraryId, under, folder) = group is { Length: 3 } ? (group[1], group[2], string.Empty) : Parse(path);
 			if (libraryId.Length == 0)
-				return folder.Length > 0 ? folder : null;
+				return folder.Length > 0 ? MediaMindPaths.OnMappedDrive(folder) : null;
 			await LibraryNameAsync(libraryId);
 			if (!LibraryPaths.TryGetValue(libraryId, out var root))
 				return null;
-			return under.Length == 0 ? root : SystemIO.Path.Combine(root, under.Replace('/', '\\'));
+			// A vault library is registered by its network name; show and open it on its drive.
+			return MediaMindPaths.OnMappedDrive(under.Length == 0 ? root : SystemIO.Path.Combine(root, under.Replace('/', '\\')));
 		}
 
 		// The same folder in the other page: Who's who <-> Duplicates.

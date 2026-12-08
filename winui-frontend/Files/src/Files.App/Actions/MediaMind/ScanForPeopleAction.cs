@@ -27,7 +27,7 @@ namespace Files.App.Actions
 			=> Strings.MediaMind_ScanForPeopleDescription.GetLocalizedResource();
 
 		public bool IsExecutable
-			=> _context.Folder is not null || Utils.MediaMind.MediaMindPages.IsFolderPage(Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage));
+			=> _context.Folder is not null || Utils.MediaMind.MediaMindPages.IsAboutFolder(Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage));
 
 		public ScanForPeopleAction()
 		{
@@ -47,7 +47,7 @@ namespace Files.App.Actions
 			var names = new List<string>();
 			// Who's who, Duplicates and the Studio load no folder: scan the one the page is about.
 			var address = Utils.MediaMind.MediaMindPages.CurrentAddress(_context.ShellPage);
-			var onPage = Utils.MediaMind.MediaMindPages.IsFolderPage(address);
+			var onPage = Utils.MediaMind.MediaMindPages.IsAboutFolder(address);
 			if (onPage && await Utils.MediaMind.MediaMindPages.BaseFolderAsync(address!) is { } pageFolder)
 			{
 				paths.Add(Utils.MediaMind.MediaMindPaths.Canonical(pageFolder));

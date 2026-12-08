@@ -42,8 +42,7 @@ namespace Files.App.Actions
 					return Task.CompletedTask;
 
 				var paneHolder = shellPage.GetRequiredPaneHolder();
-				var shellViewModel = shellPage.GetRequiredShellViewModel();
-				paneHolder.OpenSecondaryPane(shellViewModel.WorkingDirectory ?? string.Empty, generalSettingsService.ShellPaneArrangementOption);
+				paneHolder.OpenSecondaryPane(Utils.MediaMind.MediaMindPages.FolderOf(shellPage) ?? string.Empty, generalSettingsService.ShellPaneArrangementOption);
 			}
 
 			return Task.CompletedTask;
