@@ -12,8 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from mediamind.api.app import create_app
-from mediamind.config import library_data_dir
+from mediamind.api.app import create_app
 from mediamind.providers.catalog import CatalogEntry, LicenseInfo
 from mediamind.providers.manager import ProviderManager
 from mediamind.store.db import open_library_db
@@ -66,7 +65,7 @@ def test_people_scan_finds_duplicates_first(client, tmp_path):
     assert snap["result"]["duplicates"]["groups"] == 2
     assert len(client.get(f"/v1/libraries/{lib_id}/duplicates").json()["groups"]) == 2
     # The people part ran too and kept its own scan record.
-    conn = open_library_db(library_data_dir(lib).parent)
+    conn = open_library_db(lib)
     types = sorted(r["type"] for r in conn.execute("SELECT type FROM scans"))
     conn.close()
     assert types == ["dedupe", "faces"]
@@ -105,7 +104,7 @@ def test_removed_copy_leaves_the_index(client, tmp_path):
     assert report["ok"], report
 
     assert not (lib / drop["path"]).exists() and (lib / keep["path"]).exists()
-    conn = open_library_db(library_data_dir(lib).parent)
+    conn = open_library_db(lib)
     paths = {r["path"] for r in conn.execute("SELECT path FROM files")}
     faces_of_dropped = conn.execute(
         "SELECT count(*) FROM faces f JOIN files fi ON fi.id = f.file_id WHERE fi.path = ?", (drop["path"],)

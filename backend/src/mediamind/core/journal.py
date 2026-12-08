@@ -62,16 +62,25 @@ def begin(ops) -> Path | None:
     try:
         _JOURNAL_DIR.mkdir(parents=True, exist_ok=True)
         path = _JOURNAL_DIR / f"{uuid.uuid4().hex}.json"
-        tmp = path.with_suffix(".json.tmp")
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(str(tmp), str(path))  # atomic publish; a torn write never appears complete
+        _write(path, payload)
         return path
     except OSError:
         logger.warning("could not write move journal — proceeding without resume protection", exc_info=True)
         return None
+
+
+def _write(path: Path, payload: dict) -> None:
+    tmp = path.with_suffix(".json.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(str(tmp), str(path))  # atomic publish; a torn write never appears complete
+
+
+def _drive_there(path: Path) -> bool:
+    """False when nothing of the path exists: an unplugged drive or a locked vault."""
+    return path.exists() or any(p.exists() for p in path.parents)
 
 
 def finish(journal_path: Path | None) -> None:
@@ -97,7 +106,8 @@ def resume_pending() -> int:
     if not stale:
         return 0
 
-    from mediamind.core.safety import FileOp, execute
+    from mediamind.config import fs_ops_dir
+    from mediamind.core.safety import FileOp, execute, new_manifest_path
 
     resumed = 0
     for path in stale:
@@ -107,16 +117,22 @@ def resume_pending() -> int:
             logger.warning("unreadable journal %s — removing", path.name)
             finish(path)
             continue
-        # Only ops whose source still exists remain to be done; a gone source
-        # was already moved before the interruption (copy-then-delete).
-        ops = [
-            FileOp(Path(o["source"]), Path(o["dest_folder"]), o.get("mode", "move"))
-            for o in payload.get("ops", [])
-            if Path(o["source"]).exists()
-        ]
-        if ops:
-            logger.info("resuming %d file op(s) from interrupted batch %s", len(ops), path.name)
-            execute(ops)  # journals+finishes its own resumed batch
-        finish(path)
-        resumed += 1
+        # A gone source was already moved before the interruption (copy-then-delete). One whose
+        # drive is away, or whose destination's is, waits for a later launch.
+        ready, waiting = [], []
+        for o in payload.get("ops", []):
+            source, dest = Path(o["source"]), Path(o["dest_folder"])
+            if not _drive_there(source) or not _drive_there(dest):
+                waiting.append(o)
+            elif source.exists():
+                ready.append(FileOp(source, dest, o.get("mode", "move")))
+        if ready:
+            logger.info("resuming %d file op(s) from interrupted batch %s", len(ready), path.name)
+            execute(ready, manifest_path=new_manifest_path(fs_ops_dir(), "resumed"))
+            resumed += 1
+        if waiting:
+            logger.info("%d file op(s) of batch %s wait for their drive", len(waiting), path.name)
+            _write(path, {"ops": waiting})
+        else:
+            finish(path)
     return resumed

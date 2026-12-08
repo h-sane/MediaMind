@@ -14,7 +14,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from mediamind.config import app_data_dir, library_data_dir, replace_file
+from mediamind.config import app_data_dir, replace_file
 from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
 
 REGISTRY_FILENAME = "libraries.json"
@@ -131,7 +131,6 @@ class LibraryRegistry:
             if Path(lib.path) == root:
                 return lib  # already registered — idempotent
         lib = Library(id=uuid.uuid4().hex[:12], path=str(root), name=root.name)
-        library_data_dir(root)  # create .mediamind/ up front
         self._libraries[lib.id] = lib
         self._save()
         return lib

@@ -11,8 +11,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from mediamind.api.app import create_app
-from mediamind.config import library_data_dir
+from mediamind.api.app import create_app
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace
 from mediamind.store.persons import FileFaces, persist_face_scan, rename_person, upsert_file
@@ -29,7 +28,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 def _seed(library_root: Path, name: str | None) -> None:
     """One face scan with a single person, optionally named."""
-    conn = open_library_db(library_data_dir(library_root).parent)
+    conn = open_library_db(library_root)
     fid = upsert_file(conn, "a.jpg", "photo", 100, 0.0, "h_a", True)
     conn.commit()
     ff = [
@@ -137,7 +136,7 @@ def _seed_two_faces(library_root: Path, bad_first: bool) -> None:
     ok, buf = cv2.imencode(".jpg", np.full((64, 64, 3), 200, dtype=np.uint8))
     (library_root / "good.jpg").write_bytes(bytes(buf) if bad_first else b"not an image")
     (library_root / "bad.jpg").write_bytes(b"not an image")
-    conn = open_library_db(library_data_dir(library_root).parent)
+    conn = open_library_db(library_root)
     ids = [upsert_file(conn, n, "photo", 100, 0.0, f"h_{n}", True) for n in ("bad.jpg", "good.jpg")]
     conn.commit()
     boxes = [(0, 0, 60, 60), (0, 0, 30, 30)]
@@ -202,14 +201,14 @@ def test_card_thumbnail_borrows_the_same_persons_face_from_another_folder(client
     home = tmp_path / "home"
     home.mkdir()
     _seed_two_faces(home, bad_first=True)
-    conn = open_library_db(library_data_dir(home).parent)
+    conn = open_library_db(home)
     rename_person(conn, conn.execute("SELECT id FROM persons LIMIT 1").fetchone()["id"], "Nettle")
     conn.close()
     _register(client, home)
 
     inbox = tmp_path / "inbox"
     inbox.mkdir()
-    conn = open_library_db(library_data_dir(inbox).parent)
+    conn = open_library_db(inbox)
     pid = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_001', ' nettle ', ?)",
                        (PROVIDER,)).lastrowid
     conn.commit()
@@ -224,7 +223,7 @@ def test_card_thumbnail_borrows_from_another_folder_when_local_files_are_gone(cl
     home = tmp_path / "home"
     home.mkdir()
     _seed_two_faces(home, bad_first=True)
-    conn = open_library_db(library_data_dir(home).parent)
+    conn = open_library_db(home)
     rename_person(conn, conn.execute("SELECT id FROM persons LIMIT 1").fetchone()["id"], "Nettle")
     conn.close()
     _register(client, home)
@@ -232,7 +231,7 @@ def test_card_thumbnail_borrows_from_another_folder_when_local_files_are_gone(cl
     moved = tmp_path / "moved"
     moved.mkdir()
     _seed_two_faces(moved, bad_first=True)
-    conn = open_library_db(library_data_dir(moved).parent)
+    conn = open_library_db(moved)
     pid = conn.execute("SELECT id FROM persons LIMIT 1").fetchone()["id"]
     rename_person(conn, pid, "Nettle")
     conn.close()
@@ -248,7 +247,7 @@ def test_same_name_in_two_folders_is_one_person(client, tmp_path):
         root = tmp_path / folder
         root.mkdir()
         _seed_two_faces(root, bad_first=True)
-        conn = open_library_db(library_data_dir(root).parent)
+        conn = open_library_db(root)
         rename_person(conn, conn.execute("SELECT id FROM persons LIMIT 1").fetchone()["id"], "Nettle" if folder == "a" else " nettle")
         conn.close()
         _register(client, root)
@@ -260,7 +259,7 @@ def test_same_name_in_two_folders_is_one_person(client, tmp_path):
 def test_named_person_with_no_face_anywhere_is_not_dropped(client, tmp_path):
     inbox = tmp_path / "inbox"
     inbox.mkdir()
-    conn = open_library_db(library_data_dir(inbox).parent)
+    conn = open_library_db(inbox)
     pid = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_001', 'Nettle', ?)",
                        (PROVIDER,)).lastrowid
     conn.commit()

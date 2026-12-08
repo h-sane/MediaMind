@@ -19,8 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from mediamind.api.app import create_app
-from mediamind.config import library_data_dir
+from mediamind.api.app import create_app
 from mediamind.core.dedupe import DuplicateFile, DuplicateGroup
 from mediamind.store.db import open_library_db
 from mediamind.store.duplicates import persist_scan
@@ -53,8 +52,7 @@ def lib_with_dups(client, tmp_path):
     lib_id = res.json()["id"]
 
     # Persist a fake scan directly (avoids real scan latency in unit tests).
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     now = time.time()
     group = DuplicateGroup(
         files=[

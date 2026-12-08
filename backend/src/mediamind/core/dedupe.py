@@ -376,13 +376,28 @@ def find_duplicates(
 
         idx = [i for i, _ in hashed]
         bits = np.array([_phash_bits(h) for _, h in hashed], dtype=np.uint64)
+        pairs = []
         for a in range(len(hashed) - 1):
-            close = np.nonzero(np.bitwise_count(bits[a + 1:] ^ bits[a]) <= near_threshold)[0]
-            for b in close:
-                i, j = idx[a], idx[a + 1 + int(b)]
-                if entries[i].content_hash != entries[j].content_hash:
-                    near_edge[i] = near_edge[j] = True
+            distance = np.bitwise_count(bits[a + 1:] ^ bits[a])
+            pairs += [(int(distance[b]), a, a + 1 + int(b)) for b in np.nonzero(distance <= near_threshold)[0]]
+        # Two sets join only when every picture in one looks like every picture in the other.
+        # Joining on a single pair chained a series into one set although its ends differ.
+        position = {i: a for a, i in enumerate(idx)}
+        members: dict[int, list[int]] = {}
+        for i in range(len(entries)):
+            members.setdefault(uf.find(i), []).append(i)
+        for _, a, b in sorted(pairs):
+            i, j = idx[a], idx[b]
+            first, second = uf.find(i), uf.find(j)
+            if first != second:
+                mine = [position[m] for m in members[first] if m in position]
+                theirs = bits[[position[m] for m in members[second] if m in position]]
+                if any((np.bitwise_count(theirs ^ bits[m]) > near_threshold).any() for m in mine):
+                    continue
                 uf.union(i, j)
+                members[first] += members.pop(second)
+            if entries[i].content_hash != entries[j].content_hash:
+                near_edge[i] = near_edge[j] = True
 
     logger.info("dedupe: compared %d pictures for look-alikes in %.1fs", len(hashed), time.monotonic() - stage)
 

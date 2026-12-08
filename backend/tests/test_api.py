@@ -38,7 +38,7 @@ def test_library_lifecycle(client: TestClient, tmp_path: Path):
     assert created.status_code == 201
     lib = created.json()
     assert lib["name"] == "photos"
-    assert (folder / ".mediamind").is_dir()
+    assert not (folder / ".mediamind").exists()  # nothing is written into the folder
 
     listed = client.get("/v1/libraries").json()
     assert [l["id"] for l in listed] == [lib["id"]]

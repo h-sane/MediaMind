@@ -72,11 +72,10 @@ def face_thumb_cache_dir() -> Path:
 
 
 def library_data_dir(library_root: Path) -> Path:
-    """`.mediamind/` inside a library — manifests, audit trail, folder-face
-    thumbs. Created on demand, so calling it requires the drive to be mounted.
-    The index DB used to live here too; it now lives off-drive, see
-    `library_index_db_path`."""
-    d = library_root / LIBRARY_DATA_DIRNAME
+    """A library's own records (move manifests), in app data beside its index: MediaMind writes
+    nothing into the user's folders. Manifests written inside a folder by earlier versions stay
+    where they are and are still found by the full path stored with each action."""
+    d = library_index_db_path(library_root).parent
     d.mkdir(parents=True, exist_ok=True)
     return d
 

@@ -89,6 +89,16 @@ class RedoResult:
     message: str
 
 
+def _move_back(current: Path, wanted: Path) -> None:
+    """Move `current` to `wanted`, name included. When that name is taken meanwhile, the file
+    still goes back to the folder, under the free name `move_one` picks."""
+    from mediamind.core import fsops
+
+    moved = current if current.parent == wanted.parent else fsops.move_one(current, wanted.parent)
+    if moved != wanted and not wanted.exists():
+        os.rename(moved, wanted)
+
+
 def undo_last() -> UndoResult:
     """Reverse the most recent non-undone op-log entry. Callable repeatedly
     to walk further back through history — each call only ever targets one
@@ -121,18 +131,30 @@ def undo_last() -> UndoResult:
                     raise fsops.FsOpError("Folder is no longer empty")
                 folder.rmdir()
         elif kind == "move":
-            errors = []
+            lost, waiting, restored, errors = [], [], [], []
             for m in op["moves"]:
-                dest_path = Path(m["destination"])
-                if not dest_path.exists():
-                    errors.append(f"{dest_path.name}: no longer exists")
+                current = Path(m["destination"])
+                # Logs written before original_path existed keep the name the file has now.
+                original = Path(m.get("original_path") or Path(m["original_parent"]) / current.name)
+                if not current.exists():
+                    # A drive that is away comes back; a file that is gone from a present folder does not.
+                    (lost if any(p.exists() for p in current.parents) else waiting).append(m)
+                    errors.append(f"{current.name}: no longer exists")
                     continue
                 try:
-                    fsops.move_one(dest_path, Path(m["original_parent"]))
+                    _move_back(current, original)
+                    restored.append(m)
                 except Exception as exc:  # one bad item shouldn't hide the rest
-                    errors.append(f"{dest_path.name}: {exc}")
+                    waiting.append(m)
+                    errors.append(f"{current.name}: {exc}")
             if errors:
-                raise fsops.FsOpError("; ".join(errors))
+                # Keep only what a later Undo can still do, so one lost file never blocks the
+                # older history behind this entry.
+                entries = _read_op_log()
+                entries[idx]["moves"] = waiting or restored
+                entries[idx]["undone"] = not waiting
+                _rewrite_op_log(entries)
+                return UndoResult(ok=False, kind=kind, message="; ".join(errors))
         elif kind == "copy":
             paths = [Path(p) for p in op["copies"] if Path(p).exists()]
             if paths:
@@ -205,12 +227,12 @@ def redo_last() -> RedoResult:
             errors = []
             for m in op["moves"]:
                 destination = Path(m["destination"])
-                current = Path(m["original_parent"]) / destination.name
+                current = Path(m.get("original_path") or Path(m["original_parent"]) / destination.name)
                 if not current.exists():
                     errors.append(f"{destination.name}: no longer exists")
                     continue
                 try:
-                    fsops.move_one(current, destination.parent)
+                    _move_back(current, destination)
                 except Exception as exc:
                     errors.append(f"{destination.name}: {exc}")
             if errors:

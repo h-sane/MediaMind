@@ -764,7 +764,9 @@ rename, delete, refresh). The MediaMind ones:
    scans do not look inside such shortcuts.
 3. **You review before anything is final.** Uncertain matches are questions,
    not decisions, and a move shows you what it will do first.
-4. **Every move is recorded**, which is what lets it be undone.
+4. **Every move is recorded** as it happens, which is what lets it be undone.
+   Undo gives a file back its old name. If one file of a move has since gone
+   missing, Undo says so and still restores the rest and the moves before it.
 5. **Your folders are the truth.** MediaMind's own records can always be
    rebuilt by scanning again.
 
@@ -774,8 +776,8 @@ rename, delete, refresh). The MediaMind ones:
 
 | Place | What is there |
 |---|---|
-| `.mediamind\` inside each scanned folder | That folder's index of files, faces and names. Deleting it loses nothing on disk; a rescan rebuilds it |
-| `%APPDATA%\MediaMind\` | The list of scanned folders, settings, the record of people across folders, and the history of moves |
+| `%APPDATA%\MediaMind\` | The list of scanned folders, each folder's index of files, faces and names, settings, the record of people across folders, and the history of moves |
+| `.mediamind\` inside a folder | Nothing new is written there, except the duplicate copies the `mediamind dupes` command sets aside. Records left by earlier versions stay and still work |
 | `%APPDATA%\MediaMind\logs\engine.log` | What the engine did, with any error in full |
 | `~\.insightface\` | The downloaded face-recognition model |
 

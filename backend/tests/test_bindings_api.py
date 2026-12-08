@@ -12,8 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from mediamind.api.app import create_app
-from mediamind.config import library_data_dir
+from mediamind.api.app import create_app
 from mediamind.providers.catalog import CatalogEntry, LicenseInfo
 from mediamind.providers.manager import ProviderManager
 from mediamind.store.db import open_library_db
@@ -56,8 +55,7 @@ def _add_library(client, path: Path) -> str:
 def _seed_person_folder(library_root: Path, folder: str, n_files: int = 6) -> None:
     """Create n_files real jpgs under `folder`, all one person's face."""
     (library_root / folder).mkdir(parents=True, exist_ok=True)
-    data_dir = library_data_dir(library_root)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(library_root)
 
     file_faces = []
     for i in range(n_files):
@@ -90,8 +88,7 @@ def _seed_person_folder_with_outlier(library_root: Path, folder: str, n_files: i
     """n_files - 1 real jpgs of one person plus one outlier jpg of a second
     person, all under `folder`. Returns the outlier file's db id."""
     (library_root / folder).mkdir(parents=True, exist_ok=True)
-    data_dir = library_data_dir(library_root)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(library_root)
 
     file_faces = []
     for i in range(n_files):
@@ -130,8 +127,7 @@ def _seed_person_folder_with_stray(library_root: Path, folder: str, n_files: int
     person sitting in an unrelated folder. Returns the stray file's db id."""
     (library_root / folder).mkdir(parents=True, exist_ok=True)
     (library_root / "Random").mkdir(parents=True, exist_ok=True)
-    data_dir = library_data_dir(library_root)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(library_root)
 
     file_faces = []
     for i in range(n_files):
@@ -176,8 +172,7 @@ def _seed_person_folder_with_outlier_and_stray(library_root: Path, folder: str, 
     Returns (outlier_file_id, stray_file_id)."""
     (library_root / folder).mkdir(parents=True, exist_ok=True)
     (library_root / "Random").mkdir(parents=True, exist_ok=True)
-    data_dir = library_data_dir(library_root)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(library_root)
 
     file_faces = []
     for i in range(n_files - 1):
@@ -328,8 +323,7 @@ def test_bindings_outlier_review_and_approval(client, tmp_path):
 
     # Organize only ever routes named people (F10) — the outlier's person
     # was never matched to the folder, so name them directly.
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     outlier_pid = conn.execute(
         "SELECT person_id FROM faces WHERE file_id = ?", (outlier_fid,)
     ).fetchone()["person_id"]
@@ -475,8 +469,7 @@ def test_suggestion_merge_excludes_and_reassigns(client, tmp_path):
 
     # "Not this person" was recorded durably (not just skipped for this one
     # merge) for both the excluded stray and the redirected outlier.
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     rejected_pids = {
         r["person_id"]
         for r in conn.execute(

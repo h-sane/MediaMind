@@ -41,6 +41,7 @@ from mediamind.core.safety import (
     recycle_bin_supported,
     ExecutionReport,
     ManifestEntry,
+    _flush_manifest,
     _write_manifest,
     new_manifest_path,
 )
@@ -157,7 +158,8 @@ def rename(path: Path, new_name: str) -> Path:
     real target, so an `os.path.islink` check here would never fire."""
     validated = validate_leaf_name(new_name)
     dest = path.parent / validated
-    if dest.exists():
+    # On Windows a change of capitals only finds the file itself at the new name.
+    if dest.exists() and not (validated.lower() == path.name.lower() and os.path.samefile(path, dest)):
         raise FsNameCollisionError(f'"{validated}" already exists here')
     os.rename(path, dest)
     append_op_log({"kind": "rename", "old_path": str(path), "new_path": str(dest)})
@@ -321,8 +323,11 @@ def move_entries(sources: list[Path], dest: Path, dry_run: bool = False) -> Exec
     """Move each source into `dest` (see `move_one` for the per-item rule)."""
     report = ExecutionReport(planned=len(sources))
     op_entries: list[dict] = []
+    manifest_path = new_manifest_path(fs_ops_dir(), "move")
+    written = _flush_manifest(manifest_path, report.entries, 0)
 
     for source in sources:
+        written = _flush_manifest(manifest_path, report.entries, written)
         try:
             if not source.exists():
                 raise FileNotFoundError("No longer exists")
@@ -342,7 +347,8 @@ def move_entries(sources: list[Path], dest: Path, dry_run: bool = False) -> Exec
 
             target = move_one(source, dest)
             report.entries.append(ManifestEntry(str(source), "moved", str(target), ""))
-            op_entries.append({"original_parent": str(source.parent), "destination": str(target)})
+            op_entries.append({"original_parent": str(source.parent), "original_path": str(source),
+                               "destination": str(target)})
             report.handled += 1
         except Exception as exc:
             if isinstance(exc, FsCopyTreeError):
@@ -353,8 +359,7 @@ def move_entries(sources: list[Path], dest: Path, dry_run: bool = False) -> Exec
             report.entries.append(entry)
             report.errors.append(entry)
 
-    manifest_path = new_manifest_path(fs_ops_dir(), "move")
-    _write_manifest(manifest_path, report.entries)
+    _flush_manifest(manifest_path, report.entries, written)
     report.manifest_path = manifest_path
     if op_entries and not dry_run:
         append_op_log({"kind": "move", "manifest_path": str(manifest_path), "moves": op_entries})

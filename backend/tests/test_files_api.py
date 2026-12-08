@@ -102,12 +102,11 @@ def test_list_files_is_always_fresh(client: TestClient, lib):
 
 
 def test_list_files_writes_nothing(client: TestClient, lib):
-    """Listing is read-only: no index.db, nothing new inside .mediamind/."""
+    """Listing is read-only: nothing is written into the folder."""
     lib_id, root = lib
-    before = set((root / ".mediamind").iterdir())
+    before = set(root.rglob("*"))
     client.get(f"/v1/libraries/{lib_id}/files")
-    assert set((root / ".mediamind").iterdir()) == before
-    assert not (root / ".mediamind" / "index.db").exists()
+    assert set(root.rglob("*")) == before
 
 
 def test_list_files_unknown_library_404(client: TestClient):
@@ -261,5 +260,6 @@ def test_thumbnail_rejects_mediamind_data_dir(client: TestClient, lib):
     """MediaMind's own data folder is not browsable through the API."""
     lib_id, root = lib
     secret = root / ".mediamind" / "secret.jpg"
+    secret.parent.mkdir(exist_ok=True)  # left by an earlier version, or the CLI's quarantine
     Image.new("RGB", (32, 32), (9, 9, 9)).save(secret)
     assert _thumb(client, lib_id, ".mediamind/secret.jpg").status_code == 404

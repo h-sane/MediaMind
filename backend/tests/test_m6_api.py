@@ -24,7 +24,6 @@ from mediamind.store.persons import (
     upsert_file,
 )
 from mediamind.store.embeddings import CachedFace
-from mediamind.config import library_data_dir
 
 PROVIDER = "fake-color"
 
@@ -72,8 +71,7 @@ def _make_library(root: Path) -> None:
 
 def _seed_persons_db(library_root: Path, name_alice: bool = False) -> None:
     """Insert a minimal face scan result directly into the DB (bypasses provider)."""
-    data_dir = library_data_dir(library_root)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(library_root)
 
     red_emb = np.array([1.0, 0.0, 0.0], dtype=np.float32)
     blue_emb = np.array([0.0, 0.0, 1.0], dtype=np.float32)
@@ -286,8 +284,7 @@ def test_pending_decisions_confirm(client, tmp_path):
     _seed_persons_db(lib_dir)
     lib_id = _add_library(client, lib_dir)
 
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
 
     # Create a pending match manually
     pid = conn.execute("SELECT id FROM persons WHERE provider_id = ? ORDER BY id LIMIT 1", (PROVIDER,)).fetchone()["id"]
@@ -318,7 +315,7 @@ def test_pending_decisions_confirm(client, tmp_path):
     assert res2.json()["updated"] == 1
 
     # Check face now assigned
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     face = conn.execute("SELECT person_id FROM faces WHERE id = ?", (face_id,)).fetchone()
     assert face["person_id"] == pid
     pm_row = conn.execute("SELECT decision FROM pending_matches WHERE id = ?", (pending_id,)).fetchone()
@@ -333,8 +330,7 @@ def test_pending_decisions_reject(client, tmp_path):
     _seed_persons_db(lib_dir)
     lib_id = _add_library(client, lib_dir)
 
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
 
     pid = conn.execute("SELECT id FROM persons WHERE provider_id = ? ORDER BY id LIMIT 1", (PROVIDER,)).fetchone()["id"]
     rename_person(conn, pid, "Frank")
@@ -354,7 +350,7 @@ def test_pending_decisions_reject(client, tmp_path):
     )
     assert res.status_code == 200
 
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     face = conn.execute("SELECT person_id FROM faces WHERE id = ?", (face_id,)).fetchone()
     assert face["person_id"] is None  # still unassigned
     pm_row = conn.execute("SELECT decision FROM pending_matches WHERE id = ?", (pending_id,)).fetchone()
@@ -387,8 +383,7 @@ def test_persons_endpoint_includes_pending_count(client, tmp_path):
     _seed_persons_db(lib_dir)
     lib_id = _add_library(client, lib_dir)
 
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     pid = conn.execute("SELECT id FROM persons WHERE provider_id = ? ORDER BY id LIMIT 1", (PROVIDER,)).fetchone()["id"]
     # A face of someone else suggested as this person (one already theirs is never asked about).
     face_id = conn.execute("SELECT id FROM faces WHERE person_id IS NOT ? LIMIT 1", (pid,)).fetchone()["id"]
@@ -412,8 +407,7 @@ def test_set_primary_folder_roundtrip(client, tmp_path):
     _seed_persons_db(lib_dir, name_alice=True)
     lib_id = _add_library(client, lib_dir)
 
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     pid = conn.execute(
         "SELECT id FROM persons WHERE provider_id = ? AND name = 'Alice'", (PROVIDER,)
     ).fetchone()["id"]
@@ -452,8 +446,7 @@ def test_set_primary_folder_rejects_unsafe_paths(client, tmp_path, bad_path):
     _seed_persons_db(lib_dir, name_alice=True)
     lib_id = _add_library(client, lib_dir)
 
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     pid = conn.execute(
         "SELECT id FROM persons WHERE provider_id = ? AND name = 'Alice'", (PROVIDER,)
     ).fetchone()["id"]
@@ -474,8 +467,7 @@ def test_organize_preview_person_scoped_without_primary_folder_422(client, tmp_p
     _seed_persons_db(lib_dir, name_alice=True)
     lib_id = _add_library(client, lib_dir)
 
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     pid = conn.execute(
         "SELECT id FROM persons WHERE provider_id = ? AND name = 'Alice'", (PROVIDER,)
     ).fetchone()["id"]
@@ -492,8 +484,7 @@ def test_organize_execute_person_scoped_without_primary_folder_422(client, tmp_p
     _seed_persons_db(lib_dir, name_alice=True)
     lib_id = _add_library(client, lib_dir)
 
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     pid = conn.execute(
         "SELECT id FROM persons WHERE provider_id = ? AND name = 'Alice'", (PROVIDER,)
     ).fetchone()["id"]
@@ -516,8 +507,7 @@ def test_organize_execute_person_scoped_routes_to_server_resolved_folder(client,
     _seed_persons_db(lib_dir, name_alice=True)
     lib_id = _add_library(client, lib_dir)
 
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     pid = conn.execute(
         "SELECT id FROM persons WHERE provider_id = ? AND name = 'Alice'", (PROVIDER,)
     ).fetchone()["id"]
@@ -568,8 +558,7 @@ def test_organize_execute_person_scoped_plan_hash_drift_still_guarded(client, tm
     _seed_persons_db(lib_dir, name_alice=True)
     lib_id = _add_library(client, lib_dir)
 
-    data_dir = library_data_dir(lib_dir)
-    conn = open_library_db(data_dir.parent)
+    conn = open_library_db(lib_dir)
     pid = conn.execute(
         "SELECT id FROM persons WHERE provider_id = ? AND name = 'Alice'", (PROVIDER,)
     ).fetchone()["id"]
@@ -603,7 +592,7 @@ def _file_with_three_questions(client, tmp_path):
     _seed_persons_db(lib_dir)
     lib_id = _add_library(client, lib_dir)
 
-    conn = open_library_db(library_data_dir(lib_dir).parent)
+    conn = open_library_db(lib_dir)
     pid = conn.execute("SELECT id FROM persons WHERE provider_id = ? ORDER BY id LIMIT 1", (PROVIDER,)).fetchone()["id"]
     rename_person(conn, pid, "Eve")
     first = conn.execute("SELECT id, file_id FROM faces WHERE person_id = ?", (pid,)).fetchone()
@@ -637,7 +626,7 @@ def test_one_question_per_file_and_a_yes_settles_the_file(client, tmp_path):
                       json={"decisions": [{"pending_id": ids["first"], "decision": "confirmed"}]})
     assert res.json()["updated"] == 2  # the shown face and the same face in the later frame
 
-    conn = open_library_db(library_data_dir(lib_dir).parent)
+    conn = open_library_db(lib_dir)
     decision = {r["id"]: r["decision"] for r in conn.execute("SELECT id, decision FROM pending_matches")}
     conn.close()
     assert decision[ids["same"]] == "confirmed"
@@ -655,7 +644,7 @@ def test_a_no_settles_the_file_and_survives_a_rescan(client, tmp_path):
     assert client.get(f"/v1/libraries/{lib_id}/pending").json() == []
 
     # A rescan recreates faces rows (new ids) and the sort asks about them again.
-    conn = open_library_db(library_data_dir(lib_dir).parent)
+    conn = open_library_db(lib_dir)
     old = conn.execute("SELECT * FROM faces WHERE id = ?", (faces["same"],)).fetchone()
     conn.execute("DELETE FROM faces WHERE id IN (?, ?)", (faces["first"], faces["same"]))
     new_face = conn.execute(
@@ -683,7 +672,7 @@ def test_ignoring_a_face_ignores_it_in_every_frame_of_the_file(client, tmp_path)
 
     res = client.post(f"/v1/libraries/{lib_id}/faces/{faces['first']}/reject").json()
     assert res["face_ids"] == [faces["first"], faces["same"]]
-    conn = open_library_db(library_data_dir(lib_dir).parent)
+    conn = open_library_db(lib_dir)
     left = {r["id"] for r in conn.execute("SELECT id FROM faces WHERE file_id = (SELECT file_id FROM faces WHERE id = ?)",
                                           (faces["other"],))}
     regions = conn.execute("SELECT COUNT(*) FROM rejected_face_regions").fetchone()[0]
@@ -694,7 +683,7 @@ def test_ignoring_a_face_ignores_it_in_every_frame_of_the_file(client, tmp_path)
 
 def test_forget_missing_drops_deleted_files_and_their_questions(client, tmp_path):
     lib_dir, lib_id, faces, ids, pid = _file_with_three_questions(client, tmp_path)
-    conn = open_library_db(library_data_dir(lib_dir).parent)
+    conn = open_library_db(lib_dir)
     total = conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
     path = conn.execute("SELECT fi.path FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?", (faces["first"],)).fetchone()[0]
     conn.close()
@@ -702,7 +691,7 @@ def test_forget_missing_drops_deleted_files_and_their_questions(client, tmp_path
 
     assert client.post(f"/v1/libraries/{lib_id}/files/forget-missing").json() == {"removed": 1}
     assert client.get(f"/v1/libraries/{lib_id}/pending").json() == []
-    conn = open_library_db(library_data_dir(lib_dir).parent)
+    conn = open_library_db(lib_dir)
     assert conn.execute("SELECT COUNT(*) FROM files").fetchone()[0] == total - 1
     conn.close()
     # Idempotent, and every other file is still indexed.
@@ -716,7 +705,7 @@ def test_forget_missing_keeps_the_index_of_an_unreachable_library(tmp_path):
     lib_dir.mkdir()
     _make_library(lib_dir)
     _seed_persons_db(lib_dir)
-    conn = open_library_db(library_data_dir(lib_dir).parent)
+    conn = open_library_db(lib_dir)
     total = conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
     assert forget_missing(conn, tmp_path / "unplugged-drive") == 0
     assert conn.execute("SELECT COUNT(*) FROM files").fetchone()[0] == total

@@ -17,6 +17,7 @@ import shutil
 import stat
 import sys
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -133,13 +134,23 @@ def is_junction(entry: os.DirEntry | Path | str) -> bool:
     return getattr(st, "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
 
 
-def _write_manifest(path: Path, entries: list[ManifestEntry]) -> None:
+def _flush_manifest(path: Path | None, entries: list[ManifestEntry], written: int) -> int:
+    """Add the rows not yet on disk, so a batch that stops midway still has its record. Returns
+    how many are written."""
+    if path is None or (written and written == len(entries)):
+        return written
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as fh:
+    with open(path, "a" if written else "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
-        writer.writerow(["source", "action", "destination", "error"])
-        for e in entries:
+        if not written:
+            writer.writerow(["source", "action", "destination", "error"])
+        for e in entries[written:]:
             writer.writerow([e.source, e.action, e.destination, e.error])
+    return len(entries)
+
+
+def _write_manifest(path: Path, entries: list[ManifestEntry]) -> None:
+    _flush_manifest(path, entries, 0)
 
 
 def execute(
@@ -168,13 +179,11 @@ def execute(
     # Write-ahead journal (ADR-0005): records this batch off-drive so an
     # interruption (unmount/crash/power-loss) mid-run is auto-resumed on next
     # launch. No-op for dry runs and when journaling isn't configured (tests).
-    # The journal is deleted in the finally iff execute() returns normally — so
-    # it survives only a real interruption.
+    # The journal is deleted only when execute() returns normally.
     journal_path = None if dry_run else journal.begin(ops)
-    try:
-        return _execute_body(ops, report, dry_run, on_progress, should_cancel, manifest_path)
-    finally:
-        journal.finish(journal_path)
+    _execute_body(ops, report, dry_run, on_progress, should_cancel, manifest_path)
+    journal.finish(journal_path)  # not in a finally: an exception must leave it for the resume
+    return report
 
 
 def _execute_body(
@@ -190,6 +199,7 @@ def _execute_body(
     for op in ops:
         by_source.setdefault(op.source, []).append(op)
 
+    written = _flush_manifest(manifest_path, report.entries, 0)
     for source, source_ops in by_source.items():
         if should_cancel is not None and should_cancel():
             break
@@ -215,6 +225,7 @@ def _execute_body(
                     entry = ManifestEntry(str(source), "error", "", error=str(exc))
                     report.entries.append(entry)
                     report.errors.append(entry)
+                written = _flush_manifest(manifest_path, report.entries, written)
                 if on_progress is not None:
                     on_progress(report.handled + len(report.errors), len(ops))
                 continue
@@ -252,11 +263,12 @@ def _execute_body(
                 entry = ManifestEntry(str(source), "error", "", error=f"copied but not deleted: {exc}")
                 report.entries.append(entry)
                 report.errors.append(entry)
+        written = _flush_manifest(manifest_path, report.entries, written)
         if on_progress is not None:
             on_progress(report.handled + len(report.errors), len(ops))
 
     if manifest_path is not None:
-        _write_manifest(manifest_path, report.entries)
+        _flush_manifest(manifest_path, report.entries, written)
         report.manifest_path = manifest_path
     return report
 
@@ -374,6 +386,7 @@ def trash(
     from send2trash import send2trash
 
     report = ExecutionReport(planned=len(paths))
+    written = _flush_manifest(manifest_path, report.entries, 0)
     for path in paths:
         if should_cancel is not None and should_cancel():
             break
@@ -396,15 +409,16 @@ def trash(
             entry = ManifestEntry(str(path), "error", "", error=message)
             report.entries.append(entry)
             report.errors.append(entry)
+        written = _flush_manifest(manifest_path, report.entries, written)
         if on_progress is not None:
             on_progress(report.handled + len(report.errors), len(paths))
     if manifest_path is not None:
-        _write_manifest(manifest_path, report.entries)
+        _flush_manifest(manifest_path, report.entries, written)
         report.manifest_path = manifest_path
     return report
 
 
 def new_manifest_path(library_data_dir: Path, kind: str) -> Path:
-    """Timestamped manifest location inside a library's .mediamind folder."""
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    """Timestamped manifest location, never one already taken by a batch in the same second."""
+    stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
     return library_data_dir / "manifests" / f"{stamp}_{kind}.csv"
