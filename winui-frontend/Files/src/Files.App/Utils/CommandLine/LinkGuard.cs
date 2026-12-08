@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.IO;
+using Windows.Storage;
 
 namespace Files.App.Utils.CommandLine
 {
