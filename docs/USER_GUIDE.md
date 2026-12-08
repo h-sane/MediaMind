@@ -201,9 +201,11 @@ wrong. Any name can be changed, whoever gave it:
   file**. This also works after files have been moved into a person's folder.
 
 MediaMind remembers the correction: later sorts and scans do not give that face
-the wrong name again. Naming it that person yourself undoes this. In a video,
-the same wrong face in other moments is corrected with it; names you gave
-yourself are left alone. Correcting a name does not move any file.
+the wrong name again. Naming it that person yourself undoes this. The
+correction holds in every folder that has that file on record. Faces you named
+yourself and faces MediaMind named are shown apart in a row of people, so
+correcting one of MediaMind's does not touch yours. Correcting a name does not
+move any file.
 
 On the same card, **(name)'s examples** shows up to six faces you named as that
 person, to compare against. For someone named in another folder (a guest

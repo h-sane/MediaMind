@@ -9,6 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
+from mediamind.core.faces import teach
+
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace
 from mediamind.store.persons import FileFaces, persist_face_scan, upsert_file
@@ -36,4 +38,21 @@ def test_a_person_from_the_first_save_whose_faces_come_out_as_noise_keeps_them(t
     _save(conn, ff, [-1, -1])                     # final pass: the same faces are noise this time
 
     assert {r["person_id"] for r in conn.execute("SELECT person_id FROM faces")} == {person}
+    conn.close()
+
+
+def test_a_rescan_does_not_give_back_a_name_taken_off(tmp_path: Path):
+    conn = open_library_db(tmp_path)
+    emb = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+    ff = [FileFaces(file_id=upsert_file(conn, "0.jpg", "photo", 1, 0.0, "h0", True), content_hash="h0",
+                    decoded_ok=True, faces=[CachedFace(frame_no=0, bbox=(0, 0, 50, 50), embedding=emb)])]
+    conn.commit()
+    _save(conn, ff, [0])
+    ana = conn.execute("SELECT id FROM persons").fetchone()["id"]
+    conn.execute("UPDATE persons SET name = 'Ana' WHERE id = ?", (ana,))
+
+    teach.not_person(conn, [conn.execute("SELECT id FROM faces").fetchone()["id"]])
+    _save(conn, ff, [0])                          # the same face clusters to Ana again
+
+    assert conn.execute("SELECT person_id FROM faces").fetchone()["person_id"] is None
     conn.close()

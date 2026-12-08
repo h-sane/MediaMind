@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from mediamind.core.faces import teach
 from mediamind.core.ingest import ingest_file
 from mediamind.core.scanner import ScannedFile, kind_of
 from mediamind.providers.fake import FakeColorProvider
@@ -201,3 +202,17 @@ def test_no_faces_in_image_does_not_touch_persons(tmp_path: Path, conn):
     )
     assert outcome.new_faces == 0
     assert conn.execute("SELECT COUNT(*) FROM faces").fetchone()[0] == 0
+
+
+def test_a_name_taken_off_is_not_given_again_on_ingest(tmp_path: Path, conn):
+    _make_person(conn, RED, name="Alice")
+    Image.new("RGB", (64, 64), (255, 0, 0)).save(tmp_path / "red.jpg")
+    ingest = lambda: ingest_file(conn, tmp_path, _scanned(tmp_path, "red.jpg"), provider=FakeColorProvider(),
+                                 provider_id=PROVIDER, warm_thumbnail=False)
+    ingest()
+    teach.not_person(conn, [conn.execute("SELECT id FROM faces").fetchone()["id"]])
+    conn.execute("DELETE FROM faces")
+
+    ingest()
+
+    assert conn.execute("SELECT person_id FROM faces").fetchone()["person_id"] is None

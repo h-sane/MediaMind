@@ -6,8 +6,9 @@ from pathlib import Path
 
 import numpy as np
 
-from mediamind.core.faces import teach
+from mediamind.core.faces import corrections, teach
 from mediamind.core.faces.in_file import faces_in_file
+from mediamind.core.libraries import LibraryRegistry
 from mediamind.store import face_assignments, frame_backfill
 from mediamind.store.db import library_db_path, open_db, open_library_db
 from mediamind.store.persons import upsert_file
@@ -115,35 +116,78 @@ def test_in_file_route_gives_the_fields_the_app_reads(tmp_path: Path, monkeypatc
         assert client.get("/v1/faces/in-file", params={"path": str(folder / "b.mp4")}).json()["faces"] == []
 
 
-def test_a_wrongly_named_face_stands_apart_from_the_real_one(tmp_path: Path):
+def _alike(cos: float) -> np.ndarray:
+    v = np.zeros(8, dtype=np.float32)
+    v[0], v[1] = cos, (1 - cos * cos) ** 0.5
+    return v
+
+
+def _sorted_as(conn, file_id, frame_no, look: np.ndarray, person_id: int) -> int:
+    return conn.execute(
+        "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
+        " VALUES (?, 'fake', ?, ?, ?, ?, ?, ?, ?)", (file_id, frame_no, *BOX, look.tobytes(), person_id)).lastrowid
+
+
+def test_a_wrong_name_stands_apart_from_the_users_own_and_leaves_it_alone(tmp_path: Path):
+    for cos in (0.40, 0.99):  # whether or not the two look alike
+        conn, fid = _video(tmp_path / str(cos))
+        real = _face(conn, fid, 0, look=0)
+        ana = teach.add_examples(conn, [real], name="Ana")
+        wrong = _sorted_as(conn, fid, 5, _alike(cos), ana)
+
+        entries = [f["face_ids"] for f in faces_in_file(conn, real)["faces"]]
+        assert entries == [[real], [wrong]]
+
+        assert teach.not_person(conn, [wrong]) == [wrong]
+        assert [e.face_id for e in teach.library_examples(conn, "fake")] == [real]
+
+
+def test_a_correction_sticks_through_sorts(tmp_path: Path):
     conn, fid = _video(tmp_path)
-    ana = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
-    _face(conn, fid, 0, look=0, person_id=ana)
-    wrong = _face(conn, fid, 5, look=1, person_id=ana)
-
-    assert [wrong] in [f["face_ids"] for f in faces_in_file(conn, wrong)["faces"]]
-    assert len(faces_in_file(conn, wrong)["faces"]) == 2
-
-
-def test_a_correction_sticks(tmp_path: Path):
-    conn, fid = _video(tmp_path)
-    teach_face = _face(conn, upsert_file(conn, "b.jpg", "photo", 1, 0.0, "hash-b", True), 0, look=0)
-    ana = teach.add_examples(conn, [teach_face], name="Ana")
-    seen, again = _face(conn, fid, 0, look=0), _face(conn, fid, 4, look=0)
-    teach.apply_teaching(conn, "fake")  # both frames are filed under Ana by the sort
-    who = lambda: [conn.execute("SELECT person_id FROM faces WHERE id = ?", (f,)).fetchone()[0] for f in (seen, again)]
-    assert who() == [ana, ana]
-
-    assert teach.not_person(conn, [seen]) == [seen, again]
+    taught = _face(conn, upsert_file(conn, "b.jpg", "photo", 1, 0.0, "hash-b", True), 0, look=0)
+    ana = teach.add_examples(conn, [taught], name="Ana")
+    seen = _face(conn, fid, 0, look=0)
+    who = lambda: conn.execute("SELECT person_id FROM faces WHERE id = ?", (seen,)).fetchone()[0]
     teach.apply_teaching(conn, "fake")
-    assert who() == [None, None]
+    assert who() == ana
 
-    bea = teach.add_examples(conn, [seen], name="Bea")
+    teach.not_person(conn, [seen])
+    teach.apply_teaching(conn, "fake")
+    assert who() is None
+
+    teach.add_examples(conn, [seen], name="Bea")
     teach.remove_examples(conn, [seen])
     teach.apply_teaching(conn, "fake")
-    assert ana not in who()
+    assert who() != ana
 
-    teach.add_examples(conn, [seen], person_id=ana)  # he changes his mind: the No is taken back
+    teach.add_examples(conn, [seen], person_id=ana)  # the user changes their mind: the No is taken back
     teach.remove_examples(conn, [seen])
     teach.apply_teaching(conn, "fake")
-    assert who()[0] == ana and bea
+    assert who() == ana
+
+
+def test_a_correction_reaches_the_folder_around_it(tmp_path: Path):
+    (tmp_path / "trip").mkdir()
+    registry = LibraryRegistry()
+    outer, inner = registry.add(tmp_path), registry.add(tmp_path / "trip")
+    faces = {}
+    for lib, rel in ((outer, "trip/a.jpg"), (inner, "a.jpg")):
+        conn = open_library_db(Path(lib.path))
+        faces[lib.id] = _face(conn, upsert_file(conn, rel, "photo", 1, 0.0, "h", True), 0, look=0)
+        teach.add_examples(conn, [faces[lib.id]], name="Ana")
+        conn.close()
+
+    def names():
+        out = []
+        for lib in (inner, outer):
+            conn = open_library_db(Path(lib.path))
+            out.append(conn.execute("SELECT p.name FROM faces f LEFT JOIN persons p ON p.id = f.person_id").fetchone()[0])
+            conn.close()
+        return out
+
+    conn = open_library_db(Path(inner.path))
+    corrections.name_faces(registry, inner.id, conn, [faces[inner.id]], name="Bea")
+    assert names() == ["Bea", "Bea"]
+    corrections.not_them(registry, inner.id, conn, [faces[inner.id]])
+    assert names() == [None, None]
+    conn.close()

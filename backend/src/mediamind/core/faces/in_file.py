@@ -6,9 +6,8 @@ import sqlite3
 from collections import defaultdict
 from pathlib import Path
 
-from mediamind.core.faces.classify import SUGGEST_SIM
 from mediamind.core.faces.engine import DEFAULT_VIDEO_FRAMES
-from mediamind.core.faces.teach import name_key
+from mediamind.core.faces.teach import library_examples, name_key
 from mediamind.store.db import open_library_db
 from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
 
@@ -51,8 +50,9 @@ def faces_of_path(libraries, path: str) -> dict | None:
 
 def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
     """The faces of the file `face_id` is in, one entry per person: that face first, then the
-    unnamed, then the named. A face joins the entry it looks like (looser for one name, so a
-    wrongly named face still stands apart and can be corrected). Two faces of one frame are never the same entry. None for an unknown face."""
+    unnamed, then the named. A face joins the entry with its name that it looks like, so a
+    wrongly named face stands apart and can be corrected; one the sort named never shares an
+    entry with one the user named, so correcting it cannot undo their answer. Two faces of one frame are never the same entry. None for an unknown face."""
     asked = conn.execute(
         "SELECT f.file_id, f.provider_id, fi.kind FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?",
         (face_id,)).fetchone()
@@ -62,6 +62,7 @@ def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
         """SELECT f.id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.embedding, f.person_id, p.name
            FROM faces f LEFT JOIN persons p ON p.id = f.person_id
            WHERE f.file_id = ? AND f.provider_id = ?""", (asked["file_id"], asked["provider_id"])).fetchall()
+    confirmed = {e.face_id for e in library_examples(conn, asked["provider_id"])}
     widths: dict[int, list[float]] = defaultdict(list)
     for r in rows:
         widths[r["frame_no"]].append(r["w"])
@@ -71,20 +72,20 @@ def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
     groups: list[dict] = []
     for r in sorted(rows, key=lambda r: (r["id"] != face_id, not r["name"], -r["w"])):
         name = name_key(r["name"]) if r["name"] else None
+        mine = r["id"] in confirmed
         look = _unit(r["embedding"])
-        best, best_score = None, SUGGEST_SIM if name else SAME_FACE_SIM
+        best, best_score = None, SAME_FACE_SIM
         for g in groups:
-            if r["frame_no"] in g["frames"] or (name and name != g["key"]):
+            if r["frame_no"] in g["frames"] or (name and (name != g["key"] or mine != g["confirmed"])):
                 continue
-            score = max(float(look @ other) for other in g["looks"])
+            score = float(look @ g["look"])
             if score >= best_score:
                 best, best_score = g, score
         background = is_background(r["w"], widths[r["frame_no"]])
         if best is None:
-            groups.append({"key": name, "looks": [look], "frames": {r["frame_no"]}, "face_ids": [r["id"]],
+            groups.append({"key": name, "look": look, "confirmed": mine, "frames": {r["frame_no"]}, "face_ids": [r["id"]],
                            "face": r, "background": background})
         else:
-            best["looks"].append(look)
             best["frames"].add(r["frame_no"])
             best["face_ids"].append(r["id"])
             best["background"] = best["background"] and background

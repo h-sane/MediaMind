@@ -33,7 +33,7 @@ from mediamind.api.models import (
     TeachMembershipIn,
     TeachPersonOut,
 )
-from mediamind.core.faces import teach
+from mediamind.core.faces import corrections, teach
 from mediamind.core.faces.in_file import is_background
 from mediamind.store.db import open_library_db
 from mediamind.store.persons import latest_faces_scan
@@ -270,7 +270,8 @@ def add_examples(library_id: str, body: TeachExamplesIn, request: Request):
     conn = open_library_db(_library_root(request, library_id))
     try:
         try:
-            pid = teach.add_examples(conn, body.face_ids, person_id=body.person_id, name=body.name)
+            pid = corrections.name_faces(request.app.state.registry, library_id, conn, body.face_ids,
+                                         person_id=body.person_id, name=body.name)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
     finally:
@@ -283,7 +284,7 @@ def remove_examples(library_id: str, body: TeachExamplesRemoveIn, request: Reque
     conn = open_library_db(_library_root(request, library_id))
     try:
         if body.not_them:
-            changed = teach.not_person(conn, body.face_ids)
+            changed = corrections.not_them(request.app.state.registry, library_id, conn, body.face_ids)
         else:
             teach.remove_examples(conn, body.face_ids)
             changed = body.face_ids

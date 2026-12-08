@@ -73,19 +73,20 @@ def cmd_in_file(args) -> int:
 def cmd_correct(args) -> int:
     """`rename` and `not-them`: the same corrections the app's screens make."""
     from mediamind.cli import _emit
-    from mediamind.core.faces import teach
+    from mediamind.core.faces import corrections
     from mediamind.store.db import open_library_db
 
-    lib = _lib(LibraryRegistry(), args.folder)
+    registry = LibraryRegistry()
+    lib = _lib(registry, args.folder)
     if lib is None:
         return 2
     conn = open_library_db(lib.root)
     try:
         if args.name is None:
-            changed = teach.not_person(conn, args.face_ids)
+            changed = corrections.not_them(registry, lib.id, conn, args.face_ids)
             result = {"folder": lib.name, "faces cleared": len(changed)}
         else:
-            teach.add_examples(conn, args.face_ids, name=args.name)
+            corrections.name_faces(registry, lib.id, conn, args.face_ids, name=args.name)
             result = {"folder": lib.name, "now": args.name, "faces named": len(args.face_ids)}
     except ValueError as e:
         logger.error("%s", e)

@@ -26,7 +26,6 @@ import numpy as np
 from mediamind.core.faces import classify as clf
 from mediamind.store import face_assignments, rejected_matches
 from mediamind.store import frame_backfill
-from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
 from mediamind.store.persons import next_auto_label
 
 
@@ -141,23 +140,6 @@ def _face_row(conn: sqlite3.Connection, face_id: int):
            WHERE f.id = ?""", (face_id,)).fetchone()
 
 
-def _with_same_wrong_faces(conn: sqlite3.Connection, face_ids: list[int], person_id: int | None) -> list[int]:
-    """A correction of a wrongly named face also covers the other frames of that file where the
-    sort gave the same face the same wrong name. Faces the user named themselves stay."""
-    out = dict.fromkeys(face_ids)
-    for fid in face_ids:
-        f = _face_row(conn, fid)
-        if f is None or not f["name"] or f["person_id"] == person_id:
-            continue
-        mine = {e.face_id for e in library_examples(conn, f["provider_id"])}
-        look = _unit(f["embedding"])
-        for r in conn.execute("SELECT id, embedding FROM faces WHERE file_id = ? AND provider_id = ? AND person_id = ?",
-                              (f["file_id"], f["provider_id"], f["person_id"])).fetchall():
-            if r["id"] not in mine and float(look @ _unit(r["embedding"])) >= SAME_FACE_SIM:
-                out[r["id"]] = None
-    return list(out)
-
-
 def _say_no(conn: sqlite3.Connection, f, person_id: int) -> None:
     bbox = (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"])
     loaded = rejected_matches.load(conn, f["provider_id"])
@@ -176,7 +158,7 @@ def add_examples(conn: sqlite3.Connection, face_ids: list[int], *, person_id: in
         if not name or not name.strip():
             raise ValueError("a person id or a name is required")
         person_id = _ensure_person(conn, row["provider_id"], name)
-    for fid in _with_same_wrong_faces(conn, face_ids, person_id):
+    for fid in face_ids:
         f = _face_row(conn, fid)
         if f is None:
             continue
@@ -203,7 +185,7 @@ def not_person(conn: sqlite3.Connection, face_ids: list[int]) -> list[int]:
     """"That is not them", without saying who it is: the face loses its name and no sort gives it
     that name again. Returns every face changed."""
     changed = []
-    for fid in _with_same_wrong_faces(conn, face_ids, None):
+    for fid in face_ids:
         f = _face_row(conn, fid)
         if f is None or f["person_id"] is None:
             continue

@@ -830,7 +830,7 @@ namespace Files.App.ViewModels.People
 			return RunAsync(said, async api =>
 			{
 				await api.Teach.NotThemAsync(LibraryId, ids);
-				// The same wrong face in other frames of a video was cleared too.
+				// The lists of people and their counts follow on the next refresh.
 				refreshWanted = true;
 				ShowStatus(InfoBarSeverity.Success,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachClearedTitle.GetLocalizedResource(), ids.Count),
