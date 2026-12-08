@@ -89,6 +89,12 @@ class RedoResult:
     message: str
 
 
+def _taken(name: Path, current: Path) -> bool:
+    """Whether another item holds `name`. After a change of capitals only, the item itself
+    answers to both names on Windows."""
+    return name.exists() and not (current.exists() and os.path.samefile(name, current))
+
+
 def _move_back(current: Path, wanted: Path) -> None:
     """Move `current` to `wanted`, name included. When that name is taken meanwhile, the file
     still goes back to the folder, under the free name `move_one` picks."""
@@ -121,7 +127,7 @@ def undo_last() -> UndoResult:
             old_path, new_path = Path(op["old_path"]), Path(op["new_path"])
             if not new_path.exists():
                 raise fsops.FsOpError("Renamed item no longer exists")
-            if old_path.exists():
+            if _taken(old_path, new_path):
                 raise fsops.FsOpError("Original name is occupied again")
             os.rename(new_path, old_path)
         elif kind == "new_folder":
@@ -213,7 +219,7 @@ def redo_last() -> RedoResult:
     try:
         if kind == "rename":
             old_path, new_path = Path(op["old_path"]), Path(op["new_path"])
-            if new_path.exists():
+            if _taken(new_path, old_path):
                 raise fsops.FsOpError("Name is occupied again")
             if not old_path.exists():
                 raise fsops.FsOpError("Original item no longer exists")

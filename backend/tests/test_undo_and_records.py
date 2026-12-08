@@ -110,3 +110,10 @@ def test_the_deepest_folder_answers_for_a_path(tmp_path):
     libs = [SimpleNamespace(path=str(parent)), SimpleNamespace(path=str(child))]
     registry = SimpleNamespace(list=lambda: libs)
     assert folder_faces._library_for_path(registry, child / "x.jpg") is libs[1]
+
+
+def test_a_change_of_capitals_can_be_undone_and_redone(tmp_path):
+    fsops.rename(_file(tmp_path / "img.jpg"), "IMG.jpg")
+    names = lambda: [p.name for p in tmp_path.iterdir() if p.suffix == ".jpg"]
+    assert oplog.undo_last().ok and names() == ["img.jpg"]
+    assert oplog.redo_last().ok and names() == ["IMG.jpg"]
