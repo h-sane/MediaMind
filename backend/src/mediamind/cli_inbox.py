@@ -134,6 +134,19 @@ def cmd_inbox_copy(args) -> int:
     return 0
 
 
+def cmd_tidy(args) -> int:
+    from mediamind.cli import _emit
+    from mediamind.core.tidy import tidy
+
+    started = time.monotonic()
+    out = tidy(LibraryRegistry(), args.apply)
+    logger.info("folder tidy finished in %.1fs", time.monotonic() - started)
+    _emit({"mode": "applied" if args.apply else "dry run, nothing changed", "folders_with_data": out.folders,
+           "move_records": out.manifests, "thumbnails": out.thumbs, "folders_removed": out.removed,
+           "unreachable": len(out.unreachable), "left_alone": out.blocked, "failed": out.errors}, False)
+    return 1 if out.errors else 0
+
+
 def add_parsers(sub, faces) -> list:
     folder = sub.add_parser("folder", help="what kind of folder this is").add_subparsers(dest="cmd", required=True)
     r = folder.add_parser("role", help="show (or set) whether a folder is an inbox or a people folder")
@@ -157,4 +170,7 @@ def add_parsers(sub, faces) -> list:
     cp.add_argument("--yes", action="store_true", help="really do it (removing goes to the Recycle Bin)")
     cp.add_argument("--permanent", action="store_true", help="delete for good, only on a drive without a Recycle Bin")
     cp.set_defaults(func=cmd_inbox_copy)
-    return [r, m, ls, cp]
+    t = folder.add_parser("tidy", help="remove the old .mediamind folders inside your folders (dry run without --apply)")
+    t.add_argument("--apply", action="store_true", help="copy old move records into app data, then remove the folders")
+    t.set_defaults(func=cmd_tidy)
+    return [r, m, ls, cp, t]

@@ -738,6 +738,13 @@ do, as counts, and writes nothing. `--apply` writes the combined file
 (`index.sqlite3`, beside the others). Your current indexes are only read, and the
 app does not use the new file yet.
 
+`mediamind folder tidy` removes the `.mediamind` folders that older versions left
+inside your folders. Nothing MediaMind uses lives there any more. Old move records
+are copied into MediaMind's own data first, so Undo still finds them, and the old
+thumbnail cache is deleted (it is rebuilt when needed). A folder holding anything
+else is left alone and listed. Without `--apply` it only reports; folders on a drive
+that is not connected are skipped, so run it again once the drive is back.
+
 Links of the `files-dev:` kind that did not come from the app itself cannot open
 network folders, shell locations or MediaMind pages.
 

@@ -90,3 +90,39 @@ Backups of the new file (SQLite backup API, rotating) and a readable export; the
 version (3.45.1 predates the WAL-reset fix); volume marker files; manifests under
 `library_index/<key>/manifests/` stay where organize undo points, so that folder is never
 deleted wholesale.
+
+## Build plan for stages 2 to 4 (s142)
+
+Stage 1's dry run on a copy of the real indexes passed its own count check (179 folders, 171
+with an index; 88,762 file rows became 84,956 files, 82,781 face rows 75,953 faces, 4,988 people
+4,058; 94 items to settle). The design below came from a planning pass over the code.
+
+**Stage 2: make the two existing front doors the only doors.** `open_library_db(root)` and
+`open_global_db()` already are what 213 call sites use. Only `core/example_cache.py` and
+`store/fingerprints.py` open an index file themselves. Steps: a `sqlite3.Connection` subclass
+(`IndexConn`, carries `root`) as `factory` of both doors; remove those two bypasses; move the
+roughly 45 write statements outside `store/` into `store/` functions and the 15 lookups by
+path with them; a guard in both doors that raises when `<app data>/library_index/MOVED` exists
+(an older engine then refuses instead of drifting); `tests/test_one_door.py` fails on any open
+outside the doors and any write to index tables outside `store/`, starting with an allowlist
+that each commit shrinks.
+
+**Stage 3: switch behind the doors.** `open_library_db(root)` opens `index.sqlite3` and creates
+TEMP views named like today's tables, so read SQL stays unchanged (volume and path prefix are
+literals in the view; a `persons` view includes people with a face under the folder). Writes go
+through explicit SQL in `store/`, not INSTEAD OF triggers (they break `lastrowid`, UPSERT and
+shared-file deletes). A request holding two connections to one file would block itself: commit
+before another connection writes, or pass one connection. Flag `MEDIAMIND_INDEX=folders|unified`;
+the whole suite runs under both. The tables stage 1 leaves out (duplicate scans, flags,
+bindings, pending matches, organize records, arrivals, the shared store's tables) join the
+schema with a `folder_id` and move through `id_map`. First run: confirm screen with the dry-run
+counts and the "to settle" count, then `migrate --apply`, a backup, a readable export of names
+and answers, old databases made read-only and `MOVED` written. `mediamind index rollback`
+reverses it and renames, never deletes. Needs a SQLite version with the WAL-reset fixes.
+
+**Stage 4**, after two weeks on the new index with no rollback: delete the links, example cache,
+fingerprint copies and the per-folder loops, one commit each.
+
+Order of stage 2, riskiest first: A scan and teaching writes; B the shared people store (two
+connections); C moves, organize, undo; D duplicates; E read-only routes and the CLI. One commit
+per group, the suite green and the app on the old files after each.
