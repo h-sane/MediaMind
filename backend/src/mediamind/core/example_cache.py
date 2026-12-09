@@ -62,11 +62,9 @@ def foreign_examples(gp: sqlite3.Connection, provider_id: str, exclude_library: 
 
 def _open_index(lib):
     """The library's off-drive index, or None when it has none (never touches the drive)."""
-    from mediamind.config import library_index_db_path
-    from mediamind.store.db import open_db
+    from mediamind.store.db import library_index_exists, open_library_db
 
-    db = library_index_db_path(lib.root)
-    return open_db(db) if db.exists() else None
+    return open_library_db(lib.root) if library_index_exists(lib.root) else None
 
 
 def refresh(registry, library_ids: list[str] | None = None) -> None:

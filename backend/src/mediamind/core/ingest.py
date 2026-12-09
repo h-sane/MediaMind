@@ -35,7 +35,7 @@ from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile
 from mediamind.core.thumbnails import media_thumbnail_jpeg
 from mediamind.providers.base import FaceProvider
 from mediamind.store.fingerprints import tells_apart
-from mediamind.store import face_assignments, fingerprints
+from mediamind.store import face_assignments, face_writes, fingerprints
 from mediamind.store.duplicate_flags import flag_duplicate
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
 from mediamind.store.persons import (
@@ -295,10 +295,8 @@ def _match_faces_to_existing_persons(
     for f in faces:
         a = face_assignments.find_assignment(known, f.bbox, f.frame_no)
         if a is not None:
-            conn.execute(
-                """INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2,
-                                      embedding, person_id, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1.0)""",
-                (file_id, provider_id, f.frame_no, *f.bbox, np.asarray(f.embedding, dtype=np.float32).tobytes(), a.person_id))
+            face_writes.add_face(conn, file_id, provider_id, f.frame_no, f.bbox,
+                                 np.asarray(f.embedding, dtype=np.float32).tobytes(), a.person_id, 1.0)
             new_faces += 1
             continue
         pid, sim = _best_person(f.embedding, persons)
@@ -308,28 +306,12 @@ def _match_faces_to_existing_persons(
         decision = gate_face_match(pid, sim, pending_enabled=True, was_rejected=was_rejected)
 
         embedding_blob = np.asarray(f.embedding, dtype=np.float32).tobytes()
-        cur = conn.execute(
-            """
-            INSERT INTO faces
-              (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2,
-               embedding, person_id, confidence)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                file_id, provider_id, f.frame_no,
-                f.bbox[0], f.bbox[1], f.bbox[2], f.bbox[3],
-                embedding_blob, decision.person_id,
-                sim if pid is not None else 0.0,
-            ),
-        )
-        face_id = cur.lastrowid
+        face_id = face_writes.add_face(conn, file_id, provider_id, f.frame_no, f.bbox, embedding_blob,
+                                       decision.person_id, sim if pid is not None else 0.0)
         new_faces += 1
 
         if decision.pending_person_id is not None:
-            conn.execute(
-                "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)",
-                (face_id, decision.pending_person_id, sim),
-            )
+            face_writes.add_pending_match(conn, face_id, decision.pending_person_id, sim)
             pending_faces += 1
         elif decision.record_assignment and decision.person_id is not None:
             face_assignments.record_assignment(

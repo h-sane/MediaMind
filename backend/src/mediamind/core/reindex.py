@@ -20,7 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from mediamind.core.faces.teach import _ensure_person
-from mediamind.store import face_assignments, rejected_matches
+from mediamind.store import face_assignments, face_writes, rejected_matches
 from mediamind.store.db import open_library_db
 
 logger = logging.getLogger(__name__)
@@ -75,10 +75,7 @@ def _receive(conn: sqlite3.Connection, root: Path, rel: str, k: dict) -> int:
 
     h = k["file"]["content_hash"]
     have = {r["provider_id"] for r in conn.execute("SELECT DISTINCT provider_id FROM embeddings WHERE content_hash = ?", (h,))}
-    conn.executemany(
-        "INSERT INTO embeddings (content_hash, provider_id, vector, dim, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [(h, *e) for e in k["embeddings"] if e[0] not in have])
+    face_writes.add_embeddings(conn, h, [e for e in k["embeddings"] if e[0] not in have])
     for provider_id, bbox, name, source, frame_no in k["assignments"]:
         pid = _ensure_person(conn, provider_id, name)
         existing = face_assignments.assignments_for(conn, h, provider_id)
@@ -133,8 +130,7 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
                 if old is None or (c := conn_of(lib)) is None:
                     continue
                 if new is not None:
-                    c.execute("DELETE FROM files WHERE path = ? AND path != ?", (new, old))
-                    if c.execute("UPDATE files SET path = ? WHERE path = ?", (new, old)).rowcount:
+                    if face_writes.move_file_path(c, old, new):
                         stats["renamed"] += 1
                         touched.add(lib.id)
                 else:
@@ -154,7 +150,7 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
                 except sqlite3.Error:
                     logger.warning("reindex: %s couldn't take in %s", lib.name, Path(dest).name, exc_info=True)
             for lib, c, old in leaving:
-                if c.execute("DELETE FROM files WHERE path = ?", (old,)).rowcount:
+                if face_writes.forget_file(c, old):
                     stats["dropped"] += 1
                     touched.add(lib.id)
         for c in conns.values():

@@ -27,7 +27,7 @@ from mediamind.core.faces.teach import name_key
 from mediamind.core.hashing import hash_file, is_sampled, sampled_hash
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.safety import FileOp, is_junction, execute as safety_execute
-from mediamind.store import fingerprints
+from mediamind.store import face_writes, fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 
@@ -94,7 +94,7 @@ def folder_owner(primaries: dict[str, str], abs_path: Path) -> str | None:
 
 
 def keep_no_face(conn: sqlite3.Connection, path: str) -> None:
-    conn.execute("INSERT OR REPLACE INTO no_face_kept (path, kept_at) VALUES (?, ?)", (path, time.time()))
+    face_writes.keep_no_face(conn, path, time.time())
     conn.commit()
 
 
@@ -146,8 +146,7 @@ def settled_groups(gp_conn: sqlite3.Connection) -> set[str]:
 
 
 def settle_groups(gp_conn: sqlite3.Connection, files: list[NamedFile]) -> None:
-    gp_conn.executemany("INSERT OR IGNORE INTO group_settled (content_hash, created_at) VALUES (?, ?)",
-                        [(f.content_hash, time.time()) for f in files if f.content_hash])
+    inbox_writes.settle_groups(gp_conn, [f.content_hash for f in files if f.content_hash], time.time())
     gp_conn.commit()
 
 
@@ -156,10 +155,8 @@ def group_rules(gp_conn: sqlite3.Connection) -> dict[str, GroupRule]:
 
 
 def set_group_rule(gp_conn: sqlite3.Connection, names: list[str], dest: str | None) -> None:
-    gp_conn.execute(
-        "INSERT INTO group_rules (key, names, dest, created_at) VALUES (?, ?, ?, ?) "
-        "ON CONFLICT(key) DO UPDATE SET dest = excluded.dest, names = excluded.names",
-        (group_key({name_key(n) for n in names}), ", ".join(sorted(names, key=str.casefold)), dest, time.time()))
+    inbox_writes.upsert_group_rule(
+        gp_conn, group_key({name_key(n) for n in names}), ", ".join(sorted(names, key=str.casefold)), dest, time.time())
     gp_conn.commit()
 
 
@@ -551,10 +548,7 @@ def auto_file_enabled(gp_conn: sqlite3.Connection, library_id: str) -> bool:
 
 
 def set_auto_file(gp_conn: sqlite3.Connection, library_id: str, on: bool) -> None:
-    if on:
-        gp_conn.execute("INSERT OR IGNORE INTO auto_file_libraries (library_id) VALUES (?)", (library_id,))
-    else:
-        gp_conn.execute("DELETE FROM auto_file_libraries WHERE library_id = ?", (library_id,))
+    inbox_writes.set_auto_file(gp_conn, library_id, on)
     gp_conn.commit()
 
 

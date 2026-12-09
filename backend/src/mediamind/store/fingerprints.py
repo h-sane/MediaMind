@@ -98,18 +98,16 @@ def backfill(libraries) -> int:
     """Copy every library's indexed hashes into the global index (existing rows win: they are
     newer). Reads only the off-drive indexes, never the libraries' drives, so an offline vault
     costs nothing. Returns the number of libraries read."""
-    from mediamind.config import library_index_db_path
-    from mediamind.store.db import open_db
+    from mediamind.store.db import library_index_exists, open_library_db
 
     read = 0
     gp = gp_store.open_global_db()
     try:
         for lib in libraries:
-            db = library_index_db_path(lib.root)
-            if not db.exists():
+            if not library_index_exists(lib.root):
                 continue
             try:
-                conn = open_db(db)
+                conn = open_library_db(lib.root)
                 try:
                     rows = conn.execute(
                         "SELECT path, content_hash, size, phash FROM files WHERE content_hash IS NOT NULL").fetchall()

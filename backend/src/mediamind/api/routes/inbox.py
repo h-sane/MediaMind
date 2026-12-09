@@ -30,7 +30,7 @@ from mediamind.core.faces import teach
 from mediamind.core.global_people import execute_undo, plan_undo
 from mediamind.core.hashing import hash_file, is_sampled, sampled_hash
 from mediamind.core.ingest import _phash
-from mediamind.store import fingerprints
+from mediamind.store import fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 
@@ -154,9 +154,7 @@ def undo_filed(move_id: int, request: Request) -> dict:
     def runner(ctx) -> dict:
         g = gp_store.open_global_db()
         try:
-            marks = [str(op.source) for op in plan.ops]
-            g.executemany("INSERT OR IGNORE INTO filing_declined (content_hash) "
-                          "SELECT content_hash FROM fingerprints WHERE path = ?", [(m,) for m in marks])
+            inbox_writes.decline_filing_of(g, [str(op.source) for op in plan.ops])
             g.commit()
             res = execute_undo(g, plan, on_progress=lambda d, t: ctx.report_progress(d, t, "undoing"),
                                should_cancel=ctx.cancelled, registry=registry)
@@ -173,7 +171,7 @@ def dismiss_filed(move_id: int) -> dict:
     gp = gp_store.open_global_db()
     try:
         _filed_row(gp, move_id)
-        gp.execute("INSERT OR IGNORE INTO inbox_dismissed (move_id) VALUES (?)", (move_id,))
+        inbox_writes.dismiss_filed(gp, move_id)
         gp.commit()
     finally:
         gp.close()
@@ -188,7 +186,7 @@ def _copy_row(gp, copy_id: int):
 
 
 def _resolve(gp, copy_id: int, how: str) -> None:
-    gp.execute("UPDATE arrival_copies SET resolved = ? WHERE id = ?", (how, copy_id))
+    inbox_writes.resolve_arrival_copy(gp, copy_id, how)
     gp.commit()
 
 
@@ -409,8 +407,7 @@ def undo_filed_one(move_id: int, body: PathIn, request: Request) -> dict:
         for library_id in plan.involved_libraries:
             if jm.blocking_for(library_id) is not None:
                 raise HTTPException(status_code=409, detail="A job is still running there. Try again when it's done.")
-        gp.execute("INSERT OR IGNORE INTO filing_declined (content_hash) SELECT content_hash FROM fingerprints WHERE path = ?",
-                   (str(target),))
+        inbox_writes.decline_filing_of(gp, [str(target)])
         gp.commit()
         last = len(plan.ops) == 1
         res = execute_undo(gp, dataclasses.replace(plan, ops=ops), registry=registry, mark_undone=last)

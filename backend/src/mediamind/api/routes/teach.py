@@ -35,6 +35,7 @@ from mediamind.api.models import (
 )
 from mediamind.core.faces import corrections, teach
 from mediamind.core.faces.in_file import is_background
+from mediamind.store import face_writes
 from mediamind.store.db import open_library_db
 from mediamind.store.persons import latest_faces_scan
 
@@ -254,11 +255,11 @@ def set_membership(library_id: str, person_id: int, body: TeachMembershipIn, req
     Who's who lists them; sorting and their files are untouched."""
     conn = open_library_db(_library_root(request, library_id))
     try:
-        cur = conn.execute("UPDATE persons SET membership = ? WHERE id = ?", (body.membership, person_id))
+        changed = face_writes.set_person_membership(conn, person_id, body.membership)
         conn.commit()
     finally:
         conn.close()
-    if cur.rowcount == 0:
+    if changed == 0:
         raise HTTPException(status_code=404, detail="Unknown person")
     return {"person_id": person_id, "membership": body.membership}
 

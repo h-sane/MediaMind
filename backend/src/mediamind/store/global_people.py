@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from mediamind.config import app_data_dir
+from mediamind.store.db import IndexConn, refuse_if_moved
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS global_persons (
@@ -170,10 +171,11 @@ _prepared: set[str] = set()
 
 
 def open_global_db(db_path: Path | None = None) -> sqlite3.Connection:
+    refuse_if_moved()
     path = db_path or global_people_db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     ready = str(path) in _prepared and path.exists()
-    conn = sqlite3.connect(path, timeout=30)
+    conn = sqlite3.connect(path, timeout=30, factory=IndexConn)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 30000")
     conn.execute("PRAGMA foreign_keys = ON")

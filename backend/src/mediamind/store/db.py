@@ -17,7 +17,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 
-from mediamind.config import LIBRARY_DATA_DIRNAME, library_index_db_path
+from mediamind.config import LIBRARY_DATA_DIRNAME, app_data_dir, library_index_db_path
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import legacy_scrub
 
@@ -515,10 +515,38 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
 _prepared: set[str] = set()
 
 
+class IndexConn(sqlite3.Connection):
+    """The connection both doors hand out. `root` is the library folder it was opened for
+    (None for the shared people store), so code that is given only a connection can say
+    which folder it is writing for."""
+
+    root: Path | None = None
+
+
+class IndexMoved(RuntimeError):
+    """MediaMind keeps one index now and this version still reads the per-folder files."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "MediaMind now keeps one index for all folders, and this version of MediaMind is "
+            "older than that. Update MediaMind to open your folders.",
+        )
+
+
+def moved_marker() -> Path:
+    return app_data_dir() / "library_index" / "MOVED"
+
+
+def refuse_if_moved() -> None:
+    if moved_marker().exists():
+        raise IndexMoved()
+
+
 def open_db(db_path: Path) -> sqlite3.Connection:
+    refuse_if_moved()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     ready = str(db_path) in _prepared and db_path.exists()
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, factory=IndexConn)
     conn.row_factory = sqlite3.Row
     # Concurrent jobs (e.g. a dedupe scan and a face scan) each open their own
     # connection to this file. WAL lets readers and the single active writer
@@ -607,4 +635,11 @@ def open_library_db(library_root: Path) -> sqlite3.Connection:
             _migrate_legacy_index(legacy, dest, library_root)
         elif not is_root_reachable(library_root):
             raise LibraryOffline(library_root)
-    return open_db(dest)
+    conn = open_db(dest)
+    conn.root = library_root
+    return conn
+
+
+def library_index_exists(library_root: Path) -> bool:
+    """Whether this folder already has an index, for callers that must not create one."""
+    return library_index_db_path(library_root).exists()

@@ -23,7 +23,7 @@ from typing import Callable
 from mediamind.core import example_cache, folder_role, home_prompts, placement, unknown_faces
 from mediamind.core.faces import teach
 from mediamind.core.reachability import is_root_reachable
-from mediamind.store import fingerprints
+from mediamind.store import face_writes, fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 
@@ -34,8 +34,7 @@ MAX_EXACT_IN_RESULT = 5
 
 
 def _record_arrivals(conn: sqlite3.Connection, rels: list[str]) -> None:
-    now = time.time()
-    conn.executemany("INSERT OR REPLACE INTO watch_arrivals (path, arrived_at) VALUES (?, ?)", [(r, now) for r in rels])
+    face_writes.record_arrivals(conn, rels, time.time())
     conn.commit()
 
 
@@ -69,11 +68,8 @@ def _record_copies(gp: sqlite3.Connection, registry, library_id: str, copies: li
         row = gp.execute("SELECT id FROM arrival_copies WHERE path = ? AND resolved IS NULL", (a.path,)).fetchone()
         folder = other_folder(registry, c.other_path, c.other_library_id)
         if row is None:
-            cid = gp.execute(
-                "INSERT INTO arrival_copies (kind, library_id, path, content_hash, size, other_path, other_library_id,"
-                " other_folder, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (c.kind, library_id, a.path, a.content_hash, a.size, c.other_path, c.other_library_id, folder, now),
-            ).lastrowid
+            cid = inbox_writes.add_arrival_copy(
+                gp, c.kind, library_id, a.path, a.content_hash, a.size, c.other_path, c.other_library_id, folder, now)
         else:
             cid = row["id"]
         out.append({"id": cid, "kind": c.kind, "path": a.path, "other_path": c.other_path, "other_folder": folder})

@@ -34,7 +34,7 @@ from mediamind.core.ingest import lookup_file_cache, store_file_cache
 from mediamind.core.jobs import JobContext
 from mediamind.core.scanner import KIND_VIDEO, ScannedFile, scan_folder
 from mediamind.providers.base import FaceProvider
-from mediamind.store import frame_backfill
+from mediamind.store import face_writes, frame_backfill
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
 from mediamind.store.persons import FileFaces, file_ids_with_faces, persist_face_scan, upsert_file
@@ -576,39 +576,9 @@ def make_face_scan_runner(
             # not-yet-reached slow video's existing faces as stale.
             seen_file_ids = {fid for fid in file_ids if fid is not None}
             if seen_file_ids:
-                # A NOT IN (?,?,...) with one placeholder per file blows past
-                # SQLite's ~32,766 bound-parameter limit on large libraries
-                # (OperationalError: too many SQL variables), failing the scan
-                # at the finish line after hours of work. A temp table sidesteps
-                # the limit entirely — each INSERT binds only a few params.
-                conn.execute("CREATE TEMP TABLE IF NOT EXISTS _scan_seen_file_ids (file_id INTEGER PRIMARY KEY)")
-                conn.execute("DELETE FROM _scan_seen_file_ids")
-                conn.executemany(
-                    "INSERT INTO _scan_seen_file_ids (file_id) VALUES (?)",
-                    [(fid,) for fid in seen_file_ids],
-                )
-                conn.execute(
-                    "DELETE FROM faces WHERE provider_id = ? AND file_id NOT IN (SELECT file_id FROM _scan_seen_file_ids)",
-                    (provider_id,),
-                )
-                # Also prune `files` rows themselves for entries that are both
-                # unseen this walk AND reference no remaining face (any
-                # provider) — a file deleted/moved outside the app otherwise
-                # sits in the index forever (only `faces` rows were pruned
-                # above), and organize_plan.py routes every decoded_ok=0 row
-                # into People/_Needs Review, including these phantom entries
-                # (F10). Scoped to "no faces left" rather than "unseen" alone
-                # so a directory that merely timed out this one walk (see
-                # scan_folder's per-directory timeout) never loses a real
-                # person's face/identity data over a transient stall.
-                conn.execute(
-                    """
-                    DELETE FROM files
-                    WHERE id NOT IN (SELECT file_id FROM _scan_seen_file_ids)
-                      AND id NOT IN (SELECT DISTINCT file_id FROM faces)
-                    """
-                )
-                conn.execute("DROP TABLE _scan_seen_file_ids")
+                # Only files with no face left are pruned, so a directory that merely timed out
+                # this walk never loses a real person's identity data (see scan_folder's timeout).
+                face_writes.prune_unseen(conn, provider_id, seen_file_ids)
                 conn.commit()
 
             ctx.report_progress(0, 0, "clustering")

@@ -24,7 +24,7 @@ from typing import Callable, Iterable
 import numpy as np
 
 from mediamind.core.faces import classify as clf
-from mediamind.store import face_assignments, rejected_matches
+from mediamind.store import face_assignments, face_writes, rejected_matches
 from mediamind.store import frame_backfill
 from mediamind.store.persons import next_auto_label
 
@@ -125,11 +125,7 @@ def _ensure_person(conn: sqlite3.Connection, provider_id: str, name: str) -> int
                           (provider_id,)):
         if name_key(r["name"]) == name_key(name):
             return r["id"]
-    cur = conn.execute(
-        "INSERT INTO persons (auto_label, name, provider_id) VALUES (?, ?, ?)",
-        (next_auto_label(conn, provider_id), " ".join(name.split()), provider_id),
-    )
-    return cur.lastrowid
+    return face_writes.add_person(conn, next_auto_label(conn, provider_id), " ".join(name.split()), provider_id)
 
 
 def _face_row(conn: sqlite3.Connection, face_id: int):
@@ -163,7 +159,7 @@ def add_examples(conn: sqlite3.Connection, face_ids: list[int], *, person_id: in
         if f is None:
             continue
         bbox = (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"])
-        conn.execute("UPDATE faces SET person_id = ? WHERE id = ?", (person_id, fid))
+        face_writes.set_face_person(conn, fid, person_id)
         if f["content_hash"]:
             # The name it carried, and the one an open question suggested, are both answered No.
             wrong = {q["person_id"] for q in conn.execute(
@@ -175,8 +171,7 @@ def add_examples(conn: sqlite3.Connection, face_ids: list[int], *, person_id: in
             rejected_matches.forget(conn, f["content_hash"], f["provider_id"], bbox, person_id, f["frame_no"])
             face_assignments.record_assignment(conn, f["content_hash"], f["provider_id"], bbox, person_id, source="user",
                                                frame_no=f["frame_no"])
-        conn.execute("DELETE FROM pending_matches WHERE face_id = ? AND (decision IS NULL OR person_id = ?)",
-                     (fid, person_id))
+        face_writes.drop_open_questions_on_face(conn, fid, person_id)
     conn.commit()
     return person_id
 
@@ -195,8 +190,8 @@ def not_person(conn: sqlite3.Connection, face_ids: list[int]) -> list[int]:
             m = face_assignments.find_assignment(
                 face_assignments.assignments_for(conn, f["content_hash"], f["provider_id"]), bbox, f["frame_no"])
             if m is not None:
-                conn.execute("DELETE FROM face_assignments WHERE id = ?", (m.id,))
-        conn.execute("UPDATE faces SET person_id = NULL WHERE id = ?", (fid,))
+                face_writes.delete_assignment(conn, m.id)
+        face_writes.set_face_person(conn, fid, None)
         changed.append(fid)
     conn.commit()
     return changed
@@ -214,8 +209,8 @@ def remove_examples(conn: sqlite3.Connection, face_ids: list[int]) -> None:
         m = face_assignments.find_assignment(
             existing, (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"]), f["frame_no"])
         if m is not None:
-            conn.execute("DELETE FROM face_assignments WHERE id = ?", (m.id,))
-        conn.execute("UPDATE faces SET person_id = NULL WHERE id = ?", (fid,))
+            face_writes.delete_assignment(conn, m.id)
+        face_writes.set_face_person(conn, fid, None)
     conn.commit()
 
 
@@ -307,9 +302,7 @@ def apply_teaching(
     rejected = {(r["face_id"], r["person_id"]) for r in conn.execute(
         "SELECT face_id, person_id FROM pending_matches WHERE decision = 'rejected'")}
     said_no = rejected_matches.load(conn, provider_id)  # the same Nos, surviving rescans
-    conn.execute(
-        "DELETE FROM pending_matches WHERE decision IS NULL AND face_id IN (SELECT id FROM faces WHERE provider_id = ?)",
-        (provider_id,))
+    face_writes.drop_open_questions_for_provider(conn, provider_id)
     for k in list(examples):  # resolve local ids for foreign-only names that already exist here
         if isinstance(k, str) and k not in key_person:
             for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL AND provider_id = ?", (provider_id,)):
@@ -326,30 +319,24 @@ def apply_teaching(
             target is not None and rejected_matches.is_rejected(said_no, r["content_hash"], bbox, target, r["frame_no"]))
         if v.decision == clf.AUTO and not refused:
             if r["person_id"] != target:
-                conn.execute("UPDATE faces SET person_id = ? WHERE id = ?", (target, r["id"]))
+                face_writes.set_face_person(conn, r["id"], target)
                 attached += 1
             if r["content_hash"]:
                 face_assignments.record_assignment(conn, r["content_hash"], provider_id, bbox, target, source="cluster",
                                                    frame_no=r["frame_no"])
             continue
         if r["person_id"] is not None and r["person_id"] in taught_ids | ({target} if target else set()):
-            conn.execute("UPDATE faces SET person_id = NULL WHERE id = ?", (r["id"],))
+            face_writes.set_face_person(conn, r["id"], None)
             if r["content_hash"]:
-                conn.execute(
-                    """DELETE FROM face_assignments WHERE content_hash = ? AND provider_id = ?
-                       AND person_id = ? AND source = 'cluster' AND (frame_no IS NULL OR frame_no = ?)""",
-                    (r["content_hash"], provider_id, r["person_id"], r["frame_no"]))
+                face_writes.drop_cluster_assignments(conn, r["content_hash"], provider_id, r["person_id"], r["frame_no"])
             detached += 1
         if v.decision == clf.PENDING and not refused:
-            conn.execute(
-                "INSERT INTO pending_matches (face_id, person_id, confidence, decision) VALUES (?, ?, ?, NULL)",
-                (r["id"], target, v.score))
+            face_writes.add_pending_match(conn, r["id"], target, v.score)
             pending += 1
 
     for key, pid in key_person.items():
         c = examples[key].mean(axis=0)
-        conn.execute("UPDATE persons SET centroid = ? WHERE id = ?",
-                     ((c / max(np.linalg.norm(c), 1e-12)).astype(np.float32).tobytes(), pid))
+        face_writes.set_person_centroid(conn, pid, (c / max(np.linalg.norm(c), 1e-12)).astype(np.float32).tobytes())
     conn.commit()
 
     people = []
