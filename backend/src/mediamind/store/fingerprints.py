@@ -84,7 +84,7 @@ def flush() -> None:
         gp = gp_store.open_global_db()
         try:
             gp.executemany(
-                "INSERT OR REPLACE INTO fingerprints (path, library_id, content_hash, size, phash, seen_at)"
+                "INSERT OR REPLACE INTO main.fingerprints (path, library_id, content_hash, size, phash, seen_at)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
                 [(path, ids[root], h, size, ph, now) for root, path, h, size, ph in rows])
             gp.commit()
@@ -117,7 +117,7 @@ def backfill(libraries) -> int:
                 continue
             now = time.time()
             gp.executemany(
-                "INSERT OR IGNORE INTO fingerprints (path, library_id, content_hash, size, phash, seen_at)"
+                "INSERT OR IGNORE INTO main.fingerprints (path, library_id, content_hash, size, phash, seen_at)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
                 [(str(lib.root / r["path"]), lib.id, r["content_hash"], r["size"], r["phash"], now) for r in rows])
             gp.commit()
@@ -133,13 +133,13 @@ def move_paths(gp: sqlite3.Connection, pairs: list[tuple[str, str]], libraries=N
         return
     libs = libraries if libraries is not None else _registered()
     for src, dest in pairs:
-        gp.execute("UPDATE OR REPLACE fingerprints SET path = ?, library_id = ? WHERE path = ?",
+        gp.execute("UPDATE OR REPLACE main.fingerprints SET path = ?, library_id = ? WHERE path = ?",
                    (str(dest), _library_of(str(dest), libs), str(src)))
     gp.commit()
 
 
 def forget(gp: sqlite3.Connection, path: str) -> None:
-    gp.execute("DELETE FROM fingerprints WHERE path = ?", (path,))
+    gp.execute("DELETE FROM main.fingerprints WHERE path = ?", (path,))
     gp.commit()
 
 

@@ -18,6 +18,7 @@ import numpy as np
 
 from mediamind.core.faces.clustering import DEFAULT_EPS
 from mediamind.core.faces import teach
+from mediamind.store import pool_writes
 
 SAME_PERSON_SIM = 1.0 - DEFAULT_EPS  # DBSCAN's cosine distance, as a similarity
 SAME_FACE_SIM = 0.99  # one face re-detected by a rescan; different faces are far below this
@@ -28,9 +29,8 @@ _CHUNK = 512
 def add(gp: sqlite3.Connection, library_id: str, faces: list[sqlite3.Row]) -> None:
     """faces: rows with id, provider_id, content_hash, embedding."""
     now = time.time()
-    gp.executemany(
-        "INSERT OR IGNORE INTO unknown_faces (library_id, face_id, provider_id, file_key, embedding, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
+    pool_writes.add_unknown_faces(
+        gp,
         [(library_id, f["id"], f["provider_id"], f["content_hash"], f["embedding"], now) for f in faces
          if f["content_hash"] and f["embedding"] is not None])
     gp.commit()
@@ -64,15 +64,14 @@ def prune(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Connection) -> 
     if not pooled:
         return
     keep = _still_unknown(conn, pooled)
-    gone = [(library_id, r["face_id"]) for r in pooled if r["face_id"] not in keep]
-    gp.executemany("DELETE FROM unknown_faces WHERE library_id = ? AND face_id = ?", gone)
+    pool_writes.delete_unknown_faces(gp, library_id, [r["face_id"] for r in pooled if r["face_id"] not in keep])
     gp.commit()
 
 
 def forget_library(gp: sqlite3.Connection, library_id: str) -> None:
     """The folder no longer looks for faces in arrivals: its pooled faces go. A group left with
     fewer than MIN_FILES files is no longer asked about (open_groups)."""
-    gp.execute("DELETE FROM unknown_faces WHERE library_id = ?", (library_id,))
+    pool_writes.delete_library_unknown_faces(gp, library_id)
     gp.commit()
 
 
@@ -129,11 +128,11 @@ def regroup(gp: sqlite3.Connection) -> int:
             if groups:
                 gid = groups[0]
             elif len({faces[i]["file_key"] for i in members}) >= MIN_FILES:
-                gid = gp.execute("INSERT INTO unknown_groups (created_at) VALUES (?)", (time.time(),)).lastrowid
+                gid = pool_writes.new_unknown_group(gp, time.time())
                 created += 1
             else:
                 continue
-            gp.executemany("UPDATE unknown_faces SET group_id = ? WHERE rowid = ?", [(gid, rid) for rid in loose])
+            pool_writes.put_unknown_faces_in_group(gp, gid, loose)
     gp.commit()
     return created
 
@@ -168,8 +167,7 @@ def _faces_by_library(gp: sqlite3.Connection, group_id: int) -> dict[str, list[s
 
 
 def _close(gp: sqlite3.Connection, group_id: int, state: str) -> None:
-    gp.execute("UPDATE unknown_groups SET state = ? WHERE id = ?", (state, group_id))
-    gp.execute("DELETE FROM unknown_faces WHERE group_id = ?", (group_id,))
+    pool_writes.close_unknown_group(gp, group_id, state)
     gp.commit()
 
 
@@ -216,9 +214,8 @@ def drop_face(gp: sqlite3.Connection, group_id: int, library_id: str, face_id: i
         (group_id, library_id, face_id)).fetchone()
     if row is None:
         return False
-    own = gp.execute("INSERT INTO unknown_groups (created_at, state) VALUES (?, ?)",
-                     (time.time(), _dropped_from(group_id))).lastrowid
-    gp.execute("UPDATE unknown_faces SET group_id = ? WHERE rowid = ?", (own, row["rid"]))
+    own = pool_writes.new_unknown_group(gp, time.time(), _dropped_from(group_id))
+    pool_writes.put_unknown_faces_in_group(gp, own, [row["rid"]])
     gp.commit()
     return True
 

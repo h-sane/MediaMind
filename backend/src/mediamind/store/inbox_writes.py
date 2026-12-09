@@ -44,3 +44,7 @@ def set_auto_file(gp: sqlite3.Connection, library_id: str, on: bool) -> None:
         gp.execute("INSERT OR IGNORE INTO main.auto_file_libraries (library_id) VALUES (?)", (library_id,))
     else:
         gp.execute("DELETE FROM main.auto_file_libraries WHERE library_id = ?", (library_id,))
+
+
+def dismiss_home_prompt(gp: sqlite3.Connection, key: str, when: float) -> None:
+    gp.execute("INSERT OR IGNORE INTO main.home_prompt_dismissed (name_key, created_at) VALUES (?, ?)", (key, when))

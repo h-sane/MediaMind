@@ -9,6 +9,7 @@ import time
 
 from mediamind.core.faces.teach import name_key
 from mediamind.core.placement import NamedFile
+from mediamind.store import inbox_writes
 
 
 def dismissed(gp: sqlite3.Connection) -> set[str]:
@@ -16,8 +17,7 @@ def dismissed(gp: sqlite3.Connection) -> set[str]:
 
 
 def dismiss(gp: sqlite3.Connection, name: str) -> None:
-    gp.execute("INSERT OR IGNORE INTO home_prompt_dismissed (name_key, created_at) VALUES (?, ?)",
-               (name_key(name), time.time()))
+    inbox_writes.dismiss_home_prompt(gp, name_key(name), time.time())
     gp.commit()
 
 

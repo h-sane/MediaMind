@@ -25,6 +25,7 @@ import numpy as np
 from mediamind.core.faces import teach
 from mediamind.store import fingerprints
 from mediamind.store import global_people as gp_store
+from mediamind.store import pool_writes
 
 logger = logging.getLogger(__name__)
 
@@ -39,9 +40,7 @@ def refresh_library(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Conne
             if e.name:
                 rows.append((library_id, provider_id, teach.name_key(e.name), " ".join(e.name.split()),
                              np.asarray(e.embedding, dtype=np.float32).tobytes()))
-    gp.execute("DELETE FROM example_cache WHERE library_id = ?", (library_id,))
-    gp.executemany("INSERT INTO example_cache (library_id, provider_id, name_key, name, embedding)"
-                   " VALUES (?, ?, ?, ?, ?)", rows)
+    pool_writes.replace_example_cache(gp, library_id, rows)
     gp.commit()
     return len(rows)
 

@@ -222,7 +222,7 @@ class PersonLink:
 
 def create_global_person(conn: sqlite3.Connection, name: str) -> int:
     cur = conn.execute(
-        "INSERT INTO global_persons (name, primary_location, created_at) VALUES (?, NULL, ?)",
+        "INSERT INTO main.global_persons (name, primary_location, created_at) VALUES (?, NULL, ?)",
         (name, time.time()),
     )
     conn.commit()
@@ -231,7 +231,7 @@ def create_global_person(conn: sqlite3.Connection, name: str) -> int:
 
 def rename_global_person(conn: sqlite3.Connection, global_person_id: int, name: str) -> bool:
     cur = conn.execute(
-        "UPDATE global_persons SET name = ? WHERE id = ?", (name, global_person_id)
+        "UPDATE main.global_persons SET name = ? WHERE id = ?", (name, global_person_id)
     )
     conn.commit()
     return cur.rowcount > 0
@@ -263,7 +263,7 @@ def set_primary_location(conn: sqlite3.Connection, global_person_id: int, path: 
     destination for future move suggestions (see `core/global_moves.py`,
     Phase 6/7)."""
     cur = conn.execute(
-        "UPDATE global_persons SET primary_location = ? WHERE id = ?",
+        "UPDATE main.global_persons SET primary_location = ? WHERE id = ?",
         (path, global_person_id),
     )
     conn.commit()
@@ -271,7 +271,7 @@ def set_primary_location(conn: sqlite3.Connection, global_person_id: int, path: 
 
 
 def delete_global_person(conn: sqlite3.Connection, global_person_id: int) -> bool:
-    cur = conn.execute("DELETE FROM global_persons WHERE id = ?", (global_person_id,))
+    cur = conn.execute("DELETE FROM main.global_persons WHERE id = ?", (global_person_id,))
     conn.commit()
     return cur.rowcount > 0
 
@@ -292,11 +292,11 @@ def link(
     that pair is unique per local person (one local person belongs to at
     most one global identity)."""
     conn.execute(
-        "DELETE FROM global_person_links WHERE library_id = ? AND local_person_id = ?",
+        "DELETE FROM main.global_person_links WHERE library_id = ? AND local_person_id = ?",
         (library_id, local_person_id),
     )
     conn.execute(
-        "INSERT INTO global_person_links (global_person_id, library_id, local_person_id, provider_id) "
+        "INSERT INTO main.global_person_links (global_person_id, library_id, local_person_id, provider_id) "
         "VALUES (?, ?, ?, ?)",
         (global_person_id, library_id, local_person_id, provider_id),
     )
@@ -305,7 +305,7 @@ def link(
 
 def unlink(conn: sqlite3.Connection, library_id: str, local_person_id: int) -> bool:
     cur = conn.execute(
-        "DELETE FROM global_person_links WHERE library_id = ? AND local_person_id = ?",
+        "DELETE FROM main.global_person_links WHERE library_id = ? AND local_person_id = ?",
         (library_id, local_person_id),
     )
     conn.commit()
@@ -355,7 +355,7 @@ def dismiss_link_suggestion(
     if b < a:
         a, b = b, a
     conn.execute(
-        "INSERT OR IGNORE INTO dismissed_global_links "
+        "INSERT OR IGNORE INTO main.dismissed_global_links "
         "(library_id_a, local_person_id_a, library_id_b, local_person_id_b, created_at) "
         "VALUES (?, ?, ?, ?, ?)",
         (a[0], a[1], b[0], b[1], time.time()),
@@ -376,7 +376,7 @@ def dismissed_link_pairs(conn: sqlite3.Connection) -> set[tuple[str, int, str, i
 
 def dismiss_move_suggestion(conn: sqlite3.Connection, global_person_id: int, content_hash: str) -> None:
     conn.execute(
-        "INSERT OR IGNORE INTO dismissed_move_suggestions (global_person_id, content_hash, created_at) "
+        "INSERT OR IGNORE INTO main.dismissed_move_suggestions (global_person_id, content_hash, created_at) "
         "VALUES (?, ?, ?)",
         (global_person_id, content_hash, time.time()),
     )
@@ -413,7 +413,7 @@ def record_move_action(
     action_id = uuid.uuid4().hex[:12]
     now = time.time()
     conn.execute(
-        "INSERT INTO global_move_actions "
+        "INSERT INTO main.global_move_actions "
         "(id, global_person_id, dest_folder, file_count, dry_run, manifest_path, "
         " started_at, finished_at, ok_count, error_count, label, library_id, person_names) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -469,7 +469,7 @@ def mark_manifest_undone(conn: sqlite3.Connection, manifest_path: str) -> int:
     """Mark every action row for a manifest undone so it can't be undone
     twice; returns how many rows were flipped."""
     cur = conn.execute(
-        "UPDATE global_move_actions SET undone = 1 WHERE manifest_path = ? AND undone = 0",
+        "UPDATE main.global_move_actions SET undone = 1 WHERE manifest_path = ? AND undone = 0",
         (manifest_path,),
     )
     conn.commit()

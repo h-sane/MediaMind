@@ -105,3 +105,7 @@ def keep_no_face(conn: sqlite3.Connection, path: str, when: float) -> None:
 def record_arrivals(conn: sqlite3.Connection, rels: list[str], when: float) -> None:
     conn.executemany("INSERT OR REPLACE INTO main.watch_arrivals (path, arrived_at) VALUES (?, ?)",
                      [(r, when) for r in rels])
+
+
+def delete_files(conn: sqlite3.Connection, file_ids: list[int]) -> None:
+    conn.executemany("DELETE FROM main.files WHERE id = ?", [(fid,) for fid in file_ids])

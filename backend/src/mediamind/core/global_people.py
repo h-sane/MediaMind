@@ -26,7 +26,7 @@ from mediamind.core.libraries import Library, LibraryRegistry
 from mediamind.core.reachability import resolve_or_keep
 from mediamind.core.safety import FileOp
 from mediamind.core.safety import execute as safety_execute
-from mediamind.store import fingerprints
+from mediamind.store import face_writes, fingerprints
 from mediamind.store import global_people as gp_store
 from mediamind.store import persons as persons_store
 from mediamind.store.db import LibraryOffline
@@ -482,7 +482,7 @@ def execute_move_plan(
                 continue
             conn = open_library_db(lib)
             try:
-                conn.executemany("DELETE FROM files WHERE id = ?", [(fid,) for fid in file_ids])
+                face_writes.delete_files(conn, file_ids)
                 conn.commit()
             finally:
                 conn.close()
