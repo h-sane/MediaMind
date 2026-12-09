@@ -19,6 +19,8 @@ from mediamind.store import global_people
 
 ROOT = Path(__file__).resolve().parents[1] / "src" / "mediamind"
 WRITE = re.compile(r"\s*(INSERT|UPDATE|DELETE|REPLACE)\b", re.I)
+# Outside store/ not even schema changes or pragmas may be issued.
+SCHEMA = re.compile(r"\s*(CREATE|DROP|ALTER|PRAGMA|VACUUM|REINDEX|ATTACH|DETACH)\b", re.I)
 
 # Own their connection by design: the door itself, the one-time migrations, and the three
 # separate databases the one-index work leaves alone.
@@ -32,6 +34,8 @@ CONVERTED_STORE = {"store/face_writes.py", "store/inbox_writes.py", "store/pool_
                    "store/fingerprints.py", "store/global_people.py", "store/route_writes.py"}
 
 NOT_YET_CONVERTED: set[str] = set()
+# Builds a SELECT in a local variable the test cannot follow (read by hand: chunks `IN (...)` lists).
+DYNAMIC_READS = {"core/placement.py"}
 
 
 def _sql(node: ast.expr) -> str | None:
@@ -73,6 +77,29 @@ def test_connections_come_from_the_doors():
             if name in ("sqlite3.connect", "open_db", "db.open_db", "store_db.open_db"):
                 bad.append(f"{rel}:{c.lineno} {name}")
     assert not bad, "open indexes through open_library_db / open_global_db:\n" + "\n".join(bad)
+
+
+def test_no_schema_statements_or_dynamic_writes_outside_store():
+    """SQL built from variables is only allowed when it reads: a non-constant first argument
+    must be a SELECT in some constant piece, never start with a write or schema keyword."""
+    bad = []
+    for rel, f in _files():
+        if rel.startswith("store/") or rel in SEPARATE_DATABASES or rel in DYNAMIC_READS:
+            continue
+        consts = {t.id: n.value.value for n in ast.parse(f.read_text(encoding="utf-8")).body
+                  if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)
+                  for t in n.targets if isinstance(t, ast.Name)}
+        for c in _calls(f):
+            if not (isinstance(c.func, ast.Attribute) and c.func.attr in ("execute", "executemany", "executescript") and c.args):
+                continue
+            s = _sql(c.args[0])
+            pieces = [consts.get(n.id, "") if isinstance(n, ast.Name) else n.value for n in ast.walk(c.args[0])
+                      if isinstance(n, ast.Name) or (isinstance(n, ast.Constant) and isinstance(n.value, str))]
+            if c.func.attr == "executescript" or (s and SCHEMA.match(s)):
+                bad.append(f"{rel}:{c.lineno}")
+            elif s is None and not any(re.match(r"\s*(SELECT|WITH)\b", p, re.I) for p in pieces):
+                bad.append(f"{rel}:{c.lineno} unreadable SQL")
+    assert not bad, f"schema or unclear dynamic SQL outside store/: {bad}"
 
 
 def test_index_writes_live_in_store():

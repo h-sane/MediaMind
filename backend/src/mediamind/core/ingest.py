@@ -35,6 +35,7 @@ from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile
 from mediamind.core.thumbnails import media_thumbnail_jpeg
 from mediamind.providers.base import FaceProvider
 from mediamind.store.fingerprints import tells_apart
+from mediamind.store.file_lookup import file_row_for
 from mediamind.store import face_assignments, face_writes, fingerprints
 from mediamind.store.duplicate_flags import flag_duplicate
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
@@ -112,9 +113,7 @@ def lookup_file_cache(
     the pool — see those modules for the split lookup/hash/store pattern.
     """
     rel = scanned.path.relative_to(library_root).as_posix()
-    row = conn.execute(
-        "SELECT id, size, mtime, content_hash, phash FROM files WHERE path = ?", (rel,)
-    ).fetchone()
+    row = file_row_for(conn, rel, "id, size, mtime, content_hash, phash")
     if (
         row is not None
         and row["size"] == scanned.size

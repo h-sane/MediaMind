@@ -9,6 +9,7 @@ from pathlib import Path
 from mediamind.core.faces.engine import DEFAULT_VIDEO_FRAMES
 from mediamind.core.faces.teach import library_examples, name_key
 from mediamind.store.db import open_library_db
+from mediamind.store.file_lookup import newest_face_id_in
 from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
 
 # A face narrower than this share of its frame's largest face, or not among the
@@ -38,11 +39,9 @@ def faces_of_path(libraries, path: str) -> dict | None:
             continue
         conn = open_library_db(Path(lib.path))
         try:
-            row = conn.execute(
-                "SELECT f.id FROM faces f JOIN files fi ON fi.id = f.file_id WHERE fi.path = ? ORDER BY f.id DESC LIMIT 1",
-                (target.relative_to(lib.path).as_posix(),)).fetchone()
-            if row is not None:
-                return {"library_id": lib.id, **faces_in_file(conn, row["id"])}
+            face_id = newest_face_id_in(conn, target.relative_to(lib.path).as_posix())
+            if face_id is not None:
+                return {"library_id": lib.id, **faces_in_file(conn, face_id)}
         finally:
             conn.close()
     return None

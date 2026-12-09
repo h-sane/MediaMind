@@ -15,6 +15,7 @@ import numpy as np
 
 from mediamind.store import face_assignments, rejected_matches
 from mediamind.store.embeddings import CachedFace
+from mediamind.store.file_lookup import file_id_for
 
 # Threshold for auto-attaching a new/reclustered cluster's centroid to an
 # existing person's centroid, with NO further review — deliberately separate
@@ -142,8 +143,7 @@ def upsert_file(
         """,
         (rel_path, kind, size, mtime, content_hash, int(decoded_ok) if decoded_ok is not None else None, phash),
     )
-    row = conn.execute("SELECT id FROM files WHERE path = ?", (rel_path,)).fetchone()
-    return int(row["id"])
+    return file_id_for(conn, rel_path)
 
 
 def load_person_centroids(conn: sqlite3.Connection, provider_id: str) -> dict[int, np.ndarray]:

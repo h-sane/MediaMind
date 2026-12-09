@@ -13,6 +13,7 @@ from pathlib import Path
 from mediamind.core.faces import teach
 from mediamind.store.db import open_library_db
 from mediamind.store.face_assignments import ASSIGNMENT_IOU_THRESHOLD
+from mediamind.store.file_lookup import faces_at
 from mediamind.store.rejected_faces import _iou
 
 logger = logging.getLogger("mediamind.corrections")
@@ -32,10 +33,7 @@ def _seen(conn: sqlite3.Connection, root: Path, face_ids: list[int]) -> list[tup
 
 
 def _same_faces(conn: sqlite3.Connection, rel: str, provider_id: str, frame_no: int, box: tuple) -> list:
-    rows = conn.execute(
-        """SELECT f.id, p.name, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2
-           FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
-           WHERE fi.path = ? AND f.provider_id = ? AND f.frame_no = ?""", (rel, provider_id, frame_no)).fetchall()
+    rows = faces_at(conn, rel, provider_id, frame_no)
     return [r for r in rows
             if _iou((r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), box) >= ASSIGNMENT_IOU_THRESHOLD]
 

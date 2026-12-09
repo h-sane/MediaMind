@@ -26,6 +26,7 @@ from mediamind.core.reachability import is_root_reachable
 from mediamind.store import face_writes, fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
+from mediamind.store.file_lookup import file_rows_for
 
 logger = logging.getLogger(__name__)
 
@@ -105,9 +106,7 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
         conn = open_library_db(root)
         try:
             _record_arrivals(conn, rels)
-            rows = conn.execute(
-                "SELECT id, path, kind, size, content_hash, phash FROM files WHERE path IN (%s)" % ",".join("?" * len(rels)),
-                rels).fetchall() if rels else []
+            rows = file_rows_for(conn, rels, "id, path, kind, size, content_hash, phash")
             result["new"] = len(rows)
             if callable(faces):
                 face_ids = {r["id"] for r in rows if faces(str(root / r["path"]))}

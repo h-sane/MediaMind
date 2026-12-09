@@ -8,9 +8,9 @@ each leave the app working.
 
 | # | Stage | The app uses | State |
 |---|---|---|---|
-| 1 | New database and `mediamind index migrate`, beside the old ones | old | this stage |
-| 2 | One data-access layer: every reader and writer goes through it, still on the old files | old | next |
-| 3 | The layer switches to the new database; backups and export; `index migrate` becomes the first-run step he confirms | new | |
+| 1 | New database and `mediamind index migrate`, beside the old ones | old | done (s141) |
+| 2 | One data-access layer: every reader and writer goes through it, still on the old files | old | done (s146): writes live in `store/`, lookups by path in `store/file_lookup.py`, `tests/test_one_door.py` enforces it |
+| 3 | The layer switches to the new database; backups and export; `index migrate` becomes the first-run step he confirms | new | next (s147) |
 | 4 | Delete the stitching: `global_people` links, example cache, fingerprint copies, per-folder fan-out | new | |
 
 Stage 2 is the bulk of the work and the reason stage 3 can be one switch. Nothing runs the

@@ -22,6 +22,7 @@ from pathlib import Path
 from mediamind.core.faces.teach import _ensure_person
 from mediamind.store import face_assignments, face_writes, rejected_matches
 from mediamind.store.db import open_library_db
+from mediamind.store.file_lookup import file_row_for
 
 logger = logging.getLogger(__name__)
 
@@ -46,8 +47,7 @@ def _relpath(path: str, root: Path) -> str | None:
 
 def _knowledge(conn: sqlite3.Connection, rel: str) -> dict | None:
     """What this library knows about one file, to hand to another library."""
-    f = conn.execute("SELECT kind, size, mtime, content_hash, decoded_ok, phash FROM files WHERE path = ?",
-                     (rel,)).fetchone()
+    f = file_row_for(conn, rel, "kind, size, mtime, content_hash, decoded_ok, phash")
     if f is None or not f["content_hash"]:
         return None
     h = f["content_hash"]

@@ -1,0 +1,48 @@
+"""Finding a file's row from its path inside the library.
+
+Every lookup by path goes through here, so the unified index (ADR-0013) changes one place:
+it matches on `(volume, path_key)` where this folder-index matches on `path`.
+"""
+from __future__ import annotations
+
+import sqlite3
+from typing import Sequence
+
+
+def path_key(rel: str) -> str:
+    """The comparison form of a path: the unified index's `path_key` column (casefolded)."""
+    return rel.casefold()
+
+
+def file_row_for(conn: sqlite3.Connection, rel: str, columns: str = "id") -> sqlite3.Row | None:
+    """The `files` row at `rel` with the named columns, or None."""
+    return conn.execute(f"SELECT {columns} FROM files WHERE path = ?", (rel,)).fetchone()
+
+
+def file_id_for(conn: sqlite3.Connection, rel: str) -> int | None:
+    row = file_row_for(conn, rel)
+    return None if row is None else int(row["id"])
+
+
+def file_rows_for(conn: sqlite3.Connection, rels: Sequence[str], columns: str = "id") -> list[sqlite3.Row]:
+    """The `files` rows at any of `rels`."""
+    if not rels:
+        return []
+    return conn.execute(
+        f"SELECT {columns} FROM files WHERE path IN ({','.join('?' * len(rels))})", tuple(rels)).fetchall()
+
+
+def newest_face_id_in(conn: sqlite3.Connection, rel: str) -> int | None:
+    """The highest face id found in the file at `rel`."""
+    row = conn.execute(
+        "SELECT f.id FROM faces f JOIN files fi ON fi.id = f.file_id WHERE fi.path = ? ORDER BY f.id DESC LIMIT 1",
+        (rel,)).fetchone()
+    return None if row is None else int(row["id"])
+
+
+def faces_at(conn: sqlite3.Connection, rel: str, provider_id: str, frame_no: int) -> list[sqlite3.Row]:
+    """Every face the provider found on that frame of the file at `rel`, with its person's name."""
+    return conn.execute(
+        """SELECT f.id, p.name, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2
+           FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
+           WHERE fi.path = ? AND f.provider_id = ? AND f.frame_no = ?""", (rel, provider_id, frame_no)).fetchall()

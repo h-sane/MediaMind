@@ -30,6 +30,7 @@ from mediamind.core.safety import FileOp, is_junction, execute as safety_execute
 from mediamind.store import face_writes, fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
+from mediamind.store.file_lookup import file_rows_for
 
 logger = logging.getLogger(__name__)
 
@@ -565,8 +566,7 @@ def auto_file_moves(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, libra
             continue
     if not rels:
         return []
-    ids = [r["id"] for r in conn.execute(
-        "SELECT id FROM files WHERE path IN (%s)" % ",".join("?" * len(rels)), tuple(rels))]
+    ids = [r["id"] for r in file_rows_for(conn, rels)]
     moves, _ = classify(_named_files(conn, library_id, root, ids), primary_folders(gp_conn), group_rules(gp_conn),
                         settled=settled_groups(gp_conn))
     return already_there(moves)[0]
