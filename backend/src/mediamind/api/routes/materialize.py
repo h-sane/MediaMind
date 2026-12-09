@@ -28,6 +28,7 @@ from mediamind.core.safety import FileOp, execute as safety_execute, new_manifes
 from mediamind.store import materialize as materialize_store
 from mediamind.store import rejected_persons
 from mediamind.store.audit import record_action
+from mediamind.store import face_writes
 from mediamind.store.db import open_library_db
 from mediamind.store.materialize import AlreadyBoundError
 from mediamind.store.persons import latest_faces_scan
@@ -189,7 +190,7 @@ def materialize(library_id: str, person_id: int, body: MaterializeIn, request: R
                         try:
                             old_rel = Path(e.source).relative_to(library_root).as_posix()
                             new_rel = Path(e.destination).relative_to(library_root).as_posix()
-                            conn.execute("UPDATE files SET path = ? WHERE path = ?", (new_rel, old_rel))
+                            face_writes.move_file_path(conn, old_rel, new_rel)
                         except ValueError:
                             pass  # source outside library_root — skip gracefully
 

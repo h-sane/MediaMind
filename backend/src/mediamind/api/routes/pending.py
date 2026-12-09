@@ -26,7 +26,7 @@ from fastapi import APIRouter, HTTPException, Request
 from mediamind.api.models import PendingDecisionsIn, PendingMatchOut
 from mediamind.core.faces import teach
 from mediamind.core.libraries import LibraryRegistry
-from mediamind.store import face_assignments, rejected_matches
+from mediamind.store import face_assignments, face_writes, rejected_matches, route_writes
 from mediamind.store.bindings import placement_confirmed_pending_ids
 from mediamind.store.db import open_library_db
 from mediamind.store.pending_repeats import open_folded
@@ -185,7 +185,7 @@ def _apply(conn, q, decision: str, reassign_to: int | None) -> None:
     bbox = (q["bbox_x1"], q["bbox_y1"], q["bbox_x2"], q["bbox_y2"])
     if decision == "confirmed":
         target = reassign_to or q["person_id"]
-        conn.execute("UPDATE faces SET person_id = ? WHERE id = ?", (target, q["face_id"]))
+        face_writes.set_face_person(conn, q["face_id"], target)
         # Durably record it — a user-confirmed match must never be
         # un-named by re-clustering on a later rescan.
         if q["content_hash"]:
@@ -198,4 +198,4 @@ def _apply(conn, q, decision: str, reassign_to: int | None) -> None:
     elif q["content_hash"]:
         rejected_matches.record(conn, q["content_hash"], q["provider_id"], bbox, q["person_id"], q["frame_no"])
     if q["id"] is not None:
-        conn.execute("UPDATE pending_matches SET decision = ? WHERE id = ?", (decision, q["id"]))
+        route_writes.set_pending_decision(conn, q["id"], decision)

@@ -19,6 +19,7 @@ from pathlib import Path
 from mediamind.config import LIBRARY_DATA_DIRNAME, library_data_dir
 from mediamind.core.libraries import Library, LibraryRegistry
 from mediamind.store import global_people as gp_store
+from mediamind.store import route_writes
 from mediamind.store.db import open_library_db
 
 logger = logging.getLogger("mediamind.tidy")
@@ -75,12 +76,12 @@ def _scan(data: Path) -> tuple[list[Path], list[Path], list[Path], list[Path]] |
     return manifests, thumbs, nested, folders
 
 
-def _repoint(conn: sqlite3.Connection, table: str, moved: dict[str, str]) -> int:
+def _repoint(conn: sqlite3.Connection, table: str, moved: dict[str, str], setter) -> int:
     n = 0
     for row in conn.execute(f"SELECT rowid, manifest_path FROM {table} WHERE manifest_path IS NOT NULL").fetchall():
         new = moved.get(_key(row[1]))
         if new:
-            conn.execute(f"UPDATE {table} SET manifest_path = ? WHERE rowid = ?", (new, row[0]))
+            setter(conn, row[0], new)
             n += 1
     return n
 
@@ -124,8 +125,8 @@ def tidy_folder(lib: Library, apply: bool, out: Tidy) -> None:
         conn = open_library_db(lib.root)
         gp = gp_store.open_global_db()
         try:
-            _repoint(conn, _LIBRARY_TABLE, moved)
-            _repoint(gp, _GLOBAL_TABLE, moved)
+            _repoint(conn, _LIBRARY_TABLE, moved, route_writes.set_organize_manifest)
+            _repoint(gp, _GLOBAL_TABLE, moved, route_writes.set_global_move_manifest)
             conn.commit()
             gp.commit()
         finally:

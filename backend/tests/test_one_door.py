@@ -29,13 +29,9 @@ MAY_CONNECT = {
 SEPARATE_DATABASES = {"core/discovery.py", "core/folder_stats.py", "core/media_index.py"}
 # Store files whose every write statement already names `main.<table>`.
 CONVERTED_STORE = {"store/face_writes.py", "store/inbox_writes.py", "store/pool_writes.py",
-                   "store/fingerprints.py", "store/global_people.py"}
+                   "store/fingerprints.py", "store/global_people.py", "store/route_writes.py"}
 
-NOT_YET_CONVERTED = {
-    "api/routes/bindings.py", "api/routes/faces_prep.py", "api/routes/materialize.py",
-    "api/routes/multi_person.py", "api/routes/organize.py", "api/routes/pending.py",
-    "core/tidy.py",
-}
+NOT_YET_CONVERTED: set[str] = set()
 
 
 def _sql(node: ast.expr) -> str | None:

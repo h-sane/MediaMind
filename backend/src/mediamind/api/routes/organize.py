@@ -43,6 +43,7 @@ from mediamind.core.organize_plan import (
 from mediamind.core.reachability import is_root_reachable
 from mediamind.core.safety import FileOp, execute as safety_execute, new_manifest_path, trash as safety_trash
 from mediamind.core.scanner import kind_of
+from mediamind.store import face_writes, route_writes
 from mediamind.store.audit import last_undoable, list_actions, list_export_copies, mark_undone, record_action
 from mediamind.store.db import open_library_db
 from mediamind.store.persons import latest_faces_scan
@@ -272,10 +273,7 @@ def _make_organize_execute_runner(
                         try:
                             old_rel = Path(e.source).relative_to(library_root).as_posix()
                             new_rel = Path(e.destination).relative_to(library_root).as_posix()
-                            conn.execute(
-                                "UPDATE files SET path = ? WHERE path = ?",
-                                (new_rel, old_rel),
-                            )
+                            face_writes.move_file_path(conn, old_rel, new_rel)
                         except ValueError:
                             pass  # source outside library_root — skip gracefully
             conn.commit()
@@ -514,10 +512,7 @@ def organize_undo(library_id: str, request: Request):
                     # After undo: the old "destination" is the new location on disk.
                     old_rel = Path(e.source).relative_to(library_root).as_posix()
                     new_rel = Path(e.destination).relative_to(library_root).as_posix()
-                    conn.execute(
-                        "UPDATE files SET path = ? WHERE path = ?",
-                        (new_rel, old_rel),
-                    )
+                    face_writes.move_file_path(conn, old_rel, new_rel)
                 except ValueError:
                     pass
 
@@ -534,12 +529,9 @@ def organize_undo(library_id: str, request: Request):
             binding_id = undo_data.get("binding_id")
             person_id = undo_data.get("person_id")
             if binding_id is not None:
-                conn.execute("DELETE FROM folder_bindings WHERE id = ?", (binding_id,))
+                route_writes.delete_binding(conn, binding_id)
             if person_id is not None:
-                conn.execute(
-                    "UPDATE persons SET name = ? WHERE id = ?",
-                    (undo_data.get("prior_name"), person_id),
-                )
+                route_writes.set_person_name(conn, person_id, undo_data.get("prior_name"))
                 rejected_ids = undo_data.get("rejected_file_ids") or []
                 if rejected_ids:
                     placeholders = ",".join("?" * len(rejected_ids))
@@ -549,10 +541,7 @@ def organize_undo(library_id: str, request: Request):
                     provider_id = undo_data.get("provider_id", "")
                     for hr in hash_rows:
                         if hr["content_hash"]:
-                            conn.execute(
-                                "DELETE FROM rejected_person_files WHERE content_hash = ? AND provider_id = ? AND person_id = ?",
-                                (hr["content_hash"], provider_id, person_id),
-                            )
+                            route_writes.delete_rejected_person_file(conn, hr["content_hash"], provider_id, person_id)
 
         conn.commit()
     finally:

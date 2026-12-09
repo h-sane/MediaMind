@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import MultiPersonFileOut, PersonOptionOut, RouteChoicesIn
 from mediamind.core.libraries import LibraryRegistry
+from mediamind.store import route_writes
 from mediamind.store.db import open_library_db
 from mediamind.store.persons import latest_faces_scan
 
@@ -147,21 +148,9 @@ def set_route_choices(library_id: str, body: RouteChoicesIn, request: Request):
         updated = 0
         for choice in body.choices:
             if choice.person_id == 0:
-                conn.execute(
-                    "DELETE FROM route_choices WHERE file_id = ?",
-                    (choice.file_id,),
-                )
+                route_writes.clear_route_choice(conn, choice.file_id)
             else:
-                conn.execute(
-                    """
-                    INSERT INTO route_choices (file_id, person_id, decided_at)
-                    VALUES (?, ?, ?)
-                    ON CONFLICT(file_id) DO UPDATE SET
-                        person_id = excluded.person_id,
-                        decided_at = excluded.decided_at
-                    """,
-                    (choice.file_id, choice.person_id, now),
-                )
+                route_writes.set_route_choice(conn, choice.file_id, choice.person_id, now)
             updated += 1
         conn.commit()
     finally:

@@ -41,7 +41,8 @@ from mediamind.core.organize_plan import safe_dest_folder_rel
 from mediamind.core.safety import FileOp, execute as safety_execute, new_manifest_path
 from mediamind.store import bindings as bindings_store
 from mediamind.store import face_assignments
-from mediamind.store import rejected_persons
+from mediamind.store import rejected_persons, route_writes
+from mediamind.store import face_writes
 from mediamind.store.audit import record_action
 from mediamind.store.bindings import BindingConflictError
 from mediamind.store.db import open_library_db
@@ -343,10 +344,8 @@ def merge_suggestion(library_id: str, suggestion_id: int, body: SuggestionMergeI
                             """,
                             (provider_id, *body.confirmed_outlier_file_ids),
                         ).fetchall()
-                        conn.execute(
-                            f"UPDATE faces SET person_id = ? WHERE provider_id = ? AND file_id IN ({placeholders})",
-                            (plan.person_id, provider_id, *body.confirmed_outlier_file_ids),
-                        )
+                        route_writes.set_person_for_files(
+                            conn, plan.person_id, provider_id, body.confirmed_outlier_file_ids)
                         # Durably record it — a user-confirmed outlier must never
                         # be un-named by re-clustering on a later rescan.
                         for cf in confirmed_faces:
@@ -378,7 +377,7 @@ def merge_suggestion(library_id: str, suggestion_id: int, body: SuggestionMergeI
                         try:
                             old_rel = Path(e.source).relative_to(library_root).as_posix()
                             new_rel = Path(e.destination).relative_to(library_root).as_posix()
-                            conn.execute("UPDATE files SET path = ? WHERE path = ?", (new_rel, old_rel))
+                            face_writes.move_file_path(conn, old_rel, new_rel)
                         except ValueError:
                             pass  # source outside library_root — skip gracefully
 
