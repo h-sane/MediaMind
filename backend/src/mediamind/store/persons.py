@@ -625,7 +625,7 @@ def merge_persons(conn: sqlite3.Connection, source_id: int, target_id: int) -> b
 
     # Recompute centroid for target from its faces' embeddings
     rows = conn.execute(
-        "SELECT embedding FROM faces WHERE person_id = ?", (target_id,)
+        "SELECT embedding FROM main.faces WHERE person_id = ?", (target_id,)
     ).fetchall()
     if rows:
         vectors = [np.frombuffer(r["embedding"], dtype=np.float32).copy() for r in rows]

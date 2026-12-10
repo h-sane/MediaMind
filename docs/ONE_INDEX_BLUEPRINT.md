@@ -144,3 +144,16 @@ fingerprint copies and the per-folder loops, one commit each.
 Order of stage 2, riskiest first: A scan and teaching writes; B the shared people store (two
 connections); C moves, organize, undo; D duplicates; E read-only routes and the CLI. One commit
 per group, the suite green and the app on the old files after each.
+
+## Known limits with nested folders (accepted at row 150)
+
+Two registered folders, one inside the other, share their files in one index. Left as they are until stage 4:
+
+- A rescan of the inner folder replaces its faces, so the outer folder's open questions about them go; the
+  next sort asks again. No name or "No" is lost: those are keyed by the picture, not the face row.
+- A scan blends a person's average face with the scanned folder's weight only, so it leans toward the last
+  folder scanned. Matching uses the named examples of every folder, which this does not touch.
+- Automatic labels (`Person_001`) can repeat between folders. They are placeholders, never an identity.
+
+Commit points were checked: face scans and arrivals commit file by file, so no scan holds the one write
+lock while it reads from a drive.
