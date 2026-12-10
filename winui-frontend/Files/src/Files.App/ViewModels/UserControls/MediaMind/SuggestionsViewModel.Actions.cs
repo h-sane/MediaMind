@@ -128,13 +128,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				"both" => F(Strings.MediaMindSugg_RemovedBoth, entries.Count),
 				_ => F(Strings.MediaMindSugg_Removed, entries.Count),
 			};
-			if (entries.Count == 1)
-				return EachAsync(group, entries, busy, done, (api, e) => side switch
-				{
-					"there" => api.Inbox.RemoveOtherCopyAsync(e.CopyId, permanent),
-					"both" => api.Inbox.RemoveBothCopiesAsync(e.CopyId, permanent),
-					_ => api.Inbox.RemoveCopyAsync(e.CopyId, permanent),
-				});
+			// One copy too: only the job can take the time to compare large files in full.
 			var ids = entries.Select(e => e.CopyId).ToList();
 			foreach (var entry in entries)
 				entry.State = busy;

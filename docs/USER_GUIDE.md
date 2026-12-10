@@ -511,9 +511,8 @@ the download pauses. One that stays incomplete for ten minutes is treated as
 damaged and checked as it is.
 
 Before a large video is removed as a copy, both files are read in full to make sure
-they are identical. On a slow drive that can be too long to wait for; the app then
-says so and removes nothing. Removing two or more picked copies at once does the
-same check in the background.
+they are identical. On Suggestions this runs in the background, so you can carry on
+while a slow drive is read.
 Scanning a folder does not watch it; you choose which folders to watch.
 
 Every watched folder is checked for **copies**. Looking for **faces** is a
