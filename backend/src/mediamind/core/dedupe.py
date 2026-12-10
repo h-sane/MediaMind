@@ -21,7 +21,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Callable
 
 from mediamind.core.concurrency import TIMED_OUT, hash_timeout_for, run_with_timeout
@@ -29,7 +28,7 @@ from mediamind.store.fingerprints import tells_apart
 from mediamind.core.drives import read_workers
 from mediamind.core.hashing import hash_bytes, hash_file
 from mediamind.core.ingest import _hex_to_imagehash, lookup_file_cache, store_file_cache
-from mediamind.core import hash_reuse, video_signature
+from mediamind.core import video_signature
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile
 from mediamind.store.duplicates import cached_video_signature, store_video_signatures
 
@@ -254,13 +253,6 @@ def find_duplicates(
     if caching:
         for i, f in enumerate(media):
             cache_by_index[i] = lookup_file_cache(conn, library_root, f)  # type: ignore[arg-type]
-        # What a scan of a folder inside or around this one already worked out.
-        lent = hash_reuse.borrowed(library_root, [f for f, hit in zip(media, cache_by_index) if hit is None])
-        for i, f in enumerate(media):
-            if cache_by_index[i] is None and f.path in lent:
-                cache_by_index[i] = SimpleNamespace(content_hash=lent[f.path][0], phash=lent[f.path][1])
-        logger.info("dedupe: %d of %d files already known (%d from other folders' indexes)",
-                    sum(c is not None for c in cache_by_index), total, len(lent))
 
     def _process(f: ScannedFile, needs_hash: bool, cached) -> tuple:
         if cached is not None:
@@ -554,15 +546,8 @@ def _video_signatures(
     found: dict[int, video_signature.VideoSignature] = {}
     todo: list[int] = []
     unreadable = 0
-    texts = {i: cached_video_signature(conn, rel[i], entries[i].size, entries[i].mtime)
-             for i in videos} if conn is not None else {}
-    if conn is not None:
-        lent = hash_reuse.borrowed_signatures(
-            library_root, [(entries[i].path, entries[i].size, entries[i].mtime) for i in videos if texts[i] is None])
-        logger.info("dedupe: %d video fingerprints taken from other folders' indexes", len(lent))
-        texts = {i: text if text is not None else lent.get(entries[i].path) for i, text in texts.items()}
     for i in videos:
-        text = texts.get(i)
+        text = cached_video_signature(conn, rel[i], entries[i].size, entries[i].mtime) if conn is not None else None
         if text is None:
             todo.append(i)
             continue
