@@ -269,7 +269,7 @@ def _why_not_removable(row, side: str, budget: float | None = VERIFY_BUDGET_S) -
             if not same_bytes(arrived, other, None if budget is None else time.monotonic() + budget):
                 return "The two files are not identical."
         except TimeoutError:
-            return "These are too large to compare while you wait. Use Remove selected, which runs in the background."
+            return "These are too large to compare while you wait. Pick it together with another copy: several are checked in the background."
         except OSError as exc:
             return f"A copy {_unreadable(exc)}."
     return None
