@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,11 @@ from PIL import Image
 from mediamind.store import db as store_db
 from mediamind.store import scoped
 from mediamind.store.unified_views import OF_A_FOLDER
+
+
+# For the whole run, not just inside a test: a thread that outlives its test would otherwise
+# see the user's real app data once the per-test override below is undone.
+os.environ["MEDIAMIND_DATA_DIR"] = tempfile.mkdtemp(prefix="mediamind-tests-")
 
 
 def make_image(path: Path, color: tuple[int, int, int], size: tuple[int, int] = (64, 64)) -> Path:
