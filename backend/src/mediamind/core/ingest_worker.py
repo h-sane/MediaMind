@@ -19,10 +19,11 @@ import logging
 import threading
 import time
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Iterable
 
-from mediamind.core.drives import drive_key
+from mediamind.core.drives import drive_key, read_workers
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobManager
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.scanner import KIND_VIDEO, kind_of
@@ -191,10 +192,10 @@ class IngestWorker:
         provider = _LazyProvider(self._get_provider) if self._provider_factory else None
         ingest_fn = self._resolve_ingest_fn()
         done: list[str] = []
-        with self._jm.mark_busy(library_id, "ingest"):
-            conn = open_library_db(lib.root)
+        def work(share: list[str]) -> None:
+            conn = open_library_db(lib.root)  # one per thread
             try:
-                for path in paths:
+                for path in share:
                     if self._stop.is_set():
                         break  # the rest is found again by the catch-up at the next start
                     done.append(path)
@@ -213,14 +214,23 @@ class IngestWorker:
                         logger.exception("ingest: failed for %s", path)
             finally:
                 conn.close()
+
+        with self._jm.mark_busy(library_id, "ingest"):
+            # Several files at once: the waits on a drive overlap, and so do decoding and the model.
+            workers = min(len(paths), read_workers(lib.root))
+            if workers <= 1:
+                work(paths)
+            else:
+                with ThreadPoolExecutor(workers, thread_name_prefix="ingest-file") as pool:
+                    list(pool.map(work, [paths[n::workers] for n in range(workers)]))
         if self._on_batch_done is not None and done:
             with self._done_lock:
                 self._on_batch_done(library_id, done)
 
     def _run(self, lane: tuple[str, bool]) -> None:
         while not self._stop.is_set():
-            # A video at a time: between two of them the lane can stop for a restart.
-            batch = self._drain_up_to(1 if lane[1] else self._BATCH, lane)
+            # Only as many videos as are read at once: between rounds the lane can stop for a restart.
+            batch = self._drain_up_to(read_workers(lane[0] + "/") if lane[1] else self._BATCH, lane)
             if not batch:
                 self._maybe_unload_provider()
                 continue

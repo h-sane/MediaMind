@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from mediamind.core import folder_role, placement
+from mediamind.api.routes.inbox import VERIFY_BUDGET_S
 from mediamind.core.faces import teach
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
@@ -207,7 +209,14 @@ def remove_copies(library_id: str, body: RemoveCopiesIn, request: Request):
     lib = _library(request, library_id)
     _, there, _ = _plan(request.app.state.registry, lib, body.person)
     still = {m.file.path: m for m in there}
-    paths = [lib.root / p for p in body.paths if p in still and placement.unchanged(still[p].file)]
+    paths, deadline = [], time.monotonic() + VERIFY_BUDGET_S
+    for p in body.paths:
+        try:
+            if p in still and placement.safe_to_remove(still[p], deadline):
+                paths.append(lib.root / p)
+        except TimeoutError:
+            logger.warning("inbox %s: too large to compare in full here; kept the rest", lib.name)
+            break
     report = fsops.delete_entries(paths, permanent=False) if paths else None
     conn = open_library_db(lib.root)
     try:

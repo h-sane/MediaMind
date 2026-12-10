@@ -243,3 +243,22 @@ def test_a_picture_is_indexed_while_a_video_in_the_same_folder_has_its_faces_rea
         release.set()
         w.stop()
     assert "locked" not in caplog.text and "ingest: failed" not in caplog.text
+
+
+def test_two_copies_read_at_once_are_flagged_once(tmp_path: Path) -> None:
+    from mediamind.store.db import open_library_db
+
+    reg, lib_id = _registry(tmp_path)
+    root = reg.get(lib_id).root
+    names = [f"copy{n}.mp4" for n in range(8)]
+    for name in names:
+        (root / name).write_bytes(b"same video" * 1000)
+    w = IngestWorker(reg, JobManager())
+    w._process_batch(lib_id, [str(root / name) for name in names])
+    conn = open_library_db(root)
+    try:
+        pairs = {(r[0], r[1]) for r in conn.execute("SELECT path, match_path FROM duplicate_flags")}
+        assert conn.execute("SELECT COUNT(*) FROM files").fetchone()[0] == 8
+    finally:
+        conn.close()
+    assert pairs and not any((b, a) in pairs for a, b in pairs)

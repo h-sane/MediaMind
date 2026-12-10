@@ -24,7 +24,7 @@ from typing import Callable
 
 from mediamind.config import global_moves_dir
 from mediamind.core.faces.teach import name_key
-from mediamind.core.hashing import hash_file, is_sampled, sampled_hash
+from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_hash
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.safety import FileOp, is_junction, execute as safety_execute
 from mediamind.store import face_writes, fingerprints, inbox_writes
@@ -427,6 +427,22 @@ def unchanged(f: NamedFile) -> bool:
     """The file on disk still holds the bytes the index recorded (checked before deleting it)."""
     try:
         return f.abs_path.stat().st_size == f.size and _same_content(str(f.abs_path), f)
+    except OSError:
+        return False
+
+
+def safe_to_remove(p: Placement, deadline: float | None = None) -> bool:
+    """`p`'s file is unchanged and a copy of it is in its destination, byte for byte. A sampled
+    hash is no proof, so both files are read through. TimeoutError past `deadline`."""
+    f = p.file
+    if not unchanged(f):
+        return False
+    if not is_sampled(f.content_hash):
+        return True
+    try:
+        return any(same_bytes(f.abs_path, Path(other), deadline) for other in _sizes_under(p.dest).get(f.size, ()))
+    except TimeoutError:
+        raise
     except OSError:
         return False
 

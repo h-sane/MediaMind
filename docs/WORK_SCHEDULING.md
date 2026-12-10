@@ -135,10 +135,24 @@ Names and answers don't queue. The line lives in the app's process: closing the 
 
 ## Watched folders
 
-New files are read as they arrive by one thread per drive for pictures and one per drive for
-videos (`core/ingest_worker.py`), so a long video or a slow drive holds up nothing else. A video
+New files are read as they arrive by one lane per drive for pictures and one per drive for
+videos (`core/ingest_worker.py`), so a long video or a slow drive holds up nothing else; each
+lane reads as many files at once as the drive takes (`core/drives.read_workers`). A video
 waits until all of it is there (`core/video_file.py`), and positions past the end of a cut-off
 one are not searched for. Every video logs its size, and its time split into fingerprint, faces
 and thumbnail. In dev mode a pending code reload stops new files being taken; the catch-up at
 the next start finds them.
+
+### What a video costs, and the measured floor (2026-12-10, one laptop)
+
+- **Hash** (`core/hashing.identity_hash`): a new video of 64 MiB or more is sampled (five 1 MiB
+  slices), unless a file of its size is already recorded in full. An unchanged file keeps its
+  kind of hash for good. Nothing is removed on a sampled match without reading both through.
+- **Frames** (`core/loaders.sample_keyframes`): one seek per frame and the keyframe decoded alone;
+  short clips decode forward. Frame numbers from 100 up; older faces keep 0 to 9.
+- **Face model**: about 90 ms a frame on the Intel graphics chip, and the largest cost for a local
+  video. Parallel calls gain 14 %, batches nothing; half precision was not faster in the pipeline.
+- **A vault stored in cloud storage**: every uncached read is a download of about 1 s, with or
+  without the vault's encryption in the path. Reads of one file queue; different files overlap
+  (4 at once halved the time per video, 8 tripled it). Only keeping the folder offline removes this.
 

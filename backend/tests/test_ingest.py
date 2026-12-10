@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from mediamind.core import hashing
 from mediamind.core.ingest import ingest_file, ingest_path
 from mediamind.core.scanner import KIND_IMAGE, ScannedFile, scan_folder
 from mediamind.providers.fake import FakeColorProvider
@@ -49,13 +50,13 @@ def test_cache_hit_skips_rehashing(tmp_path: Path, conn, monkeypatch):
     import mediamind.core.ingest as ingest_mod
 
     calls = {"n": 0}
-    real_hash_file = ingest_mod.hash_file
+    real_hash_file = hashing.hash_file
 
     def spy_hash_file(path):
         calls["n"] += 1
         return real_hash_file(path)
 
-    monkeypatch.setattr(ingest_mod, "hash_file", spy_hash_file)
+    monkeypatch.setattr(hashing, "hash_file", spy_hash_file)
 
     # Re-ingest the same, unchanged file (same size+mtime) — must not re-read it.
     outcome2 = ingest_file(conn, tmp_path, scanned, warm_thumbnail=False)

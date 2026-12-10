@@ -142,7 +142,8 @@ def _first_frame(path: Path, kind: str):
     if kind == KIND_GIF:
         return next(loaders.sample_gif_frames(path, 1), None)
     if kind == KIND_VIDEO:
-        return next(loaders.sample_video_frames(path, 1), None)
+        first = next(loaders.sample_keyframes(path, 1), None)
+        return first[1] if first else next(loaders.sample_video_frames(path, 1), None)
     return None
 
 

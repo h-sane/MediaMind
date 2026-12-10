@@ -7,6 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from mediamind.core.faces.engine import DEFAULT_VIDEO_FRAMES
+from mediamind.core.loaders import KEYFRAME_BASE
 from mediamind.core.faces.teach import library_examples, name_key
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import newest_face_id_in
@@ -27,7 +28,7 @@ def video_position(frame_no: int) -> float:
     ponytail: a frame OpenCV failed to read shifts the later numbers by one sample, and a video
     that reports no length is sampled from its first 6000 frames only. Store the timestamp at
     scan time if either shows up."""
-    return min(1.0, frame_no / (DEFAULT_VIDEO_FRAMES - 1))
+    return min(1.0, (frame_no % KEYFRAME_BASE) / (DEFAULT_VIDEO_FRAMES - 1))
 
 
 def faces_of_path(libraries, path: str) -> dict | None:

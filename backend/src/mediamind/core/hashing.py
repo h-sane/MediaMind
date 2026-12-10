@@ -8,7 +8,9 @@ duplicate detection.
 from __future__ import annotations
 
 import hashlib
+import time
 from pathlib import Path
+from typing import Callable
 
 _CHUNK = 1 << 20  # 1 MiB
 
@@ -51,3 +53,27 @@ def sampled_hash(path: Path, size: int) -> str:
 
 def is_sampled(content_hash: str | None) -> bool:
     return bool(content_hash) and content_hash.startswith(SAMPLED_PREFIX)
+
+
+def identity_hash(path: Path, size: int, video: bool, whole_exists: Callable[[], bool]) -> str:
+    """The hash a new file is recorded under. A large video is sampled: reading it through takes
+    minutes on a slow drive. Not when a file of its size was recorded in full somewhere
+    (`whole_exists`): only the same kind of hash recognises it, with its names and its copies."""
+    if video and size >= SAMPLED_MIN_BYTES and not whole_exists():
+        return sampled_hash(path, size)
+    return hash_file(path)
+
+
+def same_bytes(a: Path, b: Path, deadline: float | None = None) -> bool:
+    """Both files read through and compared, stopping at the first difference. Equal sampled
+    hashes are not proof, so nothing is removed without this. TimeoutError past `deadline`
+    (time.monotonic): a request must not go on to delete after the app has given up on it."""
+    with open(a, "rb") as first, open(b, "rb") as second:
+        while True:
+            if deadline is not None and time.monotonic() > deadline:
+                raise TimeoutError
+            chunk = first.read(_CHUNK)
+            if chunk != second.read(_CHUNK):
+                return False
+            if not chunk:
+                return True

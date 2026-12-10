@@ -87,6 +87,19 @@ def _frames_for(file: ScannedFile, video_frames: int, gif_frames: int) -> Iterat
         yield from loaders.sample_video_frames(file.path, video_frames, loaders.SCAN_VIDEO_OPENS)
 
 
+def _numbered_frames(file: ScannedFile, video_frames: int, gif_frames: int) -> Iterator[tuple[int, np.ndarray]]:
+    """(frame number, frame): what a face records, so that load_frame finds its picture again."""
+    if file.kind == KIND_VIDEO:
+        mark_reachable(file.path.parent)
+        found = False
+        for numbered in loaders.sample_keyframes(file.path, video_frames, loaders.SCAN_VIDEO_OPENS):
+            found = True
+            yield numbered
+        if found:
+            return
+    yield from enumerate(_frames_for(file, video_frames, gif_frames))
+
+
 def extract_file_faces(
     file: ScannedFile,
     provider: FaceProvider,
@@ -105,7 +118,7 @@ def extract_file_faces(
     stale = 0                         # consecutive frames that added nobody new
     frames_seen = 0
     try:
-        for frame_no, frame in enumerate(_frames_for(file, video_frames, gif_frames)):
+        for frame_no, frame in _numbered_frames(file, video_frames, gif_frames):
             if frame is None:
                 continue
             result.decoded_ok = True
@@ -185,6 +198,10 @@ def load_frame(
 
     stub = _Stub(path, kind)
     try:
+        if kind == KIND_VIDEO and frame_no >= loaders.KEYFRAME_BASE:
+            mark_reachable(path.parent)
+            found = loaders.sample_keyframes(path, video_frames, only=frame_no - loaders.KEYFRAME_BASE)
+            return next((frame for _, frame in found), None)
         for i, frame in enumerate(_frames_for(stub, video_frames, gif_frames)):  # type: ignore[arg-type]
             if i == frame_no:
                 return frame

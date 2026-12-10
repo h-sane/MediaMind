@@ -77,7 +77,7 @@ def test_a_scan_holding_every_scan_open_does_not_hold_up_a_thumbnail(monkeypatch
     monkeypatch.setattr(loaders, "is_root_reachable", lambda root: True)
     monkeypatch.setattr(loaders, "_VIDEO_OPEN_WAIT_SECONDS", 0.1)
     monkeypatch.setattr(cv2, "VideoCapture", lambda p: opened.append(p) or _Closed())
-    held = [loaders.SCAN_VIDEO_OPENS.acquire(timeout=1) for _ in range(2)]
+    held = [loaders.SCAN_VIDEO_OPENS.acquire(timeout=1) for _ in range(4)]
     try:
         assert all(held)
         assert list(loaders.sample_video_frames(Path("scan.mp4"), 1, loaders.SCAN_VIDEO_OPENS)) == []

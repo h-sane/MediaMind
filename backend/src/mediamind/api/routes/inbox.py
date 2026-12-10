@@ -28,7 +28,7 @@ from mediamind.core import home_prompts, placement, safety, unknown_faces
 from mediamind.core.arrivals import AUTO_FILE_LABEL
 from mediamind.core.faces import teach
 from mediamind.core.global_people import execute_undo, plan_undo
-from mediamind.core.hashing import hash_file, is_sampled, sampled_hash
+from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_hash
 from mediamind.core.ingest import _phash
 from mediamind.store import fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
@@ -246,7 +246,12 @@ def _not_same(path: Path, h: str | None, expected_size: int | None) -> str | Non
     return None if actual == h else "changed"
 
 
-def _why_not_removable(row, side: str) -> str | None:
+# The app gives up on a request after 100 s; a comparison it is waiting for stops before that.
+VERIFY_BUDGET_S = 80.0
+
+
+def _why_not_removable(row, side: str, budget: float | None = VERIFY_BUDGET_S) -> str | None:
+    """`budget` None: in a job, which nothing gives up on."""
     """None when the files are still what the copy check saw and the side to remove is never the
     last copy; otherwise which file failed the check and why."""
     arrived, other = Path(row["path"]), Path(row["other_path"])
@@ -259,6 +264,14 @@ def _why_not_removable(row, side: str) -> str | None:
         problem = check()
         if problem:
             return f"{label} {problem}."
+    if row["kind"] == "exact" and is_sampled(h):  # a sample is no proof: read both through
+        try:
+            if not same_bytes(arrived, other, None if budget is None else time.monotonic() + budget):
+                return "The two files are not identical."
+        except TimeoutError:
+            return "These are too large to compare while you wait. Use Remove selected, which runs in the background."
+        except OSError as exc:
+            return f"A copy {_unreadable(exc)}."
     return None
 
 
@@ -289,10 +302,10 @@ def _trash_copy(gp, row, targets: list[Path], permanent: bool, how: str, label: 
 SIDES = ("new", "there", "both")
 
 
-def _remove_side(gp, row, side: str, permanent: bool, label: str) -> None:
+def _remove_side(gp, row, side: str, permanent: bool, label: str, budget: float | None = VERIFY_BUDGET_S) -> None:
     """new: the copy that arrived; there: the one already there; both: the two of them. Only while
     the files are still what the copy check saw; otherwise nothing is removed (409)."""
-    problem = _why_not_removable(row, side)
+    problem = _why_not_removable(row, side, budget)
     if problem:
         logger.warning("inbox: copy %s not removed (side %s): %s", row["id"], side, problem)
         raise HTTPException(status_code=409, detail=f"{problem} Nothing was removed.")
@@ -351,7 +364,7 @@ def remove_copies(body: CopyIdsIn, request: Request) -> dict:
                     break
                 ctx.report_progress(i, len(ids), "removing")
                 try:
-                    _remove_side(g, _copy_row(g, copy_id), side, permanent, "inbox-remove-copies")
+                    _remove_side(g, _copy_row(g, copy_id), side, permanent, "inbox-remove-copies", budget=None)
                     removed += 1
                 except HTTPException as e:
                     logger.info("Copy %s not removed: %s", copy_id, e.detail)

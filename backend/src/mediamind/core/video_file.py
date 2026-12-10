@@ -37,24 +37,3 @@ def is_truncated(path: Path | str) -> bool:
         return False
     except OSError:
         return False
-
-
-def positions_with_data(path: Path | str, seconds: list[float]) -> int:
-    """How many of these ascending positions a cut-off video really has something at. A jump past
-    the end lands on the last full picture again; PyAV says so in milliseconds, where OpenCV
-    searches for seconds each time. All of them when PyAV cannot tell."""
-    try:
-        import av
-
-        with av.open(str(path)) as con:
-            stream = con.streams.video[0]
-            last = None
-            for n, t in enumerate(seconds):
-                con.seek(int(t * av.time_base), backward=True)
-                packet = next((p for p in con.demux(stream) if p.pts is not None and p.size), None)
-                if packet is None or last is not None and packet.pts <= last:
-                    return n
-                last = packet.pts
-    except Exception:
-        pass
-    return len(seconds)

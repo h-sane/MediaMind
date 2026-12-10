@@ -21,8 +21,9 @@ logger = logging.getLogger("mediamind.drives")
 
 SSD_READERS = 8
 HDD_READERS = 2
-# Calibration knob: a fast NAS may take more, a slow vault fewer.
-REMOTE_READERS = int(os.environ.get("MEDIAMIND_REMOTE_READERS", "3"))
+# Calibration knob. Measured on a vault over cloud storage (2026-12-10): reads of different files
+# overlap, so 4 videos at once took half as long each as one; 8 took three times longer than 4.
+REMOTE_READERS = int(os.environ.get("MEDIAMIND_REMOTE_READERS", "4"))
 
 
 def drive_key(path: Path | str) -> str:

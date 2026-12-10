@@ -509,6 +509,10 @@ that land in it, or in any of its subfolders, are checked as they arrive.
 A video that is still downloading is left alone until all of it is there, even if
 the download pauses. One that stays incomplete for ten minutes is treated as
 damaged and checked as it is.
+
+Before a large video is removed as a copy, both files are read in full to make sure
+they are identical. On a slow drive that can be too long to wait for; the app then
+says so and removes nothing. **Remove selected** does the same check in the background.
 Scanning a folder does not watch it; you choose which folders to watch.
 
 Every watched folder is checked for **copies**. Looking for **faces** is a

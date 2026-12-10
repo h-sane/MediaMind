@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from mediamind.core import hashing
 from mediamind.core.faces.scan import make_face_scan_runner
 from mediamind.providers.fake import FakeColorProvider
 from mediamind.store.db import open_library_db
@@ -56,14 +57,14 @@ def test_stalled_hash_is_skipped_not_hung(tmp_path: Path, conn, monkeypatch):
 
     import mediamind.core.faces.scan as scan_mod
 
-    real_hash_file = scan_mod.hash_file
+    real_hash_file = hashing.hash_file
 
     def hanging_hash_file(path: Path) -> str:
         if path.name == "stalled.jpg":
             time.sleep(10)  # far longer than the monkeypatched timeout below
         return real_hash_file(path)
 
-    monkeypatch.setattr(scan_mod, "hash_file", hanging_hash_file)
+    monkeypatch.setattr(hashing, "hash_file", hanging_hash_file)
     monkeypatch.setattr(scan_mod, "DEFAULT_HASH_TIMEOUT_SECONDS", 0.2)
     monkeypatch.setattr(scan_mod, "SECOND_CHANCE_TIMEOUT_SECONDS", 0.2)  # the patient retry stalls too
 
@@ -90,7 +91,7 @@ def test_a_file_that_only_stalled_once_is_recovered_by_the_second_chance(tmp_pat
 
     import mediamind.core.faces.scan as scan_mod
 
-    real_hash_file = scan_mod.hash_file
+    real_hash_file = hashing.hash_file
     calls = {"stalled.jpg": 0}
 
     def flaky_hash_file(path: Path) -> str:
@@ -100,7 +101,7 @@ def test_a_file_that_only_stalled_once_is_recovered_by_the_second_chance(tmp_pat
                 time.sleep(3)  # longer than the first-pass timeout below
         return real_hash_file(path)
 
-    monkeypatch.setattr(scan_mod, "hash_file", flaky_hash_file)
+    monkeypatch.setattr(hashing, "hash_file", flaky_hash_file)
     monkeypatch.setattr(scan_mod, "DEFAULT_HASH_TIMEOUT_SECONDS", 0.2)
 
     Image.new("RGB", (64, 64), (255, 0, 0)).save(tmp_path / "stalled.jpg")
@@ -120,7 +121,7 @@ def test_a_read_error_on_the_second_chance_skips_the_file_not_the_scan(tmp_path:
 
     import mediamind.core.faces.scan as scan_mod
 
-    real_hash_file = scan_mod.hash_file
+    real_hash_file = hashing.hash_file
     calls = {"broken.jpg": 0}
 
     def failing_hash_file(path: Path) -> str:
@@ -132,7 +133,7 @@ def test_a_read_error_on_the_second_chance_skips_the_file_not_the_scan(tmp_path:
                 raise OSError(22, "Invalid argument")
         return real_hash_file(path)
 
-    monkeypatch.setattr(scan_mod, "hash_file", failing_hash_file)
+    monkeypatch.setattr(hashing, "hash_file", failing_hash_file)
     monkeypatch.setattr(scan_mod, "DEFAULT_HASH_TIMEOUT_SECONDS", 0.2)
 
     Image.new("RGB", (64, 64), (255, 0, 0)).save(tmp_path / "broken.jpg")
@@ -315,10 +316,10 @@ def test_big_videos_are_fingerprinted_from_slices_not_read_whole(tmp_path: Path,
 
     (tmp_path / "long.mp4").write_bytes(bytes(range(256)) * 4096)  # 1 MiB, not a real video
     Image.new("RGB", (64, 64), (255, 0, 0)).save(tmp_path / "a.jpg")
-    monkeypatch.setattr(scan_mod, "SAMPLED_MIN_BYTES", 1024)
+    monkeypatch.setattr(hashing, "SAMPLED_MIN_BYTES", 1024)
     seen: list[str] = []
-    real = scan_mod.hash_file
-    monkeypatch.setattr(scan_mod, "hash_file", lambda p: (seen.append(p.name), real(p))[1])
+    real = hashing.hash_file
+    monkeypatch.setattr(hashing, "hash_file", lambda p: (seen.append(p.name), real(p))[1])
 
     _run(tmp_path)
 

@@ -20,7 +20,6 @@ from typing import Iterator
 import numpy as np
 
 from mediamind.core.reachability import is_root_reachable
-from mediamind.core.video_file import is_truncated, positions_with_data
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +34,7 @@ _MAX_SEQUENTIAL_FRAMES = 6000
 _VIDEO_OPENS = threading.BoundedSemaphore(3)
 # Scans open videos through their own, smaller gate, so a scan on a slow drive can never take
 # the opens the window's thumbnails need (docs/WORK_SCHEDULING.md, P0 is never queued behind P2).
-SCAN_VIDEO_OPENS = threading.BoundedSemaphore(2)
+SCAN_VIDEO_OPENS = threading.BoundedSemaphore(4)
 _VIDEO_OPEN_WAIT_SECONDS = 30
 
 
@@ -118,22 +117,16 @@ def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = 
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         got = False
         if total > 0:
-            # In a cut-off file nothing after the first unreadable position is there either, and
-            # each further try costs OpenCV tens of seconds of searching.
-            truncated = is_truncated(path)
-            wanted = sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist()))
-            fps = cap.get(cv2.CAP_PROP_FPS) or 0
-            if truncated and fps > 0:
-                wanted = wanted[:max(1, positions_with_data(path, [i / fps for i in wanted]))]
-                logger.warning("Video %s is cut off: reading the %d position(s) that are there", Path(path).name, len(wanted))
-            for idx in wanted:
+            for idx in sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist())):
                 cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
                 ok, frame = cap.read()
+                # Landing far short means the file ends before here (cut off): every later
+                # position would cost another long search and give the same picture.
+                if got and cap.get(cv2.CAP_PROP_POS_FRAMES) + max(60, total / 20) < idx:
+                    break
                 if ok and frame is not None:
                     got = True
                     yield frame
-                elif truncated:
-                    break
         if not got:
             # Unknown length, or a stream that cannot seek (some .ts files): read from the start.
             # Every step-th frame is kept and the step doubles when full, so at most 2n are held.
@@ -155,3 +148,57 @@ def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = 
                     yield frames[i]
     finally:
         cap.release()
+
+
+# Frames from the keyframe sampler are numbered from here: 0 to 9 are the seek-by-frame-number
+# sampler above, which faces found before it was replaced still point into.
+KEYFRAME_BASE = 100
+
+
+def sample_keyframes(path: Path, n: int, opens: threading.BoundedSemaphore = _VIDEO_OPENS,
+                     only: int | None = None) -> Iterator[tuple[int, np.ndarray]]:
+    """(frame number, BGR frame) at `n` evenly spaced times, one seek each: the keyframe before
+    the time, decoded alone. A keyframe further back than half a step (short clips) is decoded
+    forward to the time instead. `only`: just that position, giving the same frame again.
+    Yields nothing when the file cannot be read this way; the caller then samples it the old way."""
+    if not is_root_reachable(Path(path).parent) or not opens.acquire(timeout=_VIDEO_OPEN_WAIT_SECONDS):
+        return
+    try:
+        import av
+
+        con = av.open(str(path))
+    except Exception:
+        logger.debug("Video %s: no keyframe sampling", Path(path).name, exc_info=True)
+        return
+    finally:
+        opens.release()
+    try:
+        with con:
+            stream = con.streams.video[0]
+            stream.thread_type = "AUTO"  # one thread made decoding forward on short clips 3x slower
+            if not con.duration:
+                return
+            duration = con.duration / av.time_base
+            start = (con.start_time or 0) / av.time_base
+            step = duration / max(n - 1, 1)
+            for i in (range(n) if only is None else (only,)):
+                at = start + min(i * step, max(duration - 0.5, 0.0))
+                con.seek(int(at * av.time_base), backward=True)
+                packet = next((p for p in con.demux(stream) if p.is_keyframe and p.size), None)
+                if packet is None:
+                    return
+                if packet.pts is not None and at - float(packet.pts * stream.time_base) <= step / 2:
+                    codec = stream.codec_context
+                    frames = list(codec.decode(packet)) or list(codec.decode(None))
+                    codec.flush_buffers()
+                    frame = frames[0] if frames else None
+                else:
+                    con.seek(int(at * av.time_base), backward=True)
+                    frame = next((f for f in con.decode(stream) if f.time is None or f.time >= at - 0.05), None)
+                if frame is None:
+                    return  # the file ends before this time: nothing later is there either
+                image = frame.to_ndarray(format="bgr24")
+                yield KEYFRAME_BASE + i, np.ascontiguousarray(np.rot90(image, (frame.rotation // 90) % 4))
+    except Exception:
+        logger.warning("Video %s: keyframe sampling stopped", Path(path).name, exc_info=True)
+

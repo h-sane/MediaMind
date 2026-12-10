@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,7 +32,7 @@ from pathlib import Path
 import numpy as np
 
 from mediamind.core.faces.engine import extract_file_faces
-from mediamind.core.hashing import hash_file, is_sampled
+from mediamind.core.hashing import identity_hash, is_sampled
 from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile, kind_of
 from mediamind.core.thumbnails import media_thumbnail_jpeg
 from mediamind.providers.base import FaceProvider
@@ -51,6 +52,12 @@ from mediamind.store.rejected_faces import is_rejected, regions_for
 
 logger = logging.getLogger("mediamind.ingest")
 _SLOW_FILE_SECONDS = 10.0
+_FLAG_LOCK = threading.Lock()
+
+
+def _flagged_by(conn: sqlite3.Connection, path: str, match_path: str) -> bool:
+    return conn.execute("SELECT 1 FROM duplicate_flags WHERE path = ? AND match_path = ?",
+                        (path, match_path)).fetchone() is not None
 
 # Matches api/routes/fs.py's /thumbnail route default `size` query param —
 # the grid tile size the Explorer/Gallery view actually requests, so a
@@ -141,10 +148,22 @@ def store_file_cache(
     Same single-thread-owns-`conn` constraint as `lookup_file_cache` — callers
     that hashed in a pool must call this back on the connection's own thread."""
     rel = scanned.path.relative_to(library_root).as_posix()
+    # An unchanged file keeps the kind of hash it has: names, Nos and found faces are filed
+    # under it. Duplicates, which compares whole files, still gets its full hash back to group by.
+    # ponytail: so it re-reads same-size large videos on every run; a full-hash cache if that bites.
+    row = file_row_for(conn, rel, "size, mtime, content_hash")
+    if (row is not None and row["content_hash"] and row["size"] == scanned.size and row["mtime"] == scanned.mtime
+            and is_sampled(row["content_hash"]) != is_sampled(content_hash)):
+        content_hash = row["content_hash"]
     file_id = upsert_file(conn, rel, scanned.kind, scanned.size, scanned.mtime, content_hash, None, phash=phash)
     conn.commit()
     fingerprints.note(library_root, library_root / rel, content_hash, scanned.size, phash)
     return file_id
+
+
+def content_hash_of(scanned: ScannedFile) -> str:
+    return identity_hash(scanned.path, scanned.size, scanned.kind == KIND_VIDEO,
+                         lambda: fingerprints.has_full_hash(scanned.size))
 
 
 def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: ScannedFile) -> _HashCache:
@@ -157,10 +176,10 @@ def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: S
     directly, split across the pool boundary (see core.dedupe.find_duplicates
     for the pattern).
     """
-    cached = lookup_file_cache(conn, library_root, scanned)
+    cached = lookup_file_cache(conn, library_root, scanned, accept_sampled=True)
     if cached is not None:
         return cached
-    content_hash = hash_file(scanned.path)
+    content_hash = content_hash_of(scanned)
     phash = _phash(scanned.path) if scanned.kind == KIND_IMAGE else None
     file_id = store_file_cache(conn, library_root, scanned, content_hash, phash)
     return _HashCache(file_id=file_id, content_hash=content_hash, phash=phash, was_cached=False)
@@ -409,11 +428,12 @@ def ingest_file(
     match_type: str | None = None
     if scanned.is_media:
         try:
-            duplicate_of, match_type = _find_existing_match(
-                conn, rel, cache.content_hash, cache.phash, scanned.kind
-            )
-            if duplicate_of:
-                flag_duplicate(conn, rel, duplicate_of, match_type, cache.content_hash)
+            with _FLAG_LOCK:  # two copies read at once must not each be flagged as the other's
+                duplicate_of, match_type = _find_existing_match(
+                    conn, rel, cache.content_hash, cache.phash, scanned.kind
+                )
+                if duplicate_of and not _flagged_by(conn, duplicate_of, rel):
+                    flag_duplicate(conn, rel, duplicate_of, match_type, cache.content_hash)
         except Exception:
             logger.warning("ingest: dedupe check failed for %s", scanned.path, exc_info=True)
 

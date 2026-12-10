@@ -29,8 +29,7 @@ from mediamind.core.faces.engine import (
     MediaFaces,
     extract_file_faces,
 )
-from mediamind.core.hashing import SAMPLED_MIN_BYTES, hash_file, sampled_hash
-from mediamind.core.ingest import lookup_file_cache, store_file_cache
+from mediamind.core.ingest import content_hash_of, lookup_file_cache, store_file_cache
 from mediamind.core.jobs import JobContext
 from mediamind.core.scanner import KIND_VIDEO, ScannedFile, scan_folder
 from mediamind.providers.base import FaceProvider
@@ -189,14 +188,6 @@ def make_face_scan_runner(
             def progress(done: int, total_: int, phase: str, detail: str | None = None) -> None:
                 ctx.report_progress(done, total_, phase, detail=detail, stats=stats)
 
-            def _fingerprint(scanned: ScannedFile) -> str:
-                """Whole-file hash, except big videos: reading every byte of an hour of
-                video from a slow drive just to name it is what timed them out (the
-                face detection later only samples a few frames anyway)."""
-                if scanned.kind == KIND_VIDEO and scanned.size >= SAMPLED_MIN_BYTES:
-                    return sampled_hash(scanned.path, scanned.size)
-                return hash_file(scanned.path)
-
             def _hash_one(scanned: ScannedFile, timeout: float | None = None) -> object | None:
                 """Just the I/O-bound read+hash — no DB access, so this is
                 safe to run from a worker thread. Returns TIMED_OUT, a
@@ -204,7 +195,7 @@ def make_face_scan_runner(
                 if timeout is None:
                     timeout = hash_timeout_for(scanned.size, floor=DEFAULT_HASH_TIMEOUT_SECONDS)
                 try:
-                    return run_with_timeout(lambda: _fingerprint(scanned), timeout, stall_limiter)
+                    return run_with_timeout(lambda: content_hash_of(scanned), timeout, stall_limiter)
                 except Exception as exc:
                     logger.warning("face scan: skipping %s - could not read it: %s", scanned.path, exc)
                     return None
