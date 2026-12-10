@@ -56,6 +56,9 @@ CREATE TABLE rejected_matches (
     created_at REAL NOT NULL
 );
 CREATE INDEX idx_rejected_matches_key ON rejected_matches(content_hash, provider_id);
+CREATE INDEX idx_face_assignments_person ON face_assignments(person_id);
+CREATE INDEX idx_rejected_matches_person ON rejected_matches(person_id);
+CREATE INDEX idx_person_folders_folder ON person_folders(folder_id, person_id);
 CREATE TABLE rejected_face_regions (
     id INTEGER PRIMARY KEY, content_hash TEXT NOT NULL, provider_id TEXT NOT NULL,
     bbox_x1 REAL NOT NULL, bbox_y1 REAL NOT NULL, bbox_x2 REAL NOT NULL, bbox_y2 REAL NOT NULL,

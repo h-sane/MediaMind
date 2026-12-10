@@ -124,11 +124,14 @@ class _Build:
         finally:
             for _, old, _, _ in sources:
                 old.close()
+        # Without these figures SQLite walks every face of a provider where one file would do.
+        self.db.execute("ANALYZE")
         self._apply_answers()
         self._centroids()
         self._shared_records()
         self._write_conflicts()
         self._orphans(libraries)
+        self.db.execute("ANALYZE")
         return self._check(len(libraries), len(sources))
 
     def _folder(self, lib: Library) -> tuple[int, str]:

@@ -150,6 +150,9 @@ def open_unified(root: Path, factory: type[sqlite3.Connection], busy_ms: int) ->
         conn.row_factory = sqlite3.Row
         conn.execute(f"PRAGMA busy_timeout = {busy_ms}")
         conn.execute("PRAGMA foreign_keys = ON")
+        # One file for the whole app, opened afresh by every request: mapped, pages the system
+        # already holds are read without a copy each.
+        conn.execute("PRAGMA mmap_size = 1073741824")
         conn.execute("ATTACH DATABASE ? AS old", (f"{_template().as_uri()}?mode=ro",))
         folder = conn.execute("SELECT volume_id, path FROM main.folders WHERE id = ?", (library.id,)).fetchone()
         if folder is None:
@@ -164,8 +167,13 @@ def open_unified(root: Path, factory: type[sqlite3.Connection], busy_ms: int) ->
     return conn
 
 
+_column_names: dict[str, list[str]] = {}  # the template's schema is the code's: it never changes while running
+
+
 def _columns(conn: sqlite3.Connection, table: str) -> list[str]:
-    return [r["name"] for r in conn.execute(f"PRAGMA old.table_info({table})")]
+    if table not in _column_names:
+        _column_names[table] = [r["name"] for r in conn.execute(f"PRAGMA old.table_info({table})")]
+    return _column_names[table]
 
 
 def _create_views(conn: sqlite3.Connection, library_id: str, folder_path: str) -> None:
@@ -190,9 +198,12 @@ def _create_views(conn: sqlite3.Connection, library_id: str, folder_path: str) -
     for table in ("files", "manual_tags", "no_face_kept"):
         view(table, f"main.{table} t WHERE {inside}", path=rel)
     view("faces", "main.faces t WHERE t.file_id IN (SELECT id FROM temp.files)")
+    # The UNION makes SQLite start from this folder's people, not from every person of the app: a
+    # People page opens every folder.
     view("persons",
          f"main.persons t LEFT JOIN main.person_folders pf ON pf.person_id = t.id AND pf.folder_id = {folder} "
-         "WHERE pf.person_id IS NOT NULL OR t.id IN (SELECT person_id FROM temp.faces)",
+         f"WHERE t.id IN (SELECT person_id FROM main.person_folders WHERE folder_id = {folder} "
+         "UNION SELECT person_id FROM temp.faces)",
          membership="pf.membership", primary_folder_path="pf.primary_folder_path")
     view("rejected_face_regions", "main.rejected_face_regions t")
     for table in ("face_assignments", "rejected_matches"):

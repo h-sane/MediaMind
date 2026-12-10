@@ -22,6 +22,7 @@ from mediamind.core.faces.teach import name_key
 from mediamind.core.global_people import _load_all_lib_face_data, list_link_suggestions
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.store import global_people as gp_store
+from mediamind.store.db import reads_unified
 from mediamind.store.people_layout import PeopleLayoutStore, folder_key, person_key
 
 
@@ -179,6 +180,7 @@ def load_entries(
             k = parent[k]
         return k
 
+    one_index = reads_unified()  # then a person has one number in every folder
     people: list[tuple[str, int]] = []
     for lib_id, data in lib_data.items():
         for pid, summary in data.summaries.items():
@@ -187,7 +189,8 @@ def load_entries(
             people.append((lib_id, pid))
             gid = link_of.get((lib_id, pid))
             key = name_key(summary.name) if summary.name else ""
-            for other in (f"g:{gid}" if gid is not None else "", f"n:{key}" if key else ""):
+            for other in (f"g:{gid}" if gid is not None else "", f"n:{key}" if key else "",
+                          f"u:{pid}" if one_index else ""):
                 if other:
                     parent[find(f"l:{lib_id}:{pid}")] = find(other)
     grouped: dict[str, list[tuple[str, int]]] = {}

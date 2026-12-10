@@ -29,7 +29,7 @@ from mediamind.core.safety import execute as safety_execute
 from mediamind.store import face_writes, fingerprints
 from mediamind.store import global_people as gp_store
 from mediamind.store import persons as persons_store
-from mediamind.store.db import LibraryOffline
+from mediamind.store.db import LibraryOffline, reads_unified
 from mediamind.store.db import open_library_db as _open_index_db
 
 
@@ -181,7 +181,10 @@ def list_link_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry
     sync_named_persons(gp_conn, registry)
     dismissed = gp_store.dismissed_link_pairs(gp_conn)
 
-    entries: list[dict] = []
+    # In the app-wide index a person has one number everywhere, so meeting them again in another
+    # folder is not a second person to link them to.
+    one_index = reads_unified()
+    entries: dict[tuple, dict] = {}
     for lib in registry.list():
         try:
             conn = open_library_db(lib)
@@ -199,20 +202,29 @@ def list_link_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry
             named_ids = {r["id"] for r in named_rows}
             for pid, centroid in centroids.items():
                 if pid in named_ids:
-                    entries.append(
-                        {"library_id": lib.id, "local_person_id": pid, "provider_id": provider_id, "centroid": centroid}
+                    entries.setdefault(
+                        (pid,) if one_index else (lib.id, pid),
+                        {"library_id": lib.id, "local_person_id": pid, "provider_id": provider_id, "centroid": centroid},
                     )
         finally:
             conn.close()
 
+    by_provider: dict[str, list[dict]] = {}
+    for entry in entries.values():
+        by_provider.setdefault(entry["provider_id"], []).append(entry)
+    # Read once: asked pair by pair, this was close to a million queries on a real library.
+    global_of = {(link.library_id, link.local_person_id): gid for gid, link in gp_store.all_links(gp_conn)}
+
     out: list[dict] = []
-    for i in range(len(entries)):
-        for j in range(i + 1, len(entries)):
-            a, b = entries[i], entries[j]
-            if a["library_id"] == b["library_id"] or a["provider_id"] != b["provider_id"]:
+    for same in by_provider.values():
+        vectors = np.stack([e["centroid"] for e in same])
+        alike = np.triu(vectors @ vectors.T >= persons_store.MERGE_SUGGESTION_MIN_SIM, k=1)
+        for i, j in np.argwhere(alike):
+            a, b = same[i], same[j]
+            if a["library_id"] == b["library_id"]:
                 continue
-            gid_a = gp_store.global_for_local(gp_conn, a["library_id"], a["local_person_id"])
-            gid_b = gp_store.global_for_local(gp_conn, b["library_id"], b["local_person_id"])
+            gid_a = global_of.get((a["library_id"], a["local_person_id"]))
+            gid_b = global_of.get((b["library_id"], b["local_person_id"]))
             if gid_a is not None and gid_a == gid_b:
                 continue  # already the same global identity
             key_a = (a["library_id"], a["local_person_id"])
@@ -220,17 +232,15 @@ def list_link_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry
             lo, hi = (key_a, key_b) if key_b >= key_a else (key_b, key_a)
             if (lo[0], lo[1], hi[0], hi[1]) in dismissed:
                 continue
-            sim = float(np.dot(a["centroid"], b["centroid"]))
-            if sim >= persons_store.MERGE_SUGGESTION_MIN_SIM:
-                out.append(
-                    {
-                        "library_id_a": a["library_id"],
-                        "local_person_id_a": a["local_person_id"],
-                        "library_id_b": b["library_id"],
-                        "local_person_id_b": b["local_person_id"],
-                        "similarity": sim,
-                    }
-                )
+            out.append(
+                {
+                    "library_id_a": a["library_id"],
+                    "local_person_id_a": a["local_person_id"],
+                    "library_id_b": b["library_id"],
+                    "local_person_id_b": b["local_person_id"],
+                    "similarity": float(np.dot(a["centroid"], b["centroid"])),
+                }
+            )
     out.sort(key=lambda s: s["similarity"], reverse=True)
     return out[: persons_store.MAX_MERGE_SUGGESTIONS]
 
