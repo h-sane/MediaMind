@@ -216,5 +216,11 @@ def _create_views(conn: sqlite3.Connection, library_id: str, folder_path: str) -
 
     for table in OF_A_FOLDER:
         view(table, f"main.{table} t WHERE t.folder_id = {folder}")
+    # What was found in a picture's content is the same wherever it is scanned from. Folders that
+    # each found it before the move to one index: the newest answer counts.
+    conn.execute("DROP VIEW temp.embeddings")
+    view("embeddings",
+         "main.embeddings t WHERE t.folder_id = (SELECT e.folder_id FROM main.embeddings e "
+         "WHERE e.content_hash = t.content_hash AND e.provider_id = t.provider_id ORDER BY e.id DESC LIMIT 1)")
     for table in FROM_TEMPLATE:
         view(table, f"old.{table} t")

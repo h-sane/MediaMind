@@ -99,7 +99,7 @@ CREATE TABLE embeddings (
     dim INTEGER NOT NULL, frame_no REAL, bbox_x1 REAL, bbox_y1 REAL, bbox_x2 REAL, bbox_y2 REAL,
     folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
-CREATE INDEX idx_embeddings_key ON embeddings(folder_id, content_hash, provider_id);
+CREATE INDEX idx_embeddings_key ON embeddings(content_hash, provider_id, folder_id);
 CREATE TABLE scans (
     id TEXT NOT NULL, type TEXT NOT NULL, state TEXT NOT NULL, params TEXT, started_at REAL,
     finished_at REAL, summary TEXT, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,

@@ -83,12 +83,18 @@ def persist_scan(
 
 def cached_video_signature(conn: sqlite3.Connection, rel: str, size: int, mtime: float) -> str | None:
     """The stored fingerprint text, only if the file is unchanged since it was taken."""
-    row = conn.execute(
-        "SELECT size, mtime, signature FROM video_signatures WHERE path = ?", (rel,)
-    ).fetchone()
-    if row is not None and row["size"] == size and row["mtime"] == mtime:
-        return row["signature"]
-    return None
+    if getattr(conn, "volume_id", None) is None:
+        row = conn.execute("SELECT signature FROM video_signatures WHERE path = ? AND size = ? AND mtime = ?",
+                           (rel, size, mtime)).fetchone()
+    else:
+        # The app-wide index: a fingerprint belongs to the file, whichever folder's scan took it.
+        full = f"{conn.folder_path}/{rel}" if conn.folder_path else rel
+        row = conn.execute(
+            "SELECT s.signature FROM main.folders fo JOIN main.video_signatures s ON s.folder_id = fo.id "
+            "AND s.path = substr(?1, CASE WHEN fo.path = '' THEN 1 ELSE length(fo.path) + 2 END) "
+            "WHERE fo.volume_id = ?2 AND (fo.path = '' OR substr(?1, 1, length(fo.path) + 1) = fo.path || '/') "
+            "AND s.size = ?3 AND s.mtime = ?4", (full, conn.volume_id, size, mtime)).fetchone()
+    return None if row is None else row["signature"]
 
 
 def store_video_signatures(conn: sqlite3.Connection, rows: list[tuple[str, int, float, str]]) -> None:
