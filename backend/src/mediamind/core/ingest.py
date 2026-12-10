@@ -83,7 +83,7 @@ class _HashCache:
     was_cached: bool = False
 
 
-def _phash(path: Path) -> str | None:
+def picture_hash(path: Path) -> str | None:
     """Perceptual hash as a hex string (DB-storable). None on any decode
     failure — an undecodable image just never gets a near-dup candidate."""
     try:
@@ -180,7 +180,7 @@ def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: S
     if cached is not None:
         return cached
     content_hash = content_hash_of(scanned)
-    phash = _phash(scanned.path) if scanned.kind == KIND_IMAGE else None
+    phash = picture_hash(scanned.path) if scanned.kind == KIND_IMAGE else None
     file_id = store_file_cache(conn, library_root, scanned, content_hash, phash)
     return _HashCache(file_id=file_id, content_hash=content_hash, phash=phash, was_cached=False)
 

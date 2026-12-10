@@ -30,7 +30,7 @@ from mediamind.core.arrivals import AUTO_FILE_LABEL
 from mediamind.core.faces import teach
 from mediamind.core.global_people import execute_undo, plan_undo
 from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_hash
-from mediamind.core.ingest import _phash
+from mediamind.core.ingest import picture_hash
 from mediamind.store import fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
@@ -224,7 +224,7 @@ def _not_lookalike(other: Path, arrived: Path) -> str | None:
     problem = _not_there(other)
     if problem or _not_there(arrived):
         return problem
-    a, b = _phash(arrived), _phash(other)
+    a, b = picture_hash(arrived), picture_hash(other)
     if a and b and fingerprints.tells_apart(a) and bin(int(a, 16) ^ int(b, 16)).count("1") <= fingerprints.LOOKALIKE_DISTANCE:
         return None
     return "no longer looks like the other copy"

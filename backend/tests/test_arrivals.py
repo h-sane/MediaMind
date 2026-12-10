@@ -14,7 +14,7 @@ from mediamind.api.app import create_app
 from mediamind.core import arrivals, example_cache
 from mediamind.core.faces import teach
 from mediamind.core.hashing import hash_file
-from mediamind.core.ingest import _phash, store_file_cache
+from mediamind.core.ingest import picture_hash, store_file_cache
 from mediamind.core.scanner import ScannedFile
 from mediamind.providers.catalog import CatalogEntry, LicenseInfo
 from mediamind.providers.manager import ProviderManager
@@ -65,7 +65,7 @@ def _index(conn, root: Path, path: Path, kind="image", content_hash=None) -> int
     st = path.stat()
     h = content_hash or hash_file(path)
     return store_file_cache(conn, root, ScannedFile(path, kind, st.st_size, st.st_mtime), h,
-                            _phash(path) if kind == "image" else None)
+                            picture_hash(path) if kind == "image" else None)
 
 
 def _face(conn, file_id, emb, x=0, frame=0):

@@ -29,9 +29,9 @@ from mediamind.core.faces.engine import (
     MediaFaces,
     extract_file_faces,
 )
-from mediamind.core.ingest import content_hash_of, lookup_file_cache, store_file_cache
+from mediamind.core.ingest import content_hash_of, lookup_file_cache, picture_hash, store_file_cache
 from mediamind.core.jobs import JobContext
-from mediamind.core.scanner import KIND_VIDEO, ScannedFile, scan_folder
+from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile, scan_folder
 from mediamind.providers.base import FaceProvider
 from mediamind.store import face_writes, frame_backfill
 from mediamind.store.db import open_library_db
@@ -190,12 +190,18 @@ def make_face_scan_runner(
 
             def _hash_one(scanned: ScannedFile, timeout: float | None = None) -> object | None:
                 """Just the I/O-bound read+hash — no DB access, so this is
-                safe to run from a worker thread. Returns TIMED_OUT, a
-                content-hash string, or None (stat/hash failure)."""
+                safe to run from a worker thread. Returns TIMED_OUT,
+                (content hash, picture hash or None), or None (stat/hash failure)."""
+
+                def facts() -> tuple[str, str | None]:
+                    # The picture hash is taken while the file is at hand, so a later
+                    # duplicate scan does not read every picture again.
+                    return (content_hash_of(scanned),
+                            picture_hash(scanned.path) if scanned.kind == KIND_IMAGE else None)
                 if timeout is None:
                     timeout = hash_timeout_for(scanned.size, floor=DEFAULT_HASH_TIMEOUT_SECONDS)
                 try:
-                    return run_with_timeout(lambda: content_hash_of(scanned), timeout, stall_limiter)
+                    return run_with_timeout(facts, timeout, stall_limiter)
                 except Exception as exc:
                     logger.warning("face scan: skipping %s - could not read it: %s", scanned.path, exc)
                     return None
@@ -272,12 +278,12 @@ def make_face_scan_runner(
                         file_ids.append(None)
                         content_hashes.append(None)
                         continue
-                    content_hash: str = outcome  # type: ignore[assignment]
+                    content_hash, phash = outcome  # type: ignore[misc]
                     # Just read: a probe that times out while this scan keeps the drive busy must
                     # not call the folder offline.
                     mark_reachable(library_root)
                     try:
-                        fid = store_file_cache(conn, library_root, scanned, content_hash, None)
+                        fid = store_file_cache(conn, library_root, scanned, content_hash, phash)
                         file_ids.append(fid)
                         content_hashes.append(content_hash)
                     except Exception:
@@ -453,8 +459,8 @@ def make_face_scan_runner(
                         if outcome is TIMED_OUT or outcome is None:
                             continue  # still unreadable — stays in the unprocessed list
                         try:
-                            file_ids[i] = store_file_cache(conn, library_root, scanned, outcome, None)  # type: ignore[arg-type]
-                            content_hashes[i] = outcome  # type: ignore[assignment]
+                            file_ids[i] = store_file_cache(conn, library_root, scanned, *outcome)  # type: ignore[misc]
+                            content_hashes[i] = outcome[0]  # type: ignore[index]
                         except Exception:
                             continue
                     del failures[i]
