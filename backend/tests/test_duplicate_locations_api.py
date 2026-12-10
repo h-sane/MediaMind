@@ -57,7 +57,7 @@ def _seed_export(root: Path, kind: str = "export-by-person", undone: bool = Fals
             report=report, dry_run=False,
         )
         if undone:
-            conn.execute("UPDATE organize_actions SET undone = 1 WHERE id = ?", (action_id,))
+            conn.execute("UPDATE main.organize_actions SET undone = 1 WHERE id = ?", (action_id,))
             conn.commit()
     finally:
         conn.close()

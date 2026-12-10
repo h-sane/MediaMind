@@ -11,6 +11,7 @@ from mediamind.core.faces import teach
 from mediamind.core.hashing import hash_file
 from mediamind.store import rejected_matches
 from mediamind.store.db import open_library_db
+from conftest import insert
 
 P = "fake"
 
@@ -18,13 +19,13 @@ P = "fake"
 def _file(conn, root, rel, kind="image"):
     (root / rel).parent.mkdir(parents=True, exist_ok=True)
     (root / rel).write_bytes(rel.encode())
-    return conn.execute("INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES (?, ?, 1, 0, ?, 1)",
+    return insert(conn, "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES (?, ?, 1, 0, ?, 1)",
                         (rel, kind, "h" + rel)).lastrowid
 
 
 def _face(conn, fid, x=0, emb=None):
     emb = np.ones(4, np.float32) if emb is None else np.asarray(emb, np.float32)
-    return conn.execute("INSERT INTO faces (file_id, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
+    return insert(conn, "INSERT INTO faces (file_id, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
                         " VALUES (?, ?, ?, 0, ?, 100, ?)", (fid, P, x, x + 100, emb.tobytes())).lastrowid
 
 
@@ -117,7 +118,7 @@ def test_move_skips_copies_answered_groups_and_ignored_faces(tmp_path, monkeypat
         conn = open_library_db(prism)
         copied = _file(conn, prism, "copied.jpg")
         (prism / "KESTREL" / "copied (old).jpg").write_bytes(b"copied.jpg")          # the same bytes, already there
-        conn.execute("UPDATE files SET size = ?, content_hash = ? WHERE id = ?",
+        conn.execute("UPDATE main.files SET size = ?, content_hash = ? WHERE id = ?",
                      (len(b"copied.jpg"), hash_file(prism / "copied.jpg"), copied))
         solo = _file(conn, prism, "solo.jpg")
         video = _file(conn, prism, "video.mp4", kind="video")
@@ -125,7 +126,7 @@ def test_move_skips_copies_answered_groups_and_ignored_faces(tmp_path, monkeypat
         kestrel = teach.add_examples(conn, [_face(conn, f) for f in (copied, solo, video, group)], name="Kestrel")
         willow_face = _face(conn, video, 200)
         willow = teach.add_examples(conn, [_face(conn, group, 200)], name="Willow")
-        conn.execute("UPDATE faces SET person_id = ? WHERE id = ?", (willow, willow_face))
+        conn.execute("UPDATE main.faces SET person_id = ? WHERE id = ?", (willow, willow_face))
         rejected_matches.record(conn, "hvideo.mp4", P, (200, 0, 300, 100), willow)  # "Ignore" in review
         conn.commit()
         conn.close()
@@ -161,7 +162,7 @@ def test_move_skips_copies_answered_groups_and_ignored_faces(tmp_path, monkeypat
         # Not scanned here: the sort job refuses at once, like the blocking route.
         assert client.post(f"/v1/libraries/{a_id}/teach/apply-job").status_code == 409
         conn = open_library_db(prism)
-        conn.execute("INSERT INTO scans (id, type, state, finished_at) VALUES ('s', 'faces', 'succeeded', 1)")
+        insert(conn, "INSERT INTO scans (id, type, state, finished_at) VALUES ('s', 'faces', 'succeeded', 1)")
         conn.commit()
         conn.close()
         sort = _wait(client, a_id, client.post(f"/v1/libraries/{a_id}/teach/apply-job").json()["id"])
@@ -217,10 +218,10 @@ def test_suggestions_only_ask_about_what_the_watcher_picked_up(tmp_path, monkeyp
         kestrel = teach.add_examples(conn, [_face(conn, _file(conn, lib, "example.jpg"))], name="Kestrel")
         # Other pictures of her, not copies of the example (that would be the same frame).
         for fid, emb in ((scanned, [1, 1, 0, 0]), (arrived, [0, 1, 1, 0])):
-            conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.7)",
+            insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.7)",
                          (_face(conn, fid, 300, emb), kestrel))
-        conn.execute("INSERT INTO watch_arrivals (path, arrived_at) VALUES ('new/arrived.jpg', ?)", (time.time(),))
-        conn.execute("INSERT INTO watch_arrivals (path, arrived_at) VALUES ('scanned.jpg', 0)")  # long ago
+        insert(conn, "INSERT INTO watch_arrivals (path, arrived_at) VALUES ('new/arrived.jpg', ?)", (time.time(),))
+        insert(conn, "INSERT INTO watch_arrivals (path, arrived_at) VALUES ('scanned.jpg', 0)")  # long ago
         conn.commit()
         conn.close()
 

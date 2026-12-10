@@ -12,6 +12,7 @@ from mediamind.core.libraries import LibraryRegistry
 from mediamind.store import face_assignments, frame_backfill
 from mediamind.store.db import library_db_path, open_db, open_library_db
 from mediamind.store.persons import upsert_file
+from conftest import insert
 
 BOX = (10.0, 10.0, 110.0, 110.0)
 
@@ -23,7 +24,7 @@ def _vec(i: int) -> np.ndarray:
 
 
 def _face(conn, file_id, frame_no, look, person_id=None) -> int:
-    return conn.execute(
+    return insert(conn, 
         "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
         " VALUES (?, 'fake', ?, ?, ?, ?, ?, ?, ?)", (file_id, frame_no, *BOX, _vec(look).tobytes(), person_id)).lastrowid
 
@@ -35,7 +36,7 @@ def _video(tmp_path: Path):
 
 def test_one_entry_per_person_asked_first_with_its_moment(tmp_path: Path):
     conn, fid = _video(tmp_path)
-    ana = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
+    ana = insert(conn, "INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
     _face(conn, fid, 0, look=0, person_id=ana)
     _face(conn, fid, 3, look=0, person_id=ana)  # same name, looks alike: one entry
     asked = _face(conn, fid, 9, look=2)
@@ -62,7 +63,7 @@ def test_naming_one_frame_leaves_the_other_person_in_that_spot_alone(tmp_path: P
 
 def test_backfill_ties_an_old_record_to_its_frame(tmp_path: Path):
     conn, _ = _video(tmp_path)
-    ana = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
+    ana = insert(conn, "INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
     for frame_no, look in ((0, 0), (4, 0), (7, 1)):  # Ana twice, then someone else in her spot
         box = BOX if frame_no == 0 else (12.0, 10.0, 112.0, 110.0)
         conn.execute(
@@ -77,7 +78,7 @@ def test_backfill_ties_an_old_record_to_its_frame(tmp_path: Path):
 
 def test_a_sort_ties_a_record_saved_without_a_frame(tmp_path: Path):
     conn, fid = _video(tmp_path)
-    ana = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
+    ana = insert(conn, "INSERT INTO persons (auto_label, name, provider_id) VALUES ('P1', 'Ana', 'fake')").lastrowid
     for frame_no, look in ((0, 0), (7, 1)):
         _face(conn, fid, frame_no, look, person_id=ana if frame_no == 0 else None)
         conn.execute(
@@ -123,7 +124,7 @@ def _alike(cos: float) -> np.ndarray:
 
 
 def _sorted_as(conn, file_id, frame_no, look: np.ndarray, person_id: int) -> int:
-    return conn.execute(
+    return insert(conn, 
         "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
         " VALUES (?, 'fake', ?, ?, ?, ?, ?, ?, ?)", (file_id, frame_no, *BOX, look.tobytes(), person_id)).lastrowid
 

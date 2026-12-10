@@ -4,6 +4,7 @@ import numpy as np
 
 from mediamind.core.faces import teach
 from mediamind.store.db import open_library_db
+from conftest import insert
 
 P = "fake"
 
@@ -13,10 +14,10 @@ def _unit(v):
 
 
 def _add_face(conn, n, emb, person_id=None):
-    fid = conn.execute(
+    fid = insert(conn, 
         "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES (?, 'image', 1, 0, ?, 1)",
         (f"A/{n}.jpg", f"h{n}")).lastrowid
-    return conn.execute(
+    return insert(conn, 
         "INSERT INTO faces (file_id, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
         " VALUES (?, ?, 0, 0, 100, 100, ?, ?)", (fid, P, emb.tobytes(), person_id)).lastrowid
 
@@ -33,7 +34,7 @@ def test_teach_sorts_pools_and_sends_lookalikes_to_review(tmp_path):
     teach.add_examples(c1, ex_a, name="Kestrel")
     teach.add_examples(c1, ex_b, name=" willow ")
     assert len(teach.library_examples(c1, P)) == 6
-    blob = c1.execute("INSERT INTO persons (auto_label, provider_id) VALUES ('Person_009', ?)", (P,)).lastrowid
+    blob = insert(c1, "INSERT INTO persons (auto_label, provider_id) VALUES ('Person_009', ?)", (P,)).lastrowid
     fa = _add_face(c1, 20, near(a), person_id=blob)
     look = _add_face(c1, 21, _unit(a + b), person_id=blob)
     c1.commit()
@@ -71,9 +72,9 @@ def test_frame_endpoint_returns_whole_picture_with_face(tmp_path, monkeypatch):
     with TestClient(create_app()) as client:
         lib_id = client.post("/v1/libraries", json={"path": str(lib)}).json()["id"]
         conn = open_library_db(lib)
-        fid = conn.execute(
+        fid = insert(conn, 
             "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES ('a.jpg', 'image', 1, 0, 'h', 1)").lastrowid
-        face = conn.execute(
+        face = insert(conn, 
             "INSERT INTO faces (file_id, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
             " VALUES (?, ?, 50, 50, 150, 150, ?)", (fid, P, np.zeros(4, np.float32).tobytes())).lastrowid
         conn.commit(); conn.close()
@@ -96,10 +97,10 @@ def test_people_in_a_few_pictures_are_guests_until_the_user_says_otherwise(tmp_p
     with TestClient(create_app()) as client:
         lib_id = client.post("/v1/libraries", json={"path": str(lib)}).json()["id"]
         conn = open_library_db(lib)
-        conn.execute("INSERT INTO scans (id, type, state, finished_at) VALUES ('s', 'faces', 'done', 1)")
+        insert(conn, "INSERT INTO scans (id, type, state, finished_at) VALUES ('s', 'faces', 'done', 1)")
         kestrel = teach.add_examples(conn, [_add_face(conn, i, _unit(rng.normal(size=64))) for i in range(40)], name="Kestrel")
         # Yucca came in by sorting against another folder's examples: a person here, no example here.
-        yucca = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_002', 'Yucca', ?)", (P,)).lastrowid
+        yucca = insert(conn, "INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_002', 'Yucca', ?)", (P,)).lastrowid
         _add_face(conn, 100, _unit(rng.normal(size=64)), person_id=yucca)
         teach.add_examples(conn, [_add_face(conn, 200, _unit(rng.normal(size=64)))], name="Yarrow")
         conn.commit()
@@ -137,7 +138,7 @@ def test_a_guests_examples_come_from_the_library_that_named_them(tmp_path, monke
         conn = open_library_db(there)
         faces = [_add_face(conn, i, _unit(rng.normal(size=64))) for i in range(3)]
         for f, w in zip(faces, (40, 160, 90)):
-            conn.execute("UPDATE faces SET bbox_x2 = ? WHERE id = ?", (w, f))
+            conn.execute("UPDATE main.faces SET bbox_x2 = ? WHERE id = ?", (w, f))
         teach.add_examples(conn, faces, name="Yarrow")
         teach.add_examples(conn, [_add_face(conn, 9, _unit(rng.normal(size=64)))], name="Lantern")
         conn.commit()
@@ -172,7 +173,7 @@ def test_a_guests_examples_use_the_cached_face_model_and_skip_an_unreachable_lib
         conn = open_library_db(there)
         # A face left by an earlier model comes first in the table.
         old = _add_face(conn, 50, _unit(rng.normal(size=64)))
-        conn.execute("UPDATE faces SET provider_id = 'old-model' WHERE id = ?", (old,))
+        conn.execute("UPDATE main.faces SET provider_id = 'old-model' WHERE id = ?", (old,))
         faces = [_add_face(conn, i, _unit(rng.normal(size=64))) for i in range(2)]
         teach.add_examples(conn, faces, name="Yarrow")
         conn.commit()
@@ -199,9 +200,9 @@ def _at(rng, direction, cos):
 
 
 def _video_frames(conn, name, embs):
-    fid = conn.execute("INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES (?, 'video', 1, 0, ?, 1)",
+    fid = insert(conn, "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES (?, 'video', 1, 0, ?, 1)",
                        (f"A/{name}.mp4", f"h{name}")).lastrowid
-    return [conn.execute("INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
+    return [insert(conn, "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
                          " VALUES (?, ?, ?, 0, 0, 100, 100, ?)", (fid, P, i, e.tobytes())).lastrowid for i, e in enumerate(embs)]
 
 

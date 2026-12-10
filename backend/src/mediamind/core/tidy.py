@@ -78,7 +78,8 @@ def _scan(data: Path) -> tuple[list[Path], list[Path], list[Path], list[Path]] |
 
 def _repoint(conn: sqlite3.Connection, table: str, moved: dict[str, str], setter) -> int:
     n = 0
-    for row in conn.execute(f"SELECT rowid, manifest_path FROM {table} WHERE manifest_path IS NOT NULL").fetchall():
+    key = "id" if table == _LIBRARY_TABLE else "rowid"  # a folder view has no rowid
+    for row in conn.execute(f"SELECT {key}, manifest_path FROM {table} WHERE manifest_path IS NOT NULL").fetchall():
         new = moved.get(_key(row[1]))
         if new:
             setter(conn, row[0], new)

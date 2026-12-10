@@ -125,6 +125,7 @@ def test_dupes_undo_refuses_rows_that_leave_the_folder(tmp_path):
 
 def test_index_found_in_a_folder_cannot_point_outside_it(tmp_path, monkeypatch):
     monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
+    monkeypatch.delenv("MEDIAMIND_INDEX", raising=False)  # a folder index is what gets found
     other = tmp_path / "made-elsewhere"
     other.mkdir()
     seed = open_library_db(other)

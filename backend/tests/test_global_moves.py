@@ -25,6 +25,7 @@ from mediamind.core.global_people import (
 )
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.store import global_people as gp
+from conftest import insert
 
 PROVIDER = "test-provider"
 
@@ -41,7 +42,7 @@ def _make_library(reg: LibraryRegistry, root: Path, person_files: dict[str, list
     lib = reg.add(root)
     conn = open_library_db(lib)
     try:
-        conn.execute(
+        insert(conn, 
             "INSERT INTO scans (id, type, state, params, started_at, finished_at, summary) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             ("scan1", "faces", "succeeded", json.dumps({"provider_id": PROVIDER}), 0.0, 1.0, "{}"),
@@ -50,7 +51,7 @@ def _make_library(reg: LibraryRegistry, root: Path, person_files: dict[str, list
         centroid[0] = 1.0
         ids: dict[str, int] = {}
         for name, rels in person_files.items():
-            cur = conn.execute(
+            cur = insert(conn, 
                 "INSERT INTO persons (auto_label, name, provider_id, centroid) VALUES (?, ?, ?, ?)",
                 (f"Person_{len(ids) + 1:03d}", name, PROVIDER, centroid.tobytes()),
             )
@@ -60,13 +61,14 @@ def _make_library(reg: LibraryRegistry, root: Path, person_files: dict[str, list
                 abs_path = Path(lib.path) / rel
                 abs_path.parent.mkdir(parents=True, exist_ok=True)
                 abs_path.write_bytes(b"content-of-" + rel.encode())
-                fcur = conn.execute(
+                fcur = insert(conn, 
                     "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) "
                     "VALUES (?, ?, ?, ?, ?, ?)",
                     (rel, "image", abs_path.stat().st_size, 0.0, f"hash-{rel}", 1),
                 )
-                conn.execute(
-                    "INSERT INTO faces (file_id, provider_id, embedding, person_id) VALUES (?, ?, ?, ?)",
+                insert(conn, 
+                    "INSERT INTO faces (file_id, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
+                    " VALUES (?, ?, 0, 0, 1, 1, ?, ?)",
                     (fcur.lastrowid, PROVIDER, b"\x00" * 8, pid),
                 )
         conn.commit()
@@ -204,13 +206,15 @@ def test_undo_retry_after_a_partial_undo_finishes(tmp_path: Path) -> None:
     assert gp.latest_undoable_move(gp_conn) is None
 
 
-def test_list_aggregated_skips_offline_library(tmp_path: Path) -> None:
+def test_list_aggregated_skips_offline_library(tmp_path: Path, monkeypatch) -> None:
     """ADR-0004: one library's drive unmounted (and never migrated off-drive)
     must not 409 the whole cross-library People view — the offline library is
     skipped, the mounted one's people still aggregate."""
     import shutil
 
     from mediamind.config import library_index_db_path
+
+    monkeypatch.delenv("MEDIAMIND_INDEX", raising=False)  # a folder with no index file of its own
 
     reg = LibraryRegistry(registry_path=tmp_path / "libraries.json")
     online, _ = _make_library(reg, tmp_path / "online", {"Mom": ["a.jpg"]})

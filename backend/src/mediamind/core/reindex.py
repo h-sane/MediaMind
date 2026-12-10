@@ -121,6 +121,7 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
         return conns[lib.id]
 
     touched: set[str] = set()
+    # Each write is committed at once: in the app-wide index all these connections share one lock.
     try:
         for src, dest in pairs:
             known = None
@@ -130,7 +131,9 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
                 if old is None or (c := conn_of(lib)) is None:
                     continue
                 if new is not None:
-                    if face_writes.move_file_path(c, old, new):
+                    renamed = face_writes.move_file_path(c, old, new)
+                    c.commit()
+                    if renamed:
                         stats["renamed"] += 1
                         touched.add(lib.id)
                 else:
@@ -148,14 +151,14 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
                     stats["received"] += 1
                     touched.add(lib.id)
                 except sqlite3.Error:
+                    c.rollback()
                     logger.warning("reindex: %s couldn't take in %s", lib.name, Path(dest).name, exc_info=True)
             for lib, c, old in leaving:
-                if face_writes.forget_file(c, old):
+                dropped = face_writes.forget_file(c, old)
+                c.commit()
+                if dropped:
                     stats["dropped"] += 1
                     touched.add(lib.id)
-        for c in conns.values():
-            if c is not None:
-                c.commit()
     finally:
         for c in conns.values():
             if c is not None:

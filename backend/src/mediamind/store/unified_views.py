@@ -46,10 +46,11 @@ def _library(root: Path):
 
 
 def _template() -> Path:
-    from mediamind.store.db import open_db  # db imports this module
+    from mediamind.store.db import _prepared, open_db  # db imports this module
 
     empty = app_data_dir() / "library_index" / "empty.db"
-    if not empty.exists():
+    # Not just `exists()`: another thread's half-built file has no tables to take columns from yet.
+    if str(empty) not in _prepared or not empty.exists():
         open_db(empty).close()
     return empty
 

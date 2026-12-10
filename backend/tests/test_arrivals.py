@@ -21,6 +21,7 @@ from mediamind.providers.manager import ProviderManager
 from mediamind.store import fingerprints
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
+from conftest import insert
 
 P = "fake"
 RESULT_KEYS = {"folder", "new", "filed", "filed_to", "questions", "copies", "exact_copies", "unknown_groups",
@@ -68,7 +69,7 @@ def _index(conn, root: Path, path: Path, kind="image", content_hash=None) -> int
 
 
 def _face(conn, file_id, emb, x=0, frame=0):
-    return conn.execute(
+    return insert(conn, 
         "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
         " VALUES (?, ?, ?, ?, 0, ?, 100, ?)", (file_id, P, frame, x, x + 100, emb.tobytes())).lastrowid
 
@@ -305,7 +306,7 @@ def test_a_rescan_that_renumbers_faces_does_not_let_a_group_touch_other_faces(tm
         conn = open_library_db(downloads)
         for fid in ids:  # the same ids now hold someone else's faces
             emb = np.frombuffer(conn.execute("SELECT embedding FROM faces WHERE id = ?", (fid,)).fetchone()[0], np.float32)
-            conn.execute("UPDATE faces SET embedding = ? WHERE id = ?", (np.roll(emb, 7).tobytes(), fid))
+            conn.execute("UPDATE main.faces SET embedding = ? WHERE id = ?", (np.roll(emb, 7).tobytes(), fid))
         conn.commit()
         conn.close()
 
@@ -426,7 +427,7 @@ def test_fingerprints_backfill_and_buffered_flush(tmp_path, monkeypatch):
         lib = tmp_path / "Old"
         l_id = _register(client, lib)
         conn = open_library_db(lib)
-        conn.execute("INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES ('x.jpg', 'image', 1, 0, 'hx', 1)")
+        insert(conn, "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES ('x.jpg', 'image', 1, 0, 'hx', 1)")
         conn.commit()
         conn.close()
         assert fingerprints.backfill(client.app.state.registry.list()) == 1

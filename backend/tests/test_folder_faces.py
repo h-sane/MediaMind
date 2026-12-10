@@ -103,7 +103,7 @@ def test_is_under():
 
 def test_leaf_folder_shows_only_its_named_person(registry):
     reg, root, conn, alice, _bob = registry
-    conn.execute("UPDATE persons SET name = 'Alice' WHERE id = ?", (alice,))
+    conn.execute("UPDATE main.persons SET name = 'Alice' WHERE id = ?", (alice,))
     conn.commit()
 
     result = folder_named_persons(reg, root / "Family" / "Alice")
@@ -116,7 +116,7 @@ def test_leaf_folder_shows_only_its_named_person(registry):
 
 def test_parent_folder_ignores_unnamed_person(registry):
     reg, root, conn, alice, _bob = registry
-    conn.execute("UPDATE persons SET name = 'Alice' WHERE id = ?", (alice,))
+    conn.execute("UPDATE main.persons SET name = 'Alice' WHERE id = ?", (alice,))
     conn.commit()
 
     # Bob is still unnamed -> the recursive Family view shows only Alice.
@@ -128,8 +128,8 @@ def test_parent_folder_ignores_unnamed_person(registry):
 
 def test_parent_folder_shows_group_once_both_named(registry):
     reg, root, conn, alice, bob = registry
-    conn.execute("UPDATE persons SET name = 'Alice' WHERE id = ?", (alice,))
-    conn.execute("UPDATE persons SET name = 'Bob' WHERE id = ?", (bob,))
+    conn.execute("UPDATE main.persons SET name = 'Alice' WHERE id = ?", (alice,))
+    conn.execute("UPDATE main.persons SET name = 'Bob' WHERE id = ?", (bob,))
     conn.commit()
 
     result = folder_named_persons(reg, root / "Family")

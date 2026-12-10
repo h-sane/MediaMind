@@ -24,6 +24,7 @@ from mediamind.store.persons import (
     upsert_file,
 )
 from mediamind.store.embeddings import CachedFace
+from conftest import insert
 
 PROVIDER = "fake-color"
 
@@ -291,8 +292,8 @@ def test_pending_decisions_confirm(client, tmp_path):
     rename_person(conn, pid, "Eve")
     face_id = conn.execute("SELECT id FROM faces WHERE person_id = ? LIMIT 1", (pid,)).fetchone()["id"]
     # Set face person_id to NULL (as if pending)
-    conn.execute("UPDATE faces SET person_id = NULL WHERE id = ?", (face_id,))
-    conn.execute(
+    conn.execute("UPDATE main.faces SET person_id = NULL WHERE id = ?", (face_id,))
+    insert(conn, 
         "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)",
         (face_id, pid, 0.92),
     )
@@ -335,8 +336,8 @@ def test_pending_decisions_reject(client, tmp_path):
     pid = conn.execute("SELECT id FROM persons WHERE provider_id = ? ORDER BY id LIMIT 1", (PROVIDER,)).fetchone()["id"]
     rename_person(conn, pid, "Frank")
     face_id = conn.execute("SELECT id FROM faces WHERE person_id = ? LIMIT 1", (pid,)).fetchone()["id"]
-    conn.execute("UPDATE faces SET person_id = NULL WHERE id = ?", (face_id,))
-    conn.execute(
+    conn.execute("UPDATE main.faces SET person_id = NULL WHERE id = ?", (face_id,))
+    insert(conn, 
         "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)",
         (face_id, pid, 0.75),
     )
@@ -387,7 +388,7 @@ def test_persons_endpoint_includes_pending_count(client, tmp_path):
     pid = conn.execute("SELECT id FROM persons WHERE provider_id = ? ORDER BY id LIMIT 1", (PROVIDER,)).fetchone()["id"]
     # A face of someone else suggested as this person (one already theirs is never asked about).
     face_id = conn.execute("SELECT id FROM faces WHERE person_id IS NOT ? LIMIT 1", (pid,)).fetchone()["id"]
-    conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)", (face_id, pid, 0.9))
+    insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)", (face_id, pid, 0.9))
     conn.commit()
     conn.close()
 
@@ -596,10 +597,10 @@ def _file_with_three_questions(client, tmp_path):
     pid = conn.execute("SELECT id FROM persons WHERE provider_id = ? ORDER BY id LIMIT 1", (PROVIDER,)).fetchone()["id"]
     rename_person(conn, pid, "Eve")
     first = conn.execute("SELECT id, file_id FROM faces WHERE person_id = ?", (pid,)).fetchone()
-    conn.execute("UPDATE faces SET person_id = NULL WHERE id = ?", (first["id"],))
+    conn.execute("UPDATE main.faces SET person_id = NULL WHERE id = ?", (first["id"],))
 
     def add_face(frame_no: int, emb: list[float], box: float) -> int:
-        return conn.execute(
+        return insert(conn, 
             "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (first["file_id"], PROVIDER, frame_no, box, box, box + 20, box + 20, np.array(emb, dtype=np.float32).tobytes()),
@@ -608,7 +609,7 @@ def _file_with_three_questions(client, tmp_path):
     faces = {"first": first["id"], "same": add_face(30, [0.99, 0.1, 0.0], 100), "other": add_face(60, [0.0, 1.0, 0.0], 300)}
     ids = {}
     for key, conf in (("first", 0.9), ("same", 0.8), ("other", 0.7)):
-        ids[key] = conn.execute(
+        ids[key] = insert(conn, 
             "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)", (faces[key], pid, conf),
         ).lastrowid
     conn.commit()
@@ -646,13 +647,13 @@ def test_a_no_settles_the_file_and_survives_a_rescan(client, tmp_path):
     # A rescan recreates faces rows (new ids) and the sort asks about them again.
     conn = open_library_db(lib_dir)
     old = conn.execute("SELECT * FROM faces WHERE id = ?", (faces["same"],)).fetchone()
-    conn.execute("DELETE FROM faces WHERE id IN (?, ?)", (faces["first"], faces["same"]))
-    new_face = conn.execute(
+    conn.execute("DELETE FROM main.faces WHERE id IN (?, ?)", (faces["first"], faces["same"]))
+    new_face = insert(conn, 
         "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (old["file_id"], PROVIDER, 30, old["bbox_x1"], old["bbox_y1"], old["bbox_x2"], old["bbox_y2"], old["embedding"]),
     ).lastrowid
-    conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)", (new_face, pid, 0.95))
+    insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)", (new_face, pid, 0.95))
     conn.commit()
     conn.close()
 

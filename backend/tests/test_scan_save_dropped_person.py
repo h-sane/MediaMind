@@ -14,6 +14,7 @@ import numpy as np
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace
 from mediamind.store.persons import FileFaces, persist_face_scan, upsert_file
+from conftest import insert
 
 PROVIDER = "test-provider"
 
@@ -21,7 +22,7 @@ PROVIDER = "test-provider"
 def test_a_suggestion_for_a_dropped_person_is_not_asked(tmp_path):
     conn = open_library_db(tmp_path)
     old = np.array([1.0, 0.0, 0.0], dtype=np.float32)
-    conn.execute("INSERT INTO persons (auto_label, name, provider_id, centroid) VALUES ('Person 1', NULL, ?, ?)",
+    insert(conn, "INSERT INTO persons (auto_label, name, provider_id, centroid) VALUES ('Person 1', NULL, ?, ?)",
                  (PROVIDER, old.tobytes()))
     fid = upsert_file(conn, "clip.mp4", "video", 100, 0.0, "h_clip", True)
     conn.commit()

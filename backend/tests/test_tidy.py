@@ -10,6 +10,7 @@ from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.tidy import tidy
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
+from conftest import insert
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +28,7 @@ def _old_folder(tmp_path: Path):
     manifest.write_text("source,action,destination\n", encoding="utf-8")
     lib = LibraryRegistry().add(root)
     conn = open_library_db(lib.root)
-    conn.execute("INSERT INTO organize_actions (kind, created_at, manifest_path, planned, handled, ok, dry_run, undone)"
+    insert(conn, "INSERT INTO organize_actions (kind, created_at, manifest_path, planned, handled, ok, dry_run, undone)"
                  " VALUES ('organize', 1, ?, 1, 1, 1, 0, 0)", (str(manifest),))
     conn.commit()
     conn.close()

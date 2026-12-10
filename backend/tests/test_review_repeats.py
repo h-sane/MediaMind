@@ -15,6 +15,7 @@ from mediamind.api.app import create_app
 from mediamind.core.faces import teach
 from mediamind.store.db import open_library_db
 from mediamind.store.pending_repeats import open_folded
+from conftest import insert
 
 P = "fake"
 
@@ -29,22 +30,22 @@ def _video_with_three_frames(conn, kestrel_id: int):
     rng = np.random.default_rng(7)
     face = _unit(rng.normal(size=64))
     profile = _unit(rng.normal(size=64))
-    fid = conn.execute(
+    fid = insert(conn, 
         "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES ('v.mp4', 'video', 1, 0, 'hv', 1)"
     ).lastrowid
     faces = []
     for frame, (emb, x) in enumerate([(face, 0), (_unit(face + rng.normal(scale=0.02, size=64)), 5), (profile, 40)]):
-        faces.append(conn.execute(
+        faces.append(insert(conn, 
             "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
             " VALUES (?, ?, ?, ?, 0, ?, 100, ?)", (fid, P, frame, x, x + 100, emb.tobytes())).lastrowid)
-    pending = [conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)",
+    pending = [insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)",
                             (f, kestrel_id, c)).lastrowid for f, c in zip(faces, (0.8, 0.79, 0.7))]
     conn.commit()
     return faces, pending
 
 
 def _person(conn, name):
-    return conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES (?, ?, ?)",
+    return insert(conn, "INSERT INTO persons (auto_label, name, provider_id) VALUES (?, ?, ?)",
                         (f"Person_{name}", name, P)).lastrowid
 
 
@@ -92,7 +93,7 @@ def test_a_no_still_settles_the_file(lib):
     faces, pending = _video_with_three_frames(conn, kestrel)
     from mediamind.store import rejected_matches
     rejected_matches.record(conn, "hv", P, (0, 0, 100, 100), kestrel)
-    conn.execute("UPDATE pending_matches SET decision = 'rejected' WHERE id IN (?, ?)", pending[:2])
+    conn.execute("UPDATE main.pending_matches SET decision = 'rejected' WHERE id IN (?, ?)", pending[:2])
     conn.commit()
     assert open_folded(conn) == {}
 
@@ -104,12 +105,12 @@ def test_an_answer_lands_after_a_re_sort_replaced_its_question(lib):
     conn = open_library_db(lib)
     kestrel, willow = _person(conn, "Kestrel"), _person(conn, "Willow")
     faces, pending = _video_with_three_frames(conn, kestrel)
-    conn.execute("DELETE FROM pending_matches")
+    conn.execute("DELETE FROM main.pending_matches")
     # Ids are reused: the old id of the first frame's question now belongs to the profile frame.
-    other = conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.7)",
+    other = insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.7)",
                          (faces[2], willow)).lastrowid
     assert other == pending[0]
-    renewed = conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.8)",
+    renewed = insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.8)",
                            (faces[0], kestrel)).lastrowid
     conn.commit()
     conn.close()
@@ -137,8 +138,8 @@ def test_a_reused_id_for_the_same_face_but_another_person_is_not_confirmed(lib):
     conn = open_library_db(lib)
     kestrel, willow = _person(conn, "Kestrel"), _person(conn, "Willow")
     faces, pending = _video_with_three_frames(conn, kestrel)
-    conn.execute("DELETE FROM pending_matches")
-    reused = conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.8)",
+    conn.execute("DELETE FROM main.pending_matches")
+    reused = insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.8)",
                           (faces[0], willow)).lastrowid
     assert reused == pending[0]
     conn.commit()
@@ -158,15 +159,15 @@ def test_a_reused_id_for_the_same_face_but_another_person_is_not_confirmed(lib):
 
 
 def _file(conn, path: str, content_hash: str, faces: list[tuple[np.ndarray, int | None]]) -> list[int]:
-    fid = conn.execute("INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES (?, 'video', 1, 0, ?, 1)",
+    fid = insert(conn, "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES (?, 'video', 1, 0, ?, 1)",
                        (path, content_hash)).lastrowid
-    return [conn.execute("INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
+    return [insert(conn, "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
                          " VALUES (?, ?, ?, 0, 0, 100, 100, ?, ?)", (fid, P, i, emb.tobytes(), person)).lastrowid
             for i, (emb, person) in enumerate(faces)]
 
 
 def _ask(conn, face: int, person: int, confidence: float = 0.4) -> int:
-    return conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)",
+    return insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)",
                         (face, person, confidence)).lastrowid
 
 

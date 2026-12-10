@@ -15,6 +15,7 @@ from mediamind.api.app import create_app
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace
 from mediamind.store.persons import FileFaces, persist_face_scan, rename_person, upsert_file
+from conftest import insert
 
 PROVIDER = "fake-color"
 
@@ -209,7 +210,7 @@ def test_card_thumbnail_borrows_the_same_persons_face_from_another_folder(client
     inbox = tmp_path / "inbox"
     inbox.mkdir()
     conn = open_library_db(inbox)
-    pid = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_001', ' nettle ', ?)",
+    pid = insert(conn, "INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_001', ' nettle ', ?)",
                        (PROVIDER,)).lastrowid
     conn.commit()
     conn.close()
@@ -260,7 +261,7 @@ def test_named_person_with_no_face_anywhere_is_not_dropped(client, tmp_path):
     inbox = tmp_path / "inbox"
     inbox.mkdir()
     conn = open_library_db(inbox)
-    pid = conn.execute("INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_001', 'Nettle', ?)",
+    pid = insert(conn, "INSERT INTO persons (auto_label, name, provider_id) VALUES ('Person_001', 'Nettle', ?)",
                        (PROVIDER,)).lastrowid
     conn.commit()
     conn.close()

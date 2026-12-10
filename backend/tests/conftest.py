@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 from PIL import Image
 
 from mediamind.store import db as store_db
+from mediamind.store import scoped
+from mediamind.store.unified_views import OF_A_FOLDER
 
 
 def make_image(path: Path, color: tuple[int, int, int], size: tuple[int, int] = (64, 64)) -> Path:
@@ -56,3 +59,28 @@ def media_library(tmp_path: Path) -> Path:
     (tmp_path / "corrupt.jpg").write_bytes(b"this is not a jpeg")
     (tmp_path / "notes.txt").write_text("not media")
     return tmp_path
+
+
+def insert(conn, sql: str, params=()):
+    """Run a seeding `INSERT INTO t (cols) VALUES (...)` in either index mode.
+
+    In the app-wide index the unqualified table is the folder's read-only view, so the row goes to
+    the real table with the folder it belongs to. Returns the cursor, for `lastrowid`."""
+    table, columns, values = re.fullmatch(r"INSERT INTO (\w+) \(([^)]*)\)\s*VALUES \((.*)\)", sql.strip()).groups()
+    row = dict(zip((c.strip() for c in columns.split(",")),
+                   conn.execute(f"SELECT {values}", params).fetchone()))
+    home = {}
+    if scoped.folder_of(conn):
+        if table == "files":
+            row |= scoped.place(conn, row["path"])
+        elif table == "persons":
+            home = {c: row.pop(c) for c in ("membership", "primary_folder_path") if c in row}
+        elif table in OF_A_FOLDER:
+            row["folder_id"] = conn.folder_id
+    cur = conn.execute(f"INSERT INTO main.{table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                       tuple(row.values()))
+    if table == "persons" and scoped.folder_of(conn):
+        home = {"person_id": cur.lastrowid, "folder_id": conn.folder_id} | home
+        conn.execute(f"INSERT INTO main.person_folders ({', '.join(home)}) VALUES ({', '.join('?' * len(home))})",
+                     tuple(home.values()))
+    return cur

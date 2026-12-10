@@ -15,6 +15,7 @@ from mediamind.api.routes import inbox
 from mediamind.core import dedupe, fsops, placement, safety
 from mediamind.core.scanner import scan_folder
 from mediamind.store.db import open_library_db
+from conftest import insert
 
 
 def _file(path, text="x"):
@@ -123,9 +124,9 @@ def test_duplicate_delete_skips_a_file_changed_since_the_check(tmp_path):
     f = _file(root / "a.jpg", "reviewed")
     st = f.stat()
     conn = open_library_db(root)
-    conn.execute("INSERT INTO scans (id, type, state) VALUES ('s', 'dedupe', 'done')")
-    conn.execute("INSERT INTO duplicate_groups (id, scan_id, match) VALUES (1, 's', 'exact')")
-    conn.execute("INSERT INTO duplicate_members (id, group_id, path, size, mtime, resolution) "
+    insert(conn, "INSERT INTO scans (id, type, state) VALUES ('s', 'dedupe', 'done')")
+    insert(conn, "INSERT INTO duplicate_groups (id, scan_id, match) VALUES (1, 's', 'exact')")
+    insert(conn, "INSERT INTO duplicate_members (id, group_id, path, size, mtime, resolution) "
                  "VALUES (7, 1, 'a.jpg', ?, ?, 'trash')", (st.st_size, st.st_mtime))
     conn.commit()
     conn.close()

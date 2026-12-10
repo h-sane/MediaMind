@@ -15,6 +15,7 @@ from mediamind.core.faces import teach
 from mediamind.store.db import open_library_db
 from test_arrivals import (KESTREL, P, STRANGER, WILLOW, _arrive, _face, _index, _job, _bands_with_kestrel, _near,
                            _picture, _pm, _register)
+from conftest import insert
 
 
 def _exact_copies(client, tmp_path, names):
@@ -132,7 +133,7 @@ def test_someone_else_by_name_makes_that_person_here_and_says_no_to_the_suggeste
         kestrel = teach.add_examples(conn, [_face(conn, _index(conn, root, _picture(root / "k.png", 1)), _near(KESTREL))],
                                     name="Kestrel")
         face = _face(conn, _index(conn, root, _picture(root / "w.png", 2)), _near(WILLOW))
-        pid = conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.6)",
+        pid = insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.6)",
                            (face, kestrel)).lastrowid
         conn.commit()
         conn.close()
@@ -179,8 +180,8 @@ def test_suggestions_reads_every_folder_once_and_survives_one_that_fails(tmp_pat
         kestrel = teach.add_examples(conn, [_face(conn, _index(conn, good, _picture(good / "k.png", 1)), _near(KESTREL))],
                                     name="Kestrel")
         face = _face(conn, _index(conn, good, _picture(good / "q.png", 3)), _near(WILLOW))
-        conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.6)", (face, kestrel))
-        conn.execute("INSERT INTO watch_arrivals (path, arrived_at) VALUES ('q.png', strftime('%s','now'))")
+        insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.6)", (face, kestrel))
+        insert(conn, "INSERT INTO watch_arrivals (path, arrived_at) VALUES ('q.png', strftime('%s','now'))")
         conn.commit()
         conn.close()
 
@@ -216,8 +217,8 @@ def test_a_slow_folder_never_holds_the_page_and_shows_its_last_read(tmp_path, mo
         kestrel = teach.add_examples(conn, [_face(conn, _index(conn, root, _picture(root / "k.png", 1)), _near(KESTREL))],
                                     name="Kestrel")
         face = _face(conn, _index(conn, root, _picture(root / "q.png", 3)), _near(WILLOW))
-        conn.execute("INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.6)", (face, kestrel))
-        conn.execute("INSERT INTO watch_arrivals (path, arrived_at) VALUES ('q.png', strftime('%s','now'))")
+        insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.6)", (face, kestrel))
+        insert(conn, "INSERT INTO watch_arrivals (path, arrived_at) VALUES ('q.png', strftime('%s','now'))")
         conn.commit()
         conn.close()
 

@@ -15,6 +15,12 @@ from mediamind.config import library_index_db_path
 from mediamind.store.db import LibraryOffline, library_db_path, open_db, open_library_db
 
 
+@pytest.fixture(autouse=True)
+def _folder_indexes(monkeypatch):
+    """These are about the per-folder index files, whatever the run's own mode."""
+    monkeypatch.delenv("MEDIAMIND_INDEX", raising=False)
+
+
 def test_fresh_library_creates_offdrive_index(tmp_path: Path):
     root = tmp_path / "lib"
     root.mkdir()

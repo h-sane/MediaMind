@@ -11,6 +11,7 @@ from mediamind.core.faces import teach
 from mediamind.core.hashing import hash_file
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace, put_cached_faces
+from conftest import insert
 
 P = "fake"
 
@@ -22,12 +23,12 @@ def _file(conn, root, rel, emb, x=0):
     path.write_bytes(rel.encode() * 3)
     st = path.stat()
     h = hash_file(path)
-    fid = conn.execute("INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok, phash) VALUES (?, 'image', ?, ?, ?, 1, 'ff')",
+    fid = insert(conn, "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok, phash) VALUES (?, 'image', ?, ?, ?, 1, 'ff')",
                        (rel, st.st_size, st.st_mtime, h)).lastrowid
     bbox = (float(x), 0.0, float(x + 100), 100.0)
     e = np.asarray(emb, np.float32)
     put_cached_faces(conn, h, P, [CachedFace(0, bbox, e)])
-    face = conn.execute("INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
+    face = insert(conn, "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding)"
                         " VALUES (?, ?, 0, ?, ?, ?, ?, ?)", (fid, P, *bbox, e.tobytes())).lastrowid
     conn.commit()
     return fid, face

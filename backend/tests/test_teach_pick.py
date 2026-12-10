@@ -4,6 +4,7 @@ import numpy as np
 
 from mediamind.core.faces import pick, teach
 from mediamind.store.db import open_library_db
+from conftest import insert
 
 P = "fake"
 
@@ -13,13 +14,13 @@ def _unit(v):
 
 
 def _file(conn, name):
-    return conn.execute(
+    return insert(conn, 
         "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok) VALUES (?, 'image', 1, 0, ?, 1)",
         (f"A/{name}.jpg", f"h-{name}")).lastrowid
 
 
 def _face(conn, file_id, emb, x=0, person_id=None):
-    return conn.execute(
+    return insert(conn, 
         "INSERT INTO faces (file_id, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
         " VALUES (?, ?, ?, 0, ?, 100, ?, ?)", (file_id, P, x, x + 100, emb.tobytes(), person_id)).lastrowid
 
@@ -90,9 +91,9 @@ def test_closest_and_names_routes(tmp_path, monkeypatch):
         pic = _file(c1, "question")
         q = _face(c1, pic, _unit(nettle + 0.6 * yarrow + 0.3 * lantern))
         _face(c1, pic, _unit(sorrel + rng.normal(scale=0.05, size=64)), x=200, person_id=sorrel_id)
-        c1.execute("INSERT INTO pending_matches (face_id, person_id, confidence, decision) VALUES (?, ?, 0.4, NULL)",
+        insert(c1, "INSERT INTO pending_matches (face_id, person_id, confidence, decision) VALUES (?, ?, 0.4, NULL)",
                    (q, nettle_id))
-        c1.execute("INSERT INTO pending_matches (face_id, person_id, confidence, decision) VALUES (?, ?, 0.4, 'rejected')",
+        insert(c1, "INSERT INTO pending_matches (face_id, person_id, confidence, decision) VALUES (?, ?, 0.4, 'rejected')",
                    (q, moss_id))
         c1.commit()
 

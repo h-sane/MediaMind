@@ -49,7 +49,7 @@ def test_a_rescan_does_not_give_back_a_name_taken_off(tmp_path: Path):
     conn.commit()
     _save(conn, ff, [0])
     ana = conn.execute("SELECT id FROM persons").fetchone()["id"]
-    conn.execute("UPDATE persons SET name = 'Ana' WHERE id = ?", (ana,))
+    conn.execute("UPDATE main.persons SET name = 'Ana' WHERE id = ?", (ana,))
 
     teach.not_person(conn, [conn.execute("SELECT id FROM faces").fetchone()["id"]])
     _save(conn, ff, [0])                          # the same face clusters to Ana again
