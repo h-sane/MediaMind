@@ -90,9 +90,11 @@ class SettleTracker:
             steady = now - entry[1]
             quiet = size is not None and steady >= self._settle
             # Read once per size, not once per pass: a file cannot become whole without growing.
-            if quiet and entry[4] is None:
+            # It opens first: what cannot be read yet must not be remembered as whole.
+            readable = quiet and _opens(path)
+            if readable and entry[4] is None:
                 entry[4] = is_truncated(path)
-            if quiet and (steady >= _INCOMPLETE_WAIT_SECONDS or not entry[4]) and _opens(path):
+            if readable and (steady >= _INCOMPLETE_WAIT_SECONDS or not entry[4]):
                 done.append((lib_id, path, entry, True))
             elif not entry[3] and now - entry[2] >= _STALLED_WARN_SECONDS:
                 entry[3] = True

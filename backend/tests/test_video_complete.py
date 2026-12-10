@@ -20,7 +20,12 @@ def test_a_download_that_pauses_is_not_settled(tmp_path, monkeypatch):
     clock = [0.0]
     tracker = SettleTracker(settle_seconds=2, clock=lambda: clock[0])
     tracker.hold("lib", [str(video)])
-    for clock[0] in (0.0, 5.0, 60.0):
+    monkeypatch.setattr(watcher_settle, "_opens", lambda p: False)  # held by the downloader
+    for clock[0] in (0.0, 5.0):
+        assert tracker.release() == {}
+    assert not looks
+    monkeypatch.setattr(watcher_settle, "_opens", lambda p: True)
+    for clock[0] in (10.0, 60.0):
         assert tracker.release() == {}
     assert len(looks) == 1  # once for that size, however many passes
     video.write_bytes(_box(b"ftyp", 8) + _box(b"mdat", 5000))

@@ -194,3 +194,52 @@ def test_a_picture_never_waits_behind_a_video(tmp_path: Path) -> None:
     finally:
         release.set()
         w.stop()
+
+
+def test_a_picture_is_indexed_while_a_video_in_the_same_folder_has_its_faces_read(
+        tmp_path: Path, monkeypatch, caplog) -> None:
+    """The real per-file pipeline: neither lane may hold the folder index locked while it works."""
+    from mediamind.core import ingest
+    from types import SimpleNamespace
+    from mediamind.store.db import open_library_db
+
+    reg, lib_id = _registry(tmp_path)
+    root = reg.get(lib_id).root
+    reg.set_watched(lib_id, True, faces=True)
+    (root / "long.mp4").write_bytes(b"video" * 100)
+    (root / "new.jpg").write_bytes(b"picture" * 100)
+    reading, release = threading.Event(), threading.Event()
+
+    def slow_faces(scanned, provider):
+        if scanned.path.suffix == ".mp4":
+            reading.set()
+            release.wait(20)
+        return SimpleNamespace(decoded_ok=True, faces=[])
+
+    class Provider:
+        def prepare(self):
+            pass
+
+    monkeypatch.setattr(ingest, "extract_file_faces", slow_faces)
+    w = IngestWorker(reg, JobManager(), provider_factory=Provider, provider_id="fake")
+
+    def indexed(name: str) -> bool:
+        conn = open_library_db(root)
+        try:
+            return conn.execute("SELECT 1 FROM files WHERE path = ?", (name,)).fetchone() is not None
+        finally:
+            conn.close()
+
+    w.start()
+    try:
+        w.enqueue(lib_id, [str(root / "long.mp4")])
+        assert reading.wait(5)
+        started = time.monotonic()
+        w.enqueue(lib_id, [str(root / "new.jpg")])
+        while not indexed("new.jpg") and time.monotonic() - started < 5:
+            time.sleep(0.05)
+        assert indexed("new.jpg") and time.monotonic() - started < 3
+    finally:
+        release.set()
+        w.stop()
+    assert "locked" not in caplog.text and "ingest: failed" not in caplog.text
