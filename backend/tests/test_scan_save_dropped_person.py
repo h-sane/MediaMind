@@ -11,8 +11,7 @@ import time
 
 import numpy as np
 
-from mediamind.config import library_data_dir
-from mediamind.store.db import library_db_path, open_db
+from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace
 from mediamind.store.persons import FileFaces, persist_face_scan, upsert_file
 
