@@ -30,6 +30,8 @@ from mediamind.core.thumb_prewarm import ThumbnailPrewarmer
 from mediamind.providers.manager import ProviderManager
 from mediamind.core.scanner import FolderNotResponding
 from mediamind.store.db import LibraryOffline
+from mediamind.store.db import IndexMoved
+from mediamind.store.unified_views import IndexMissing
 
 logger = logging.getLogger("mediamind.api")
 
@@ -238,6 +240,12 @@ def create_app(
         # connect the drive. 409 (conflict with current state), not 500.
         return JSONResponse(status_code=409, content={"detail": "library_offline", "root": exc.root})
 
+    @app.exception_handler(IndexMissing)
+    @app.exception_handler(IndexMoved)
+    async def index_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.error("%s", exc)
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
     @app.exception_handler(FolderNotResponding)
     async def folder_not_responding_handler(request: Request, exc: FolderNotResponding) -> JSONResponse:
         return JSONResponse(status_code=409, content={"detail": str(exc)})
@@ -305,7 +313,7 @@ def create_app(
     from mediamind.api.routes import inbox
     from mediamind.api.routes import suggestions
     from mediamind.api.routes import studio
-    from mediamind.api.routes import folder_inbox
+    from mediamind.api.routes import folder_inbox, index
 
     app.include_router(libraries.router, prefix="/v1")
     app.include_router(files.router, prefix="/v1")
@@ -332,5 +340,6 @@ def create_app(
     app.include_router(suggestions.router, prefix="/v1")
     app.include_router(studio.router, prefix="/v1")
     app.include_router(folder_inbox.router, prefix="/v1")
+    app.include_router(index.router, prefix="/v1")
 
     return app
