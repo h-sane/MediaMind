@@ -43,3 +43,24 @@ def copy_shared(old: sqlite3.Connection, new: sqlite3.Connection, source: Counte
         got = new.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
         if got != carried[table] or source[table] != got + folded[table] + dropped[table]:
             raise ValueError(f"{table}: read {source[table]} but carried {got}")
+
+
+def remap_layout(layout: dict, index: sqlite3.Connection) -> dict:
+    """`people_layout.json` with each `p:<folder>:<person>` key carrying the person's new number.
+    A key whose person is gone is left as it is: no new number can be mistaken for it."""
+    ids = {(r[0], r[1]): r[2] for r in index.execute(
+        "SELECT library_id, old_id, new_id FROM id_map WHERE kind = 'person' AND new_id <> 0")}
+
+    def key(old: str) -> str:
+        kind, _, rest = old.partition(":")
+        library, _, number = rest.rpartition(":")
+        if kind != "p" or not number.isdigit() or (library, int(number)) not in ids:
+            return old
+        return f"p:{library}:{ids[(library, int(number))]}"
+
+    out = dict(layout)
+    for name in ("pins", "hidden", "unusable"):
+        out[name] = list(dict.fromkeys(map(key, layout.get(name, []))))
+    out["collections"] = [{**c, "members": list(dict.fromkeys(map(key, c.get("members", []))))}
+                          for c in layout.get("collections", [])]
+    return out

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+from contextlib import closing
+from pathlib import Path
 
 from mediamind.core.libraries import LibraryRegistry
 
@@ -29,6 +32,45 @@ def cmd_migrate(args) -> int:
     return 0
 
 
+def cmd_settle(args) -> int:
+    from mediamind.cli import _emit
+    from mediamind.store import settle
+
+    try:
+        with closing(settle.open_index()) as conn:
+            if args.number is None:
+                found = settle.items(conn)
+                if args.json:
+                    print(json.dumps(found))
+                else:
+                    for i in found:
+                        people = ", ".join(f"{p['name']} [{p['id']}]" for p in i["persons"])
+                        print(f"{i['id']}  {i['kind']}  {i['detail']}  {people}  {'; '.join(i['files'])}")
+                    _emit({"to settle": len(found)}, False)
+                return 0
+            settle.answer(conn, args.number, args.answer or "")
+            logger.info("index settle: item %d answered %r", args.number, args.answer)
+    except (FileNotFoundError, ValueError) as exc:
+        logger.error("index settle: %s", exc)
+        return 1
+    return 0
+
+
+def cmd_export(args) -> int:
+    from mediamind.cli import _emit
+    from mediamind.store import export_index, settle
+
+    try:
+        with closing(settle.open_index()) as conn:
+            written = export_index.write(conn, Path(args.file))
+    except OSError as exc:
+        logger.error("index export: %s", exc)
+        return 1
+    logger.info("index export finished: %s", written)
+    _emit(written, args.json)
+    return 0
+
+
 def add_parsers(sub) -> list:
     index = sub.add_parser("index", help="the app-wide index (not used by the app yet)").add_subparsers(
         dest="cmd", required=True)
@@ -37,4 +79,15 @@ def add_parsers(sub) -> list:
     m.add_argument("--apply", action="store_true", help="write index.sqlite3 (default: report only)")
     m.add_argument("--json", action="store_true")
     m.set_defaults(func=cmd_migrate)
-    return [m]
+
+    s = index.add_parser("settle", help="list what the migration left for you, or answer one")
+    s.add_argument("number", type=int, nargs="?")
+    s.add_argument("answer", nargs="?", help="same, different, none, dismiss, or a person's number")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_settle)
+
+    e = index.add_parser("export", help="write names, Nos and tags to a readable file")
+    e.add_argument("file", help="a new .json file; never overwritten")
+    e.add_argument("--json", action="store_true")
+    e.set_defaults(func=cmd_export)
+    return [m, s, e]

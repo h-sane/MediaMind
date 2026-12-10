@@ -55,6 +55,16 @@ def merge_person_folders(conn: sqlite3.Connection, source_id: int, target_id: in
             (target_id, source_id))
 
 
+def repoint_person_records(conn: sqlite3.Connection, source_id: int, target_id: int) -> None:
+    """Before `source` is deleted by a merge: its Nos, tags and choices become `target`'s.
+    Deleting the person would drop them (or leave them pointing at nobody). A row `target`
+    already has is left to the delete."""
+    for table in ("rejected_matches", "rejected_person_files", "manual_tags", "pending_matches",
+                  "route_choices", "folder_binding_members"):
+        conn.execute(f"UPDATE OR IGNORE main.{table} SET person_id = ? WHERE person_id = ?", (target_id, source_id))
+    conn.execute("DELETE FROM main.manual_tags WHERE person_id = ?", (source_id,))  # no foreign key in a folder index
+
+
 def set_person_centroid(conn: sqlite3.Connection, person_id: int, centroid: bytes) -> None:
     conn.execute("UPDATE main.persons SET centroid = ? WHERE id = ?", (centroid, person_id))
 

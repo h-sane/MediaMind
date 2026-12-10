@@ -82,7 +82,8 @@ CREATE TABLE dismissed_merge_suggestions (
     created_at REAL NOT NULL,
     PRIMARY KEY (person_a_id, person_b_id)
 );
-CREATE TABLE migration_conflicts (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE TABLE migration_conflicts (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, detail TEXT NOT NULL,
+                                  data TEXT NOT NULL DEFAULT '{}');
 CREATE TABLE id_map (
     library_id TEXT NOT NULL, kind TEXT NOT NULL, old_id INTEGER NOT NULL, new_id INTEGER NOT NULL,
     PRIMARY KEY (library_id, kind, old_id)

@@ -129,7 +129,7 @@ def test_a_user_name_beats_a_guess_and_a_no_elsewhere_is_listed(tmp_path):
     _done(a, b)
     report = migrate(LibraryRegistry(), apply=True)
     assert _built("SELECT p.name FROM face_assignments a JOIN persons p ON p.id = a.person_id") == [("Asha",)]
-    assert report["to settle: name_against_no"] == 2
+    assert report["to settle: name_against_no"] == 1
 
 
 def test_a_folder_whose_drive_is_away_is_still_carried(tmp_path, monkeypatch):

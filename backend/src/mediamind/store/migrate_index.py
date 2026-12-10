@@ -33,6 +33,10 @@ logger = logging.getLogger("mediamind.migrate")
 
 INDEX_NAME = "index.sqlite3"
 _BOX = ("bbox_x1", "bbox_y1", "bbox_x2", "bbox_y2")
+# New person ids start far above any folder index's, so an old id kept somewhere (a restored tab)
+# finds nobody and never a different person.
+PERSON_ID_BASE = 1_000_000
+_ANSWER_TABLES = ("face_assignments", "rejected_matches", "rejected_face_regions")
 
 
 class MigrationError(RuntimeError):
@@ -66,6 +70,11 @@ def _snapshot(source: Path, dest: Path) -> None:
         old.backup(copy)
 
 
+def _face_of(content_hash: str, row) -> dict:
+    return {"content_hash": content_hash, "provider_id": row["provider_id"], "frame_no": row["frame_no"],
+            **{c: row[c] for c in _BOX}}
+
+
 def _same_face(a, b) -> bool:
     return (same_frame(a["frame_no"], b["frame_no"])
             and _iou(tuple(a[c] for c in _BOX), tuple(b[c] for c in _BOX)) >= ASSIGNMENT_IOU_THRESHOLD)
@@ -75,7 +84,7 @@ class _Build:
     def __init__(self, conn: sqlite3.Connection, tmp: Path):
         self.db = conn
         self.tmp = tmp
-        self.conflicts: list[tuple[str, str]] = []
+        self.conflicts: list[tuple[str, str, dict]] = []
         self.source: Counter = Counter()   # rows read, per kind
         self.carried: Counter = Counter()  # rows written
         self.folded: Counter = Counter()   # rows already said by another folder
@@ -118,10 +127,8 @@ class _Build:
         self._apply_answers()
         self._centroids()
         self._shared_records()
-        # The same refused join is met once per shared face; people-level lines are listed once.
-        self.conflicts = [c for i, c in enumerate(self.conflicts)
-                          if c[0] not in ("kept_apart", "face_named_two_ways") or c not in self.conflicts[:i]]
-        self.db.executemany("INSERT INTO migration_conflicts (kind, detail) VALUES (?, ?)", self.conflicts)
+        self._write_conflicts()
+        self._orphans(libraries)
         return self._check(len(libraries), len(sources))
 
     def _folder(self, lib: Library) -> tuple[int, str]:
@@ -169,7 +176,8 @@ class _Build:
                 centroid = np.frombuffer(r["centroid"], dtype=np.float32) if r["centroid"] else None
                 people.append(migrate_people.Person(
                     (lib.id, r["id"]), (r["name"] or "").strip() or None, r["provider_id"], centroid,
-                    r["primary_folder_path"], r["membership"]))
+                    r["primary_folder_path"], r["membership"],
+                    str(lib.root / r["primary_folder_path"]) if r["primary_folder_path"] else None))
             for r in old.execute("SELECT person_a_id, person_b_id FROM dismissed_merge_suggestions"):
                 apart.add(frozenset(((lib.id, r[0]), (lib.id, r[1]))))
         self.source["persons"] = len(people)
@@ -177,8 +185,8 @@ class _Build:
         for number, group in enumerate(groups, 1):
             first = next((p for p in group if p.name), group[0])
             new_id = self.db.execute(
-                "INSERT INTO persons (auto_label, name, provider_id, centroid) VALUES (?, ?, ?, ?)",
-                (f"Person_{number:03d}", first.name, first.provider_id,
+                "INSERT INTO persons (id, auto_label, name, provider_id, centroid) VALUES (?, ?, ?, ?, ?)",
+                (PERSON_ID_BASE + number, f"Person_{number:03d}", first.name, first.provider_id,
                  None if first.centroid is None else first.centroid.tobytes())).lastrowid
             for p in group:
                 self.person_ids[p.key] = new_id
@@ -190,7 +198,7 @@ class _Build:
                     (new_id, p.key[0], p.membership, p.primary_folder))
 
     @staticmethod
-    def _shared_faces(sources) -> list[tuple[tuple[str, int], tuple[str, int]]]:
+    def _shared_faces(sources) -> list[tuple]:
         """Pairs of people that different folders put on the same face of the same content."""
         seen: dict[tuple[str, str], list] = {}
         pairs: dict[tuple, None] = {}
@@ -200,10 +208,10 @@ class _Build:
             for r in mine:
                 for other, key in seen.get((r["content_hash"], r["provider_id"]), []):
                     if key[0] != lib.id and _same_face(other, r):
-                        pairs[(key, (lib.id, r["person_id"]))] = None
+                        pairs.setdefault((key, (lib.id, r["person_id"])), _face_of(r["content_hash"], r))
             for r in mine:
                 seen.setdefault((r["content_hash"], r["provider_id"]), []).append((r, (lib.id, r["person_id"])))
-        return list(pairs)
+        return [(a, b, face) for (a, b), face in pairs.items()]
 
     def _map(self, library_id: str, kind: str, old_id: int, new_id: int) -> None:
         self.db.execute("INSERT INTO id_map VALUES (?, ?, ?, ?)", (library_id, kind, old_id, new_id))
@@ -310,9 +318,9 @@ class _Build:
                 self.db.execute("INSERT OR IGNORE INTO dismissed_merge_suggestions VALUES (?, ?, ?)",
                                 (*sorted((a, b)), r["created_at"]))
 
-    def _list(self, kind: str, conflict: str, detail: str) -> None:
+    def _list(self, kind: str, conflict: str, detail: str, data: dict | None = None) -> None:
         self.listed[kind] += 1
-        self.conflicts.append((conflict, detail))
+        self.conflicts.append((conflict, detail, data or {}))
 
     def _name(self, r, person: int | None) -> None:
         if person is None:
@@ -320,9 +328,12 @@ class _Build:
             return
         user = r["source"] == "user"
         detail = f"file {r['content_hash']}, frame {r['frame_no']}"
+
+        def about(who: int) -> dict:
+            return {"persons": [who], "face": _face_of(r["content_hash"], r)}
         if user and any(_same_face(c, r) and c["content_hash"] == r["content_hash"]
                         and c["provider_id"] == r["provider_id"] for c in self.contested):
-            self._list("names", "two_names", f"{detail}: person {person}")
+            self._list("names", "two_names", detail, about(person))
             return
         for have in self._matching("face_assignments", r):
             if have["person_id"] == person:
@@ -335,8 +346,8 @@ class _Build:
                 self.db.execute("DELETE FROM face_assignments WHERE id = ?", (have["id"],))
                 self.carried["names"] -= 1
                 self.contested.append(r)
-                self._list("names", "two_names", f"{detail}: person {have['person_id']}")
-                self._list("names", "two_names", f"{detail}: person {person}")
+                self._list("names", "two_names", detail, about(have["person_id"]))
+                self._list("names", "two_names", detail, about(person))
                 return
             if user:
                 self.db.execute("DELETE FROM face_assignments WHERE id = ?", (have["id"],))
@@ -358,7 +369,8 @@ class _Build:
                 self.db.execute("DELETE FROM rejected_matches WHERE id = ?", (no["id"],))
                 for kind in ("names", "nos"):
                     self.carried[kind] -= 1
-                    self._list(kind, "name_against_no", f"file {name['content_hash']}: person {name['person_id']}")
+                    self._list(kind, "name_against_no", f"file {name['content_hash']}, frame {name['frame_no']}",
+                               {"persons": [name["person_id"]], "face": _face_of(name["content_hash"], name)})
                 self.contested.append(name)
                 break
         faces = "SELECT faces.* FROM faces JOIN files ON files.id = faces.file_id WHERE content_hash = ? AND provider_id = ?"
@@ -455,6 +467,52 @@ class _Build:
                 self.db.execute("UPDATE persons SET centroid = ? WHERE id = ?",
                                 (_normalized_mean(vectors).tobytes(), person["id"]))
 
+    def _write_conflicts(self) -> None:
+        """One line per thing to settle: the same face or the same people met twice is one."""
+        items: dict[tuple, list] = {}
+        for kind, detail, data in self.conflicts:
+            people = [self.person_ids[tuple(p)] if isinstance(p, (list, tuple)) else p
+                      for p in data.get("persons", [])]
+            face = data.get("face")
+            key = (kind, json.dumps(face, sort_keys=True)) if face else (kind, detail, *sorted(people))
+            have = items.setdefault(key, [kind, detail, {"persons": []} | ({"face": face} if face else {})])
+            have[2]["persons"] = list(dict.fromkeys(have[2]["persons"] + people))
+        self.conflicts = [(kind, detail, data) for kind, detail, data in items.values()]
+        asked = [data["face"] for kind, _, data in self.conflicts if kind in ("two_names", "name_against_no")]
+        self.conflicts = [c for c in self.conflicts if c[0] != "face_named_two_ways" or not any(
+            f["content_hash"] == c[2]["face"]["content_hash"] and _same_face(f, c[2]["face"]) for f in asked)]
+        self.db.executemany("INSERT INTO migration_conflicts (kind, detail, data) VALUES (?, ?, ?)",
+                            [(kind, detail, json.dumps(data)) for kind, detail, data in self.conflicts])
+
+    def _orphans(self, libraries: list[Library]) -> None:
+        """Index files no registered folder owns are left where they are and not imported. Counted,
+        with the answers in them that no registered folder also holds."""
+        paths = [library_index_db_path(lib.root) for lib in libraries]
+        owned, folder = {p.parent.name for p in paths}, app_data_dir() / "library_index"
+        self.orphans = self.orphans_with_answers = self.orphan_only_answers = 0
+        for path in sorted(folder.glob(f"*/{library_index_db_path(Path('.')).name}")):
+            if path.parent.name in owned:
+                continue
+            self.orphans += 1
+            lonely = 0
+            try:
+                with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as old:
+                    old.row_factory = sqlite3.Row
+                    have = {r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                    for table in _ANSWER_TABLES:
+                        if table not in have:
+                            continue
+                        where = " WHERE source = 'user'" if table == "face_assignments" else ""
+                        for r in old.execute(f"SELECT * FROM {table}{where}"):
+                            lonely += not self.db.execute(
+                                f"SELECT 1 FROM {table} WHERE content_hash = ? AND provider_id = ?",
+                                (r["content_hash"], r["provider_id"])).fetchone()
+            except sqlite3.Error:
+                logger.exception("migrate: an index with no folder cannot be read")
+                continue
+            self.orphans_with_answers += bool(lonely)
+            self.orphan_only_answers += lonely
+
     # ------------------------------------------------------------------ checks
 
     def _check(self, folders: int, indexed: int) -> dict:
@@ -486,6 +544,10 @@ class _Build:
         left = sum(self.dropped.values())  # folder records and shared-store rows alike
         if left:
             report["records about something gone"] = left
-        for kind, n in sorted(Counter(k for k, _ in self.conflicts).items()):
+        if self.orphans:
+            report["indexes with no folder (left on disk, not imported)"] = (
+                f"{self.orphans}; {self.orphans_with_answers} hold {self.orphan_only_answers} "
+                "answers found nowhere else")
+        for kind, n in sorted(Counter(c[0] for c in self.conflicts).items()):
             report[f"to settle: {kind}"] = n
         return report

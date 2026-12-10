@@ -17,7 +17,8 @@ from mediamind.store import scoped
 from mediamind.store import face_assignments, rejected_matches
 from mediamind.store.embeddings import CachedFace
 from mediamind.store.face_writes import (add_face, add_pending_match, add_person, delete_person,
-                                           merge_person_folders, set_face_person, set_person_centroid,
+                                           merge_person_folders,
+    repoint_person_records, set_face_person, set_person_centroid,
                                            set_person_fact)
 from mediamind.store.file_lookup import file_id_for
 
@@ -619,6 +620,7 @@ def merge_persons(conn: sqlite3.Connection, source_id: int, target_id: int) -> b
     )
     face_assignments.repoint_person(conn, source_id, target_id)
     merge_person_folders(conn, source_id, target_id)
+    repoint_person_records(conn, source_id, target_id)
     conn.execute("DELETE FROM main.persons WHERE id = ?", (source_id,))
 
     # Recompute centroid for target from its faces' embeddings

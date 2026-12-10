@@ -81,6 +81,18 @@ def build_index() -> Path:
     return index
 
 
+def open_index() -> sqlite3.Connection:
+    """The whole index, no folder's view: for what is the same in every folder (settle, export)."""
+    index = app_data_dir() / "index.sqlite3"
+    if not index.exists():
+        raise FileNotFoundError(f"there is no {index.name} yet")
+    conn = sqlite3.connect(index)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 10000")
+    return conn
+
+
 def _add_folder(conn: sqlite3.Connection, library) -> sqlite3.Row:
     """A folder id the index does not know. The only time this door asks the drive.
 

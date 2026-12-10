@@ -1,0 +1,174 @@
+"""Row 149: what the migration leaves to the user can be read and answered; ids and orphans."""
+
+from __future__ import annotations
+
+import json
+from contextlib import closing
+
+import pytest
+
+from mediamind.cli import main
+from mediamind.config import app_data_dir, library_index_db_path
+from mediamind.core.libraries import LibraryRegistry
+from mediamind.store import settle
+from mediamind.store.migrate_index import PERSON_ID_BASE, migrate
+from mediamind.store.migrate_shared import remap_layout
+from mediamind.store.persons import merge_persons
+from test_migrate_index import _data, _done, _face, _folder, _person, _seed_folder_indexes  # noqa: F401
+
+
+def _no(conn, person, content="h1") -> None:
+    conn.execute("INSERT INTO rejected_matches (content_hash, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, "
+                 "person_id, created_at) VALUES (?, 'p', 0, 0, 100, 100, ?, 1)", (content, person))
+
+
+def _index():
+    return closing(settle.open_index())
+
+
+def _names(conn, table="face_assignments") -> list:
+    return [r[0] for r in conn.execute(f"SELECT p.name FROM {table} a JOIN persons p ON p.id = a.person_id "
+                                       "ORDER BY p.name")]
+
+
+def _two_names(tmp_path):
+    _, a = _folder(tmp_path / "all")
+    _, b = _folder(tmp_path / "all" / "inner")
+    _face(a, "inner/x.jpg", _person(a, "Asha"))
+    _face(b, "x.jpg", _person(b, "Bela", face=1))
+    _done(a, b)
+    migrate(LibraryRegistry(), apply=True)
+
+
+@pytest.mark.parametrize("name", ["Bela", None])
+def test_two_names_for_a_face_is_one_question(tmp_path, name):
+    _two_names(tmp_path)
+    with _index() as conn:
+        [item] = settle.items(conn)
+        assert item["kind"] == "two_names" and {p["name"] for p in item["persons"]} == {"Asha", "Bela"}
+        assert item["files"] == ["x.jpg"] or item["files"][0].endswith("inner/x.jpg")
+        picked = next((str(p["id"]) for p in item["persons"] if p["name"] == name), "none")
+        settle.answer(conn, item["id"], picked)
+        assert settle.items(conn) == []
+        assert _names(conn) == ([name] if name else [])
+        assert _names(conn, "rejected_matches") == ([] if name else ["Asha", "Bela"])
+        face = conn.execute("SELECT p.name FROM faces f LEFT JOIN persons p ON p.id = f.person_id").fetchone()
+        assert face[0] == name
+
+
+def test_a_name_against_a_no_can_be_taken_either_way(tmp_path):
+    _, a = _folder(tmp_path / "all")
+    _, b = _folder(tmp_path / "all" / "inner")
+    _face(a, "inner/x.jpg", _person(a, "Asha"))
+    other = _person(b, "Asha")
+    _face(b, "x.jpg", other, answer=None)
+    _no(b, other)
+    _done(a, b)
+    migrate(LibraryRegistry(), apply=True)
+    with _index() as conn:
+        [item] = settle.items(conn)
+        assert item["kind"] == "name_against_no"
+        settle.answer(conn, item["id"], str(item["persons"][0]["id"]))
+        assert _names(conn) == ["Asha"] and _names(conn, "rejected_matches") == []
+
+
+@pytest.mark.parametrize("choice, people", [("same", 1), ("different", 2)])
+def test_a_split_name(tmp_path, choice, people):
+    _, a = _folder(tmp_path / "a")
+    _, b = _folder(tmp_path / "b")
+    _face(a, "x.jpg", _person(a, "Asha"))
+    second = _person(b, "Asha", face=1)
+    _face(b, "y.jpg", second, content="h2")
+    _no(b, second, content="h3")
+    _done(a, b)
+    migrate(LibraryRegistry(), apply=True)
+    with _index() as conn:
+        [item] = settle.items(conn)
+        assert item["kind"] == "split_name"
+        settle.answer(conn, item["id"], choice)
+        assert conn.execute("SELECT count(*) FROM persons").fetchone()[0] == people
+        assert _names(conn, "rejected_matches") == ["Asha"]  # a merge keeps the No
+        assert len(_names(conn)) == 2
+        assert conn.execute("SELECT count(*) FROM dismissed_merge_suggestions").fetchone()[0] == people - 1
+
+
+def test_a_wrong_answer_changes_nothing(tmp_path):
+    _two_names(tmp_path)
+    with _index() as conn:
+        [item] = settle.items(conn)
+        with pytest.raises(ValueError):
+            settle.answer(conn, item["id"], "same")
+        assert len(settle.items(conn)) == 1
+
+
+def test_one_relative_home_in_two_folders_is_two_homes(tmp_path):
+    for folder in ("a", "b"):
+        _, conn = _folder(tmp_path / folder)
+        person = _person(conn, "Asha")
+        conn.execute("UPDATE persons SET primary_folder_path = 'People/Asha' WHERE id = ?", (person,))
+        _face(conn, "x.jpg", person, content=folder)
+        _done(conn)
+    assert migrate(LibraryRegistry())["to settle: two_home_folders"] == 1
+
+
+def test_new_person_numbers_never_meet_old_ones_and_the_layout_follows(tmp_path):
+    library, a = _folder(tmp_path / "a")
+    old = _person(a, "Asha")
+    _face(a, "x.jpg", old)
+    _done(a)
+    migrate(LibraryRegistry(), apply=True)
+    with _index() as conn:
+        new = conn.execute("SELECT id FROM persons").fetchone()[0]
+        assert new > PERSON_ID_BASE
+        key, folder_key = f"p:{library.id}:{old}", "f:/somewhere"
+        layout = {"pins": [key, folder_key], "hidden": ["p:gone:4"], "unusable": [],
+                  "collections": [{"id": "c1", "name": "x", "members": [key]}]}
+        out = remap_layout(layout, conn)
+    assert out["pins"] == [f"p:{library.id}:{new}", folder_key]
+    assert out["hidden"] == ["p:gone:4"]
+    assert out["collections"][0]["members"] == [f"p:{library.id}:{new}"]
+
+
+def test_an_index_with_no_folder_is_counted_and_kept(tmp_path):
+    library, a = _folder(tmp_path / "a")
+    _face(a, "x.jpg", _person(a, "Asha"))
+    _done(a)
+    gone, b = _folder(tmp_path / "b")
+    _face(b, "y.jpg", _person(b, "Bela"), content="only-here")
+    _done(b)
+    left = library_index_db_path(gone.root)
+    LibraryRegistry().remove(gone.id)
+    report = migrate(LibraryRegistry(), apply=True)
+    assert report["indexes with no folder (left on disk, not imported)"] == "1; 1 hold 1 answers found nowhere else"
+    assert left.exists()
+
+
+def test_export_says_what_the_index_holds_and_never_overwrites(tmp_path):
+    _, a = _folder(tmp_path / "a")
+    asha = _person(a, "Asha")
+    _face(a, "x.jpg", asha)
+    _no(a, asha, content="h2")
+    a.execute("INSERT INTO manual_tags (path, person_id, tagged_at) VALUES ('z.jpg', ?, 1)", (asha,))
+    _done(a)
+    migrate(LibraryRegistry(), apply=True)
+    out = tmp_path / "answers.json"
+    assert main(["index", "export", str(out)]) == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    [name] = data["names"]
+    assert (name["person"], name["content_hash"], name["files"][0].endswith("x.jpg")) == ("Asha", "h1", True)
+    assert [n["person"] for n in data["not_this_person"]] == ["Asha"]
+    assert data["tags"][0]["person"] == "Asha" and data["tags"][0]["path"].endswith("z.jpg")
+    assert [p["name"] for p in data["people"]] == ["Asha"]
+    assert main(["index", "export", str(out)]) == 1
+
+
+def test_merging_two_people_keeps_the_no_and_the_tag(tmp_path):
+    _, a = _folder(tmp_path / "a")
+    source, target = _person(a, "Asha"), _person(a, "Bela", face=1)
+    _no(a, source)
+    a.execute("INSERT INTO manual_tags (path, person_id, tagged_at) VALUES ('z.jpg', ?, 1)", (source,))
+    a.commit()
+    assert merge_persons(a, source, target)
+    assert [r[0] for r in a.execute("SELECT person_id FROM rejected_matches")] == [target]
+    assert [r[0] for r in a.execute("SELECT person_id FROM manual_tags")] == [target]
+    _done(a)
