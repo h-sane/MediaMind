@@ -33,13 +33,21 @@ router = APIRouter(tags=["suggestions"])
 logger = logging.getLogger(__name__)
 
 WORKERS = 8
-WAIT_SECONDS = 3
+WAIT_SECONDS = 3    # for a folder not read yet, or just answered in
+QUICK_SECONDS = 0.3  # for one whose last read can be shown meanwhile
 MAX_PICTURES = 60
 
 _pool = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="suggestions")
 _lock = threading.Lock()
 _running: dict[str, Future] = {}
+_started: dict[str, float] = {}  # library id -> when that read began
 _last: dict[str, dict] = {}  # library id -> its last finished read
+
+
+def forget(library_id: str) -> None:
+    """Something was changed in this folder: its last read must not be shown again."""
+    with _lock:
+        _last.pop(library_id, None)
 
 
 def _read(lib) -> dict:
@@ -56,6 +64,7 @@ def _submit(lib) -> Future:
         if fut is None or fut.done():
             fut = _pool.submit(_read, lib)
             _running[lib.id] = fut
+            _started[lib.id] = time.monotonic()
         return fut
 
 
@@ -136,7 +145,16 @@ def get_suggestions(request: Request) -> dict:
     _still_filed(filed)
     _face_paths(registry, unknown)
 
-    done, slow = wait(futures, timeout=WAIT_SECONDS)
+    done, slow = wait(futures, timeout=QUICK_SECONDS)
+    with _lock:
+        # A read gets WAIT_SECONDS from when it began, not from each request: a folder that takes
+        # a minute must not cost every visit to the page those seconds again.
+        unseen = {f: WAIT_SECONDS - (time.monotonic() - _started[futures[f].id])
+                  for f in slow if futures[f].id not in _last}
+    if unseen and max(unseen.values()) > 0:
+        wait(unseen, timeout=max(unseen.values()))
+        done = {f for f in futures if f.done()}
+        slow = set(futures) - done
     flags, pending, unreachable, still_reading = [], [], 0, len(slow)
     parts = []
     for fut in done:

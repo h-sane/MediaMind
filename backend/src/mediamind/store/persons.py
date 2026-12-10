@@ -533,39 +533,27 @@ def list_person_summaries(conn: sqlite3.Connection, provider_id: str) -> list[Pe
         (provider_id,),
     ).fetchall()
 
-    result = []
-    for p in persons:
-        pid = p["id"]
-        face_count = conn.execute(
-            "SELECT COUNT(*) FROM faces WHERE person_id = ? AND provider_id = ?",
-            (pid, provider_id),
-        ).fetchone()[0]
-        media_count = conn.execute(
-            "SELECT COUNT(DISTINCT file_id) FROM faces WHERE person_id = ? AND provider_id = ?",
-            (pid, provider_id),
-        ).fetchone()[0]
-        # Sample faces: up to 4, largest bbox area first
-        sample_rows = conn.execute(
-            """
-            SELECT id, (bbox_x2 - bbox_x1) * (bbox_y2 - bbox_y1) AS area
-            FROM faces WHERE person_id = ? AND provider_id = ?
-            ORDER BY area DESC LIMIT 4
-            """,
-            (pid, provider_id),
-        ).fetchall()
-        sample_face_ids = [r["id"] for r in sample_rows]
-        result.append(
-            PersonSummary(
-                id=pid,
-                auto_label=p["auto_label"],
-                name=p["name"],
-                face_count=face_count,
-                media_count=media_count,
-                sample_face_ids=sample_face_ids,
-                primary_folder_path=p["primary_folder_path"],
-            )
+    # Grouped, never a query per person: the app asks for this on every sidebar refresh.
+    counts = {r["person_id"]: (r["faces"], r["media"]) for r in conn.execute(
+        "SELECT person_id, COUNT(*) AS faces, COUNT(DISTINCT file_id) AS media FROM faces"
+        " WHERE provider_id = ? AND person_id IS NOT NULL GROUP BY person_id", (provider_id,))}
+    # Sample faces: up to 4, largest bbox area first
+    samples: dict[int, list[int]] = {}
+    for r in conn.execute(
+        """SELECT person_id, id FROM (
+               SELECT person_id, id, ROW_NUMBER() OVER (
+                   PARTITION BY person_id ORDER BY (bbox_x2 - bbox_x1) * (bbox_y2 - bbox_y1) DESC, id) AS n
+               FROM faces WHERE provider_id = ? AND person_id IS NOT NULL)
+           WHERE n <= 4 ORDER BY person_id, n""", (provider_id,)):
+        samples.setdefault(r["person_id"], []).append(r["id"])
+    return [
+        PersonSummary(
+            id=p["id"], auto_label=p["auto_label"], name=p["name"],
+            face_count=counts.get(p["id"], (0, 0))[0], media_count=counts.get(p["id"], (0, 0))[1],
+            sample_face_ids=samples.get(p["id"], []), primary_folder_path=p["primary_folder_path"],
         )
-    return result
+        for p in persons
+    ]
 
 
 # ADR-0001 §Q13 recurrence floor. An unnamed cluster earns a spot on the

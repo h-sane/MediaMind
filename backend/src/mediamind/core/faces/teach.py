@@ -41,15 +41,17 @@ def name_key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
-def _faces_with_hash(conn: sqlite3.Connection, provider_id: str):
+def _faces_with_hash(conn: sqlite3.Connection, provider_id: str, named_only: bool = False):
+    only = (" AND fi.content_hash IN (SELECT content_hash FROM face_assignments"
+            " WHERE provider_id = ? AND source = 'user')") if named_only else ""
     return conn.execute(
         """
         SELECT f.id, f.file_id, f.frame_no, f.person_id, f.embedding,
                f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash, fi.kind
         FROM faces f JOIN files fi ON fi.id = f.file_id
         WHERE f.provider_id = ?
-        """,
-        (provider_id,),
+        """ + only,
+        (provider_id,) * (2 if named_only else 1),
     ).fetchall()
 
 
@@ -69,7 +71,7 @@ def library_examples(conn: sqlite3.Connection, provider_id: str, rows=None) -> l
         return []
     names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM persons")}
     out = []
-    for r in rows if rows is not None else _faces_with_hash(conn, provider_id):
+    for r in rows if rows is not None else _faces_with_hash(conn, provider_id, named_only=True):
         cands = by_hash.get(r["content_hash"])
         if not cands:
             continue

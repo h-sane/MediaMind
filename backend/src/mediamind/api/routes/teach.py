@@ -75,6 +75,23 @@ def _other_library_openers(request: Request, library_id: str):
             yield lambda p=Path(lib.path): open_library_db(p)
 
 
+def _examples_elsewhere(request: Request, library_id: str, provider_id: str):
+    """Other folders' named examples, for counting. From the cache once it is filled
+    (core/example_cache.py); before that, by reading every folder's index."""
+    refresher = getattr(request.app.state, "example_refresher", None)
+    if refresher is None or not refresher.ready.is_set():
+        return teach.pool_foreign_examples(_other_library_openers(request, library_id), provider_id)
+    from mediamind.core import example_cache
+    from mediamind.store import global_people as gp_store
+
+    gp = gp_store.open_global_db()
+    try:
+        return example_cache.foreign_examples(
+            gp, provider_id, library_id, {lib.id for lib in request.app.state.registry.list()})
+    finally:
+        gp.close()
+
+
 def _tile(r, root: Path, *, is_example: bool, background: bool) -> TeachFaceOut:
     """A face row (id, file_id, frame_no, w, person_id, name, path, kind) as a tile."""
     path = r["path"].replace("\\", "/")
@@ -122,7 +139,7 @@ def teach_faces(
         ws.sort(reverse=True)
 
     prefix = under.strip("/").replace("\\", "/") + "/" if under and under.strip("/") else None
-    out = []
+    picked = []  # (not an example, -width, order read, row, background)
     for r in rows:
         ws = frames[(r["file_id"], r["frame_no"])]
         background = is_background(r["w"], ws)
@@ -134,10 +151,12 @@ def teach_faces(
             continue
         if background and not include_background and r["id"] not in example_ids:
             continue
-        out.append(_tile(r, root, is_example=r["id"] in example_ids, background=background))
-    # Examples first, then biggest (clearest) faces.
-    out.sort(key=lambda f: (not f.is_example, -f.width))
-    return TeachFacesOut(total=len(out), faces=out[offset:offset + limit])
+        picked.append((r["id"] not in example_ids, -r["w"], len(picked), r, background))
+    # Examples first, then biggest (clearest) faces. Only the page sent is turned into tiles.
+    picked.sort(key=lambda t: t[:3])
+    return TeachFacesOut(total=len(picked), faces=[
+        _tile(r, root, is_example=not plain, background=background)
+        for plain, _, _, r, background in picked[offset:offset + limit]])
 
 
 @router.get("/libraries/{library_id}/teach/people", response_model=list[TeachPersonOut])
@@ -161,7 +180,7 @@ def teach_people(library_id: str, request: Request):
         ).fetchall()
     finally:
         conn.close()
-    elsewhere, display = teach.pool_foreign_examples(_other_library_openers(request, library_id), provider_id)
+    elsewhere, display = _examples_elsewhere(request, library_id, provider_id)
     from mediamind.core.placement import primary_folders
     from mediamind.store import global_people as gp_store
 

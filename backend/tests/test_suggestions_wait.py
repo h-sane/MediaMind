@@ -1,0 +1,26 @@
+"""A folder that is slow to read must not hold the Suggestions page up on every visit."""
+
+import threading
+import time
+
+from fastapi.testclient import TestClient
+
+from mediamind.api.app import create_app
+from mediamind.api.routes import suggestions
+
+
+def test_slow_folder_is_waited_for_once(tmp_path, monkeypatch):
+    release = threading.Event()
+    monkeypatch.setattr(suggestions, "_library_part",
+                        lambda lib: release.wait(30) and {"flags": [], "pending": []})
+    monkeypatch.setattr(suggestions, "WAIT_SECONDS", 1.0)
+    try:
+        with TestClient(create_app()) as client:
+            client.post("/v1/libraries", json={"path": str(tmp_path)})
+            client.get("/v1/suggestions")
+            started = time.monotonic()
+            body = client.get("/v1/suggestions").json()
+        assert body["still_reading"] == 1
+        assert time.monotonic() - started < 0.8
+    finally:
+        release.set()

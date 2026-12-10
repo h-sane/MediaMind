@@ -19,6 +19,7 @@ from mediamind.api.ws import ConnectionManager
 from mediamind.config import browse_index_db_path, discovery_db_path, folder_stats_db_path, journals_dir, models_dir
 from mediamind.logging_setup import attach_websocket_handler, detach_websocket_handler
 from mediamind.core.folder_stats import FolderStatsIndex
+from mediamind.api.routes import suggestions
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.media_index import MediaIndex
@@ -182,6 +183,9 @@ class _ExampleCacheMarker:
                 status = message["status"]
             await send(message)
 
+        parts = scope["path"].strip("/").split("/")
+        if parts[:2] == ["v1", "libraries"] and len(parts) > 2:
+            suggestions.forget(parts[2])
         await self.app(scope, receive, send_status)
         refresher = getattr(scope["app"].state, "example_refresher", None)
         if status < 400 and refresher is not None:

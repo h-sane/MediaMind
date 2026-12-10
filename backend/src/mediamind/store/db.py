@@ -22,7 +22,7 @@ from mediamind.config import LIBRARY_DATA_DIRNAME, app_data_dir, library_index_d
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import legacy_scrub, unified_views
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 BUSY_TIMEOUT_MS = 30000  # the tests lower it, so a connection that blocks itself fails fast
 
 # Two connections racing to create/migrate the SAME brand-new database file
@@ -138,7 +138,6 @@ CREATE TABLE IF NOT EXISTS faces (
 );
 CREATE INDEX IF NOT EXISTS idx_faces_file ON faces(file_id);
 CREATE INDEX IF NOT EXISTS idx_faces_person ON faces(person_id);
-CREATE INDEX IF NOT EXISTS idx_faces_provider ON faces(provider_id);
 
 CREATE TABLE IF NOT EXISTS pending_matches (
     id INTEGER PRIMARY KEY,
@@ -473,6 +472,15 @@ def _v18_migration(conn: sqlite3.Connection) -> None:
     frame_backfill.migrate(conn)
 
 
+# v19: the people tree counts every face of a folder. Holding what it reads, this index spares
+# it every face row (each carries its embedding).
+_V19 = """
+CREATE INDEX IF NOT EXISTS idx_faces_tiles
+    ON faces(provider_id, person_id, file_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2);
+DROP INDEX IF EXISTS idx_faces_provider;
+"""
+
+
 # v2 is a string; v3+ are callables (ALTER TABLE requires special handling).
 _MIGRATIONS: list[tuple[int, str | Callable[[sqlite3.Connection], None]]] = [
     (2, _V2_ADDITIONS),
@@ -492,6 +500,7 @@ _MIGRATIONS: list[tuple[int, str | Callable[[sqlite3.Connection], None]]] = [
     (16, _v16_migration),
     (17, _v17_migration),
     (18, _v18_migration),
+    (19, _V19),
 ]
 
 

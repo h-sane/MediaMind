@@ -17,6 +17,7 @@ import dataclasses
 import json
 import logging
 import time
+from itertools import islice
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -48,7 +49,8 @@ class NameIn(BaseModel):
 def _moved_to(manifest_path: str, limit: int) -> list[str]:
     try:
         with open(manifest_path, newline="", encoding="utf-8") as fh:
-            return [r["destination"] for r in csv.DictReader(fh) if r.get("action") == "moved"][:limit]
+            moved = (r["destination"] for r in csv.DictReader(fh) if r.get("action") == "moved")
+            return list(islice(moved, limit))  # a batch can hold thousands; stop at the samples
     except OSError:
         return []
 
