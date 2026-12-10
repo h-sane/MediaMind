@@ -200,8 +200,9 @@ def test_the_shared_store_comes_along_with_its_ids_translated(tmp_path):
         gp.execute("INSERT INTO unknown_faces VALUES (?, ?, 'p', 'h1', ?, NULL, 1)", (lib.id, face_id, b"x"))
         gp.commit()
 
-    migrate(LibraryRegistry(), apply=True)
+    report = migrate(LibraryRegistry(), apply=True)
 
+    assert report["records about something gone"] == 1  # the link to the person long gone
     assert _built("SELECT p.name FROM global_person_links l JOIN persons p ON p.id = l.local_person_id") == [("Asha",)]
     assert _built("SELECT p.name FROM unknown_faces u JOIN faces f ON f.id = u.face_id "
                   "JOIN persons p ON p.id = f.person_id") == [("Asha",)]

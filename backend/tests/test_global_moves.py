@@ -231,3 +231,21 @@ def test_list_aggregated_skips_offline_library(tmp_path: Path, monkeypatch) -> N
     names = {p["name"] for p in people}
     assert "Mom" in names
     assert "Dad" not in names
+
+
+def test_one_index_keeps_an_away_folder_s_people(tmp_path: Path, monkeypatch) -> None:
+    """With one index a folder whose drive is away still shows its people (a locked vault works
+    from the index). One the index never opened has nothing to show and must not fail the view."""
+    import shutil
+
+    monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
+    reg = LibraryRegistry()  # the door looks folders up in the app's own list
+    _make_library(reg, tmp_path / "online", {"Mom": ["a.jpg"]})
+    away, _ = _make_library(reg, tmp_path / "away", {"Dad": ["b.jpg"]})
+    (tmp_path / "never").mkdir()
+    reg.add(tmp_path / "never")
+    shutil.rmtree(away.path)
+    shutil.rmtree(tmp_path / "never")
+
+    names = {p["name"] for p in core.list_aggregated(gp.open_global_db(), reg)}
+    assert {"Mom", "Dad"} <= names

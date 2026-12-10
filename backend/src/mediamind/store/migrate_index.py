@@ -483,7 +483,7 @@ class _Build:
         for kind in answers:
             report[kind] = (f"{self.source[kind]} read: {self.carried[kind]} kept, {self.folded[kind]} said twice, "
                             f"{self.listed[kind]} to settle")
-        left = sum(self.dropped[t] for t in OF_A_FOLDER)
+        left = sum(self.dropped.values())  # folder records and shared-store rows alike
         if left:
             report["records about something gone"] = left
         for kind, n in sorted(Counter(k for k, _ in self.conflicts).items()):
