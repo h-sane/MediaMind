@@ -23,6 +23,7 @@ from mediamind.core.reachability import is_root_reachable
 from mediamind.store import legacy_scrub, unified_views
 
 SCHEMA_VERSION = 18
+BUSY_TIMEOUT_MS = 30000  # the tests lower it, so a connection that blocks itself fails fast
 
 # Two connections racing to create/migrate the SAME brand-new database file
 # (e.g. the always-on ingest worker and an HTTP request, opening within
@@ -524,6 +525,8 @@ class IndexConn(sqlite3.Connection):
     root: Path | None = None
     # Set only on a connection into the app-wide index: where this folder sits in it.
     volume_id: int | None = None
+    folder_id: str | None = None
+    folder_path: str = ""
     key_prefix: str = ""
 
 
@@ -561,7 +564,7 @@ def open_db(db_path: Path) -> sqlite3.Connection:
     # connection to this file. WAL lets readers and the single active writer
     # coexist; the generous busy timeout makes a second writer wait for the
     # other's transaction instead of failing with "database is locked".
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
     conn.execute("PRAGMA foreign_keys = ON")
     if ready:
         return conn
@@ -634,7 +637,7 @@ def open_library_db(library_root: Path) -> sqlite3.Connection:
     real one on remount. Does not touch `<root>/.mediamind`, so a mounted-drive
     read no longer depends on the drive being writable."""
     if reads_unified():
-        conn = unified_views.open_unified(library_root, IndexConn)
+        conn = unified_views.open_unified(library_root, IndexConn, BUSY_TIMEOUT_MS)
         conn.root = library_root
         return conn
     dest = library_index_db_path(library_root)

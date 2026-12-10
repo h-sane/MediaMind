@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from mediamind.config import app_data_dir
+from mediamind.store import db as store_db
 from mediamind.store.db import IndexConn, refuse_if_moved
 
 _SCHEMA = """
@@ -177,7 +178,7 @@ def open_global_db(db_path: Path | None = None) -> sqlite3.Connection:
     ready = str(path) in _prepared and path.exists()
     conn = sqlite3.connect(path, timeout=30, factory=IndexConn)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn.execute(f"PRAGMA busy_timeout = {store_db.BUSY_TIMEOUT_MS}")
     conn.execute("PRAGMA foreign_keys = ON")
     if ready:
         return conn  # as db.open_db: setting up the schema needs the write lock

@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from mediamind.store import db as store_db
+
 
 def make_image(path: Path, color: tuple[int, int, int], size: tuple[int, int] = (64, 64)) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -28,6 +30,8 @@ def _isolate_app_data(tmp_path_factory, monkeypatch):
     real indexes/caches into the user's actual MediaMind data dir. Kept off the
     per-test `tmp_path` so recursive scans of a test library don't see it."""
     monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path_factory.mktemp("appdata")))
+    if store_db.reads_unified():
+        monkeypatch.setattr(store_db, "BUSY_TIMEOUT_MS", 1000)
 
 
 RED = (255, 0, 0)

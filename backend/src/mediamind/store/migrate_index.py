@@ -6,6 +6,7 @@ brought up to the current schema. Nothing reads the result yet.
 
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import tempfile
@@ -25,6 +26,7 @@ from mediamind.store.global_people import global_people_db_path, open_global_db
 from mediamind.store.persons import _normalized_mean
 from mediamind.store.rejected_faces import _iou
 from mediamind.store.unified_schema import SCHEMA
+from mediamind.store.unified_views import OF_A_FOLDER
 
 logger = logging.getLogger("mediamind.migrate")
 
@@ -76,6 +78,7 @@ class _Build:
         self.carried: Counter = Counter()  # rows written
         self.folded: Counter = Counter()   # rows already said by another folder
         self.listed: Counter = Counter()   # rows left for the user to settle
+        self.dropped: Counter = Counter()  # rows about something no longer there
         self.person_ids: dict[tuple[str, int], int] = {}
         self.contested: list[sqlite3.Row] = []
 
@@ -106,6 +109,7 @@ class _Build:
                 self._files_and_faces(lib, old, volume_id, prefix)
                 self._answers(lib, old)
                 self._by_path(lib, old, volume_id, prefix)
+                self._folder_records(lib, old)
         finally:
             for _, old, _, _ in sources:
                 old.close()
@@ -377,6 +381,58 @@ class _Build:
                                     (volume_id, *place(r["path"]), r["kept_at"])).rowcount
             (self.carried if added else self.folded)["kept_without_face"] += 1
 
+    # ------------------------------------------------------------------ a folder's own records
+
+    def _folder_records(self, lib: Library, old) -> None:
+        """Everything that stays per folder, with its ids translated. A row about a face, file or
+        person that is no longer there is left behind, and counted."""
+        ids = {kind: dict(self.db.execute(
+            "SELECT old_id, new_id FROM id_map WHERE library_id = ? AND kind = ? AND new_id <> 0", (lib.id, kind)))
+            for kind in ("file", "face", "person")}
+
+        def ids_in(kind: str, text: str) -> str:
+            return json.dumps([ids[kind][i] for i in json.loads(text) if i in ids[kind]])
+
+        def copy(table: str, **translate) -> None:
+            made = ids.setdefault(table, {})
+            for r in old.execute(f"SELECT * FROM {table} ORDER BY rowid"):
+                self.source[table] += 1
+                row = dict(r) | {"folder_id": lib.id}
+                old_id = row.pop("id") if isinstance(row.get("id"), int) else None
+                for column, how in translate.items():
+                    row[column] = how(row[column])
+                if any(row[c] is None for c in translate):
+                    self.dropped[table] += 1
+                    continue
+                cur = self.db.execute(
+                    f"INSERT OR IGNORE INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                    tuple(row.values()))
+                if not cur.rowcount:
+                    self.folded[table] += 1
+                    continue
+                self.carried[table] += 1
+                if old_id is not None:
+                    made[old_id] = cur.lastrowid
+
+        face, file, person = (ids[k].get for k in ("face", "file", "person"))
+        copy("embeddings")
+        copy("scans")
+        copy("duplicate_groups")
+        copy("duplicate_members", group_id=ids["duplicate_groups"].get)
+        copy("dedupe_dismissals")
+        copy("duplicate_flags")
+        copy("organize_actions")
+        copy("manifest_entries", action_id=ids["organize_actions"].get)
+        copy("unprocessed_files")
+        copy("watch_arrivals")
+        copy("video_signatures")
+        copy("pending_matches", face_id=face, person_id=person)
+        copy("route_choices", file_id=file, person_id=person)
+        copy("folder_bindings", accepted_outlier_file_ids=lambda v: ids_in("file", v))
+        copy("folder_binding_members", binding_id=ids["folder_bindings"].get, person_id=person)
+        copy("binding_suggestions", person_ids=lambda v: ids_in("person", v),
+             outlier_file_ids=lambda v: ids_in("file", v))
+
     def _centroids(self) -> None:
         for person in self.db.execute("SELECT id FROM persons").fetchall():
             vectors = [np.frombuffer(r["embedding"], dtype=np.float32) for r in self.db.execute(
@@ -398,6 +454,10 @@ class _Build:
             if total != self.source[kind]:
                 raise MigrationError(f"{kind}: read {self.source[kind]} but accounted for {total}")
         count = lambda sql: self.db.execute(sql).fetchone()[0]
+        for table in OF_A_FOLDER:
+            got = count(f"SELECT count(*) FROM {table}")
+            if got != self.carried[table] or self.source[table] != got + self.folded[table] + self.dropped[table]:
+                raise MigrationError(f"{table}: read {self.source[table]} but carried {got}")
         report = {
             "folders": folders, "folders_with_an_index": indexed,
             "volumes": count("SELECT count(*) FROM volumes"),
@@ -409,6 +469,9 @@ class _Build:
         for kind in answers:
             report[kind] = (f"{self.source[kind]} read: {self.carried[kind]} kept, {self.folded[kind]} said twice, "
                             f"{self.listed[kind]} to settle")
+        left = sum(self.dropped[t] for t in OF_A_FOLDER)
+        if left:
+            report["records about something gone"] = left
         for kind, n in sorted(Counter(k for k, _ in self.conflicts).items()):
             report[f"to settle: {kind}"] = n
         return report

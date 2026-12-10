@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 
 import numpy as np
-import pytest
 from fastapi.testclient import TestClient
 
 from mediamind.api.app import create_app
@@ -138,8 +136,6 @@ def test_a_folder_sees_only_its_own_files_and_its_ids_are_translated(tmp_path, m
     assert [names[i] for i in json.loads(suggestion["person_ids"])] == ["Bina i", "Asha i"]
     assert conn.execute("SELECT primary_folder_path FROM persons WHERE name = 'Asha i'").fetchone()[0] == "People/Asha i"
 
-    with pytest.raises(sqlite3.OperationalError, match="readonly"):
-        conn.execute("INSERT INTO main.volumes (key, root) VALUES ('k', 'r')")
     conn.close()
 
 
@@ -151,7 +147,7 @@ def test_every_folder_table_has_a_treatment_and_keeps_its_columns(tmp_path, monk
     tables = [r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
     expected = {t: columns(old, t) for t in tables}
     old.close()
-    assert set(tables) == {*unified_views.NARROWED, *unified_views.FROM_OLD, *unified_views.TRANSLATED}
+    assert set(tables) == {*unified_views.NARROWED, *unified_views.OF_A_FOLDER, *unified_views.FROM_TEMPLATE}
 
     migrate(LibraryRegistry(), apply=True)
     monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
