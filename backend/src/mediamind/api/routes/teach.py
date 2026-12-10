@@ -107,6 +107,7 @@ def teach_faces(
             FROM faces f JOIN files fi ON fi.id = f.file_id
             LEFT JOIN persons p ON p.id = f.person_id
             WHERE f.provider_id = ?
+            ORDER BY f.id
             """,
             (provider_id,),
         ).fetchall()

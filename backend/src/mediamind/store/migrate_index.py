@@ -158,18 +158,18 @@ class _Build:
         groups = migrate_people.merge(people, links, apart, self.conflicts, self._shared_faces(sources))
         for number, group in enumerate(groups, 1):
             first = next((p for p in group if p.name), group[0])
-            home = next((p.primary_folder for p in group if p.primary_folder), None)
             new_id = self.db.execute(
-                "INSERT INTO persons (auto_label, name, provider_id, centroid, primary_folder_path) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO persons (auto_label, name, provider_id, centroid) VALUES (?, ?, ?, ?)",
                 (f"Person_{number:03d}", first.name, first.provider_id,
-                 None if first.centroid is None else first.centroid.tobytes(), home)).lastrowid
+                 None if first.centroid is None else first.centroid.tobytes())).lastrowid
             for p in group:
                 self.person_ids[p.key] = new_id
                 self._map(p.key[0], "person", p.key[1], new_id)
                 self.db.execute(
-                    "INSERT INTO person_folders VALUES (?, ?, ?) ON CONFLICT (person_id, folder_id) "
-                    "DO UPDATE SET membership = COALESCE(membership, excluded.membership)",
-                    (new_id, p.key[0], p.membership))
+                    "INSERT INTO person_folders VALUES (?, ?, ?, ?) ON CONFLICT (person_id, folder_id) "
+                    "DO UPDATE SET membership = COALESCE(membership, excluded.membership), "
+                    "primary_folder_path = COALESCE(primary_folder_path, excluded.primary_folder_path)",
+                    (new_id, p.key[0], p.membership, p.primary_folder))
 
     @staticmethod
     def _shared_faces(sources) -> list[tuple[tuple[str, int], tuple[str, int]]]:

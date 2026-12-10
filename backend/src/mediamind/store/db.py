@@ -11,6 +11,7 @@ letting it be silently recreated empty.
 
 from __future__ import annotations
 
+import os
 import shutil
 import sqlite3
 import threading
@@ -19,7 +20,7 @@ from typing import Callable
 
 from mediamind.config import LIBRARY_DATA_DIRNAME, app_data_dir, library_index_db_path
 from mediamind.core.reachability import is_root_reachable
-from mediamind.store import legacy_scrub
+from mediamind.store import legacy_scrub, unified_views
 
 SCHEMA_VERSION = 18
 
@@ -521,6 +522,14 @@ class IndexConn(sqlite3.Connection):
     which folder it is writing for."""
 
     root: Path | None = None
+    # Set only on a connection into the app-wide index: where this folder sits in it.
+    volume_id: int | None = None
+    key_prefix: str = ""
+
+
+def reads_unified() -> bool:
+    """MEDIAMIND_INDEX=unified reads the app-wide index (stage 3a: tests only, read-only)."""
+    return os.environ.get("MEDIAMIND_INDEX") == "unified"
 
 
 class IndexMoved(RuntimeError):
@@ -624,6 +633,10 @@ def open_library_db(library_root: Path) -> sqlite3.Connection:
     `LibraryOffline` rather than creating an empty index that could strand the
     real one on remount. Does not touch `<root>/.mediamind`, so a mounted-drive
     read no longer depends on the drive being writable."""
+    if reads_unified():
+        conn = unified_views.open_unified(library_root, IndexConn)
+        conn.root = library_root
+        return conn
     dest = library_index_db_path(library_root)
     if not dest.exists():
         legacy = library_root / LIBRARY_DATA_DIRNAME / "index.db"

@@ -14,9 +14,21 @@ def path_key(rel: str) -> str:
     return rel.casefold()
 
 
+def _at(conn: sqlite3.Connection, rels: Sequence[str], alias: str = "") -> tuple[str, tuple]:
+    """(SQL condition on a `files` row, its values) for the files at any of `rels`."""
+    marks = ",".join("?" * len(rels))
+    volume = getattr(conn, "volume_id", None)
+    if volume is None:
+        return f"{alias}path IN ({marks})", tuple(rels)
+    # The app-wide index: the view's `path` is computed, so ask the table, which indexes the key.
+    return (f"{alias}id IN (SELECT id FROM main.files WHERE volume_id = ? AND path_key IN ({marks}))",
+            (volume, *(conn.key_prefix + path_key(rel) for rel in rels)))
+
+
 def file_row_for(conn: sqlite3.Connection, rel: str, columns: str = "id") -> sqlite3.Row | None:
     """The `files` row at `rel` with the named columns, or None."""
-    return conn.execute(f"SELECT {columns} FROM files WHERE path = ?", (rel,)).fetchone()
+    where, values = _at(conn, [rel])
+    return conn.execute(f"SELECT {columns} FROM files WHERE {where}", values).fetchone()
 
 
 def file_id_for(conn: sqlite3.Connection, rel: str) -> int | None:
@@ -28,21 +40,23 @@ def file_rows_for(conn: sqlite3.Connection, rels: Sequence[str], columns: str = 
     """The `files` rows at any of `rels`."""
     if not rels:
         return []
-    return conn.execute(
-        f"SELECT {columns} FROM files WHERE path IN ({','.join('?' * len(rels))})", tuple(rels)).fetchall()
+    where, values = _at(conn, rels)
+    return conn.execute(f"SELECT {columns} FROM files WHERE {where}", values).fetchall()
 
 
 def newest_face_id_in(conn: sqlite3.Connection, rel: str) -> int | None:
     """The highest face id found in the file at `rel`."""
+    where, values = _at(conn, [rel], "fi.")
     row = conn.execute(
-        "SELECT f.id FROM faces f JOIN files fi ON fi.id = f.file_id WHERE fi.path = ? ORDER BY f.id DESC LIMIT 1",
-        (rel,)).fetchone()
+        f"SELECT f.id FROM faces f JOIN files fi ON fi.id = f.file_id WHERE {where} ORDER BY f.id DESC LIMIT 1",
+        values).fetchone()
     return None if row is None else int(row["id"])
 
 
 def faces_at(conn: sqlite3.Connection, rel: str, provider_id: str, frame_no: int) -> list[sqlite3.Row]:
     """Every face the provider found on that frame of the file at `rel`, with its person's name."""
+    where, values = _at(conn, [rel], "fi.")
     return conn.execute(
-        """SELECT f.id, p.name, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2
-           FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
-           WHERE fi.path = ? AND f.provider_id = ? AND f.frame_no = ?""", (rel, provider_id, frame_no)).fetchall()
+        f"""SELECT f.id, p.name, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2
+            FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
+            WHERE {where} AND f.provider_id = ? AND f.frame_no = ?""", (*values, provider_id, frame_no)).fetchall()

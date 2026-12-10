@@ -25,7 +25,7 @@ SCHEMA = re.compile(r"\s*(CREATE|DROP|ALTER|PRAGMA|VACUUM|REINDEX|ATTACH|DETACH)
 # Own their connection by design: the door itself, the one-time migrations, and the three
 # separate databases the one-index work leaves alone.
 MAY_CONNECT = {
-    "store/db.py", "store/global_people.py", "store/legacy_scrub.py", "store/migrate_index.py",
+    "store/db.py", "store/unified_views.py", "store/global_people.py", "store/legacy_scrub.py", "store/migrate_index.py",
     "core/discovery.py", "core/folder_stats.py", "core/media_index.py",
 }
 SEPARATE_DATABASES = {"core/discovery.py", "core/folder_stats.py", "core/media_index.py"}
@@ -147,3 +147,8 @@ def test_library_index_exists_does_not_create(tmp_path):
     assert not store_db.library_index_exists(root)  # asking twice still creates nothing
     store_db.open_library_db(root).close()
     assert store_db.library_index_exists(root)
+
+
+def test_the_index_switch_is_read_in_one_place():
+    named = [rel for rel, f in _files() if "MEDIAMIND_INDEX" in f.read_text(encoding="utf-8")]
+    assert named == ["store/db.py"]

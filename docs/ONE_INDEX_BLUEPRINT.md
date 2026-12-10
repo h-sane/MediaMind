@@ -10,7 +10,7 @@ each leave the app working.
 |---|---|---|---|
 | 1 | New database and `mediamind index migrate`, beside the old ones | old | done (s141) |
 | 2 | One data-access layer: every reader and writer goes through it, still on the old files | old | done (s146): writes live in `store/`, lookups by path in `store/file_lookup.py`, `tests/test_one_door.py` enforces it |
-| 3 | The layer switches to the new database; backups and export; `index migrate` becomes the first-run step he confirms | new | next (s147) |
+| 3 | The layer switches to the new database; backups and export; `index migrate` becomes the first-run step he confirms | new | 3a done (s147): reads, read-only, behind `MEDIAMIND_INDEX=unified` |
 | 4 | Delete the stitching: `global_people` links, example cache, fingerprint copies, per-folder fan-out | new | |
 
 Stage 2 is the bulk of the work and the reason stage 3 can be one switch. Nothing runs the
@@ -29,9 +29,9 @@ Everything is in `<app data>/index.sqlite3`.
 - `files(id, volume_id, path, path_key UNIQUE per volume, kind, size, mtime, content_hash,
   decoded_ok, phash)` — `path` is from the volume root; `path_key` is its casefold, because
   Windows paths ignore capitals.
-- `persons(id, auto_label, name, provider_id, centroid, primary_folder_path)` and
-  `person_folders(person_id, folder_id, membership)` — member or guest is a fact about a
-  person in a folder, not about the person.
+- `persons(id, auto_label, name, provider_id, centroid)` and
+  `person_folders(person_id, folder_id, membership, primary_folder_path)` — member or guest, and
+  the home folder (a path relative to that folder), are facts about a person in a folder.
 - `faces` — as today, one set per file however many folders held it.
 - Answers, keyed by content, box and frame as today: `face_assignments`, `rejected_matches`,
   `rejected_face_regions`, `rejected_person_files`.
@@ -119,6 +119,13 @@ schema with a `folder_id` and move through `id_map`. First run: confirm screen w
 counts and the "to settle" count, then `migrate --apply`, a backup, a readable export of names
 and answers, old databases made read-only and `MOVED` written. `mediamind index rollback`
 reverses it and renames, never deletes. Needs a SQLite version with the WAL-reset fixes.
+
+**As built in 3a** (`store/unified_views.py`): every folder-index table is either narrowed from
+the new database (files, faces, persons, answers, tags), read from the old folder index
+because it is not migrated and holds no ids, or read from it with its ids translated through
+`id_map`. `tests/test_unified_reads.py` fails on a table with no treatment. A folder is found
+by its library id, never by asking the drive, so a locked vault still reads. The shared people
+store is still the old file, so its links hold old person ids until 3b.
 
 **Stage 4**, after two weeks on the new index with no rollback: delete the links, example cache,
 fingerprint copies and the per-folder loops, one commit each.

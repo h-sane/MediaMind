@@ -19,12 +19,13 @@ CREATE TABLE files (
 CREATE INDEX idx_files_hash ON files(content_hash);
 CREATE TABLE persons (
     id INTEGER PRIMARY KEY, auto_label TEXT NOT NULL, name TEXT, provider_id TEXT NOT NULL,
-    centroid BLOB, primary_folder_path TEXT
+    centroid BLOB
 );
 CREATE TABLE person_folders (
     person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
     folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
     membership TEXT,
+    primary_folder_path TEXT,             -- relative to this folder
     PRIMARY KEY (person_id, folder_id)
 );
 CREATE TABLE faces (
