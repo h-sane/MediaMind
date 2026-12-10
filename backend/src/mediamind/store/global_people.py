@@ -22,6 +22,7 @@ from pathlib import Path
 
 from mediamind.config import app_data_dir
 from mediamind.store import db as store_db
+from mediamind.store import unified_views
 from mediamind.store.db import IndexConn, refuse_if_moved
 
 _SCHEMA = """
@@ -171,8 +172,26 @@ def global_people_db_path() -> Path:
 _prepared: set[str] = set()
 
 
+def prepare(conn: sqlite3.Connection) -> None:
+    """Create the shared people tables, and bring an older store's up to date."""
+    conn.executescript(_SCHEMA)
+    # Migration for stores created before the undo feature: add the `undone`
+    # column if this DB predates it (CREATE TABLE IF NOT EXISTS above won't
+    # alter an existing table). ALTER is not idempotent, so guard it.
+    for column in ("undone INTEGER NOT NULL DEFAULT 0", "label TEXT", "library_id TEXT", "person_names TEXT"):
+        try:
+            conn.execute(f"ALTER TABLE global_move_actions ADD COLUMN {column}")
+        except sqlite3.OperationalError:
+            pass  # column already exists
+    conn.commit()
+
+
 def open_global_db(db_path: Path | None = None) -> sqlite3.Connection:
-    refuse_if_moved()
+    """The shared people store: its own file, or tables of the app-wide index."""
+    if db_path is None and store_db.reads_unified():
+        db_path = unified_views.build_index()  # MOVED is about the old files, not this one
+    else:
+        refuse_if_moved()
     path = db_path or global_people_db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     ready = str(path) in _prepared and path.exists()
@@ -189,16 +208,7 @@ def open_global_db(db_path: Path | None = None) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode = WAL")
     except sqlite3.OperationalError:
         pass
-    conn.executescript(_SCHEMA)
-    # Migration for stores created before the undo feature: add the `undone`
-    # column if this DB predates it (CREATE TABLE IF NOT EXISTS above won't
-    # alter an existing table). ALTER is not idempotent, so guard it.
-    for column in ("undone INTEGER NOT NULL DEFAULT 0", "label TEXT", "library_id TEXT", "person_names TEXT"):
-        try:
-            conn.execute(f"ALTER TABLE global_move_actions ADD COLUMN {column}")
-        except sqlite3.OperationalError:
-            pass  # column already exists
-    conn.commit()
+    prepare(conn)
     _prepared.add(str(path))
     return conn
 

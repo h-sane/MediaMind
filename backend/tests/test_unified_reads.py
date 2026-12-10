@@ -69,6 +69,12 @@ def _seed(root, tag) -> None:
                  (f"{tag}/six.jpg",))
     conn.execute("INSERT INTO scans (id, type, state, params, started_at, finished_at, summary) "
                  "VALUES (?, 'faces', 'done', ?, 1, 2, '{}')", (f"scan-{tag}", json.dumps({"provider_id": P})))
+    conn.execute("INSERT INTO scans (id, type, state, started_at, finished_at, summary) "
+                 "VALUES (?, 'dedupe', 'done', 1, 2, '{}')", (f"dupes-{tag}",))
+    group = conn.execute("INSERT INTO duplicate_groups (scan_id, match) VALUES (?, 'exact')", (f"dupes-{tag}",)).lastrowid
+    for rel, keep in ((f"{tag}/two.jpg", 1), (f"{tag}/three.jpg", 0)):
+        conn.execute("INSERT INTO duplicate_members (group_id, path, size, mtime, kind, suggested_keep, content_hash) "
+                     "VALUES (?, ?, 1, 1, 'image', ?, 'same')", (group, rel, keep))
     conn.commit()
     conn.close()
 
@@ -81,7 +87,8 @@ def _register(*roots) -> None:
 
 ROUTES = ("persons", "people-tree", "files", "pending", "bindings", "bindings/suggestions", "unprocessed",
           "teach/faces", "teach/people", "teach/stats", "teach/no-faces", "teach/groups", "teach/names",
-          "duplicate-flags", "organize/audit")
+          "duplicate-flags", "organize/audit",
+          "duplicates", "persons/merge-suggestions", "recurring-unnamed")
 
 
 def _ask(client) -> dict:
@@ -90,6 +97,10 @@ def _ask(client) -> dict:
         for route in ROUTES:
             reply = client.get(f"/v1/libraries/{library['id']}/{route}")
             answers[library["name"], route] = (reply.status_code, reply.json())
+        # Person ids are numbered afresh by migration, so a person's page is asked for by name.
+        for person in client.get(f"/v1/libraries/{library['id']}/persons").json()["persons"]:
+            reply = client.get(f"/v1/libraries/{library['id']}/persons/{person['id']}/media")
+            answers[library["name"], "media of", person["name"]] = (reply.status_code, reply.json())
     return answers
 
 

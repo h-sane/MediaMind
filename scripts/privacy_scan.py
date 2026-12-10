@@ -86,11 +86,12 @@ def private_terms() -> dict[tuple[str, ...], str]:
     paths: set[str] = set()
     for library in json.loads((APP_DATA / "libraries.json").read_text(encoding="utf-8"))["libraries"]:
         paths.add(library["path"] + "/x")
-    shared = APP_DATA / "global_people.sqlite3"
-    names.update(r[0] for r in _rows(shared, "select name from global_persons"))
-    names.update(r[0] for r in _rows(shared, "select name from example_cache"))
-    paths.update(r[0] for r in _rows(shared, "select path from fingerprints"))
-    for index in APP_DATA.glob("library_index/*/index.db"):
+    unified = APP_DATA / "index.sqlite3"  # the one index, once the app has moved to it
+    for shared in (s for s in (APP_DATA / "global_people.sqlite3", unified) if s.exists()):
+        names.update(r[0] for r in _rows(shared, "select name from global_persons"))
+        names.update(r[0] for r in _rows(shared, "select name from example_cache"))
+        paths.update(r[0] for r in _rows(shared, "select path from fingerprints"))
+    for index in (*([unified] if unified.exists() else []), *APP_DATA.glob("library_index/*/index.db")):
         names.update(r[0] for r in _rows(index, "select name from persons"))
         paths.update(r[0] for r in _rows(index, "select path from files"))
 

@@ -127,8 +127,8 @@ def tidy_folder(lib: Library, apply: bool, out: Tidy) -> None:
         gp = gp_store.open_global_db()
         try:
             _repoint(conn, _LIBRARY_TABLE, moved, route_writes.set_organize_manifest)
+            conn.commit()  # before the other writes: both may be the one app-wide index
             _repoint(gp, _GLOBAL_TABLE, moved, route_writes.set_global_move_manifest)
-            conn.commit()
             gp.commit()
         finally:
             conn.close()

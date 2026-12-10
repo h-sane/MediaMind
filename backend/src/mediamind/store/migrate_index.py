@@ -19,10 +19,11 @@ import numpy as np
 from mediamind.config import app_data_dir, library_index_db_path
 from mediamind.core.libraries import Library, LibraryRegistry
 from mediamind.core.volumes import locate
-from mediamind.store import migrate_people
+from mediamind.store import migrate_people, migrate_shared
 from mediamind.store.db import open_db
 from mediamind.store.face_assignments import ASSIGNMENT_IOU_THRESHOLD, same_frame
 from mediamind.store.global_people import global_people_db_path, open_global_db
+from mediamind.store.global_people import prepare as prepare_shared
 from mediamind.store.persons import _normalized_mean
 from mediamind.store.rejected_faces import _iou
 from mediamind.store.unified_schema import SCHEMA
@@ -50,6 +51,7 @@ def migrate(registry: LibraryRegistry, apply: bool = False) -> dict:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON")
             conn.executescript(SCHEMA)
+            prepare_shared(conn)
             report = _Build(conn, Path(tmp)).run(registry)
             conn.commit()
         if apply:
@@ -115,6 +117,7 @@ class _Build:
                 old.close()
         self._apply_answers()
         self._centroids()
+        self._shared_records()
         # The same refused join is met once per shared face; people-level lines are listed once.
         self.conflicts = [c for i, c in enumerate(self.conflicts)
                           if c[0] not in ("kept_apart", "face_named_two_ways") or c not in self.conflicts[:i]]
@@ -144,6 +147,17 @@ class _Build:
             apart = {frozenset(((r[0], r[1]), (r[2], r[3]))) for r in old.execute(
                 "SELECT library_id_a, local_person_id_a, library_id_b, local_person_id_b FROM dismissed_global_links")}
         return list(links.values()), apart
+
+    def _shared_records(self) -> None:
+        """Group rules, undo history and the rest of the shared people store."""
+        copy = self.tmp / "shared.db"  # taken by _shared
+        if not copy.exists():
+            return
+        with closing(open_global_db(copy)) as old:
+            try:
+                migrate_shared.copy_shared(old, self.db, self.source, self.carried, self.folded, self.dropped)
+            except ValueError as exc:
+                raise MigrationError(str(exc)) from exc
 
     # ------------------------------------------------------------------ people
 

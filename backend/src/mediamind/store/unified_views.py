@@ -9,7 +9,9 @@ the view. Writes name `main.<table>`; unqualified names are the views.
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import threading
 from contextlib import closing
 from pathlib import Path
 
@@ -55,17 +57,28 @@ def _template() -> Path:
     return empty
 
 
-def _build_if_missing(index: Path) -> None:
-    if index.exists():
-        return
-    index.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(index)
-    try:
-        conn.execute("PRAGMA journal_mode = WAL")
-        conn.executescript(SCHEMA)
-        conn.commit()
-    finally:
-        conn.close()
+_building = threading.Lock()
+
+
+def build_index() -> Path:
+    """The app-wide index, created if it is not there. Built aside and renamed into place, so
+    no other thread or process ever opens it half-built."""
+    index = app_data_dir() / "index.sqlite3"
+    with _building:
+        if index.exists():
+            return index
+        index.parent.mkdir(parents=True, exist_ok=True)
+        aside = index.with_name(f"index.new-{os.getpid()}.sqlite3")
+        aside.unlink(missing_ok=True)
+        with closing(sqlite3.connect(aside)) as conn:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.executescript(SCHEMA)
+            conn.commit()
+        try:
+            aside.rename(index)
+        except FileExistsError:  # another process got there first
+            aside.unlink()
+    return index
 
 
 def _add_folder(conn: sqlite3.Connection, library) -> sqlite3.Row:
@@ -102,9 +115,8 @@ def knows(root: Path) -> bool:
 
 
 def open_unified(root: Path, factory: type[sqlite3.Connection], busy_ms: int) -> sqlite3.Connection:
-    index = app_data_dir() / "index.sqlite3"
     library = _library(root)
-    _build_if_missing(index)
+    index = build_index()
     conn = sqlite3.connect(index.as_uri(), uri=True, factory=factory)
     try:
         conn.row_factory = sqlite3.Row

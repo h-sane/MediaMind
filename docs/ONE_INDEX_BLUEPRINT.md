@@ -132,8 +132,11 @@ store is still the old file, so its links hold old person ids until 3b.
 `main.<table>` and fence themselves with a subquery on the folder's view; what differs between the
 two modes is in `store/scoped.py`. Deleting a person from a folder removes only that folder's
 `person_folders` row while others hold the person. A folder keeps its records by volume and path,
-so a new library id takes them over. All folders now share one write lock. Not yet moved: the
-shared people store and its stitching (`global_person_links` still holds old person ids).
+so a new library id takes them over. All folders now share one write lock. The shared people store's
+tables are in `index.sqlite3` too: `open_global_db` opens it, and `migrate` carries every row
+through `store/migrate_shared.py` (person and face ids translated, rows about something gone left
+behind and counted, move records keeping their rowid). The index is built aside and renamed into
+place, because another thread can otherwise open it half-built. `MOVED` stops only the old files.
 
 **Stage 4**, after two weeks on the new index with no rollback: delete the links, example cache,
 fingerprint copies and the per-folder loops, one commit each.

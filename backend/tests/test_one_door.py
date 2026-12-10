@@ -121,7 +121,8 @@ def test_converted_store_writes_name_their_database(rel):
     assert not unqualified, f"name main.<table> in: {unqualified}"
 
 
-def test_moved_marker_makes_both_doors_refuse(tmp_path):
+def test_moved_marker_makes_both_doors_refuse(tmp_path, monkeypatch):
+    monkeypatch.delenv("MEDIAMIND_INDEX", raising=False)  # the marker retires the old files
     marker = store_db.moved_marker()
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text("moved")

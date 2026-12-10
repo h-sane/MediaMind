@@ -12,6 +12,7 @@ import pytest
 from mediamind.cli import main
 from mediamind.config import app_data_dir, library_index_db_path
 from mediamind.core.libraries import LibraryRegistry
+from mediamind.store.global_people import open_global_db
 from mediamind.store.db import open_library_db
 from mediamind.store.migrate_index import MigrationError, migrate
 
@@ -179,3 +180,30 @@ def test_an_unnamed_copy_does_not_join_two_names(tmp_path):
     _done(a, b, c)
     report = migrate(LibraryRegistry(), apply=True)
     assert report["people"] == "3 rows -> 2 people" and report["to settle: face_named_two_ways"] >= 1
+
+
+def test_the_shared_store_comes_along_with_its_ids_translated(tmp_path):
+    lib, a = _folder(tmp_path / "a")
+    _face(a, "x.jpg", _person(a, "Other", face=1), content="h2")
+    asha = _person(a, "Asha")
+    _face(a, "y.jpg", asha)
+    face_id = a.execute("SELECT id FROM faces WHERE person_id = ?", (asha,)).fetchone()["id"]
+    _done(a)
+    with closing(open_global_db()) as gp:
+        gp.execute("INSERT INTO global_persons (id, name, created_at) VALUES (7, 'Asha', 1)")
+        for local in (asha, 999):  # one person still there, one long gone
+            gp.execute("INSERT INTO global_person_links VALUES (7, ?, ?, 'p')", (lib.id, local))
+        gp.execute("INSERT INTO group_rules VALUES ('asha|bela', 'Asha, Bela', NULL, 1)")
+        gp.execute("INSERT INTO global_move_actions (rowid, id, global_person_id, dest_folder, file_count, dry_run, "
+                   "started_at) VALUES (41, 'm', 7, 'd', 1, 0, 1)")
+        gp.execute("INSERT INTO inbox_dismissed VALUES (41)")
+        gp.execute("INSERT INTO unknown_faces VALUES (?, ?, 'p', 'h1', ?, NULL, 1)", (lib.id, face_id, b"x"))
+        gp.commit()
+
+    migrate(LibraryRegistry(), apply=True)
+
+    assert _built("SELECT p.name FROM global_person_links l JOIN persons p ON p.id = l.local_person_id") == [("Asha",)]
+    assert _built("SELECT p.name FROM unknown_faces u JOIN faces f ON f.id = u.face_id "
+                  "JOIN persons p ON p.id = f.person_id") == [("Asha",)]
+    assert _built("SELECT m.rowid FROM global_move_actions m JOIN inbox_dismissed d ON d.move_id = m.rowid") == [(41,)]
+    assert _built("SELECT key FROM group_rules") == [("asha|bela",)]
