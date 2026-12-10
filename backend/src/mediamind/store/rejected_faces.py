@@ -103,13 +103,13 @@ def _reject_one(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
             rejected_matches.record(conn, content_hash, row["provider_id"], bbox, p["person_id"], row["frame_no"])
         conn.execute(
             """
-            INSERT INTO rejected_face_regions
+            INSERT INTO main.rejected_face_regions
               (content_hash, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, created_at, frame_no)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (content_hash, row["provider_id"], *bbox, time.time(), row["frame_no"]),
         )
-    conn.execute("DELETE FROM faces WHERE id = ?", (row["id"],))
+    conn.execute("DELETE FROM main.faces WHERE id = ?", (row["id"],))
 
 
 def reject_face(conn: sqlite3.Connection, face_id: int) -> RejectedFaceResult | None:

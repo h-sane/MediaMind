@@ -17,6 +17,7 @@ import sqlite3
 import time
 from dataclasses import dataclass
 
+from mediamind.store import scoped
 from mediamind.core.organize_plan import safe_folder_name
 
 
@@ -72,20 +73,15 @@ def materialize_person_folder(conn: sqlite3.Connection, person_id: int, folder_n
 
     folder_rel = safe_folder_name(folder_name)
     now = time.time()
-    cur = conn.execute(
-        "INSERT INTO folder_bindings (folder_rel, kind, provider_id, created_at) VALUES (?, 'person', ?, ?)",
-        (folder_rel, row["provider_id"], now),
-    )
+    cur = scoped.insert(conn, "folder_bindings", {
+        "folder_rel": folder_rel, "kind": "person", "provider_id": row["provider_id"], "created_at": now})
     binding_id = cur.lastrowid
     try:
-        conn.execute(
-            "INSERT INTO folder_binding_members (binding_id, person_id) VALUES (?, ?)",
-            (binding_id, person_id),
-        )
+        scoped.insert(conn, "folder_binding_members", {"binding_id": binding_id, "person_id": person_id})
     except sqlite3.IntegrityError as exc:
         conn.rollback()
         raise AlreadyBoundError(f"Person {person_id} already has a folder") from exc
 
-    conn.execute("UPDATE persons SET name = ? WHERE id = ?", (folder_name.strip(), person_id))
+    conn.execute("UPDATE main.persons SET name = ? WHERE id = ?", (folder_name.strip(), person_id))
     conn.commit()
     return folder_rel

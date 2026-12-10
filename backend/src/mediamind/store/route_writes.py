@@ -3,6 +3,7 @@
 Callers keep the transaction: nothing here commits. Statements name `main.<table>`."""
 from __future__ import annotations
 
+from mediamind.store import scoped
 import sqlite3
 
 
@@ -13,14 +14,15 @@ def set_person_for_files(conn: sqlite3.Connection, person_id: int, provider_id: 
 
 
 def clear_route_choice(conn: sqlite3.Connection, file_id: int) -> None:
-    conn.execute("DELETE FROM main.route_choices WHERE file_id = ?", (file_id,))
+    clause, args = scoped.here(conn)
+    conn.execute(f"DELETE FROM main.route_choices WHERE file_id = ?{clause}", (file_id, *args))
 
 
 def set_route_choice(conn: sqlite3.Connection, file_id: int, person_id: int, when: float) -> None:
-    conn.execute(
-        "INSERT INTO main.route_choices (file_id, person_id, decided_at) VALUES (?, ?, ?) "
-        "ON CONFLICT(file_id) DO UPDATE SET person_id = excluded.person_id, decided_at = excluded.decided_at",
-        (file_id, person_id, when))
+    scoped.insert(
+        conn, "route_choices", {"file_id": file_id, "person_id": person_id, "decided_at": when},
+        tail=f"ON CONFLICT({scoped.conflict(conn, 'file_id')}) DO UPDATE SET person_id = excluded.person_id,"
+             " decided_at = excluded.decided_at")
 
 
 def delete_binding(conn: sqlite3.Connection, binding_id: int) -> None:

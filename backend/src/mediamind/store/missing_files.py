@@ -12,6 +12,7 @@ unmounted, no permission) is skipped, so an unreachable library never loses its 
 from __future__ import annotations
 
 import os
+from mediamind.store import scoped
 import sqlite3
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
@@ -39,9 +40,10 @@ def forget_missing(conn: sqlite3.Connection, root: Path) -> int:
 
     if gone:
         # Answers kept by path go too, so a person's pictures never list a file that isn't there.
+        key = "volume_id, path_key" if scoped.folder_of(conn) else "path"
         for table in ("manual_tags", "no_face_kept"):
-            conn.executemany(f"DELETE FROM {table} WHERE path = (SELECT path FROM files WHERE id = ?)",
+            conn.executemany(f"DELETE FROM main.{table} WHERE ({key}) = (SELECT {key} FROM main.files WHERE id = ?)",
                              [(fid,) for fid in gone])
-        conn.executemany("DELETE FROM files WHERE id = ?", [(fid,) for fid in gone])
+        conn.executemany("DELETE FROM main.files WHERE id = ?", [(fid,) for fid in gone])
         conn.commit()
     return len(gone)

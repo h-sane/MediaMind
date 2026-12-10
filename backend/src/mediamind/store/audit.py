@@ -9,6 +9,7 @@ from __future__ import annotations
 import sqlite3
 import time
 
+from mediamind.store import scoped
 from mediamind.core.safety import ExecutionReport
 
 
@@ -29,32 +30,15 @@ def record_action(
     (organize-by-person, faces-prep-create-unsorted) have none. `organize_undo`
     reads it back to reverse those effects too, not just the moves.
     """
-    cur = conn.execute(
-        """
-        INSERT INTO organize_actions
-          (kind, created_at, manifest_path, planned, handled, ok, dry_run, undone, undo_data)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-        """,
-        (
-            kind,
-            time.time(),
-            manifest_path,
-            report.planned,
-            report.handled,
-            int(report.ok),
-            int(dry_run),
-            undo_data,
-        ),
-    )
+    cur = scoped.insert(conn, "organize_actions", {
+        "kind": kind, "created_at": time.time(), "manifest_path": manifest_path, "planned": report.planned,
+        "handled": report.handled, "ok": int(report.ok), "dry_run": int(dry_run), "undone": 0,
+        "undo_data": undo_data})
     action_id: int = cur.lastrowid  # type: ignore[assignment]
     for entry in report.entries:
-        conn.execute(
-            """
-            INSERT INTO manifest_entries (action_id, source, action, destination, error)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (action_id, entry.source, entry.action, entry.destination, entry.error),
-        )
+        scoped.insert(conn, "manifest_entries", {
+            "action_id": action_id, "source": entry.source, "action": entry.action,
+            "destination": entry.destination, "error": entry.error})
     conn.commit()
     return action_id
 
@@ -78,7 +62,7 @@ def last_undoable(conn: sqlite3.Connection) -> sqlite3.Row | None:
 
 
 def mark_undone(conn: sqlite3.Connection, action_id: int) -> None:
-    conn.execute("UPDATE organize_actions SET undone = 1 WHERE id = ?", (action_id,))
+    conn.execute("UPDATE main.organize_actions SET undone = 1 WHERE id = ?", (action_id,))
     conn.commit()
 
 

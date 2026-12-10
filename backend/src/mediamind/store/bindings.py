@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from mediamind.store import scoped
 from mediamind.core.faces.folder_patterns import (
     detect_bindings_for_library,
     group_by_folder,
@@ -225,23 +226,17 @@ def refresh_suggestions(
         if s.folder_rel in bound_folders:
             continue  # already accepted; nothing to suggest
         detected_folders.add(s.folder_rel)
-        conn.execute(
-            """
-            INSERT INTO binding_suggestions
-              (folder_rel, kind, provider_id, file_count, coverage,
-               person_ids, outlier_file_ids, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
-            ON CONFLICT(folder_rel, provider_id) DO UPDATE SET
+        scoped.insert(conn, "binding_suggestions", {
+            "folder_rel": s.folder_rel, "kind": s.kind, "provider_id": provider_id, "file_count": s.file_count,
+            "coverage": s.coverage, "person_ids": json.dumps(list(s.person_ids)),
+            "outlier_file_ids": json.dumps(list(s.outlier_file_ids)), "status": "pending", "created_at": now,
+        }, tail=f"""
+            ON CONFLICT({scoped.conflict(conn, "folder_rel, provider_id")}) DO UPDATE SET
                 kind=excluded.kind, file_count=excluded.file_count,
                 coverage=excluded.coverage, person_ids=excluded.person_ids,
                 outlier_file_ids=excluded.outlier_file_ids, created_at=excluded.created_at
             WHERE binding_suggestions.status = 'pending'
-            """,
-            (
-                s.folder_rel, s.kind, provider_id, s.file_count, s.coverage,
-                json.dumps(list(s.person_ids)), json.dumps(list(s.outlier_file_ids)), now,
-            ),
-        )
+            """)
 
     stale = conn.execute(
         "SELECT id, folder_rel FROM binding_suggestions WHERE provider_id = ? AND status = 'pending'",
@@ -250,7 +245,7 @@ def refresh_suggestions(
     removed = 0
     for row in stale:
         if row["folder_rel"] not in detected_folders:
-            conn.execute("DELETE FROM binding_suggestions WHERE id = ?", (row["id"],))
+            conn.execute("DELETE FROM main.binding_suggestions WHERE id = ?", (row["id"],))
             removed += 1
 
     conn.commit()
@@ -408,18 +403,13 @@ def accept_suggestion(conn: sqlite3.Connection, suggestion_id: int) -> BindingRe
     person_ids = json.loads(row["person_ids"])
     now = time.time()
 
-    cur = conn.execute(
-        "INSERT INTO folder_bindings (folder_rel, kind, provider_id, created_at) VALUES (?, ?, ?, ?)",
-        (row["folder_rel"], row["kind"], row["provider_id"], now),
-    )
+    cur = scoped.insert(conn, "folder_bindings", {
+        "folder_rel": row["folder_rel"], "kind": row["kind"], "provider_id": row["provider_id"], "created_at": now})
     binding_id = cur.lastrowid
 
     for pid in person_ids:
         try:
-            conn.execute(
-                "INSERT INTO folder_binding_members (binding_id, person_id) VALUES (?, ?)",
-                (binding_id, pid),
-            )
+            scoped.insert(conn, "folder_binding_members", {"binding_id": binding_id, "person_id": pid})
         except sqlite3.IntegrityError as exc:
             conn.rollback()
             raise BindingConflictError(
@@ -429,12 +419,12 @@ def accept_suggestion(conn: sqlite3.Connection, suggestion_id: int) -> BindingRe
     if row["kind"] == "person" and len(person_ids) == 1:
         leaf = PurePosixPath(row["folder_rel"]).name
         conn.execute(
-            "UPDATE persons SET name = ? WHERE id = ? AND name IS NULL",
+            "UPDATE main.persons SET name = ? WHERE id = ? AND name IS NULL",
             (leaf, person_ids[0]),
         )
 
     conn.execute(
-        "UPDATE binding_suggestions SET status = 'accepted' WHERE id = ?", (suggestion_id,)
+        "UPDATE main.binding_suggestions SET status = 'accepted' WHERE id = ?", (suggestion_id,)
     )
     conn.commit()
 
@@ -446,7 +436,7 @@ def accept_suggestion(conn: sqlite3.Connection, suggestion_id: int) -> BindingRe
 
 def dismiss_suggestion(conn: sqlite3.Connection, suggestion_id: int) -> bool:
     cur = conn.execute(
-        "UPDATE binding_suggestions SET status = 'dismissed' WHERE id = ? AND status = 'pending'",
+        "UPDATE main.binding_suggestions SET status = 'dismissed' WHERE id = ? AND status = 'pending'",
         (suggestion_id,),
     )
     conn.commit()
@@ -476,7 +466,7 @@ def release_binding(conn: sqlite3.Connection, binding_id: int) -> bool:
     historical); a fresh `refresh_suggestions` call will re-suggest the
     folder if it still qualifies.
     """
-    cur = conn.execute("DELETE FROM folder_bindings WHERE id = ?", (binding_id,))
+    cur = conn.execute("DELETE FROM main.folder_bindings WHERE id = ?", (binding_id,))
     conn.commit()
     return cur.rowcount > 0
 
@@ -529,7 +519,7 @@ def set_accepted_outliers(
     organize plan, while every other file in the folder stays in place.
     """
     conn.execute(
-        "UPDATE folder_bindings SET accepted_outlier_file_ids = ? WHERE id = ?",
+        "UPDATE main.folder_bindings SET accepted_outlier_file_ids = ? WHERE id = ?",
         (json.dumps(sorted(set(file_ids))), binding_id),
     )
     conn.commit()

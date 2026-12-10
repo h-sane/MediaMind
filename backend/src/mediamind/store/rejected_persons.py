@@ -39,7 +39,7 @@ def reject_person_files(
             continue  # can't key a durable rejection without a hash
         conn.execute(
             """
-            INSERT OR IGNORE INTO rejected_person_files
+            INSERT OR IGNORE INTO main.rejected_person_files
               (content_hash, provider_id, person_id, created_at)
             VALUES (?, ?, ?, ?)
             """,

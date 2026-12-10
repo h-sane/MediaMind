@@ -16,7 +16,7 @@ from mediamind.store.rejected_faces import _iou
 def record(conn: sqlite3.Connection, content_hash: str, provider_id: str, bbox: BBox, person_id: int,
            frame_no: int | None = None) -> None:
     conn.execute(
-        """INSERT INTO rejected_matches
+        """INSERT INTO main.rejected_matches
              (content_hash, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, created_at, frame_no)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (content_hash, provider_id, *bbox, person_id, time.time(), frame_no),
@@ -33,7 +33,7 @@ def forget(conn: sqlite3.Connection, content_hash: str, provider_id: str, bbox: 
     ).fetchall():
         box = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
         if _iou(box, bbox) >= ASSIGNMENT_IOU_THRESHOLD and same_frame(r["frame_no"], frame_no):
-            conn.execute("DELETE FROM rejected_matches WHERE id = ?", (r["id"],))
+            conn.execute("DELETE FROM main.rejected_matches WHERE id = ?", (r["id"],))
 
 
 def load(conn: sqlite3.Connection, provider_id: str) -> dict[str, list[tuple[BBox, int, int | None]]]:

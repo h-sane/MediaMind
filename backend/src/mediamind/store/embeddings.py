@@ -11,6 +11,7 @@ bbox data is acquired on the next scan pass.
 
 from __future__ import annotations
 
+from mediamind.store import scoped
 import sqlite3
 from dataclasses import dataclass
 
@@ -72,35 +73,20 @@ def put_cached_faces(
 ) -> None:
     """Overwrite the cache entry for (content_hash, provider_id)."""
     conn.execute(
-        "DELETE FROM embeddings WHERE content_hash = ? AND provider_id = ?",
+        "DELETE FROM main.embeddings WHERE content_hash = ? AND provider_id = ? AND id IN (SELECT id FROM embeddings)",
         (content_hash, provider_id),
     )
     if faces:
-        conn.executemany(
-            "INSERT INTO embeddings "
-            "(content_hash, provider_id, vector, dim, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                (
-                    content_hash,
-                    provider_id,
-                    np.asarray(f.embedding, dtype=np.float32).tobytes(),
-                    int(f.embedding.shape[0]),
-                    f.frame_no,
-                    f.bbox[0],
-                    f.bbox[1],
-                    f.bbox[2],
-                    f.bbox[3],
-                )
-                for f in faces
-            ],
-        )
+        for f in faces:
+            scoped.insert(conn, "embeddings", {
+                "content_hash": content_hash, "provider_id": provider_id,
+                "vector": np.asarray(f.embedding, dtype=np.float32).tobytes(), "dim": int(f.embedding.shape[0]),
+                "frame_no": f.frame_no, "bbox_x1": f.bbox[0], "bbox_y1": f.bbox[1], "bbox_x2": f.bbox[2],
+                "bbox_y2": f.bbox[3]})
     else:
         # No-faces sentinel: analyzed, nothing found.
-        conn.execute(
-            "INSERT INTO embeddings (content_hash, provider_id, vector, dim) VALUES (?, ?, ?, 0)",
-            (content_hash, provider_id, b""),
-        )
+        scoped.insert(conn, "embeddings",
+                      {"content_hash": content_hash, "provider_id": provider_id, "vector": b"", "dim": 0})
     conn.commit()
 
 
@@ -135,20 +121,15 @@ def put_cached(
 ) -> None:
     """Vector-only cache write (pre-M5 callers). No bbox stored → pre-v3 compat."""
     conn.execute(
-        "DELETE FROM embeddings WHERE content_hash = ? AND provider_id = ?",
+        "DELETE FROM main.embeddings WHERE content_hash = ? AND provider_id = ? AND id IN (SELECT id FROM embeddings)",
         (content_hash, provider_id),
     )
     if embeddings:
-        conn.executemany(
-            "INSERT INTO embeddings (content_hash, provider_id, vector, dim) VALUES (?, ?, ?, ?)",
-            [
-                (content_hash, provider_id, np.asarray(e, dtype=np.float32).tobytes(), int(e.shape[0]))
-                for e in embeddings
-            ],
-        )
+        for e in embeddings:
+            scoped.insert(conn, "embeddings", {
+                "content_hash": content_hash, "provider_id": provider_id,
+                "vector": np.asarray(e, dtype=np.float32).tobytes(), "dim": int(e.shape[0])})
     else:
-        conn.execute(
-            "INSERT INTO embeddings (content_hash, provider_id, vector, dim) VALUES (?, ?, ?, 0)",
-            (content_hash, provider_id, b""),
-        )
+        scoped.insert(conn, "embeddings",
+                      {"content_hash": content_hash, "provider_id": provider_id, "vector": b"", "dim": 0})
     conn.commit()

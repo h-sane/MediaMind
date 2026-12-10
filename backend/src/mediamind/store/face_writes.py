@@ -4,17 +4,55 @@ Callers keep the transaction: nothing here commits. Each statement names `main.<
 clear which database it writes to once the app holds more than one."""
 from __future__ import annotations
 
+from mediamind.store import scoped
 import sqlite3
 
 
 def add_person(conn: sqlite3.Connection, auto_label: str, name: str | None, provider_id: str) -> int:
-    return conn.execute(
+    person_id = conn.execute(
         "INSERT INTO main.persons (auto_label, name, provider_id) VALUES (?, ?, ?)",
         (auto_label, name, provider_id)).lastrowid
+    if scoped.folder_of(conn):  # a new person with no face yet still belongs to this folder
+        conn.execute("INSERT INTO main.person_folders (person_id, folder_id) VALUES (?, ?)",
+                     (person_id, conn.folder_id))
+    return person_id
+
+
+def set_person_fact(conn: sqlite3.Connection, person_id: int, column: str, value: str | None) -> int:
+    """`membership` and `primary_folder_path`: in the app-wide index these are facts about a person
+    in one folder. Returns 0 for a person this folder does not have."""
+    if not scoped.folder_of(conn):
+        return conn.execute(f"UPDATE main.persons SET {column} = ? WHERE id = ?", (value, person_id)).rowcount
+    if conn.execute("SELECT 1 FROM persons WHERE id = ?", (person_id,)).fetchone() is None:
+        return 0
+    return conn.execute(
+        f"INSERT INTO main.person_folders (person_id, folder_id, {column}) VALUES (?, ?, ?) "
+        f"ON CONFLICT(person_id, folder_id) DO UPDATE SET {column} = excluded.{column}",
+        (person_id, conn.folder_id, value)).rowcount
 
 
 def set_person_membership(conn: sqlite3.Connection, person_id: int, membership: str) -> int:
-    return conn.execute("UPDATE main.persons SET membership = ? WHERE id = ?", (membership, person_id)).rowcount
+    return set_person_fact(conn, person_id, "membership", membership)
+
+
+def delete_person(conn: sqlite3.Connection, person_id: int) -> None:
+    """Take the person out of this folder; gone altogether only when no folder and no face holds them."""
+    if not scoped.folder_of(conn):
+        conn.execute("DELETE FROM main.persons WHERE id = ?", (person_id,))
+        return
+    conn.execute("DELETE FROM main.person_folders WHERE person_id = ? AND folder_id = ?", (person_id, conn.folder_id))
+    conn.execute(
+        "DELETE FROM main.persons WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM main.person_folders WHERE person_id = ?1)"
+        " AND NOT EXISTS (SELECT 1 FROM main.faces WHERE person_id = ?1)", (person_id,))
+
+
+def merge_person_folders(conn: sqlite3.Connection, source_id: int, target_id: int) -> None:
+    """Before `source` is deleted by a merge: every folder that had them now has `target`."""
+    if scoped.folder_of(conn):
+        conn.execute(
+            "INSERT OR IGNORE INTO main.person_folders (person_id, folder_id, membership, primary_folder_path)"
+            " SELECT ?, folder_id, membership, primary_folder_path FROM main.person_folders WHERE person_id = ?",
+            (target_id, source_id))
 
 
 def set_person_centroid(conn: sqlite3.Connection, person_id: int, centroid: bytes) -> None:
@@ -36,9 +74,8 @@ def set_face_person(conn: sqlite3.Connection, face_id: int, person_id: int | Non
 
 def add_pending_match(conn: sqlite3.Connection, face_id: int, person_id: int, confidence: float,
                       decision: str | None = None) -> None:
-    conn.execute(
-        "INSERT INTO main.pending_matches (face_id, person_id, confidence, decision) VALUES (?, ?, ?, ?)",
-        (face_id, person_id, confidence, decision))
+    scoped.insert(conn, "pending_matches",
+                  {"face_id": face_id, "person_id": person_id, "confidence": confidence, "decision": decision})
 
 
 def drop_open_questions_on_face(conn: sqlite3.Connection, face_id: int, answered_person_id: int) -> None:
@@ -50,7 +87,8 @@ def drop_open_questions_on_face(conn: sqlite3.Connection, face_id: int, answered
 def drop_open_questions_for_provider(conn: sqlite3.Connection, provider_id: str) -> None:
     conn.execute(
         "DELETE FROM main.pending_matches WHERE decision IS NULL"
-        " AND face_id IN (SELECT id FROM main.faces WHERE provider_id = ?)", (provider_id,))
+        " AND face_id IN (SELECT id FROM main.faces WHERE provider_id = ?)"
+        " AND id IN (SELECT id FROM pending_matches)", (provider_id,))
 
 
 def delete_assignment(conn: sqlite3.Connection, assignment_id: int) -> None:
@@ -67,9 +105,9 @@ def drop_cluster_assignments(conn: sqlite3.Connection, content_hash: str, provid
 
 def add_embeddings(conn: sqlite3.Connection, content_hash: str, rows: list[tuple]) -> None:
     """rows: (provider_id, vector, dim, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2)."""
-    conn.executemany(
-        "INSERT INTO main.embeddings (content_hash, provider_id, vector, dim, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [(content_hash, *r) for r in rows])
+    names = ("provider_id", "vector", "dim", "frame_no", "bbox_x1", "bbox_y1", "bbox_x2", "bbox_y2")
+    for r in rows:
+        scoped.insert(conn, "embeddings", {"content_hash": content_hash} | dict(zip(names, r)))
 
 
 def prune_unseen(conn: sqlite3.Connection, provider_id: str, seen_file_ids: set[int]) -> None:
@@ -80,31 +118,37 @@ def prune_unseen(conn: sqlite3.Connection, provider_id: str, seen_file_ids: set[
     conn.execute("DELETE FROM temp._scan_seen_file_ids")
     conn.executemany("INSERT INTO temp._scan_seen_file_ids (file_id) VALUES (?)", [(f,) for f in seen_file_ids])
     conn.execute(
-        "DELETE FROM main.faces WHERE provider_id = ? AND file_id NOT IN (SELECT file_id FROM temp._scan_seen_file_ids)",
+        "DELETE FROM main.faces WHERE provider_id = ? AND file_id NOT IN (SELECT file_id FROM temp._scan_seen_file_ids)"
+        " AND file_id IN (SELECT id FROM files)",
         (provider_id,))
     conn.execute(
         "DELETE FROM main.files WHERE id NOT IN (SELECT file_id FROM temp._scan_seen_file_ids)"
-        " AND id NOT IN (SELECT DISTINCT file_id FROM main.faces)")
+        " AND id NOT IN (SELECT DISTINCT file_id FROM main.faces) AND id IN (SELECT id FROM files)")
     conn.execute("DROP TABLE temp._scan_seen_file_ids")
 
 
 def move_file_path(conn: sqlite3.Connection, old: str, new: str) -> int:
     """The file is now at `new`: drop any row already there and rename `old`. Returns 1 if `old` was indexed."""
-    conn.execute("DELETE FROM main.files WHERE path = ? AND path != ?", (new, old))
-    return conn.execute("UPDATE main.files SET path = ? WHERE path = ?", (new, old)).rowcount
+    conn.execute("DELETE FROM main.files WHERE id IN (SELECT id FROM files WHERE path = ? AND path != ?)", (new, old))
+    row = scoped.place(conn, new)
+    return conn.execute(
+        f"UPDATE main.files SET {', '.join(f'{c} = ?' for c in row)} WHERE id IN (SELECT id FROM files WHERE path = ?)",
+        (*row.values(), old)).rowcount
 
 
 def forget_file(conn: sqlite3.Connection, path: str) -> int:
-    return conn.execute("DELETE FROM main.files WHERE path = ?", (path,)).rowcount
+    return conn.execute("DELETE FROM main.files WHERE id IN (SELECT id FROM files WHERE path = ?)", (path,)).rowcount
 
 
 def keep_no_face(conn: sqlite3.Connection, path: str, when: float) -> None:
-    conn.execute("INSERT OR REPLACE INTO main.no_face_kept (path, kept_at) VALUES (?, ?)", (path, when))
+    row = scoped.place(conn, path) | {"kept_at": when}
+    conn.execute(f"INSERT OR REPLACE INTO main.no_face_kept ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                 tuple(row.values()))
 
 
 def record_arrivals(conn: sqlite3.Connection, rels: list[str], when: float) -> None:
-    conn.executemany("INSERT OR REPLACE INTO main.watch_arrivals (path, arrived_at) VALUES (?, ?)",
-                     [(r, when) for r in rels])
+    for rel in rels:
+        scoped.insert(conn, "watch_arrivals", {"path": rel, "arrived_at": when}, verb="INSERT OR REPLACE")
 
 
 def delete_files(conn: sqlite3.Connection, file_ids: list[int]) -> None:

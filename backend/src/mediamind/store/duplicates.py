@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from mediamind.store import scoped
 import sqlite3
 import time
 from dataclasses import dataclass
@@ -58,32 +59,24 @@ def persist_scan(
     ]
     for old_id in old_ids:
         # Explicit delete; FK cascade handles members via group FK.
-        conn.execute("DELETE FROM duplicate_groups WHERE scan_id = ?", (old_id,))
+        conn.execute("DELETE FROM main.duplicate_groups WHERE scan_id = ?", (old_id,))
     if old_ids:
         placeholders = ",".join("?" * len(old_ids))
-        conn.execute(f"DELETE FROM scans WHERE id IN ({placeholders})", old_ids)
+        conn.execute(f"DELETE FROM main.scans WHERE id IN ({placeholders})", old_ids)
 
-    conn.execute(
-        """INSERT INTO scans (id, type, state, params, started_at, finished_at, summary)
-           VALUES (?, 'dedupe', 'succeeded', ?, ?, ?, ?)""",
-        (scan_id, json.dumps(params), started_at, finished_at, json.dumps(summary)),
-    )
+    scoped.insert(conn, "scans", {
+        "id": scan_id, "type": "dedupe", "state": "succeeded", "params": json.dumps(params),
+        "started_at": started_at, "finished_at": finished_at, "summary": json.dumps(summary)})
 
     for group in groups:
-        cursor = conn.execute(
-            "INSERT INTO duplicate_groups (scan_id, match) VALUES (?, ?)",
-            (scan_id, group.match),
-        )
+        cursor = scoped.insert(conn, "duplicate_groups", {"scan_id": scan_id, "match": group.match})
         group_id = cursor.lastrowid
         for f in group.files:
             rel = Path(f.path).relative_to(library_root)
             rel_str = rel.as_posix()  # always forward-slash for cross-platform consistency
-            conn.execute(
-                """INSERT INTO duplicate_members
-                   (group_id, path, size, mtime, kind, width, height, suggested_keep, content_hash)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (group_id, rel_str, f.size, f.mtime, f.kind, f.width, f.height, int(f.is_best), f.identity),
-            )
+            scoped.insert(conn, "duplicate_members", {
+                "group_id": group_id, "path": rel_str, "size": f.size, "mtime": f.mtime, "kind": f.kind,
+                "width": f.width, "height": f.height, "suggested_keep": int(f.is_best), "content_hash": f.identity})
 
     conn.commit()
 
@@ -100,12 +93,10 @@ def cached_video_signature(conn: sqlite3.Connection, rel: str, size: int, mtime:
 
 def store_video_signatures(conn: sqlite3.Connection, rows: list[tuple[str, int, float, str]]) -> None:
     """rows: (library-relative path, size, mtime, fingerprint text)."""
-    conn.executemany(
-        "INSERT INTO video_signatures (path, size, mtime, signature) VALUES (?, ?, ?, ?) "
-        "ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, "
-        "signature = excluded.signature",
-        rows,
-    )
+    for rel, size, mtime, signature in rows:
+        scoped.insert(conn, "video_signatures", {"path": rel, "size": size, "mtime": mtime, "signature": signature},
+                      tail=f"ON CONFLICT({scoped.conflict(conn, 'path')}) DO UPDATE SET size = excluded.size,"
+                           " mtime = excluded.mtime, signature = excluded.signature")
     conn.commit()
 
 
@@ -155,7 +146,7 @@ def load_scan(conn: sqlite3.Connection) -> StoredScan | None:
 def upsert_resolution(conn: sqlite3.Connection, file_id: int, action: str) -> bool:
     """Set resolution for a duplicate_members row. Returns False if row not found."""
     cur = conn.execute(
-        "UPDATE duplicate_members SET resolution = ? WHERE id = ?",
+        "UPDATE main.duplicate_members SET resolution = ? WHERE id = ?",
         (action, file_id),
     )
     conn.commit()
@@ -176,14 +167,15 @@ def mark_members_trashed(conn: sqlite3.Connection, member_ids: list[int]) -> Non
         return
     placeholders = ",".join("?" * len(member_ids))
     conn.execute(
-        f"UPDATE duplicate_members SET resolution = 'trashed' WHERE id IN ({placeholders})",
+        f"UPDATE main.duplicate_members SET resolution = 'trashed' WHERE id IN ({placeholders})",
         member_ids,
     )
     # The files are gone from disk: drop them from the index as well (their faces and open
     # review questions go with them by cascade), so no screen offers a file that is gone.
     # Face assignments are keyed by content hash, so the kept copy keeps its names.
     conn.execute(
-        f"DELETE FROM files WHERE path IN (SELECT path FROM duplicate_members WHERE id IN ({placeholders}))",
+        f"DELETE FROM main.files WHERE id IN (SELECT id FROM files WHERE path IN"
+        f" (SELECT path FROM duplicate_members WHERE id IN ({placeholders})))",
         member_ids,
     )
     conn.commit()
@@ -202,11 +194,10 @@ def add_dismissals(conn: sqlite3.Connection, rows: list[tuple[str, str, int]]) -
     if not rows:
         return
     now = time.time()
-    conn.executemany(
-        """INSERT OR IGNORE INTO dedupe_dismissals (signature, match, file_count, dismissed_at)
-           VALUES (?, ?, ?, ?)""",
-        [(sig, match, count, now) for sig, match, count in rows],
-    )
+    for sig, match, count in rows:
+        scoped.insert(conn, "dedupe_dismissals",
+                      {"signature": sig, "match": match, "file_count": count, "dismissed_at": now},
+                      verb="INSERT OR IGNORE")
     conn.commit()
 
 
@@ -233,7 +224,7 @@ def mark_groups_ignored(conn: sqlite3.Connection, group_ids: list[int]) -> None:
     now = time.time()
     placeholders = ",".join("?" * len(group_ids))
     conn.execute(
-        f"UPDATE duplicate_groups SET ignored_at = ? WHERE id IN ({placeholders})",
+        f"UPDATE main.duplicate_groups SET ignored_at = ? WHERE id IN ({placeholders})",
         [now, *group_ids],
     )
     conn.commit()
@@ -244,7 +235,7 @@ def clear_dismissals(conn: sqlite3.Connection) -> int:
     add_dismissals(). Used by "Reset configuration" so a user who confirmed
     the wrong groups (or just wants a clean slate) can undo every prior
     "Save configuration" for this library at once."""
-    cur = conn.execute("DELETE FROM dedupe_dismissals")
+    cur = conn.execute("DELETE FROM main.dedupe_dismissals WHERE id IN (SELECT id FROM dedupe_dismissals)")
     conn.commit()
     return cur.rowcount
 
@@ -253,6 +244,6 @@ def unignore_all_groups(conn: sqlite3.Connection) -> int:
     """Un-hide every group hidden by a prior confirm, without waiting for a
     rescan. Pairs with clear_dismissals() so "Reset configuration" takes
     effect immediately in the current review list."""
-    cur = conn.execute("UPDATE duplicate_groups SET ignored_at = NULL WHERE ignored_at IS NOT NULL")
+    cur = conn.execute("UPDATE main.duplicate_groups SET ignored_at = NULL WHERE ignored_at IS NOT NULL AND id IN (SELECT id FROM duplicate_groups)")
     conn.commit()
     return cur.rowcount

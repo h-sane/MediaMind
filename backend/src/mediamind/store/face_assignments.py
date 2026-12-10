@@ -89,10 +89,10 @@ def record_assignment(
     existing = existing if existing is not None else assignments_for(conn, content_hash, provider_id)
     prior = find_assignment(existing, bbox, frame_no)
     if prior is not None:
-        conn.execute("DELETE FROM face_assignments WHERE id = ?", (prior.id,))
+        conn.execute("DELETE FROM main.face_assignments WHERE id = ?", (prior.id,))
     conn.execute(
         """
-        INSERT INTO face_assignments
+        INSERT INTO main.face_assignments
           (content_hash, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, created_at, frame_no)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
@@ -105,7 +105,7 @@ def clear_for_person(conn: sqlite3.Connection, content_hash: str, provider_id: s
     used when a user explicitly says a file isn't this person after all
     (see rejected_persons.reject_person_files)."""
     conn.execute(
-        "DELETE FROM face_assignments WHERE content_hash = ? AND provider_id = ? AND person_id = ?",
+        "DELETE FROM main.face_assignments WHERE content_hash = ? AND provider_id = ? AND person_id = ?",
         (content_hash, provider_id, person_id),
     )
 
@@ -115,7 +115,7 @@ def repoint_person(conn: sqlite3.Connection, source_person_id: int, target_perso
     called before the source person row is deleted — its ON DELETE CASCADE
     would otherwise silently drop these along with it)."""
     conn.execute(
-        "UPDATE face_assignments SET person_id = ? WHERE person_id = ?",
+        "UPDATE main.face_assignments SET person_id = ? WHERE person_id = ?",
         (target_person_id, source_person_id),
     )
 

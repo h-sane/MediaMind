@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from mediamind.store import scoped
 from mediamind.core.reachability import is_root_reachable
 
 
@@ -38,13 +39,9 @@ def flag_duplicate(
     """Record `path` as a duplicate of `match_path`. Idempotent — the unique
     index on (path, match_path) makes a repeat flag (e.g. the same unchanged
     file getting re-ingested) a no-op rather than a duplicate row."""
-    conn.execute(
-        """
-        INSERT OR IGNORE INTO duplicate_flags (path, match_path, match_type, content_hash, flagged_at, dismissed)
-        VALUES (?, ?, ?, ?, ?, 0)
-        """,
-        (path, match_path, match_type, content_hash, time.time()),
-    )
+    scoped.insert(conn, "duplicate_flags", {
+        "path": path, "match_path": match_path, "match_type": match_type, "content_hash": content_hash,
+        "flagged_at": time.time(), "dismissed": 0}, verb="INSERT OR IGNORE")
     conn.commit()
 
 
@@ -86,6 +83,6 @@ def list_flags(
 
 
 def dismiss_flag(conn: sqlite3.Connection, flag_id: int) -> bool:
-    cur = conn.execute("UPDATE duplicate_flags SET dismissed = 1 WHERE id = ?", (flag_id,))
+    cur = conn.execute("UPDATE main.duplicate_flags SET dismissed = 1 WHERE id = ?", (flag_id,))
     conn.commit()
     return cur.rowcount > 0

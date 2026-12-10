@@ -13,8 +13,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from mediamind.store import scoped
 from mediamind.store import face_assignments, rejected_matches
 from mediamind.store.embeddings import CachedFace
+from mediamind.store.face_writes import (add_face, add_pending_match, add_person, delete_person,
+                                           merge_person_folders, set_face_person, set_person_centroid,
+                                           set_person_fact)
 from mediamind.store.file_lookup import file_id_for
 
 # Threshold for auto-attaching a new/reclustered cluster's centroid to an
@@ -131,17 +135,20 @@ def upsert_file(
     updating decoded_ok only) passes None and the existing stored value
     survives, rather than being clobbered to NULL.
     """
+    row = scoped.place(conn, rel_path) | {
+        "kind": kind, "size": size, "mtime": mtime, "content_hash": content_hash,
+        "decoded_ok": int(decoded_ok) if decoded_ok is not None else None, "phash": phash}
+    key = "volume_id, path_key" if scoped.folder_of(conn) else "path"
     conn.execute(
-        """
-        INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok, phash)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(path) DO UPDATE SET
+        f"""
+        INSERT INTO main.files ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})
+        ON CONFLICT({key}) DO UPDATE SET
             kind=excluded.kind, size=excluded.size, mtime=excluded.mtime,
             content_hash=excluded.content_hash,
             decoded_ok=COALESCE(excluded.decoded_ok, files.decoded_ok),
             phash=COALESCE(excluded.phash, files.phash)
         """,
-        (rel_path, kind, size, mtime, content_hash, int(decoded_ok) if decoded_ok is not None else None, phash),
+        tuple(row.values()),
     )
     return file_id_for(conn, rel_path)
 
@@ -266,7 +273,7 @@ def persist_face_scan(
         if row["content_hash"]:
             rejected_pairs.add((row["content_hash"], row["frame_no"], row["person_id"]))
 
-    conn.execute("DELETE FROM faces WHERE provider_id = ?", (provider_id,))
+    conn.execute("DELETE FROM main.faces WHERE provider_id = ? AND file_id IN (SELECT id FROM files)", (provider_id,))
     said_no = rejected_matches.load(conn, provider_id)
 
     # --- 2. durable re-attachment: find each face's prior assignment, if any ---
@@ -379,7 +386,7 @@ def persist_face_scan(
         else:
             final_centroid = new_centroid
         conn.execute(
-            "UPDATE persons SET centroid = ? WHERE id = ?",
+            "UPDATE main.persons SET centroid = ? WHERE id = ?",
             (final_centroid.tobytes(), pid),
         )
 
@@ -388,11 +395,9 @@ def persist_face_scan(
         if label not in cluster_to_person:
             auto_label = next_auto_label(conn, provider_id)
             centroid_blob = cluster_centroids[label].tobytes()
-            cur = conn.execute(
-                "INSERT INTO persons (auto_label, name, provider_id, centroid) VALUES (?, NULL, ?, ?)",
-                (auto_label, provider_id, centroid_blob),
-            )
-            cluster_to_person[label] = cur.lastrowid  # type: ignore[assignment]
+            person_id = add_person(conn, auto_label, None, provider_id)
+            set_person_centroid(conn, person_id, centroid_blob)
+            cluster_to_person[label] = person_id
 
     # remove persons with no matching cluster this round — but never one a
     # durable assignment, folder binding, or route choice still points to
@@ -406,7 +411,7 @@ def persist_face_scan(
     for p in existing_persons:
         if p["id"] not in matched_person_ids:
             if p["name"] is None and not face_assignments.person_is_referenced(conn, p["id"]):
-                conn.execute("DELETE FROM persons WHERE id = ?", (p["id"],))
+                delete_person(conn, p["id"])
                 dropped_person_ids.add(p["id"])
             # named or still-referenced persons kept with 0 faces this round
 
@@ -432,28 +437,10 @@ def persist_face_scan(
                 assigned_pid = None
 
             embedding_blob = np.asarray(cached_face.embedding, dtype=np.float32).tobytes()
-            cur = conn.execute(
-                """
-                INSERT INTO faces
-                  (file_id, provider_id, frame_no,
-                   bbox_x1, bbox_y1, bbox_x2, bbox_y2,
-                   embedding, person_id, confidence)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    ff.file_id,
-                    provider_id,
-                    cached_face.frame_no,
-                    cached_face.bbox[0],
-                    cached_face.bbox[1],
-                    cached_face.bbox[2],
-                    cached_face.bbox[3],
-                    embedding_blob,
-                    assigned_pid,   # will be patched below if a rejected auto-attach
-                    1.0 if assigned_pid is not None else 0.0,
-                ),
-            )
-            face_db_id = cur.lastrowid
+            face_db_id = add_face(
+                conn, ff.file_id, provider_id, cached_face.frame_no, cached_face.bbox, embedding_blob,
+                assigned_pid,   # patched below if a rejected auto-attach
+                1.0 if assigned_pid is not None else 0.0)
             final_pid = assigned_pid
             has_pending = False
 
@@ -479,20 +466,14 @@ def persist_face_scan(
                         pending_enabled=pending_for_named, was_rejected=was_rejected,
                     )
                     if decision.pending_person_id is not None:
-                        conn.execute(
-                            "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)",
-                            (face_db_id, decision.pending_person_id, best_sim),
-                        )
+                        add_pending_match(conn, face_db_id, decision.pending_person_id, best_sim)
                         pending_count += 1
                         has_pending = True
                         # assigned_pid (its own cluster's identity) stands — this is an
                         # offer to reassign, not a hold, unlike the old named-person gate.
                     elif decision.person_id is None and assigned_pid is not None:
                         # was_rejected on what would otherwise have auto-attached.
-                        conn.execute(
-                            "UPDATE faces SET person_id = NULL WHERE id = ?",
-                            (face_db_id,),
-                        )
+                        set_face_person(conn, face_db_id, None)
                         final_pid = None
                     # else: decision.person_id == assigned_pid — already
                     # inserted as-is (auto-attach), nothing further to do.
@@ -527,21 +508,11 @@ def persist_face_scan(
             flat_face_idx += 1
 
     # --- 6. upsert scan row (replace any prior faces scan) ---
-    conn.execute("DELETE FROM scans WHERE type = 'faces'")
+    conn.execute("DELETE FROM main.scans WHERE id IN (SELECT id FROM scans WHERE type = 'faces')")
     final_summary = {**summary, "pending": pending_count}
-    conn.execute(
-        """
-        INSERT INTO scans (id, type, state, params, started_at, finished_at, summary)
-        VALUES (?, 'faces', 'succeeded', ?, ?, ?, ?)
-        """,
-        (
-            scan_id,
-            json.dumps(params),
-            started_at,
-            finished_at,
-            json.dumps(final_summary),
-        ),
-    )
+    scoped.insert(conn, "scans", {
+        "id": scan_id, "type": "faces", "state": "succeeded", "params": json.dumps(params),
+        "started_at": started_at, "finished_at": finished_at, "summary": json.dumps(final_summary)})
     conn.commit()
     return final_summary
 
@@ -623,7 +594,7 @@ def list_recurring_unnamed(
 
 def rename_person(conn: sqlite3.Connection, person_id: int, name: str | None) -> bool:
     cur = conn.execute(
-        "UPDATE persons SET name = ? WHERE id = ?",
+        "UPDATE main.persons SET name = ? WHERE id = ?",
         (name if name and name.strip() else None, person_id),
     )
     conn.commit()
@@ -638,12 +609,9 @@ def set_primary_folder(conn: sqlite3.Connection, person_id: int, path: str | Non
     Path validation (`safe_dest_folder_rel`) happens in the API route, not
     here, matching how other routes already validate before calling the
     store."""
-    cur = conn.execute(
-        "UPDATE persons SET primary_folder_path = ? WHERE id = ?",
-        (path, person_id),
-    )
+    changed = set_person_fact(conn, person_id, "primary_folder_path", path)
     conn.commit()
-    return cur.rowcount > 0
+    return changed > 0
 
 
 def merge_persons(conn: sqlite3.Connection, source_id: int, target_id: int) -> bool:
@@ -658,11 +626,12 @@ def merge_persons(conn: sqlite3.Connection, source_id: int, target_id: int) -> b
         return False
 
     conn.execute(
-        "UPDATE faces SET person_id = ? WHERE person_id = ?",
+        "UPDATE main.faces SET person_id = ? WHERE person_id = ?",
         (target_id, source_id),
     )
     face_assignments.repoint_person(conn, source_id, target_id)
-    conn.execute("DELETE FROM persons WHERE id = ?", (source_id,))
+    merge_person_folders(conn, source_id, target_id)
+    conn.execute("DELETE FROM main.persons WHERE id = ?", (source_id,))
 
     # Recompute centroid for target from its faces' embeddings
     rows = conn.execute(
@@ -672,7 +641,7 @@ def merge_persons(conn: sqlite3.Connection, source_id: int, target_id: int) -> b
         vectors = [np.frombuffer(r["embedding"], dtype=np.float32).copy() for r in rows]
         new_centroid = _normalized_mean(vectors)
         conn.execute(
-            "UPDATE persons SET centroid = ? WHERE id = ?",
+            "UPDATE main.persons SET centroid = ? WHERE id = ?",
             (new_centroid.tobytes(), target_id),
         )
 
@@ -719,7 +688,7 @@ def dismiss_merge_suggestion(conn: sqlite3.Connection, person_a_id: int, person_
     which side of the pair the caller passes first."""
     lo, hi = min(person_a_id, person_b_id), max(person_a_id, person_b_id)
     conn.execute(
-        "INSERT OR IGNORE INTO dismissed_merge_suggestions (person_a_id, person_b_id, created_at) "
+        "INSERT OR IGNORE INTO main.dismissed_merge_suggestions (person_a_id, person_b_id, created_at) "
         "VALUES (?, ?, ?)",
         (lo, hi, time.time()),
     )

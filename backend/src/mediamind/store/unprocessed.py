@@ -8,6 +8,7 @@ never finished hashing has no `files` row.
 
 from __future__ import annotations
 
+from mediamind.store import scoped
 import sqlite3
 import time
 from dataclasses import dataclass
@@ -36,12 +37,12 @@ def replace_unprocessed(
     (its hand labels stay in `manual_tags`)."""
     previous = {r["path"]: r["attempts"] for r in conn.execute("SELECT path, attempts FROM unprocessed_files")}
     now = time.time()
-    conn.execute("DELETE FROM unprocessed_files")
-    conn.executemany(
-        "INSERT INTO unprocessed_files (path, kind, size, reason, message, attempts, last_scan_id, failed_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [(p, k, sz, reason, msg, previous.get(p, 0) + 1, scan_id, now) for p, k, sz, reason, msg in failures],
-    )
+    conn.execute("DELETE FROM main.unprocessed_files WHERE path IN (SELECT path FROM unprocessed_files)"
+                 f"{scoped.here(conn)[0]}", scoped.here(conn)[1])
+    for p, k, sz, reason, msg in failures:
+        scoped.insert(conn, "unprocessed_files", {
+            "path": p, "kind": k, "size": sz, "reason": reason, "message": msg,
+            "attempts": previous.get(p, 0) + 1, "last_scan_id": scan_id, "failed_at": now})
     conn.commit()
 
 
@@ -66,16 +67,18 @@ def tag_file(conn: sqlite3.Connection, path: str, person_id: int) -> bool:
     """Label a file with a person by hand. False if the person does not exist."""
     if conn.execute("SELECT 1 FROM persons WHERE id = ?", (person_id,)).fetchone() is None:
         return False
-    conn.execute(
-        "INSERT OR REPLACE INTO manual_tags (path, person_id, tagged_at) VALUES (?, ?, ?)",
-        (path, person_id, time.time()),
-    )
+    row = scoped.place(conn, path) | {"person_id": person_id, "tagged_at": time.time()}
+    conn.execute(f"INSERT OR REPLACE INTO main.manual_tags ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                 tuple(row.values()))
     conn.commit()
     return True
 
 
 def untag_file(conn: sqlite3.Connection, path: str, person_id: int) -> None:
-    conn.execute("DELETE FROM manual_tags WHERE path = ? AND person_id = ?", (path, person_id))
+    row = scoped.place(conn, path)
+    row.pop("path") if "path_key" in row else None  # there the key, not the spelling, names the file
+    conn.execute(f"DELETE FROM main.manual_tags WHERE {' AND '.join(f'{c} = ?' for c in row)} AND person_id = ?",
+                 (*row.values(), person_id))
     conn.commit()
 
 

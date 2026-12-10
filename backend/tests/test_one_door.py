@@ -30,8 +30,12 @@ MAY_CONNECT = {
 }
 SEPARATE_DATABASES = {"core/discovery.py", "core/folder_stats.py", "core/media_index.py"}
 # Store files whose every write statement already names `main.<table>`.
-CONVERTED_STORE = {"store/face_writes.py", "store/inbox_writes.py", "store/pool_writes.py",
-                   "store/fingerprints.py", "store/global_people.py", "store/route_writes.py"}
+CONVERTED_STORE = {"store/face_writes.py", "store/inbox_writes.py", "store/pool_writes.py", "store/fingerprints.py",
+                   "store/global_people.py", "store/route_writes.py", "store/audit.py", "store/bindings.py",
+                   "store/duplicate_flags.py", "store/duplicates.py", "store/embeddings.py",
+                   "store/face_assignments.py", "store/materialize.py", "store/missing_files.py", "store/persons.py",
+                   "store/rejected_faces.py", "store/rejected_matches.py", "store/rejected_persons.py",
+                   "store/unprocessed.py", "store/scoped.py"}
 
 NOT_YET_CONVERTED: set[str] = set()
 # Builds a SELECT in a local variable the test cannot follow (read by hand: chunks `IN (...)` lists).
@@ -113,7 +117,7 @@ def test_index_writes_live_in_store():
 
 @pytest.mark.parametrize("rel", sorted(CONVERTED_STORE))
 def test_converted_store_writes_name_their_database(rel):
-    unqualified = [f"{rel}:{n}" for n, s in _writes(ROOT / rel) if not re.search(r"\b(main|temp)\.\w+", s)]
+    unqualified = [f"{rel}:{n}" for n, s in _writes(ROOT / rel) if not re.search(r"\b(main|temp)\.[\w{]", s)]
     assert not unqualified, f"name main.<table> in: {unqualified}"
 
 
