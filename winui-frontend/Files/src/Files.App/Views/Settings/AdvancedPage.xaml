@@ -33,6 +33,16 @@
 				Style="{StaticResource App.Theme.SubtitleTextBlockStyle}"
 				Text="{helpers:ResourceString Name=Advanced}" />
 
+			<!--  MediaMind: one index for all folders  -->
+			<wctcontrols:SettingsCard
+				Click="OneIndex_Click"
+				Header="{helpers:ResourceString Name=MediaMind_OneIndexTitle}"
+				IsClickEnabled="True">
+				<wctcontrols:SettingsCard.HeaderIcon>
+					<FontIcon Glyph="&#xEE94;" />
+				</wctcontrols:SettingsCard.HeaderIcon>
+			</wctcontrols:SettingsCard>
+
 			<!--  Export  -->
 			<wctcontrols:SettingsCard
 				Command="{x:Bind ViewModel.ExportSettingsCommand}"

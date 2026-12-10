@@ -13,6 +13,11 @@ namespace Files.App.Views.Settings
 			InitializeComponent();
 		}
 
+		private async void OneIndex_Click(object sender, RoutedEventArgs e)
+		{
+			await Utils.MediaMind.OneIndexDialog.ShowAsync();
+		}
+
 		private void OpenFilesOnWindowsStartup_Toggled(object sender, RoutedEventArgs e)
 		{
 			if (ViewModel.OpenFilesOnWindowsStartupCommand.CanExecute(e))

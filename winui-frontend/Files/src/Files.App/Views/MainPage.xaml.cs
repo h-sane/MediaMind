@@ -326,6 +326,7 @@ namespace Files.App.Views
 		private void Page_Loaded(object sender, RoutedEventArgs e)
 		{
 			ViewModel.OnPageLoaded();
+			_ = Utils.MediaMind.OneIndexDialog.OfferOnceAsync();
 
 			MainWindow.Instance.AppWindow.Changed += (_, _) => MainWindow.Instance.RaiseSetTitleBarDragRegion(SetTitleBarDragRegion);
 

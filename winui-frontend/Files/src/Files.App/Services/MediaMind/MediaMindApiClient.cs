@@ -124,6 +124,9 @@ namespace Files.App.Services.MediaMind
 			return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
 		}
 
+		internal System.Net.Http.Headers.HttpRequestHeaders DefaultHeaders
+			=> _http.DefaultRequestHeaders;
+
 		internal Uri BuildUri(string path)
 			=> new(_http.BaseAddress!, path);
 

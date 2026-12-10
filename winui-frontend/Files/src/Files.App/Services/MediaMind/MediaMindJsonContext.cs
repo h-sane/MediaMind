@@ -192,6 +192,10 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(InboxFaceRef))]
 	[JsonSerializable(typeof(InboxNameBody))]
 	[JsonSerializable(typeof(InboxActionResult))]
+	[JsonSerializable(typeof(OneIndexState))]
+	[JsonSerializable(typeof(SettleList))]
+	[JsonSerializable(typeof(SettleAnswer))]
+	[JsonSerializable(typeof(Dictionary<string, bool>))]
 	[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
 	internal sealed partial class MediaMindJsonContext : JsonSerializerContext
 	{

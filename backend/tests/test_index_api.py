@@ -35,6 +35,7 @@ def test_preview_switch_and_settle(tmp_path, monkeypatch):
     assert client.get("/v1/index").json() | {"sqlite": 0} == {
         "switched": True, "sqlite": 0, "sqlite_ok": True, "to_settle": 1}
     [item] = client.get("/v1/index/settle").json()["items"]
+    assert item["picture"]["library_id"] and all("picture" in p for p in item["persons"])
     assert client.post(f"/v1/index/settle/{item['id']}", json={"answer": "nonsense"}).status_code == 409
     assert client.post(f"/v1/index/settle/{item['id']}", json={"answer": "none"}).status_code == 200
     assert client.get("/v1/index/settle").json()["items"] == []

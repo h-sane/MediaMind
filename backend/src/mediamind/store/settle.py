@@ -20,17 +20,39 @@ ANSWERS = {"split_name": ("same", "different"), "two_names": ("none",), "face_na
            "name_against_no": ("none",)}
 
 
+def _shown_in(conn: sqlite3.Connection, face_id: int) -> dict | None:
+    """The face as a picture can be asked for: a folder that holds its file, and its number."""
+    file = conn.execute("SELECT files.volume_id, files.path_key FROM faces JOIN files ON files.id = faces.file_id "
+                        "WHERE faces.id = ?", (face_id,)).fetchone()
+    for folder in conn.execute("SELECT id, path FROM folders WHERE volume_id = ?", (file["volume_id"],)):
+        if not folder["path"] or file["path_key"].startswith(folder["path"].casefold() + "/"):
+            return {"library_id": folder["id"], "face_id": face_id}
+    return None
+
+
 def items(conn: sqlite3.Connection) -> list[dict]:
     out = []
     for row in conn.execute("SELECT * FROM migration_conflicts ORDER BY id").fetchall():
         data = json.loads(row["data"])
-        people = [dict(r) for i in data.get("persons", [])
-                  for r in conn.execute("SELECT id, COALESCE(name, auto_label) AS name FROM persons WHERE id = ?", (i,))]
-        face = data.get("face")
-        files = [r["path"] for r in conn.execute(
-            "SELECT path FROM files WHERE content_hash = ?", (face["content_hash"],))] if face else []
+        people = []
+        for i in data.get("persons", []):
+            for r in conn.execute("SELECT id, COALESCE(name, auto_label) AS name FROM persons WHERE id = ?", (i,)):
+                best = conn.execute("SELECT id FROM faces WHERE person_id = ? ORDER BY confidence DESC, id LIMIT 1",
+                                    (i,)).fetchone()
+                people.append(dict(r) | {"picture": best and _shown_in(conn, best["id"])})
+        face, files, picture = data.get("face"), [], None
+        if face:
+            files = [r["path"] for r in conn.execute("SELECT path FROM files WHERE content_hash = ?",
+                                                     (face["content_hash"],))]
+            for f in conn.execute("SELECT faces.* FROM faces JOIN files ON files.id = faces.file_id "
+                                  "WHERE content_hash = ? AND provider_id = ?",
+                                  (face["content_hash"], face["provider_id"])).fetchall():
+                if _same_face(f, face):
+                    picture = _shown_in(conn, f["id"])
+                    break
         out.append({"id": row["id"], "kind": row["kind"], "detail": row["detail"], "persons": people,
-                    "face": face, "files": files, "answers": list(ANSWERS.get(row["kind"], ()))})
+                    "face": face, "files": files, "picture": picture,
+                    "answers": list(ANSWERS.get(row["kind"], ()))})
     return out
 
 

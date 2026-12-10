@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import numpy as np
 import pytest
@@ -115,7 +116,8 @@ def test_one_folder_answers_the_same_from_both(tmp_path, monkeypatch):
         monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
         after = _ask(client)
     # Migration numbers people afresh; nothing else may differ.
-    strip = lambda value: json.loads(json.dumps(value).replace("Person_001", "P").replace("Person_002", "P"))
+    strip = lambda value: json.loads(re.sub(  # new person numbers start at a million
+        r"\b10{5}(\d)\b", r"\1", json.dumps(value).replace("Person_001", "P").replace("Person_002", "P")))
     for key in before:
         assert strip(after[key]) == strip(before[key]), key
 

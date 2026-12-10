@@ -7195,4 +7195,61 @@
   <data name="MediaMind_FileFacesNone" xml:space="preserve">
     <value>No faces are on record for this file. Scan its folder for people first.</value>
   </data>
+  <data name="MediaMind_OneIndexTitle" xml:space="preserve">
+    <value>One index for all folders</value>
+  </data>
+  <data name="MediaMind_OneIndexWhat" xml:space="preserve">
+    <value>MediaMind keeps a separate index for each folder. This combines them into one, so a person is the same person everywhere. Your pictures and videos are not touched, and the old indexes are kept.</value>
+  </data>
+  <data name="MediaMind_OneIndexChecking" xml:space="preserve">
+    <value>Checking what would be carried over. This can take a few minutes.</value>
+  </data>
+  <data name="MediaMind_OneIndexNoEngine" xml:space="preserve">
+    <value>MediaMind's engine did not start.</value>
+  </data>
+  <data name="MediaMind_OneIndexOldSqlite" xml:space="preserve">
+    <value>This can't be switched yet: SQLite {0} can lose data when two programs write one index. Update it to 3.51.3 or newer first.</value>
+  </data>
+  <data name="MediaMind_OneIndexCloseOthers" xml:space="preserve">
+    <value>Close MediaMind (stable) and any mediamind command first. What they write while this runs is left behind.</value>
+  </data>
+  <data name="MediaMind_OneIndexSwitch" xml:space="preserve">
+    <value>Switch to one index</value>
+  </data>
+  <data name="MediaMind_OneIndexNotNow" xml:space="preserve">
+    <value>Not now</value>
+  </data>
+  <data name="MediaMind_OneIndexSwitching" xml:space="preserve">
+    <value>Switching. Keep MediaMind open.</value>
+  </data>
+  <data name="MediaMind_OneIndexDone" xml:space="preserve">
+    <value>Done. Close MediaMind and open it again. Anything left to settle is in Settings, Advanced, One index for all folders.</value>
+  </data>
+  <data name="MediaMind_OneIndexSettled" xml:space="preserve">
+    <value>Nothing left to settle.</value>
+  </data>
+  <data name="MediaMind_OneIndexToSettle" xml:space="preserve">
+    <value>{0} to settle</value>
+  </data>
+  <data name="MediaMind_OneIndexAskSplit" xml:space="preserve">
+    <value>There are separate people called {0}. Are they one person?</value>
+  </data>
+  <data name="MediaMind_OneIndexAskWho" xml:space="preserve">
+    <value>This face was given two names. Who is it?</value>
+  </data>
+  <data name="MediaMind_OneIndexAskNo" xml:space="preserve">
+    <value>This face is named {0}, and also marked as not {0}. Who is it?</value>
+  </data>
+  <data name="MediaMind_OneIndexSame" xml:space="preserve">
+    <value>Same person</value>
+  </data>
+  <data name="MediaMind_OneIndexDifferent" xml:space="preserve">
+    <value>Different people</value>
+  </data>
+  <data name="MediaMind_OneIndexNeither" xml:space="preserve">
+    <value>Neither of them</value>
+  </data>
+  <data name="MediaMind_OneIndexNoted" xml:space="preserve">
+    <value>OK</value>
+  </data>
 </root>

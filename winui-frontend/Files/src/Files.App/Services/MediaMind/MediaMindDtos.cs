@@ -1179,4 +1179,22 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("status")] string Status,
 		[property: JsonPropertyName("job_id")] string? JobId = null,
 		[property: JsonPropertyName("detail")] string? Detail = null);
+
+	public sealed record OneIndexState(
+		[property: JsonPropertyName("switched")] bool Switched,
+		[property: JsonPropertyName("sqlite")] string Sqlite,
+		[property: JsonPropertyName("sqlite_ok")] bool SqliteOk,
+		[property: JsonPropertyName("to_settle")] int ToSettle);
+
+	public sealed record SettlePicture(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("face_id")] int FaceId);
+
+	public sealed record SettlePerson(int Id, string Name, SettlePicture? Picture);
+
+	public sealed record SettleItem(int Id, string Kind, string Detail, List<SettlePerson> Persons, SettlePicture? Picture, List<string> Answers);
+
+	public sealed record SettleList(List<SettleItem> Items);
+
+	public sealed record SettleAnswer([property: JsonPropertyName("answer")] string Answer);
 }
