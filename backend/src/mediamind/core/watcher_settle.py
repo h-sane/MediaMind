@@ -1,8 +1,9 @@
 """Settled-file detection and catch-up listing for the library watcher (WATCHDOG_PLAN D2.1, D7).
 
 `SettleTracker` holds changed paths until each is safe to read: its size has been unchanged for
-`settle_seconds` and it opens for reading (a download or copy still being written grows, or is
-locked by the writer on Windows). `catch_up_delta` lists a watched folder once and returns the
+`settle_seconds`, it opens for reading (a download or copy still being written grows, or is
+locked by the writer on Windows) and, for an MP4, all the bytes it declares are there (a download
+that pauses looks settled but is not). `catch_up_delta` lists a watched folder once and returns the
 media that the library's index does not know, or knows with another size/mtime — the files that
 arrived while the app was closed or the drive was away.
 """
@@ -17,11 +18,15 @@ from pathlib import Path
 from typing import Callable
 
 from mediamind.core.scanner import scan_folder
+from mediamind.core.video_file import is_truncated
 from mediamind.store.db import LibraryOffline, open_library_db
 
 logger = logging.getLogger("mediamind.watcher")
 
 SETTLE_SECONDS = 2.0
+# A video that has not grown for this long and is still cut off is damaged, not downloading: it is
+# read as it is, so that no file is left out.
+_INCOMPLETE_WAIT_SECONDS = 600.0
 _STALLED_WARN_SECONDS = 600.0  # a stalled download keeps waiting; it is logged once after this
 _MTIME_TOLERANCE_SECONDS = 1.0  # FAT stores 2 s resolution; sub-second drift is not a change
 
@@ -81,7 +86,9 @@ class SettleTracker:
                 continue
             if size != entry[0]:
                 entry[0], entry[1] = size, now
-            if size is not None and now - entry[1] >= self._settle and _opens(path):
+            steady = now - entry[1]
+            if (size is not None and steady >= self._settle and _opens(path)
+                    and (steady >= _INCOMPLETE_WAIT_SECONDS or not is_truncated(path))):
                 done.append((lib_id, path, entry, True))
             elif not entry[3] and now - entry[2] >= _STALLED_WARN_SECONDS:
                 entry[3] = True

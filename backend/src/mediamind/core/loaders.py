@@ -20,6 +20,7 @@ from typing import Iterator
 import numpy as np
 
 from mediamind.core.reachability import is_root_reachable
+from mediamind.core.video_file import is_truncated, positions_with_data
 
 logger = logging.getLogger(__name__)
 
@@ -117,12 +118,22 @@ def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = 
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         got = False
         if total > 0:
-            for idx in sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist())):
+            # In a cut-off file nothing after the first unreadable position is there either, and
+            # each further try costs OpenCV tens of seconds of searching.
+            truncated = is_truncated(path)
+            wanted = sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist()))
+            fps = cap.get(cv2.CAP_PROP_FPS) or 0
+            if truncated and fps > 0:
+                wanted = wanted[:max(1, positions_with_data(path, [i / fps for i in wanted]))]
+                logger.warning("Video %s is cut off: reading the %d position(s) that are there", Path(path).name, len(wanted))
+            for idx in wanted:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
                 ok, frame = cap.read()
                 if ok and frame is not None:
                     got = True
                     yield frame
+                elif truncated:
+                    break
         if not got:
             # Unknown length, or a stream that cannot seek (some .ts files): read from the start.
             # Every step-th frame is kept and the step doubles when full, so at most 2n are held.

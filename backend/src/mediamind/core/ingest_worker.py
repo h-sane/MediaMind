@@ -23,6 +23,7 @@ from typing import Callable, Iterable
 
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobManager
 from mediamind.core.libraries import LibraryRegistry
+from mediamind.core.scanner import KIND_VIDEO, kind_of
 from mediamind.providers.base import FaceProvider
 from mediamind.store.db import open_library_db
 
@@ -171,7 +172,8 @@ class IngestWorker:
         with self._jm.mark_busy(library_id, "ingest"):
             conn = open_library_db(lib.root)
             try:
-                for path in paths:
+                # Pictures first: a long video never holds up what arrived with it.
+                for path in sorted(paths, key=lambda p: kind_of(Path(p)) == KIND_VIDEO):
                     faces = self._registry.faces_watched(lib.root / path)
                     try:
                         ingest_fn(

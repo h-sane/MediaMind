@@ -24,13 +24,14 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
 from mediamind.core.faces.engine import extract_file_faces
-from mediamind.core.hashing import hash_file, is_sampled
+from mediamind.core.hashing import SAMPLED_MIN_BYTES, hash_file, is_sampled, sampled_hash
 from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile, kind_of
 from mediamind.core.thumbnails import media_thumbnail_jpeg
 from mediamind.providers.base import FaceProvider
@@ -49,6 +50,7 @@ from mediamind.store import rejected_matches
 from mediamind.store.rejected_faces import is_rejected, regions_for
 
 logger = logging.getLogger("mediamind.ingest")
+_SLOW_FILE_SECONDS = 10.0
 
 # Matches api/routes/fs.py's /thumbnail route default `size` query param —
 # the grid tile size the Explorer/Gallery view actually requests, so a
@@ -145,6 +147,19 @@ def store_file_cache(
     return file_id
 
 
+def _content_hash(conn: sqlite3.Connection, scanned: ScannedFile) -> str:
+    """As a face scan does it: a large video is fingerprinted from five slices, not read through
+    (on a slow drive that is minutes). Read through all the same when a file of its size was
+    fingerprinted that way, because only the same kind of fingerprint recognises it, and with it
+    its names and its copies."""
+    if (scanned.kind == KIND_VIDEO and scanned.size >= SAMPLED_MIN_BYTES
+            and conn.execute("SELECT 1 FROM files WHERE size = ? AND content_hash NOT LIKE 's1:%'",
+                             (scanned.size,)).fetchone() is None
+            and not fingerprints.has_full_hash(scanned.size)):
+        return sampled_hash(scanned.path, scanned.size)
+    return hash_file(scanned.path)
+
+
 def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: ScannedFile) -> _HashCache:
     """Look up the cache and, on a miss, hash + store — one call.
 
@@ -158,7 +173,7 @@ def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: S
     cached = lookup_file_cache(conn, library_root, scanned)
     if cached is not None:
         return cached
-    content_hash = hash_file(scanned.path)
+    content_hash = _content_hash(conn, scanned)
     phash = _phash(scanned.path) if scanned.kind == KIND_IMAGE else None
     file_id = store_file_cache(conn, library_root, scanned, content_hash, phash)
     return _HashCache(file_id=file_id, content_hash=content_hash, phash=phash, was_cached=False)
@@ -390,6 +405,11 @@ def ingest_file(
     Writes only DB index rows and the thumbnail cache; never touches the
     file itself.
     """
+    # A video is announced before it is read: one that stalls is then named in the log.
+    video = scanned.kind == KIND_VIDEO
+    if video:
+        logger.info("ingest: video %s (%.2f GB)", scanned.path.name, scanned.size / 1e9)
+    started = time.perf_counter()
     try:
         cache = hash_and_cache_file(conn, library_root, scanned)
     except Exception:
@@ -410,6 +430,7 @@ def ingest_file(
         except Exception:
             logger.warning("ingest: dedupe check failed for %s", scanned.path, exc_info=True)
 
+    hashed = time.perf_counter()
     new_faces = pending_faces = 0
     if provider_id and scanned.kind in (KIND_IMAGE, KIND_GIF, KIND_VIDEO):
         try:
@@ -426,12 +447,17 @@ def ingest_file(
         except Exception:
             logger.warning("ingest: face step failed for %s", scanned.path, exc_info=True)
 
+    faced = time.perf_counter()
     if warm_thumbnail and scanned.kind in (KIND_IMAGE, KIND_GIF, KIND_VIDEO):
         try:
             media_thumbnail_jpeg(scanned.path, scanned.kind, DEFAULT_GRID_THUMB_SIZE)
         except Exception:
             logger.warning("ingest: thumbnail warm failed for %s", scanned.path, exc_info=True)
 
+    done = time.perf_counter()
+    if video or done - started > _SLOW_FILE_SECONDS:
+        logger.info("ingest: %s done in %.1f s (fingerprint %.1f, faces %.1f, thumbnail %.1f)", scanned.path.name,
+                    done - started, hashed - started, faced - hashed, done - faced)
     return IngestOutcome(
         file_id=cache.file_id,
         content_hash=cache.content_hash,

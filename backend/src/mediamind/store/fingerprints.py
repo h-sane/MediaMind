@@ -212,3 +212,13 @@ def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
             found.append(Copy(a, "lookalike", stored[i]["path"], stored[i]["library_id"]))
             break
     return found
+
+
+def has_full_hash(size: int) -> bool:
+    """Whether any folder holds a file of this size fingerprinted from all its bytes."""
+    gp = gp_store.open_global_db()
+    try:
+        return gp.execute("SELECT 1 FROM fingerprints WHERE size = ? AND content_hash NOT LIKE 's1:%'",
+                          (size,)).fetchone() is not None
+    finally:
+        gp.close()

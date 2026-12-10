@@ -506,6 +506,9 @@ when that folder is on a mapped network drive or a vault.
 
 A watched folder is one MediaMind keeps an eye on: new pictures and videos
 that land in it, or in any of its subfolders, are checked as they arrive.
+A video that is still downloading is left alone until all of it is there, even if
+the download pauses. One that stays incomplete for ten minutes is treated as
+damaged and checked as it is.
 Scanning a folder does not watch it; you choose which folders to watch.
 
 Every watched folder is checked for **copies**. Looking for **faces** is a
