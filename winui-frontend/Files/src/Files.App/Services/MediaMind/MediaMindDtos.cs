@@ -1188,9 +1188,12 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record SettlePicture(
 		[property: JsonPropertyName("library_id")] string LibraryId,
-		[property: JsonPropertyName("face_id")] int FaceId);
+		[property: JsonPropertyName("face_id")] int FaceId,
+		string Path,
+		bool Video,
+		double? At);
 
-	public sealed record SettlePerson(int Id, string Name, SettlePicture? Picture);
+	public sealed record SettlePerson(int Id, string Name, List<SettlePicture> Faces);
 
 	public sealed record SettleItem(int Id, string Kind, string Detail, List<SettlePerson> Persons, SettlePicture? Picture, List<string> Answers);
 

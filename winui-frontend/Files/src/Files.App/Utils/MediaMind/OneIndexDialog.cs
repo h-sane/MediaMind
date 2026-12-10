@@ -5,7 +5,6 @@ using Files.App.Services.MediaMind;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using System.Net.Http;
 using System.Text.Json;
 using Windows.Storage;
@@ -79,7 +78,16 @@ namespace Files.App.Utils.MediaMind
 			if (state.Switched)
 			{
 				body.Children.Remove(waiting);
-				await ListQuestionsAsync(api, body);
+				var questions = (await api.GetAsync("/v1/index/settle", MediaMindJsonContext.Default.SettleList, CancellationToken.None)).Items;
+				body.Children.Add(Text(questions.Count == 0
+					? Strings.MediaMind_OneIndexSettled.GetLocalizedResource()
+					: string.Format(Strings.MediaMind_OneIndexToSettle.GetLocalizedResource(), questions.Count)));
+				if (questions.Count > 0)
+				{
+					dialog.PrimaryButtonText = Strings.MediaMind_OneIndexAnswer.GetLocalizedResource();
+					dialog.DefaultButton = ContentDialogButton.Primary;
+					dialog.PrimaryButtonClick += (_, _) => MediaMindWindows.ShowToSettle(api, questions);
+				}
 				return;
 			}
 
@@ -146,125 +154,6 @@ namespace Files.App.Utils.MediaMind
 					? detail.ToString()
 					: response.ReasonPhrase);
 			return reply.RootElement.GetProperty("report").Clone();
-		}
-
-		private static async Task ListQuestionsAsync(MediaMindApiClient api, StackPanel body)
-		{
-			var questions = (await api.GetAsync("/v1/index/settle", MediaMindJsonContext.Default.SettleList, CancellationToken.None)).Items;
-			var left = Text(string.Empty);
-			body.Children.Add(left);
-			void Count()
-				=> left.Text = questions.Count == 0
-					? Strings.MediaMind_OneIndexSettled.GetLocalizedResource()
-					: string.Format(Strings.MediaMind_OneIndexToSettle.GetLocalizedResource(), questions.Count);
-			Count();
-
-			// A long list is answered from the top; the rest appear as it shrinks.
-			var shown = 0;
-			void ShowMore()
-			{
-				while (shown < Math.Min(10, questions.Count))
-				{
-					body.Children.Add(Question(api, questions[shown], body, row =>
-					{
-						questions.Remove(row);
-						shown--;
-						Count();
-						ShowMore();
-					}));
-					shown++;
-				}
-			}
-			ShowMore();
-		}
-
-		private static FrameworkElement Question(MediaMindApiClient api, SettleItem item, StackPanel body, Action<SettleItem> answered)
-		{
-			var panel = new StackPanel { Spacing = 8 };
-			var faces = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-			var pictures = item.Picture is not null
-				? [item.Picture]
-				: item.Persons.Select(p => p.Picture).Where(p => p is not null).Take(4).ToList();
-			foreach (var face in pictures)
-			{
-				var image = new Image { Width = 72, Height = 72, Stretch = Stretch.UniformToFill };
-				faces.Children.Add(image);
-				_ = LoadAsync(image, face!);
-			}
-			panel.Children.Add(faces);
-
-			var first = item.Persons.FirstOrDefault()?.Name ?? string.Empty;
-			panel.Children.Add(Text(item.Kind switch
-			{
-				"split_name" => string.Format(Strings.MediaMind_OneIndexAskSplit.GetLocalizedResource(), first),
-				"two_names" or "face_named_two_ways" => Strings.MediaMind_OneIndexAskWho.GetLocalizedResource(),
-				"name_against_no" => string.Format(Strings.MediaMind_OneIndexAskNo.GetLocalizedResource(), first),
-				_ => item.Detail,
-			}));
-
-			var answers = new List<(string Label, string Answer)>();
-			if (item.Answers.Contains("same"))
-			{
-				answers.Add((Strings.MediaMind_OneIndexSame.GetLocalizedResource(), "same"));
-				answers.Add((Strings.MediaMind_OneIndexDifferent.GetLocalizedResource(), "different"));
-			}
-			else if (item.Answers.Contains("none"))
-			{
-				answers.AddRange(item.Persons.Select(p => (p.Name, p.Id.ToString())));
-				answers.Add((Strings.MediaMind_OneIndexNeither.GetLocalizedResource(), "none"));
-			}
-			else
-				answers.Add((Strings.MediaMind_OneIndexNoted.GetLocalizedResource(), "dismiss"));
-
-			// One button a line: names can be long, and a row of them would be cut off.
-			var buttons = new StackPanel { Spacing = 4 };
-			panel.Children.Add(buttons);
-			var failure = Error(string.Empty);
-			failure.IsOpen = false;
-			panel.Children.Add(failure);
-			var row = new Border { Child = panel, Padding = new Thickness(0, 12, 0, 0) };
-			foreach (var (label, answer) in answers)
-			{
-				var button = new Button
-				{
-					Content = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis },
-					HorizontalAlignment = HorizontalAlignment.Stretch,
-				};
-				button.Click += async (_, _) =>
-				{
-					buttons.IsHitTestVisible = false;
-					failure.IsOpen = false;
-					try
-					{
-						await api.PostAsync($"/v1/index/settle/{item.Id}", new SettleAnswer(answer),
-							MediaMindJsonContext.Default.SettleAnswer, MediaMindJsonContext.Default.DictionaryStringBoolean, CancellationToken.None);
-						body.Children.Remove(row);
-						answered(item);
-					}
-					catch (Exception ex)
-					{
-						App.Logger.LogWarning(ex, "MediaMind: could not record an answer");
-						failure.Message = ex.Message;
-						failure.IsOpen = true;
-						buttons.IsHitTestVisible = true;
-					}
-				};
-				buttons.Children.Add(button);
-			}
-			return row;
-
-			async Task LoadAsync(Image image, SettlePicture face)
-			{
-				try
-				{
-					image.Source = await (await api.GetBytesAsync(
-						$"/v1/libraries/{face.LibraryId}/faces/{face.FaceId}/thumbnail?size=160", CancellationToken.None)).ToBitmapAsync();
-				}
-				catch (Exception ex)
-				{
-					App.Logger.LogWarning(ex, "MediaMind: no picture for a face");
-				}
-			}
 		}
 
 		private static TextBlock Text(string text)

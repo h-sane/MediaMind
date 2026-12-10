@@ -10,7 +10,9 @@ import json
 import sqlite3
 import time
 from itertools import combinations
+from pathlib import Path
 
+from mediamind.core.faces.in_file import video_position
 from mediamind.store.migrate_index import _BOX, _same_face
 from mediamind.store.persons import dismiss_merge_suggestion, merge_persons
 from mediamind.store.unified_views import open_index
@@ -20,26 +22,46 @@ ANSWERS = {"split_name": ("same", "different"), "two_names": ("none",), "face_na
            "name_against_no": ("none",)}
 
 
-def _shown_in(conn: sqlite3.Connection, face_id: int) -> dict | None:
-    """The face as a picture can be asked for: a folder that holds its file, and its number."""
-    file = conn.execute("SELECT files.volume_id, files.path_key FROM faces JOIN files ON files.id = faces.file_id "
-                        "WHERE faces.id = ?", (face_id,)).fetchone()
-    for folder in conn.execute("SELECT id, path FROM folders WHERE volume_id = ?", (file["volume_id"],)):
-        if not folder["path"] or file["path_key"].startswith(folder["path"].casefold() + "/"):
-            return {"library_id": folder["id"], "face_id": face_id}
+SHOWN_PER_PERSON = 4  # enough to tell two people apart without a long wait for pictures
+
+
+def _shown(conn: sqlite3.Connection, face_id: int) -> dict | None:
+    """The face as the app shows it: a folder that holds its file (for the picture), where the
+    file is, and for a video where in it the face was seen (0 to 1)."""
+    face = conn.execute(
+        "SELECT faces.frame_no, files.volume_id, files.path, files.path_key, files.kind, volumes.root FROM faces "
+        "JOIN files ON files.id = faces.file_id JOIN volumes ON volumes.id = files.volume_id "
+        "WHERE faces.id = ?", (face_id,)).fetchone()
+    for folder in conn.execute("SELECT id, path FROM folders WHERE volume_id = ?", (face["volume_id"],)):
+        if not folder["path"] or face["path_key"].startswith(folder["path"].casefold() + "/"):
+            video = face["kind"] == "video"
+            return {"library_id": folder["id"], "face_id": face_id, "path": str(Path(face["root"]) / face["path"]),
+                    "video": video, "at": video_position(face["frame_no"]) if video else None}
     return None
+
+
+def _faces_of(conn: sqlite3.Connection, person_id: int) -> list[dict]:
+    """Their best faces, each from a different file."""
+    out, files = [], set()
+    for r in conn.execute("SELECT id, file_id FROM faces WHERE person_id = ? ORDER BY confidence DESC, id",
+                          (person_id,)):
+        if r["file_id"] in files:
+            continue
+        shown = _shown(conn, r["id"])
+        if shown:
+            files.add(r["file_id"])
+            out.append(shown)
+        if len(out) == SHOWN_PER_PERSON:
+            break
+    return out
 
 
 def items(conn: sqlite3.Connection) -> list[dict]:
     out = []
     for row in conn.execute("SELECT * FROM migration_conflicts ORDER BY id").fetchall():
         data = json.loads(row["data"])
-        people = []
-        for i in data.get("persons", []):
-            for r in conn.execute("SELECT id, COALESCE(name, auto_label) AS name FROM persons WHERE id = ?", (i,)):
-                best = conn.execute("SELECT id FROM faces WHERE person_id = ? ORDER BY confidence DESC, id LIMIT 1",
-                                    (i,)).fetchone()
-                people.append(dict(r) | {"picture": best and _shown_in(conn, best["id"])})
+        people = [dict(r) | {"faces": _faces_of(conn, i)} for i in data.get("persons", [])
+                  for r in conn.execute("SELECT id, COALESCE(name, auto_label) AS name FROM persons WHERE id = ?", (i,))]
         face, files, picture = data.get("face"), [], None
         if face:
             files = [r["path"] for r in conn.execute("SELECT path FROM files WHERE content_hash = ?",
@@ -48,7 +70,7 @@ def items(conn: sqlite3.Connection) -> list[dict]:
                                   "WHERE content_hash = ? AND provider_id = ?",
                                   (face["content_hash"], face["provider_id"])).fetchall():
                 if _same_face(f, face):
-                    picture = _shown_in(conn, f["id"])
+                    picture = _shown(conn, f["id"])
                     break
         out.append({"id": row["id"], "kind": row["kind"], "detail": row["detail"], "persons": people,
                     "face": face, "files": files, "picture": picture,

@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Services.MediaMind;
 using Files.App.Views.MediaMind;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
@@ -202,6 +203,25 @@ namespace Files.App.Utils.MediaMind
 
 			Place(window, nearTray: false);
 			window.AppWindow.Show();
+			window.Activate();
+		}
+
+		// What the move to one index left for the user, in a window of its own, maximized: the
+		// pictures need the room.
+		public static void ShowToSettle(MediaMindApiClient api, List<SettleItem> questions)
+		{
+			var view = new OneIndexSettleView(api, questions);
+			var title = Strings.MediaMind_OneIndexTitle.GetLocalizedResource();
+			var window = CreateWindow(view, title, title, 1200, 800, 800, 560);
+			mediaWindows.Add(window);
+			window.Closed += (_, _) =>
+			{
+				mediaWindows.Remove(window);
+				view.Stop();
+			};
+			Place(window, nearTray: false);
+			window.AppWindow.Show();
+			(window.AppWindow.Presenter as OverlappedPresenter)?.Maximize();
 			window.Activate();
 		}
 

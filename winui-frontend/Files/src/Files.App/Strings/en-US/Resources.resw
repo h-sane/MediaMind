@@ -7252,4 +7252,25 @@
   <data name="MediaMind_OneIndexNoted" xml:space="preserve">
     <value>OK</value>
   </data>
+  <data name="MediaMind_OneIndexAnswer" xml:space="preserve">
+    <value>Answer them</value>
+  </data>
+  <data name="MediaMind_OneIndexSkip" xml:space="preserve">
+    <value>Skip for now</value>
+  </data>
+  <data name="MediaMind_OneIndexFullScreen" xml:space="preserve">
+    <value>Full screen (F11)</value>
+  </data>
+  <data name="MediaMind_OneIndexPosition" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="MediaMind_OneIndexThisFace" xml:space="preserve">
+    <value>The face in question</value>
+  </data>
+  <data name="MediaMind_OneIndexNthPerson" xml:space="preserve">
+    <value>{0}, group {1}</value>
+  </data>
+  <data name="MediaMind_OneIndexUnreachable" xml:space="preserve">
+    <value>This file isn't reachable right now. Is its drive connected, or its vault unlocked?</value>
+  </data>
 </root>
