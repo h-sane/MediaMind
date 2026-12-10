@@ -36,6 +36,8 @@ as in the global rules, linking the previous one), and updates the "Status" colu
 | 151 | | **The real switch, with him present.** Dry run on the real data, copy first, then the switch, then his own check of People, Suggestions, Duplicates and undo. Start the two-week soak. | His checks pass; the engine log shows no index errors |
 | 152+ | | **Stage 4, after the soak, one commit per item:** `global_people` links and their tables, `example_cache`, fingerprint copies, the 179-folder loops (single queries instead), the `MEDIAMIND_INDEX` flag, `_V1.._v18`, `_migrate_legacy_index`, `legacy_scrub`. `migrate_index.py` and the old files stay until he removes the old files himself. | Suite green after each; profiling before any move off the views |
 
+**Row 150 also:** `unified_schema.py` needs the covering index `idx_faces_tiles` (folder indexes have it since schema v19); without it the people tree is slow again after the switch.
+
 ## Decisions already made (do not reopen without evidence)
 
 - Views for reads, explicit `store/` SQL for writes. Reason: a trigger resets `lastrowid` (15

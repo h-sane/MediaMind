@@ -165,7 +165,7 @@ Measured 2026-12-11 on the engine alone (no app drawing), repeat calls, on a lar
 | Who's who, people list | 1.85 s | 0.08 s | opened every folder's index; now reads the example cache |
 | People tree | 0.23 s | 0.05 s | three queries per person; now grouped, from a covering index (schema v19) |
 | Who's who, faces | 0.6 s | 0.3 s | built every face tile to send 300 |
-| Suggestions | 4 s | about 1.5 s | waited 3 s on every visit for a folder that takes longer |
+| Suggestions | 4 s | 1.5 to 2 s | waited 3 s on every visit for a folder that takes longer |
 
 Rules that keep it so: no query inside a loop over people or files on a page read; a page read
 never opens every folder's index (use `core/example_cache.py`); build only the page that is sent;
