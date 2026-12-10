@@ -39,6 +39,7 @@ CREATE TABLE faces (
 );
 CREATE INDEX idx_faces_file ON faces(file_id);
 CREATE INDEX idx_faces_person ON faces(person_id);
+CREATE INDEX idx_faces_tiles ON faces(provider_id, person_id, file_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2);
 CREATE TABLE face_assignments (
     id INTEGER PRIMARY KEY, content_hash TEXT NOT NULL, provider_id TEXT NOT NULL,
     bbox_x1 REAL NOT NULL, bbox_y1 REAL NOT NULL, bbox_x2 REAL NOT NULL, bbox_y2 REAL NOT NULL,

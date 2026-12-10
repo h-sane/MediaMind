@@ -540,8 +540,10 @@ class IndexConn(sqlite3.Connection):
 
 
 def reads_unified() -> bool:
-    """MEDIAMIND_INDEX=unified reads the app-wide index (stage 3a: tests only, read-only)."""
-    return os.environ.get("MEDIAMIND_INDEX") == "unified"
+    """Whether the doors open the app-wide index: once the switch has marked the folder indexes
+    as moved. MEDIAMIND_INDEX=unified or =folders forces either (tests)."""
+    mode = os.environ.get("MEDIAMIND_INDEX")
+    return mode == "unified" if mode else moved_marker().exists()
 
 
 class IndexMoved(RuntimeError):
@@ -563,8 +565,11 @@ def refuse_if_moved() -> None:
         raise IndexMoved()
 
 
-def open_db(db_path: Path) -> sqlite3.Connection:
-    refuse_if_moved()
+def open_db(db_path: Path, template: bool = False) -> sqlite3.Connection:
+    """`template` is the empty index the app-wide one takes its columns from: not a folder's,
+    so the switch does not close it."""
+    if not template:
+        refuse_if_moved()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     ready = str(db_path) in _prepared and db_path.exists()
     conn = sqlite3.connect(db_path, factory=IndexConn)

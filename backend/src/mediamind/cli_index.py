@@ -71,8 +71,34 @@ def cmd_export(args) -> int:
     return 0
 
 
+def cmd_switch(args) -> int:
+    from mediamind.cli import _emit
+    from mediamind.store import switch
+    from mediamind.store.migrate_index import MigrationError
+
+    registry = LibraryRegistry()
+    try:
+        if args.cmd == "rollback":
+            report = switch.rollback(registry)
+        elif args.yes:
+            report = switch.switch(registry)
+        else:
+            from mediamind.store.migrate_index import migrate
+
+            report = {"mode": "preview, nothing changed; run again with --yes", **switch.state(),
+                      **migrate(registry)}
+    except (switch.SwitchError, MigrationError) as exc:
+        logger.error("index %s: %s", args.cmd, exc)
+        return 1
+    except Exception:
+        logger.exception("index %s failed", args.cmd)
+        return 1
+    _emit(report, args.json)
+    return 0
+
+
 def add_parsers(sub) -> list:
-    index = sub.add_parser("index", help="the app-wide index (not used by the app yet)").add_subparsers(
+    index = sub.add_parser("index", help="the app-wide index (used once switched)").add_subparsers(
         dest="cmd", required=True)
     m = index.add_parser("migrate", help="combine the folder indexes into one; they are only read. "
                                          "Close the app first when using --apply")
@@ -90,4 +116,11 @@ def add_parsers(sub) -> list:
     e.add_argument("file", help="a new .json file; never overwritten")
     e.add_argument("--json", action="store_true")
     e.set_defaults(func=cmd_export)
-    return [m, s, e]
+
+    w = index.add_parser("switch", help="use one index from now on. Close every MediaMind first")
+    w.add_argument("--yes", action="store_true", help="do it (default: preview only)")
+    r = index.add_parser("rollback", help="go back to the folder indexes as they were at the switch")
+    for p in (w, r):
+        p.add_argument("--json", action="store_true")
+        p.set_defaults(func=cmd_switch)
+    return [m, s, e, w, r]

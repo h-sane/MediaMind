@@ -53,11 +53,23 @@ def _template() -> Path:
     empty = app_data_dir() / "library_index" / "empty.db"
     # Not just `exists()`: another thread's half-built file has no tables to take columns from yet.
     if str(empty) not in _prepared or not empty.exists():
-        open_db(empty).close()
+        open_db(empty, template=True).close()
     return empty
 
 
 _building = threading.Lock()
+
+
+class IndexMissing(RuntimeError):
+    def __init__(self, index: Path) -> None:
+        super().__init__(f"MediaMind's index is missing ({index.name} in its app data folder). Put it back, "
+                         "or run `mediamind index rollback` to return to the folder indexes.")
+
+
+def moved_marker() -> Path:
+    from mediamind.store.db import moved_marker as marker  # db imports this module
+
+    return marker()
 
 
 def build_index() -> Path:
@@ -67,6 +79,9 @@ def build_index() -> Path:
     with _building:
         if index.exists():
             return index
+        if moved_marker().exists():
+            # An empty one here would look like every name and face had gone.
+            raise IndexMissing(index)
         index.parent.mkdir(parents=True, exist_ok=True)
         aside = index.with_name(f"index.new-{os.getpid()}.sqlite3")
         aside.unlink(missing_ok=True)
@@ -75,9 +90,10 @@ def build_index() -> Path:
             conn.executescript(SCHEMA)
             conn.commit()
         try:
-            aside.rename(index)
+            os.link(aside, index)  # unlike rename, never replaces one on any system
         except FileExistsError:  # another process got there first
-            aside.unlink()
+            pass
+        aside.unlink()
     return index
 
 

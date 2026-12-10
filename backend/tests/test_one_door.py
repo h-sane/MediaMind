@@ -26,7 +26,7 @@ SCHEMA = re.compile(r"\s*(CREATE|DROP|ALTER|PRAGMA|VACUUM|REINDEX|ATTACH|DETACH)
 # separate databases the one-index work leaves alone.
 MAY_CONNECT = {
     "store/db.py", "store/unified_views.py", "store/global_people.py", "store/legacy_scrub.py", "store/migrate_index.py",
-    "core/discovery.py", "core/folder_stats.py", "core/media_index.py",
+    "core/discovery.py", "core/folder_stats.py", "core/media_index.py", "store/switch.py",
 }
 SEPARATE_DATABASES = {"core/discovery.py", "core/folder_stats.py", "core/media_index.py"}
 # Store files whose every write statement already names `main.<table>`.
@@ -122,7 +122,7 @@ def test_converted_store_writes_name_their_database(rel):
 
 
 def test_moved_marker_makes_both_doors_refuse(tmp_path, monkeypatch):
-    monkeypatch.delenv("MEDIAMIND_INDEX", raising=False)  # the marker retires the old files
+    monkeypatch.setenv("MEDIAMIND_INDEX", "folders")  # a version that only knows the folder files
     marker = store_db.moved_marker()
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text("moved")
