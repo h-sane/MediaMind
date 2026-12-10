@@ -31,7 +31,7 @@ from pathlib import Path
 import numpy as np
 
 from mediamind.core.faces.engine import extract_file_faces
-from mediamind.core.hashing import SAMPLED_MIN_BYTES, hash_file, is_sampled, sampled_hash
+from mediamind.core.hashing import hash_file, is_sampled
 from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile, kind_of
 from mediamind.core.thumbnails import media_thumbnail_jpeg
 from mediamind.providers.base import FaceProvider
@@ -147,19 +147,6 @@ def store_file_cache(
     return file_id
 
 
-def _content_hash(conn: sqlite3.Connection, scanned: ScannedFile) -> str:
-    """As a face scan does it: a large video is fingerprinted from five slices, not read through
-    (on a slow drive that is minutes). Read through all the same when a file of its size was
-    fingerprinted that way, because only the same kind of fingerprint recognises it, and with it
-    its names and its copies."""
-    if (scanned.kind == KIND_VIDEO and scanned.size >= SAMPLED_MIN_BYTES
-            and conn.execute("SELECT 1 FROM files WHERE size = ? AND content_hash NOT LIKE 's1:%'",
-                             (scanned.size,)).fetchone() is None
-            and not fingerprints.has_full_hash(scanned.size)):
-        return sampled_hash(scanned.path, scanned.size)
-    return hash_file(scanned.path)
-
-
 def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: ScannedFile) -> _HashCache:
     """Look up the cache and, on a miss, hash + store — one call.
 
@@ -173,7 +160,7 @@ def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: S
     cached = lookup_file_cache(conn, library_root, scanned)
     if cached is not None:
         return cached
-    content_hash = _content_hash(conn, scanned)
+    content_hash = hash_file(scanned.path)
     phash = _phash(scanned.path) if scanned.kind == KIND_IMAGE else None
     file_id = store_file_cache(conn, library_root, scanned, content_hash, phash)
     return _HashCache(file_id=file_id, content_hash=content_hash, phash=phash, was_cached=False)

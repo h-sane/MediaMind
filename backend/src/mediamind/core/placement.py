@@ -431,21 +431,6 @@ def unchanged(f: NamedFile) -> bool:
         return False
 
 
-def safe_to_remove(p: Placement) -> bool:
-    """`p`'s file is unchanged and a byte-for-byte copy of it is in its destination. For a large
-    video the index holds a sampled fingerprint, which is not proof: both files are read through."""
-    f = p.file
-    if not unchanged(f):
-        return False
-    if not is_sampled(f.content_hash):
-        return True
-    try:
-        mine = hash_file(f.abs_path)
-        return any(hash_file(Path(other)) == mine for other in _sizes_under(p.dest).get(f.size, ()))
-    except OSError:
-        return False
-
-
 def already_there(moves: list[Placement], on_progress: Progress | None = None,
                   ) -> tuple[list[Placement], list[Placement]]:
     """Split off the moves whose identical file (same size, same content) is already somewhere

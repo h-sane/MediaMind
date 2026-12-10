@@ -171,3 +171,26 @@ def test_exclusive_active_job_defers_rather_than_racing(tmp_path: Path) -> None:
     release.set()
     assert calls == []  # never ingested while the exclusive job was active
     assert w.queue_size == 1  # requeued, not dropped
+
+
+def test_a_picture_never_waits_behind_a_video(tmp_path: Path) -> None:
+    reg, lib_id = _registry(tmp_path)
+    reading, release, seen = threading.Event(), threading.Event(), threading.Event()
+
+    def fake_ingest(conn, root, path, **kwargs):
+        if path.suffix == ".mp4":
+            reading.set()
+            release.wait(10)
+        else:
+            seen.set()
+
+    w = IngestWorker(reg, JobManager(), ingest_fn=fake_ingest)
+    w.start()
+    try:
+        w.enqueue(lib_id, ["long.mp4"])
+        assert reading.wait(5)
+        w.enqueue(lib_id, ["new.jpg"])
+        assert seen.wait(5), "the picture waited for the video"
+    finally:
+        release.set()
+        w.stop()

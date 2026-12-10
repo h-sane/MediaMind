@@ -29,8 +29,12 @@ def is_truncated(path: Path | str) -> bool:
                     length = int.from_bytes(head[8:16], "big")
                 if length < 8:  # 0: the box runs to the end of the file
                     return False
+                if offset + length > size:
+                    # Only the pictures or their index running short counts: many whole files
+                    # end in a few stray bytes, which read as a huge box of no known kind.
+                    return head[4:8] in (b"mdat", b"moov", b"moof")
                 offset += length
-        return offset > size
+        return False
     except OSError:
         return False
 

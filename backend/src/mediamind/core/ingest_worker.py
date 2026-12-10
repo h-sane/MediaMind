@@ -1,7 +1,8 @@
 """Phase 2 — always-on incremental ingest worker.
 
-One global daemon thread for the whole app. `LibraryWatcher` (core/watcher.py)
-feeds it changed-path deltas via `enqueue()`; it drains them in small batches
+One daemon thread per lane, a lane being a drive's pictures or its videos, so that a long video
+or a slow drive holds up nothing else. `LibraryWatcher` (core/watcher.py)
+feeds it changed-path deltas via `enqueue()`; each lane drains its own in small batches
 and calls `core.ingest.ingest_path` per file — the same per-file pipeline the
 full-folder scans use (Phase 1), so incremental and full scans share one
 implementation of "process a file". Idle (blocked on the queue) when nothing
@@ -21,6 +22,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Callable, Iterable
 
+from mediamind.core.drives import drive_key
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobManager
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.scanner import KIND_VIDEO, kind_of
@@ -71,9 +73,11 @@ class IngestWorker:
 
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
-        self._queue: "OrderedDict[tuple[str, str], None]" = OrderedDict()
+        self._queue: "OrderedDict[tuple[str, str], tuple[str, bool]]" = OrderedDict()  # value: its lane
         self._stop = threading.Event()
-        self._thread: threading.Thread | None = None
+        self._started = False
+        self._lanes: dict[tuple[str, bool], threading.Thread] = {}
+        self._done_lock = threading.Lock()  # arrivals are handled one batch at a time
         self.dropped_count = 0
 
         self._provider_lock = threading.Lock()
@@ -81,10 +85,20 @@ class IngestWorker:
         self._provider_last_used = 0.0
 
     def start(self) -> None:
-        if self._thread is not None:
-            return
-        self._thread = threading.Thread(target=self._run, name="ingest-worker", daemon=True)
-        self._thread.start()
+        with self._cond:
+            self._started = True
+            for lane in set(self._queue.values()):
+                self._start_lane(lane)
+
+    def _start_lane(self, lane: tuple[str, bool]) -> None:
+        if self._started and lane not in self._lanes:
+            name = f"ingest-{'videos' if lane[1] else 'pictures'}-{len(self._lanes)}"
+            self._lanes[lane] = threading.Thread(target=self._run, args=(lane,), name=name, daemon=True)
+            self._lanes[lane].start()
+
+    def _lane(self, library_id: str, path: str) -> tuple[str, bool]:
+        lib = self._registry.get(library_id)
+        return (drive_key(lib.root) if lib else "", kind_of(Path(path)) == KIND_VIDEO)
 
     def stop(self) -> None:
         self._stop.set()
@@ -102,34 +116,41 @@ class IngestWorker:
         callers (the watcher) don't each need to re-check the setting."""
         if not self._enabled():
             return
+        keyed = [(str(p), self._lane(library_id, str(p))) for p in paths]
         with self._cond:
-            for p in paths:
-                key = (library_id, str(p))
+            for p, lane in keyed:
+                key = (library_id, p)
                 if key in self._queue:
                     continue
                 if len(self._queue) >= self._MAX_QUEUE:
                     self.dropped_count += 1
                     logger.warning("ingest queue full (%d) — dropping %s", self._MAX_QUEUE, p)
                     continue
-                self._queue[key] = None
-            self._cond.notify()
+                self._queue[key] = lane
+                self._start_lane(lane)
+            self._cond.notify_all()
 
-    def _drain_up_to(self, n: int) -> list[tuple[str, str]]:
+    def _drain_up_to(self, n: int, lane: tuple[str, bool] | None = None) -> list[tuple[str, str]]:
+        def mine() -> list[tuple[str, str]]:
+            return [key for key, its in self._queue.items() if lane is None or its == lane][:n]
+
         with self._cond:
-            while not self._queue and not self._stop.is_set():
+            while not (batch := mine()) and not self._stop.is_set():
                 self._cond.wait(timeout=self._WAIT_POLL_S)
-            batch = []
-            for _ in range(min(n, len(self._queue))):
-                batch.append(self._queue.popitem(last=False)[0])
+                if not self._queue:
+                    break  # nothing anywhere: the caller may unload the model
+            for key in batch:
+                del self._queue[key]
             return batch
 
     def _requeue(self, library_id: str, paths: list[str]) -> None:
+        keyed = [(p, self._lane(library_id, p)) for p in paths]
         with self._cond:
-            for p in paths:
+            for p, lane in keyed:
                 key = (library_id, p)
                 if key not in self._queue and len(self._queue) < self._MAX_QUEUE:
-                    self._queue[key] = None
-            self._cond.notify()
+                    self._queue[key] = lane
+            self._cond.notify_all()
 
     @staticmethod
     def _by_library(batch: list[tuple[str, str]]) -> "OrderedDict[str, list[str]]":
@@ -169,11 +190,14 @@ class IngestWorker:
         # A copies-only folder never loads the model (lazy): hashing and the copy check need none.
         provider = _LazyProvider(self._get_provider) if self._provider_factory else None
         ingest_fn = self._resolve_ingest_fn()
+        done: list[str] = []
         with self._jm.mark_busy(library_id, "ingest"):
             conn = open_library_db(lib.root)
             try:
-                # Pictures first: a long video never holds up what arrived with it.
-                for path in sorted(paths, key=lambda p: kind_of(Path(p)) == KIND_VIDEO):
+                for path in paths:
+                    if self._stop.is_set():
+                        break  # the rest is found again by the catch-up at the next start
+                    done.append(path)
                     faces = self._registry.faces_watched(lib.root / path)
                     try:
                         ingest_fn(
@@ -189,12 +213,14 @@ class IngestWorker:
                         logger.exception("ingest: failed for %s", path)
             finally:
                 conn.close()
-        if self._on_batch_done is not None:
-            self._on_batch_done(library_id, paths)
+        if self._on_batch_done is not None and done:
+            with self._done_lock:
+                self._on_batch_done(library_id, done)
 
-    def _run(self) -> None:
+    def _run(self, lane: tuple[str, bool]) -> None:
         while not self._stop.is_set():
-            batch = self._drain_up_to(self._BATCH)
+            # A video at a time: between two of them the lane can stop for a restart.
+            batch = self._drain_up_to(1 if lane[1] else self._BATCH, lane)
             if not batch:
                 self._maybe_unload_provider()
                 continue

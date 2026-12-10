@@ -132,3 +132,13 @@ The engine refuses a second move in a folder while one runs, so the app lines th
 and inbox moves, group-picture placement, copy removal, move undo and no-face moves.
 Names and answers don't queue. The line lives in the app's process: closing the window to the tray keeps it, Quit drops it
 (Quit also stops the engine).
+
+## Watched folders
+
+New files are read as they arrive by one thread per drive for pictures and one per drive for
+videos (`core/ingest_worker.py`), so a long video or a slow drive holds up nothing else. A video
+waits until all of it is there (`core/video_file.py`), and positions past the end of a cut-off
+one are not searched for. Every video logs its size, and its time split into fingerprint, faces
+and thumbnail. In dev mode a pending code reload stops new files being taken; the catch-up at
+the next start finds them.
+

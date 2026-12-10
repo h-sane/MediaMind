@@ -44,13 +44,14 @@ def _listen(host: str, port: int) -> socket.socket:
     return s
 
 
-def _exit_on_code_change(src: Path, active_jobs) -> None:
+def _exit_on_code_change(src: Path, active_jobs, on_pending) -> None:
     import watchfiles
 
     log = logging.getLogger("mediamind")
     log.info("Engine dev mode: it exits when code under %s changes, and the app restarts it", src)
     for changes in watchfiles.watch(src, watch_filter=watchfiles.PythonFilter()):
         names = ", ".join(sorted({Path(path).name for _, path in changes}))
+        on_pending()  # or a busy watcher never leaves a gap to restart in
         waited = None
         while running := active_jobs():
             if waited != running[0].id:
@@ -109,7 +110,13 @@ def main() -> None:
             manager = getattr(app.state, "job_manager", None)
             return manager.active_jobs() if manager else []
 
-        threading.Thread(target=_exit_on_code_change, args=(Path(__file__).parent, active_jobs), daemon=True).start()
+        def stop_taking_arrivals():
+            worker = getattr(app.state, "ingest_worker", None)
+            if worker:
+                worker.stop()
+
+        threading.Thread(target=_exit_on_code_change, args=(Path(__file__).parent, active_jobs, stop_taking_arrivals),
+                         daemon=True).start()
     uvicorn.Server(uvicorn.Config(app, log_level="info", log_config=None)).run(sockets=[sock])
 
 

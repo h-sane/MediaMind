@@ -45,7 +45,8 @@ class SettleTracker:
         self._settle = settle_seconds
         self._clock = clock
         self._lock = threading.Lock()
-        # lib_id -> path -> [last size, time that size was first seen, time first held, warned]
+        # lib_id -> path -> [last size, time that size was first seen, time first held, warned,
+        #                    cut off at that size (None: not looked yet)]
         self._held: dict[str, dict[str, list]] = {}
         self._away: set[str] = set()  # libraries whose drive didn't answer on the last pass
 
@@ -54,7 +55,7 @@ class SettleTracker:
         with self._lock:
             held = self._held.setdefault(lib_id, {})
             for p in paths:
-                held.setdefault(p, [None, now, now, False])
+                held.setdefault(p, [None, now, now, False, None])
 
     def drop(self, lib_id: str) -> None:
         with self._lock:
@@ -85,10 +86,13 @@ class SettleTracker:
                 away.add(lib_id)
                 continue
             if size != entry[0]:
-                entry[0], entry[1] = size, now
+                entry[0], entry[1], entry[4] = size, now, None
             steady = now - entry[1]
-            if (size is not None and steady >= self._settle and _opens(path)
-                    and (steady >= _INCOMPLETE_WAIT_SECONDS or not is_truncated(path))):
+            quiet = size is not None and steady >= self._settle
+            # Read once per size, not once per pass: a file cannot become whole without growing.
+            if quiet and entry[4] is None:
+                entry[4] = is_truncated(path)
+            if quiet and (steady >= _INCOMPLETE_WAIT_SECONDS or not entry[4]) and _opens(path):
                 done.append((lib_id, path, entry, True))
             elif not entry[3] and now - entry[2] >= _STALLED_WARN_SECONDS:
                 entry[3] = True

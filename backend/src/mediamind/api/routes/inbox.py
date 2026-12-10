@@ -259,13 +259,6 @@ def _why_not_removable(row, side: str) -> str | None:
         problem = check()
         if problem:
             return f"{label} {problem}."
-    # A large video's fingerprint samples it. Nothing is removed on a sample: read both through.
-    if row["kind"] == "exact" and is_sampled(h):
-        try:
-            if hash_file(arrived) != hash_file(other):
-                return "The two files are not identical."
-        except OSError as exc:
-            return f"A copy {_unreadable(exc)}."
     return None
 
 
