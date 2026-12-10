@@ -157,13 +157,14 @@ def _finalize(node: Node, by_id: dict[str, Entry]) -> int:
 
 
 def load_entries(
-    registry: LibraryRegistry, exclude: frozenset[str] | set[str] = frozenset()
+    registry: LibraryRegistry, exclude: frozenset[str] | set[str] = frozenset(), lib_data: dict | None = None
 ) -> tuple[list[Entry], dict[tuple[str, int], str]]:
     """Every person from every reachable, face-scanned library as an entry. A person
     with no faces at all, or whose key is in `exclude` (found unusable), is not a
     person and is left out.
     Returns the entries plus a (library_id, local_person_id) -> entry id map."""
-    lib_data = _load_all_lib_face_data(registry)
+    if lib_data is None:
+        lib_data = _load_all_lib_face_data(registry)
     libs = {lib.id: lib for lib in registry.list()}
     gp_conn = gp_store.open_global_db()
     try:
@@ -231,7 +232,8 @@ def load_entries(
 def load_overview(registry: LibraryRegistry, layout: PeopleLayoutStore):
     """Returns (entries, forest, collections, pins, hidden entries). A person the
     user removed is left out of everything but the last list (the restore list)."""
-    all_entries, entry_of = load_entries(registry, layout.unusable())
+    lib_data = _load_all_lib_face_data(registry)
+    all_entries, entry_of = load_entries(registry, layout.unusable(), lib_data)
     hidden_keys = set(layout.hidden())
     entries = [e for e in all_entries if not hidden_keys.intersection(e.keys)]
     hidden = [e for e in all_entries if hidden_keys.intersection(e.keys)]
@@ -239,7 +241,7 @@ def load_overview(registry: LibraryRegistry, layout: PeopleLayoutStore):
 
     gp_conn = gp_store.open_global_db()
     try:
-        suggestions = list_link_suggestions(gp_conn, registry)
+        suggestions = list_link_suggestions(gp_conn, registry, lib_data=lib_data)
     finally:
         gp_conn.close()
     for s in suggestions:

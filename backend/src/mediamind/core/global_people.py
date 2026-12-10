@@ -29,6 +29,7 @@ from mediamind.core.safety import execute as safety_execute
 from mediamind.store import face_writes, fingerprints
 from mediamind.store import global_people as gp_store
 from mediamind.store import persons as persons_store
+from mediamind.store import unified_overview
 from mediamind.store.db import LibraryOffline, reads_unified
 from mediamind.store.db import open_library_db as _open_index_db
 
@@ -50,7 +51,7 @@ class _LibFaceData:
 def _load_lib_face_data(lib: Library) -> _LibFaceData | None:
     """Open one library's DB once and read everything both the sync and the
     aggregation need. Returns None if the library has no face scan yet or its
-    DB can't be opened (removed drive, corrupt file) — same skip behavior the
+    DB can't be opened (removed drive, corrupt file) â€” same skip behavior the
     old sequential code had, just isolated so it can run off-thread."""
     try:
         conn = open_library_db(lib)
@@ -74,16 +75,35 @@ def _load_lib_face_data(lib: Library) -> _LibFaceData | None:
         conn.close()
 
 
+def _one_index_face_data(libraries: list[Library]) -> dict[str, _LibFaceData]:
+    out = {}
+    for lib_id, (provider_id, people) in unified_overview.folder_people(libraries).items():
+        summaries = {
+            p["id"]: persons_store.PersonSummary(
+                id=p["id"], auto_label=p["auto_label"], name=p["name"], face_count=p["faces"],
+                media_count=p["media"], sample_face_ids=p["samples"],
+                primary_folder_path=p["primary_folder_path"],
+            )
+            for p in people
+        }
+        out[lib_id] = _LibFaceData(
+            provider_id=provider_id, named=[(p["id"], p["name"]) for p in people if p["name"] is not None],
+            summaries=summaries)
+    return out
+
+
 def _load_all_lib_face_data(registry: LibraryRegistry) -> dict[str, _LibFaceData]:
-    """Every registered library's face data, read concurrently — each library
+    """Every registered library's face data, read concurrently â€” each library
     is an independent DB open+query (sqlite connections aren't shared across
-    threads, but here every thread opens its own), so this is the N×-slower
+    threads, but here every thread opens its own), so this is the NÃ—-slower
     sequential loop's parallel replacement. Cold "People (All Libraries)" load
     was opening every library's DB one at a time (see the route's TTL cache,
     which only helped repeat calls)."""
     libs = registry.list()
     if not libs:
         return {}
+    if reads_unified():
+        return _one_index_face_data(libs)
     with ThreadPoolExecutor(max_workers=min(8, len(libs))) as pool:
         results = list(pool.map(_load_lib_face_data, libs))
     return {lib.id: data for lib, data in zip(libs, results) if data is not None}
@@ -96,7 +116,7 @@ def sync_named_persons(
     lib_data: dict[str, _LibFaceData] | None = None,
 ) -> None:
     """Ensure every NAMED local person, in every registered library, has a
-    global identity — auto-creating a same-name global person the first time
+    global identity â€” auto-creating a same-name global person the first time
     it's seen unlinked. This is triggered lazily by reading the Global People
     view (see `list_aggregated`), not by a write-hook on the naming/ingest
     path, so `store/persons.py`'s `rename_person` and `core/ingest.py` stay
@@ -109,11 +129,16 @@ def sync_named_persons(
     threads)."""
     if lib_data is None:
         lib_data = _load_all_lib_face_data(registry)
+    links = {(link.library_id, link.local_person_id): gid for gid, link in gp_store.all_links(gp_conn)}
+    # In the one index the same number in another folder is the same person: it joins their identity.
+    of_person = {pid: gid for (_, pid), gid in links.items()} if reads_unified() else {}
     for lib_id, data in lib_data.items():
         for pid, name in data.named:
-            if gp_store.global_for_local(gp_conn, lib_id, pid) is not None:
+            if (lib_id, pid) in links:
                 continue
-            gid = gp_store.create_global_person(gp_conn, name)
+            gid = of_person.get(pid) or gp_store.create_global_person(gp_conn, name)
+            if reads_unified():
+                of_person[pid] = gid
             gp_store.link(gp_conn, gid, lib_id, pid, data.provider_id)
 
 
@@ -164,27 +189,15 @@ def list_aggregated(gp_conn: sqlite3.Connection, registry: LibraryRegistry) -> l
 
 
 # ---------------------------------------------------------------------------
-# Cross-library link suggestions — always a suggestion, never auto-linked
+# Cross-library link suggestions â€” always a suggestion, never auto-linked
 # (the maintainer: "even above 90-95% [...] always require my permission" for
 # cross-library identity, unlike the confidence-gated auto-classification
 # within one library, Phase 5).
 # ---------------------------------------------------------------------------
 
-def list_link_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry) -> list[dict]:
-    """Pairs of NAMED local persons, in different libraries, whose centroids
-    are close enough to plausibly be the same person — most-similar first.
-    Restricted to named persons (like the global identities themselves,
-    Phase 2) so a suggestion always has two real names to compare, and to
-    pairs sharing `provider_id` — embeddings from different face-recognition
-    models/providers are not comparable, so cross-provider pairs are silently
-    skipped rather than compared."""
-    sync_named_persons(gp_conn, registry)
-    dismissed = gp_store.dismissed_link_pairs(gp_conn)
-
-    # In the app-wide index a person has one number everywhere, so meeting them again in another
-    # folder is not a second person to link them to.
-    one_index = reads_unified()
-    entries: dict[tuple, dict] = {}
+def _folder_entries(registry: LibraryRegistry) -> list[dict]:
+    """The named people of every folder index, each with its average face."""
+    entries: list[dict] = []
     for lib in registry.list():
         try:
             conn = open_library_db(lib)
@@ -202,15 +215,47 @@ def list_link_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry
             named_ids = {r["id"] for r in named_rows}
             for pid, centroid in centroids.items():
                 if pid in named_ids:
-                    entries.setdefault(
-                        (pid,) if one_index else (lib.id, pid),
-                        {"library_id": lib.id, "local_person_id": pid, "provider_id": provider_id, "centroid": centroid},
+                    entries.append(
+                        {"library_id": lib.id, "local_person_id": pid, "provider_id": provider_id,
+                         "centroid": centroid, "folders": [lib.id]}
                     )
         finally:
             conn.close()
+    return entries
+
+
+def _one_index_entries(registry: LibraryRegistry, lib_data: dict[str, _LibFaceData] | None) -> list[dict]:
+    """The same for the one index, where a person has one number everywhere: one entry a person,
+    with the folders it is in, so meeting it again is not a second person to link it to."""
+    entries: dict[int, dict] = {}
+    centroids = unified_overview.centroids()
+    for lib_id, data in (lib_data or _load_all_lib_face_data(registry)).items():
+        for pid, _name in data.named:
+            if pid not in centroids:
+                continue
+            entry = entries.setdefault(pid, {"library_id": lib_id, "local_person_id": pid, "folders": [],
+                                             "provider_id": data.provider_id, "centroid": centroids[pid]})
+            entry["folders"].append(lib_id)
+    return list(entries.values())
+
+
+def list_link_suggestions(
+    gp_conn: sqlite3.Connection, registry: LibraryRegistry, *, lib_data: dict[str, _LibFaceData] | None = None
+) -> list[dict]:
+    """Pairs of NAMED local persons, in different libraries, whose centroids
+    are close enough to plausibly be the same person â€” most-similar first.
+    Restricted to named persons (like the global identities themselves,
+    Phase 2) so a suggestion always has two real names to compare, and to
+    pairs sharing `provider_id` â€” embeddings from different face-recognition
+    models/providers are not comparable, so cross-provider pairs are silently
+    skipped rather than compared."""
+    sync_named_persons(gp_conn, registry, lib_data=lib_data)
+    dismissed = gp_store.dismissed_link_pairs(gp_conn)
+
+    entries = _one_index_entries(registry, lib_data) if reads_unified() else _folder_entries(registry)
 
     by_provider: dict[str, list[dict]] = {}
-    for entry in entries.values():
+    for entry in entries:
         by_provider.setdefault(entry["provider_id"], []).append(entry)
     # Read once: asked pair by pair, this was close to a million queries on a real library.
     global_of = {(link.library_id, link.local_person_id): gid for gid, link in gp_store.all_links(gp_conn)}
@@ -221,8 +266,12 @@ def list_link_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry
         alike = np.triu(vectors @ vectors.T >= persons_store.MERGE_SUGGESTION_MIN_SIM, k=1)
         for i, j in np.argwhere(alike):
             a, b = same[i], same[j]
-            if a["library_id"] == b["library_id"]:
+            # Linking is across folders; two people of one folder are that folder's merge question.
+            other = next((f for f in b["folders"] if f != a["folders"][0]), None)
+            if other is None:
                 continue
+            a = a | {"library_id": a["folders"][0]}
+            b = b | {"library_id": other}
             gid_a = global_of.get((a["library_id"], a["local_person_id"]))
             gid_b = global_of.get((b["library_id"], b["local_person_id"]))
             if gid_a is not None and gid_a == gid_b:
@@ -247,11 +296,11 @@ def list_link_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry
 
 def list_move_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry) -> list[dict]:
     """Files virtually tagged to a global person with a `primary_location`
-    set, whose absolute path isn't already under that location — grouped by
+    set, whose absolute path isn't already under that location â€” grouped by
     global person. A live read, not a stored/triggered write: a file
     "becoming tagged" needs no event, the next read just reflects it, and
     the filesystem stays the source of truth. Setting `primary_location`
-    (Phase 2/3) never moves anything by itself — this is the read that turns
+    (Phase 2/3) never moves anything by itself â€” this is the read that turns
     it into concrete suggestions for the Suggestions tab (Phase 7) to
     execute, only on explicit confirmation."""
     library_by_id = {lib.id: lib for lib in registry.list()}
@@ -315,7 +364,7 @@ def resolve_link_suggestion(
     local_person_id_b: int,
     provider_id: str,
 ) -> None:
-    """Accept a suggestion — always an explicit user action, never automatic.
+    """Accept a suggestion â€” always an explicit user action, never automatic.
     Both sides are expected to already have a global identity (every named
     local person gets one lazily via `sync_named_persons`); B's link is
     repointed onto A's global person, and B's now-empty global person (if it
@@ -335,10 +384,10 @@ def resolve_link_suggestion(
 
 
 # ---------------------------------------------------------------------------
-# Bulk cross-drive move execution — the only place files under a "primary
+# Bulk cross-drive move execution â€” the only place files under a "primary
 # location" story actually move. Reuses core/safety.py's execute()
 # unchanged: copy-then-delete, fsync, collision-safe naming, per-file error
-# isolation, dry-run, manifest, count check — every CLAUDE.md safety
+# isolation, dry-run, manifest, count check â€” every CLAUDE.md safety
 # invariant, no new safety code here.
 # ---------------------------------------------------------------------------
 
@@ -360,7 +409,7 @@ class ResolvedMoveItem:
 
 def move_plan_hash(items: list[ResolvedMoveItem]) -> str:
     """Content hash of a move batch's (library, file, destination) triples,
-    order-independent — mirrors `organize_plan.plan_hash`'s reasoning: a
+    order-independent â€” mirrors `organize_plan.plan_hash`'s reasoning: a
     same-count-but-different-contents drift between preview and execute
     (e.g. a suggestion was dismissed and a different one took its slot)
     should still be caught, not just a count check."""
@@ -381,10 +430,10 @@ def resolve_move_items(
 ) -> list[ResolvedMoveItem]:
     """Resolve each requested (global_person_id, library_id, file_id) into a
     concrete source path + destination folder. The destination is always
-    read server-side from the person's own `primary_location` — never taken
+    read server-side from the person's own `primary_location` â€” never taken
     from client input directly, so a client can't smuggle in an arbitrary
     destination. A file that's vanished since the suggestion was generated
-    (already moved/deleted) is skipped, not a hard error — the rest of the
+    (already moved/deleted) is skipped, not a hard error â€” the rest of the
     batch still proceeds."""
     library_by_id = {lib.id: lib for lib in registry.list()}
     person_cache: dict[int, gp_store.GlobalPerson] = {}
@@ -440,7 +489,7 @@ def execute_move_plan(
 ) -> dict:
     resolved = resolve_move_items(gp_conn, registry, items)
     if not resolved:
-        raise ValueError("Nothing to move — every requested file was already gone")
+        raise ValueError("Nothing to move â€” every requested file was already gone")
 
     if expected_count is not None and len(resolved) != expected_count:
         raise ValueError(
@@ -477,7 +526,7 @@ def execute_move_plan(
         # Filesystem is source of truth: the moved file is gone from its
         # source library, so drop its stale `files` row there. If the
         # destination is itself a registered library, its own watcher/ingest
-        # picks the arrived file up independently — appearing as an
+        # picks the arrived file up independently â€” appearing as an
         # unlinked local cluster there, not auto-relinked to this global
         # identity (a deliberate, safe ceiling: no silent wrong auto-tag).
         moved_sources = {e.source for e in report.entries if e.action == "moved"}
@@ -512,12 +561,12 @@ def execute_move_plan(
 
 
 # ---------------------------------------------------------------------------
-# Undo — reverse the most recent cross-library move batch. The forward move's
+# Undo â€” reverse the most recent cross-library move batch. The forward move's
 # manifest (written by core/safety.py) records every source -> destination, so
 # undo just replays those in reverse through the same copy-then-delete
 # `execute()`. Deliberately no `files`-row bookkeeping: the forward move
 # already dropped the source rows, and the filesystem is the source of truth
-# (safety rule #4) — the returned-to-source files are re-picked-up by that
+# (safety rule #4) â€” the returned-to-source files are re-picked-up by that
 # library's own watcher/rescan, exactly as the arriving files were at the
 # destination. No auto-relink either: a safe ceiling, not a silent wrong tag.
 # ---------------------------------------------------------------------------
@@ -544,7 +593,7 @@ def libraries_for_paths(registry: LibraryRegistry, paths: list[str]) -> set[str]
 
 def _read_manifest_moves(manifest_path: Path) -> list[tuple[str, str]]:
     """(source, destination) for every successfully-moved row in a move
-    manifest. Rows that errored or were dry-run are ignored — only real
+    manifest. Rows that errored or were dry-run are ignored â€” only real
     moves can be reversed."""
     pairs: list[tuple[str, str]] = []
     with open(manifest_path, newline="", encoding="utf-8") as fh:
@@ -594,7 +643,7 @@ def execute_undo(
 ) -> dict:
     """Replay a move batch in reverse (or the part of it in `plan.ops`, with `mark_undone`
     False). Marks the original manifest undone
-    only on a fully-clean run (report.ok) — a partial failure leaves it
+    only on a fully-clean run (report.ok) â€” a partial failure leaves it
     undoable so the user can retry, matching organize.py's undo. With the
     `registry`, the index follows the files back (core/reindex.py)."""
     manifest_path = global_moves_dir() / "manifests" / f"{time.strftime('%Y%m%d-%H%M%S')}_global-move-undo.csv"

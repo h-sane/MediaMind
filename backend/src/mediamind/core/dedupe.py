@@ -1,12 +1,12 @@
 """Duplicate detection: exact (content hash) + near (perceptual hash).
 
 Detection is read-only. Exact matching covers every media kind; perceptual
-matching covers images only (PRD F1.2 — videos are byte-exact in V1).
+matching covers images only (PRD F1.2 â€” videos are byte-exact in V1).
 Groups are built with union-find so a file connected by either signal joins
 the same group.
 
 Known behavior: perceptually uniform images (e.g. solid colors) hash alike
-and will group as near-duplicates — they are visually identical, and the
+and will group as near-duplicates â€” they are visually identical, and the
 user always reviews before anything is removed.
 """
 
@@ -21,6 +21,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable
 
 from mediamind.core.concurrency import TIMED_OUT, hash_timeout_for, run_with_timeout
@@ -28,7 +29,7 @@ from mediamind.store.fingerprints import tells_apart
 from mediamind.core.drives import read_workers
 from mediamind.core.hashing import hash_bytes, hash_file
 from mediamind.core.ingest import _hex_to_imagehash, lookup_file_cache, store_file_cache
-from mediamind.core import video_signature
+from mediamind.core import hash_reuse, video_signature
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile
 from mediamind.store.duplicates import cached_video_signature, store_video_signatures
 
@@ -47,13 +48,13 @@ DEFAULT_FILE_TIMEOUT_SECONDS = 30.0
 
 # Mirrors scanner.MAX_LEAKED_STALL_THREADS: a file whose read times out
 # leaks its watchdog thread forever, so a chronically wedged mount can leak
-# one thread per stalled file with no bound across a large library — this
+# one thread per stalled file with no bound across a large library â€” this
 # caps how many of those a single find_duplicates() call will tolerate
 # before failing further stalls fast instead of adding to the pile.
 MAX_LEAKED_STALL_THREADS = 64
 
 # Hashing is I/O-bound (hash_file releases the GIL during reads; Pillow's
-# decode is mostly C), so concurrent reads keep the disk's queue busy — as many
+# decode is mostly C), so concurrent reads keep the disk's queue busy â€” as many
 # as the drive takes (core/drives.read_workers), never one count for every drive.
 def _workers(files: list) -> int:
     return read_workers(files[0].path) if files else 1
@@ -75,7 +76,7 @@ class DuplicateFile:
     is_best: bool = False
     duration: float = 0.0  # seconds, videos only
     # Stable across scans (unlike content_hash, which falls back to a
-    # per-scan positional sentinel for unique-size files) — set once a file's
+    # per-scan positional sentinel for unique-size files) â€” set once a file's
     # final group is known, see find_duplicates(). Used to build a
     # cross-scan group_signature() for the dismissal feature.
     identity: str = ""
@@ -95,7 +96,7 @@ def group_signature(identities: list[str]) -> str:
     """A stable cross-scan fingerprint for a group's exact member set.
 
     Sorted-multiset (not a set) so a 2-file dismissed group and a 3-file
-    group that shares those same two files hash differently — adding a new
+    group that shares those same two files hash differently â€” adding a new
     duplicate to a previously-dismissed group must produce a new signature so
     the (now-different) group can resurface.
     """
@@ -166,7 +167,7 @@ def _perceptual_hash(path: Path):
         return None  # undecodable image -> participates in exact matching only
 
 
-# Folder names that signal "not yet organized" — a named folder (a person's
+# Folder names that signal "not yet organized" â€” a named folder (a person's
 # or group's name) always outranks these when pixels/size are tied, since a
 # named folder reflects a deliberate choice and a generic one doesn't.
 _GENERIC_FOLDER_NAMES = {"unknown", "unnamed", "untitled", "new folder"}
@@ -211,7 +212,7 @@ def find_duplicates(
     """Detect duplicate groups. `conn`/`library_root` are optional: when
     given, per-file hash/phash sources the persisted `files` cache
     (core.ingest.lookup_file_cache/store_file_cache) instead of unconditionally
-    rehashing, so a rescan of an unchanged library reads nothing but the DB —
+    rehashing, so a rescan of an unchanged library reads nothing but the DB â€”
     this is what makes rescans of large libraries cheap (Performance & Ingest
     V4 Phase 1). Omitting them keeps the original always-rehash behavior
     (every existing caller/test that doesn't pass a library's DB connection
@@ -220,12 +221,12 @@ def find_duplicates(
     Caching applies to every image (which already pays the phash decode cost
     below, so caching the exact hash alongside it is nearly free) but only to
     non-image media when it's actually needed for exact-duplicate grouping
-    (`size_counts[f.size] > 1`) — a unique-size video, the actually expensive
+    (`size_counts[f.size] > 1`) â€” a unique-size video, the actually expensive
     case the original size-skip optimization targeted, is never forced
     through a full hash read just to prime the cache.
 
     Threading note: sqlite3 connections cannot be shared across threads, so
-    all DB access here happens on the calling thread only — cache lookups
+    all DB access here happens on the calling thread only â€” cache lookups
     before files are handed to the pool, cache writes after the pool
     completes. The pool workers themselves only ever do file I/O. Mirrors
     core.faces.scan's hash_batch, which has the identical constraint.
@@ -240,19 +241,26 @@ def find_duplicates(
     caching = conn is not None and library_root is not None
 
     # Two byte-exact duplicates must share the same file size (from stat(),
-    # already known from scan_folder — no I/O). A file whose size is unique
+    # already known from scan_folder â€” no I/O). A file whose size is unique
     # in the library can never be an exact duplicate of anything, so skip its
-    # full content hash entirely — the dominant cost on large/video files.
+    # full content hash entirely â€” the dominant cost on large/video files.
     size_counts: dict[int, int] = {}
     for f in media:
         size_counts[f.size] = size_counts.get(f.size, 0) + 1
 
     # Cache lookups are DB reads and must happen on this thread only (see
-    # threading note above) — resolved before any file reaches the pool.
+    # threading note above) â€” resolved before any file reaches the pool.
     cache_by_index: list[object | None] = [None] * total
     if caching:
         for i, f in enumerate(media):
             cache_by_index[i] = lookup_file_cache(conn, library_root, f)  # type: ignore[arg-type]
+        # What a scan of a folder inside or around this one already worked out.
+        lent = hash_reuse.borrowed(library_root, [f for f, hit in zip(media, cache_by_index) if hit is None])
+        for i, f in enumerate(media):
+            if cache_by_index[i] is None and f.path in lent:
+                cache_by_index[i] = SimpleNamespace(content_hash=lent[f.path][0], phash=lent[f.path][1])
+        logger.info("dedupe: %d of %d files already known (%d from other folders' indexes)",
+                    sum(c is not None for c in cache_by_index), total, len(lent))
 
     def _process(f: ScannedFile, needs_hash: bool, cached) -> tuple:
         if cached is not None:
@@ -279,7 +287,7 @@ def find_duplicates(
 
     def _task(f: ScannedFile, cached) -> tuple | None:
         # Still wrapped in run_with_timeout so a genuinely stalled read costs
-        # a leaked daemon thread, not a pool worker — the pool keeps its full
+        # a leaked daemon thread, not a pool worker â€” the pool keeps its full
         # concurrency for the rest of the scan. A cache hit does no I/O at
         # all, but stays wrapped for a uniform return shape.
         needs_hash = size_counts[f.size] > 1 or (caching and f.kind == KIND_IMAGE)
@@ -293,7 +301,7 @@ def find_duplicates(
             # One file's failure must never end the whole scan (project
             # invariant). Vanishing mid-scan raises OSError; once many
             # stalls have already leaked threads, even spawning the
-            # watchdog thread itself can fail — skip either way.
+            # watchdog thread itself can fail â€” skip either way.
             return None
         if outcome is TIMED_OUT:
             logger.warning(
@@ -305,7 +313,7 @@ def find_duplicates(
         return outcome  # type: ignore[return-value]
 
     # The pool finishes files out of order, so results are written back by
-    # each file's position in `media` — entries/phashes below must stay
+    # each file's position in `media` â€” entries/phashes below must stay
     # index-aligned. None marks a skipped file (timeout or vanished).
     results: list[tuple | None] = [None] * total
     stage = time.monotonic()
@@ -313,7 +321,12 @@ def find_duplicates(
         futures = {pool.submit(_task, f, cache_by_index[i]): i for i, f in enumerate(media)}
         done = 0
         for fut in as_completed(futures):
-            results[futures[fut]] = fut.result()
+            i = futures[fut]
+            results[i] = fut.result()
+            # Saved as it arrives (this thread owns `conn`), so a cancelled or cut-off scan
+            # keeps what it has read.
+            if caching and results[i] is not None and results[i][4] is not None:
+                store_file_cache(conn, library_root, media[i], *results[i][4])  # type: ignore[arg-type]
             done += 1
             if progress is not None:
                 progress(done, progress_total)
@@ -334,11 +347,7 @@ def find_duplicates(
         outcome = results[i - 1]
         if outcome is None:
             continue
-        content_hash, width, height, phash, to_store = outcome
-        if caching and to_store is not None:
-            # DB write — back on this thread, same constraint as the lookups
-            # above (see threading note on find_duplicates' docstring).
-            store_file_cache(conn, library_root, f, to_store[0], to_store[1])  # type: ignore[arg-type]
+        content_hash, width, height, phash, _ = outcome
         if content_hash is None:
             # Per-file sentinel (not a shared ""): guarantees it can never
             # collide with another unhashed file in by_hash below, and always
@@ -545,8 +554,15 @@ def _video_signatures(
     found: dict[int, video_signature.VideoSignature] = {}
     todo: list[int] = []
     unreadable = 0
+    texts = {i: cached_video_signature(conn, rel[i], entries[i].size, entries[i].mtime)
+             for i in videos} if conn is not None else {}
+    if conn is not None:
+        lent = hash_reuse.borrowed_signatures(
+            library_root, [(entries[i].path, entries[i].size, entries[i].mtime) for i in videos if texts[i] is None])
+        logger.info("dedupe: %d video fingerprints taken from other folders' indexes", len(lent))
+        texts = {i: text if text is not None else lent.get(entries[i].path) for i, text in texts.items()}
     for i in videos:
-        text = cached_video_signature(conn, rel[i], entries[i].size, entries[i].mtime) if conn is not None else None
+        text = texts.get(i)
         if text is None:
             todo.append(i)
             continue
@@ -575,7 +591,6 @@ def _video_signatures(
             return None, f"timed out after {_VIDEO_SIGNATURE_TIMEOUT_SECONDS:.0f}s", False
         return outcome, "", False
 
-    to_store: list[tuple[str, int, float, str]] = []
     with ThreadPoolExecutor(max_workers=_workers(entries)) as pool:
         futures = {pool.submit(_one, i): i for i in todo}
         for done, fut in enumerate(as_completed(futures), 1):
@@ -587,15 +602,15 @@ def _video_signatures(
             else:
                 found[i] = sig
             if conn is not None and (sig is not None or broken):
-                to_store.append((rel[i], entries[i].size, entries[i].mtime, video_signature.encode(sig)))
+                # Saved as it arrives, so a scan that is cut off keeps it.
+                store_video_signatures(
+                    conn, [(rel[i], entries[i].size, entries[i].mtime, video_signature.encode(sig))])
             if progress is not None:
                 progress(done, len(todo))
             if should_cancel is not None and should_cancel():
                 for pending in futures:
                     pending.cancel()
                 break
-    if conn is not None and to_store:
-        store_video_signatures(conn, to_store)
     logger.info(
         "dedupe: video fingerprints for %d videos in %.1fs (%d from cache, %d taken now, %d unreadable)",
         len(videos), time.monotonic() - started, cached, len(todo), unreadable,
