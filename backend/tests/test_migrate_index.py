@@ -19,6 +19,12 @@ ARCTIC = np.eye(4, dtype=np.float32)  # faces that are nothing like each other
 
 
 @pytest.fixture(autouse=True)
+def _seed_folder_indexes(monkeypatch):
+    """These tests fill folder indexes and migrate them, whatever the run's own mode."""
+    monkeypatch.delenv("MEDIAMIND_INDEX", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _data(tmp_path, monkeypatch):
     monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
 

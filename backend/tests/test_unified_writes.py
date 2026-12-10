@@ -72,3 +72,19 @@ def test_renaming_a_file_stays_inside_the_folder(folders):
     here.commit()
     assert _paths(here) == ["sub/b.jpg"] and _paths(there) == ["a.jpg"]
     assert face_writes.forget_file(here, "a.jpg") == 0 and _paths(there) == ["a.jpg"]
+
+
+def test_a_folder_removed_and_added_again_keeps_its_records(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
+    root = tmp_path / "Pics"
+    root.mkdir()
+    conn = open_library_db(root)  # not registered yet
+    unprocessed.replace_unprocessed(conn, [("bad.jpg", "image", 1, "read_error", "No.")], "scan")
+    conn.close()
+    registry = LibraryRegistry()
+    for _ in range(2):
+        added = registry.add(root)
+        conn = open_library_db(root)
+        assert [u.path for u in unprocessed.list_unprocessed(conn)] == ["bad.jpg"]
+        conn.close()
+        registry.remove(added.id)

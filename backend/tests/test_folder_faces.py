@@ -87,7 +87,7 @@ def registry(tmp_path: Path):
     root.mkdir()
     (root / "Family" / "Alice").mkdir(parents=True)
     (root / "Family" / "Bob").mkdir(parents=True)
-    conn = open_db(library_db_path(library_data_dir(root)))
+    conn = open_library_db(root)
     try:
         alice, bob = _seed_two_person_family(conn)
         yield _Registry([_Lib(id="lib1", path=str(root))]), root, conn, alice, bob

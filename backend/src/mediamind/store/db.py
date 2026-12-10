@@ -658,4 +658,6 @@ def open_library_db(library_root: Path) -> sqlite3.Connection:
 
 def library_index_exists(library_root: Path) -> bool:
     """Whether this folder already has an index, for callers that must not create one."""
+    if reads_unified():
+        return unified_views.knows(library_root)
     return library_index_db_path(library_root).exists()

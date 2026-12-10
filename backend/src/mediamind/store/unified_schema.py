@@ -23,7 +23,7 @@ CREATE TABLE persons (
 );
 CREATE TABLE person_folders (
     person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
-    folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     membership TEXT,
     primary_folder_path TEXT,             -- relative to this folder
     PRIMARY KEY (person_id, folder_id)
@@ -92,85 +92,85 @@ CREATE TABLE id_map (
 CREATE TABLE embeddings (
     id INTEGER PRIMARY KEY, content_hash TEXT NOT NULL, provider_id TEXT NOT NULL, vector BLOB NOT NULL,
     dim INTEGER NOT NULL, frame_no REAL, bbox_x1 REAL, bbox_y1 REAL, bbox_x2 REAL, bbox_y2 REAL,
-    folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE
+    folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE INDEX idx_embeddings_key ON embeddings(folder_id, content_hash, provider_id);
 CREATE TABLE scans (
     id TEXT NOT NULL, type TEXT NOT NULL, state TEXT NOT NULL, params TEXT, started_at REAL,
-    finished_at REAL, summary TEXT, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    finished_at REAL, summary TEXT, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     PRIMARY KEY (folder_id, id)
 );
 CREATE TABLE duplicate_groups (
-    id INTEGER PRIMARY KEY, scan_id TEXT NOT NULL, match TEXT NOT NULL, ignored_at REAL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    id INTEGER PRIMARY KEY, scan_id TEXT NOT NULL, match TEXT NOT NULL, ignored_at REAL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     FOREIGN KEY (folder_id, scan_id) REFERENCES scans(folder_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_dup_groups_scan ON duplicate_groups(folder_id, scan_id);
 CREATE TABLE duplicate_members (
     id INTEGER PRIMARY KEY, group_id INTEGER NOT NULL REFERENCES duplicate_groups(id) ON DELETE CASCADE,
     path TEXT NOT NULL, size INTEGER, mtime REAL, kind TEXT, width INTEGER, height INTEGER,
-    suggested_keep INTEGER NOT NULL DEFAULT 0, resolution TEXT, content_hash TEXT, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE
+    suggested_keep INTEGER NOT NULL DEFAULT 0, resolution TEXT, content_hash TEXT, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE INDEX idx_dup_members_group ON duplicate_members(group_id);
 CREATE TABLE dedupe_dismissals (
     id INTEGER PRIMARY KEY, signature TEXT NOT NULL, match TEXT NOT NULL, file_count INTEGER NOT NULL,
-    dismissed_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    dismissed_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     UNIQUE (folder_id, signature)
 );
 CREATE TABLE duplicate_flags (
     id INTEGER PRIMARY KEY, path TEXT NOT NULL, match_path TEXT NOT NULL, match_type TEXT NOT NULL,
-    content_hash TEXT, flagged_at REAL NOT NULL, dismissed INTEGER NOT NULL DEFAULT 0, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    content_hash TEXT, flagged_at REAL NOT NULL, dismissed INTEGER NOT NULL DEFAULT 0, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     UNIQUE (folder_id, path, match_path)
 );
 CREATE TABLE organize_actions (
     id INTEGER PRIMARY KEY, kind TEXT NOT NULL, created_at REAL NOT NULL, manifest_path TEXT NOT NULL,
     planned INTEGER NOT NULL, handled INTEGER NOT NULL, ok INTEGER NOT NULL,
-    dry_run INTEGER NOT NULL DEFAULT 0, undone INTEGER NOT NULL DEFAULT 0, undo_data TEXT, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE
+    dry_run INTEGER NOT NULL DEFAULT 0, undone INTEGER NOT NULL DEFAULT 0, undo_data TEXT, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE TABLE manifest_entries (
     id INTEGER PRIMARY KEY, action_id INTEGER NOT NULL REFERENCES organize_actions(id) ON DELETE CASCADE,
     source TEXT NOT NULL, action TEXT NOT NULL, destination TEXT NOT NULL DEFAULT '',
-    error TEXT NOT NULL DEFAULT '', folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE
+    error TEXT NOT NULL DEFAULT '', folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE INDEX idx_manifest_action ON manifest_entries(action_id);
 CREATE TABLE unprocessed_files (
     path TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, reason TEXT NOT NULL,
-    message TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, last_scan_id TEXT, failed_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    message TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, last_scan_id TEXT, failed_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     PRIMARY KEY (folder_id, path)
 );
 CREATE TABLE watch_arrivals (
-    path TEXT NOT NULL, arrived_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    path TEXT NOT NULL, arrived_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     PRIMARY KEY (folder_id, path)
 );
 CREATE TABLE video_signatures (
-    path TEXT NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL, signature TEXT NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    path TEXT NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL, signature TEXT NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     PRIMARY KEY (folder_id, path)
 );
 CREATE TABLE pending_matches (
     id INTEGER PRIMARY KEY, face_id INTEGER NOT NULL REFERENCES faces(id) ON DELETE CASCADE,
     person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
-    confidence REAL NOT NULL, decision TEXT, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE
+    confidence REAL NOT NULL, decision TEXT, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE INDEX idx_pending_face ON pending_matches(face_id);
 CREATE TABLE route_choices (
     file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
-    person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE, decided_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE, decided_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     PRIMARY KEY (folder_id, file_id)
 );
 CREATE TABLE folder_bindings (
     id INTEGER PRIMARY KEY, folder_rel TEXT NOT NULL, kind TEXT NOT NULL, provider_id TEXT NOT NULL,
-    accepted_outlier_file_ids TEXT NOT NULL DEFAULT '[]', created_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    accepted_outlier_file_ids TEXT NOT NULL DEFAULT '[]', created_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     UNIQUE (folder_id, folder_rel)
 );
 CREATE TABLE folder_binding_members (
     id INTEGER PRIMARY KEY, binding_id INTEGER NOT NULL REFERENCES folder_bindings(id) ON DELETE CASCADE,
-    person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     UNIQUE (folder_id, person_id)
 );
 CREATE TABLE binding_suggestions (
     id INTEGER PRIMARY KEY, folder_rel TEXT NOT NULL, kind TEXT NOT NULL, provider_id TEXT NOT NULL,
     file_count INTEGER NOT NULL, coverage REAL NOT NULL, person_ids TEXT NOT NULL,
     outlier_file_ids TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'pending',
-    created_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    created_at REAL NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
     UNIQUE (folder_id, folder_rel, provider_id)
 );
 """

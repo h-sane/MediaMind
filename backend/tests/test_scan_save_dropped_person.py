@@ -20,7 +20,7 @@ PROVIDER = "test-provider"
 
 
 def test_a_suggestion_for_a_dropped_person_is_not_asked(tmp_path):
-    conn = open_db(library_db_path(library_data_dir(tmp_path)))
+    conn = open_library_db(tmp_path)
     old = np.array([1.0, 0.0, 0.0], dtype=np.float32)
     conn.execute("INSERT INTO persons (auto_label, name, provider_id, centroid) VALUES ('Person 1', NULL, ?, ?)",
                  (PROVIDER, old.tobytes()))

@@ -11,10 +11,9 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from mediamind.api.app import create_app
-from mediamind.config import library_data_dir
 from mediamind.providers.catalog import CatalogEntry, LicenseInfo
 from mediamind.providers.manager import ProviderManager
-from mediamind.store.db import library_db_path, open_db
+from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace
 from mediamind.store.persons import FileFaces, persist_face_scan, upsert_file
 
@@ -63,8 +62,7 @@ def _seed_multi_person_db(library_root: Path) -> tuple[int, int, int]:
     Image.new("RGB", (64, 64), (255, 0, 0)).save(library_root / "group.jpg")
     Image.new("RGB", (64, 64), (0, 0, 255)).save(library_root / "solo.jpg")
 
-    data_dir = library_data_dir(library_root)
-    conn = open_db(library_db_path(data_dir))
+    conn = open_library_db(library_root)
 
     emb_a = np.array([1.0, 0.0, 0.0], dtype=np.float32)
     emb_b = np.array([0.0, 0.0, 1.0], dtype=np.float32)
@@ -136,8 +134,7 @@ def test_multi_person_empty_when_no_ambiguous(client, tmp_path):
     lib_dir.mkdir()
     Image.new("RGB", (64, 64)).save(lib_dir / "a.jpg")
 
-    data_dir = library_data_dir(lib_dir)
-    conn = open_db(library_db_path(data_dir))
+    conn = open_library_db(lib_dir)
     fid = upsert_file(conn, "a.jpg", "photo", 100, 0.0, "ha", True)
     conn.commit()
     emb = np.array([1.0, 0.0, 0.0], dtype=np.float32)

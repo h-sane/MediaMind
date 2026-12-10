@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 from mediamind.api.app import create_app
@@ -15,6 +16,12 @@ from mediamind.store.migrate_index import migrate
 
 P = "fake"
 VECTORS = np.eye(8, dtype=np.float32)
+
+
+@pytest.fixture(autouse=True)
+def _seed_folder_indexes(monkeypatch):
+    """These tests fill folder indexes and migrate them, whatever the run's own mode."""
+    monkeypatch.delenv("MEDIAMIND_INDEX", raising=False)
 
 
 def _person(conn, name, vector, home=None, membership=None) -> int:

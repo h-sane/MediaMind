@@ -10,9 +10,11 @@ the view. Writes name `main.<table>`; unqualified names are the views.
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from mediamind.config import app_data_dir, library_index_db_path
+from mediamind.core.reachability import is_root_reachable
 from mediamind.core.volumes import locate
 from mediamind.store.unified_schema import SCHEMA
 
@@ -66,14 +68,36 @@ def _build_if_missing(index: Path) -> None:
 
 
 def _add_folder(conn: sqlite3.Connection, library) -> sqlite3.Row:
-    """A folder registered after the index was built. The only time this door asks the drive."""
+    """A folder id the index does not know. The only time this door asks the drive.
+
+    A folder keeps its records by where it is, as its own index file did: one that was removed and
+    added again, or opened before it was registered, hands them to its new id."""
+    from mediamind.store.db import LibraryOffline  # db imports this module
+
+    if not is_root_reachable(library.root):
+        raise LibraryOffline(library.root)
     key, root, inside = locate(library.root)
     conn.execute("INSERT OR IGNORE INTO volumes (key, root) VALUES (?, ?)", (key, root))
     volume_id = conn.execute("SELECT id FROM volumes WHERE key = ?", (key,)).fetchone()["id"]
-    conn.execute("INSERT OR IGNORE INTO folders VALUES (?, ?, ?, ?, ?, ?, ?)",
-                 (library.id, volume_id, inside, library.name, library.watched, library.watch_faces, library.role))
+    before = next((r["id"] for r in conn.execute("SELECT id, path FROM folders WHERE volume_id = ?", (volume_id,))
+                   if r["path"].casefold() == inside.casefold()), None)
+    if before is None:
+        conn.execute("INSERT OR IGNORE INTO folders VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (library.id, volume_id, inside, library.name, library.watched, library.watch_faces, library.role))
+    else:
+        conn.execute("UPDATE folders SET id = ? WHERE id = ?", (library.id, before))
+        conn.execute("UPDATE id_map SET library_id = ? WHERE library_id = ?", (library.id, before))
     conn.commit()
     return conn.execute("SELECT volume_id, path FROM main.folders WHERE id = ?", (library.id,)).fetchone()
+
+
+def knows(root: Path) -> bool:
+    """Whether the app-wide index already holds this folder."""
+    index = app_data_dir() / "index.sqlite3"
+    if not index.exists():
+        return False
+    with closing(sqlite3.connect(index)) as conn:
+        return conn.execute("SELECT 1 FROM folders WHERE id = ?", (_library(root).id,)).fetchone() is not None
 
 
 def open_unified(root: Path, factory: type[sqlite3.Connection], busy_ms: int) -> sqlite3.Connection:

@@ -127,6 +127,14 @@ because it is not migrated and holds no ids, or read from it with its ids transl
 by its library id, never by asking the drive, so a locked vault still reads. The shared people
 store is still the old file, so its links hold old person ids until 3b.
 
+**As built in 3b so far** (s148): the folder tables live in `index.sqlite3` with a `folder_id`
+(`migrate` carries them through `id_map`), and the unified connection is writable. Writes name
+`main.<table>` and fence themselves with a subquery on the folder's view; what differs between the
+two modes is in `store/scoped.py`. Deleting a person from a folder removes only that folder's
+`person_folders` row while others hold the person. A folder keeps its records by volume and path,
+so a new library id takes them over. All folders now share one write lock. Not yet moved: the
+shared people store and its stitching (`global_person_links` still holds old person ids).
+
 **Stage 4**, after two weeks on the new index with no rollback: delete the links, example cache,
 fingerprint copies and the per-folder loops, one commit each.
 
