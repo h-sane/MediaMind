@@ -167,6 +167,23 @@ Measured 2026-12-11 on the engine alone (no app drawing), repeat calls, on a lar
 | Who's who, faces | 0.6 s | 0.3 s | built every face tile to send 300 |
 | Suggestions | 4 s | 1.5 to 2 s | waited 3 s on every visit for a folder that takes longer |
 
+### On the one index
+
+Measured on a copy of a large real library (s152), first read, engine alone. "Folder indexes"
+is what the app does until the switch.
+
+| Page | Folder indexes | One index |
+|---|---|---|
+| People view | 2.2 s (13.5 s before the link lookup was fixed) | 16 s |
+| Suggestions | 3 s | 3 s |
+| One large folder: person list | 0.2 to 0.6 s | 0.5 to 1.1 s |
+| One large folder: Who's who faces | 0.5 s | 0.6 s |
+| One large folder: pending matches | 0.6 s | 0.9 s |
+
+The People view is the one that is not ready: it opens every folder three times (face data,
+named persons, link suggestions), and each open builds that folder's views. The way out is one
+pass over the whole index for this page.
+
 Rules that keep it so: no query inside a loop over people or files on a page read; a page read
 never opens every folder's index (use `core/example_cache.py`); build only the page that is sent;
 a slow folder is waited for once, not on every request.
