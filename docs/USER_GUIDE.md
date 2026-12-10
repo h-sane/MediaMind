@@ -796,6 +796,26 @@ rename, delete, refresh). The MediaMind ones:
 
 ---
 
+## One index for all folders
+
+MediaMind has kept a separate index for each folder. You can combine them into one, so a person is the
+same person everywhere. Your pictures and videos are not touched.
+
+1. Close MediaMind (stable) and any `mediamind` command.
+2. Open **Settings > Advanced > One index for all folders** (MediaMind also offers it once, on the first
+   start where it can be done).
+3. Read what would be carried over. Nothing has changed yet.
+4. Click **Switch to one index**, then close MediaMind and open it again.
+
+What it could not decide for you is listed on the same screen afterwards: two names given to one face,
+a face named and also marked "not them", and people with the same name who may or may not be one.
+
+The old indexes are copied aside and kept, read-only. `mediamind index rollback` goes back to them;
+answers given since the switch are written to a readable file first. `mediamind index export out.json`
+writes your names, "not them" answers and tags to a file at any time after the switch.
+
+The switch needs SQLite 3.51.3 or newer (or 3.50.7, 3.44.6) in the engine's Python.
+
 ## Where MediaMind keeps its own data
 
 | Place | What is there |
