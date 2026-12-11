@@ -1,10 +1,11 @@
 import os
+import time
 from pathlib import Path
 
 import av
 import numpy as np
 
-from mediamind.core import video_signature
+from mediamind.core import dedupe, video_signature
 from mediamind.core.dedupe import find_duplicates
 from mediamind.core.scanner import scan_folder
 from mediamind.store.db import open_library_db
@@ -142,3 +143,24 @@ def test_longer_rule():
     assert video_signature.start_pairs([short, alike]) == []
     lonely = sig(5.0, 640, 360, (0xF0F0, None, None))  # only a first frame: proves nothing
     assert video_signature.start_pairs([lonely, long]) == []
+
+
+def test_a_video_that_times_out_is_skipped_for_a_day(tmp_path, monkeypatch):
+    _video(tmp_path / "a.mp4", 1)
+    conn = open_library_db(tmp_path)
+    calls = []
+
+    def stalled(path):
+        calls.append(path)
+        time.sleep(0.6)
+
+    monkeypatch.setattr(video_signature, "compute", stalled)
+    monkeypatch.setattr(dedupe, "_VIDEO_SIGNATURE_TIMEOUT_SECONDS", 0.1)
+    _groups(tmp_path, conn)
+    _groups(tmp_path, conn)
+    assert len(calls) == 1  # the second scan does not wait for it again
+
+    monkeypatch.setattr(dedupe, "_SLOW_VIDEO_RETRY_SECONDS", 0)
+    _groups(tmp_path, conn)
+    assert len(calls) == 2  # after the wait it is tried once more
+    conn.close()

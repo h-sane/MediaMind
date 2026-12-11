@@ -247,10 +247,8 @@ def find_duplicates(
     limiter = threading.Semaphore(MAX_LEAKED_STALL_THREADS)
 
     def _task(f: ScannedFile, cached) -> tuple | None:
-        # Still wrapped in run_with_timeout so a genuinely stalled read costs
-        # a leaked daemon thread, not a pool worker â€” the pool keeps its full
-        # concurrency for the rest of the scan. A cache hit does no I/O at
-        # all, but stays wrapped for a uniform return shape.
+        # Wrapped in run_with_timeout so a genuinely stalled read costs a leaked daemon thread,
+        # not a pool worker; the pool keeps its full concurrency for the rest of the scan.
         needs_hash = size_counts[f.size] > 1 or (caching and f.kind == KIND_IMAGE)
         try:
             outcome = run_with_timeout(
@@ -278,9 +276,16 @@ def find_duplicates(
     # index-aligned. None marks a skipped file (timeout or vanished).
     results: list[tuple | None] = [None] * total
     stage = time.monotonic()
+    # A file the index already knows needs no read and no time limit: no thread, no waiting.
+    for i, f in enumerate(media):
+        if cache_by_index[i] is not None:
+            results[i] = _process(f, False, cache_by_index[i])
+    done = sum(c is not None for c in cache_by_index)
+    if progress is not None and done:
+        progress(done, progress_total)
     with ThreadPoolExecutor(max_workers=_workers(media)) as pool:
-        futures = {pool.submit(_task, f, cache_by_index[i]): i for i, f in enumerate(media)}
-        done = 0
+        futures = {pool.submit(_task, f, cache_by_index[i]): i for i, f in enumerate(media)
+                   if cache_by_index[i] is None}
         for fut in as_completed(futures):
             i = futures[fut]
             results[i] = fut.result()
@@ -458,6 +463,8 @@ def find_duplicates(
 
 
 _VIDEO_SIGNATURE_TIMEOUT_SECONDS = 30.0  # a fingerprint reads three short slices, whatever the file size
+_STALLS_BEFORE_GIVING_UP = 8  # a drive that stalls this many videos in a row is not answering: stop asking it
+_SLOW_VIDEO_RETRY_SECONDS = 24 * 3600  # a video that timed out is not tried again for a day (or until it changes)
 
 
 def _longer_pairs(
@@ -537,10 +544,19 @@ def _video_signatures(
     found: dict[int, video_signature.VideoSignature] = {}
     todo: list[int] = []
     unreadable = 0
+    slow = 0
     for i in videos:
         text = cached_video_signature(conn, rel[i], entries[i].size, entries[i].mtime) if conn is not None else None
         if text is None:
             todo.append(i)
+            continue
+        since = video_signature.slow_since(text)
+        if since is not None:
+            if time.time() - since < _SLOW_VIDEO_RETRY_SECONDS:
+                slow += 1
+                unreadable += 1
+            else:
+                todo.append(i)
             continue
         try:
             sig = video_signature.decode(text)
@@ -554,7 +570,7 @@ def _video_signatures(
     cached = len(videos) - len(todo)
 
     def _one(i: int):
-        """(fingerprint, failure reason, whether the failure is the file's own and worth remembering)."""
+        """(fingerprint, failure reason, remember it: "broken" for the file's own fault, "slow" for a timeout)."""
         path = entries[i].path
         try:
             outcome = run_with_timeout(lambda: video_signature.compute(path), _VIDEO_SIGNATURE_TIMEOUT_SECONDS, limiter)
@@ -562,33 +578,41 @@ def _video_signatures(
             # Undecodable data, no video stream or no duration is the file's own fault: remember it.
             # Anything else (file locked or gone, decoder library missing) may pass: retry next scan.
             broken = isinstance(exc, (ValueError, IndexError)) and not isinstance(exc, OSError)
-            return None, f"{type(exc).__name__}: {exc}", broken
+            return None, f"{type(exc).__name__}: {exc}", "broken" if broken else ""
         if outcome is TIMED_OUT:
-            return None, f"timed out after {_VIDEO_SIGNATURE_TIMEOUT_SECONDS:.0f}s", False
-        return outcome, "", False
+            return None, f"timed out after {_VIDEO_SIGNATURE_TIMEOUT_SECONDS:.0f}s", "slow"
+        return outcome, "", ""
 
+    stalled = 0
     with ThreadPoolExecutor(max_workers=_workers(entries)) as pool:
         futures = {pool.submit(_one, i): i for i in todo}
         for done, fut in enumerate(as_completed(futures), 1):
             i = futures[fut]
-            sig, reason, broken = fut.result()
+            sig, reason, remember = fut.result()
+            stalled = stalled + 1 if remember == "slow" else 0 if sig is not None else stalled
             if sig is None:
                 unreadable += 1
                 logger.warning("dedupe: cannot fingerprint video %s - %s", entries[i].path, reason)
             else:
                 found[i] = sig
-            if conn is not None and (sig is not None or broken):
+            if conn is not None and (sig is not None or remember):
                 # Saved as it arrives, so a scan that is cut off keeps it.
-                store_video_signatures(
-                    conn, [(rel[i], entries[i].size, entries[i].mtime, video_signature.encode(sig))])
+                text = video_signature.encode_slow() if remember == "slow" else video_signature.encode(sig)
+                store_video_signatures(conn, [(rel[i], entries[i].size, entries[i].mtime, text)])
             if progress is not None:
                 progress(done, len(todo))
             if should_cancel is not None and should_cancel():
                 for pending in futures:
                     pending.cancel()
                 break
+            if stalled >= _STALLS_BEFORE_GIVING_UP:
+                logger.warning("dedupe: %d videos in a row did not open in time; the other %d wait for the next scan",
+                               stalled, len(todo) - done)
+                for pending in futures:
+                    pending.cancel()
+                break
     logger.info(
-        "dedupe: video fingerprints for %d videos in %.1fs (%d from cache, %d taken now, %d unreadable)",
-        len(videos), time.monotonic() - started, cached, len(todo), unreadable,
+        "dedupe: video fingerprints for %d videos in %.1fs (%d from cache, %d taken now, %d unreadable, %d too slow to open lately)",
+        len(videos), time.monotonic() - started, cached, len(todo), unreadable, slow,
     )
     return found

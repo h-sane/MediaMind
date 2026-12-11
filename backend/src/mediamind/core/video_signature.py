@@ -30,6 +30,8 @@ clip cut from the middle, is not found (that needs sliding alignment).
 
 from __future__ import annotations
 
+import time
+
 import bisect
 from dataclasses import dataclass
 from pathlib import Path
@@ -119,6 +121,22 @@ def encode(sig: VideoSignature | None) -> str:
         return f"{_VERSION}:x"
     hashes = ",".join("-" if h is None else f"{h:016x}" for h in sig.frames)
     return f"{_VERSION}:{sig.duration:.3f}:{sig.width}:{sig.height}:{hashes}"
+
+
+def encode_slow() -> str:
+    """Cache text for a video that timed out: it is skipped until a day has passed or the file changes."""
+    return f"{_VERSION}:slow:{int(time.time())}"
+
+
+def slow_since(text: str) -> float | None:
+    """When a "too slow" marker was written, or None for any other cache text."""
+    parts = text.split(":")
+    if len(parts) == 3 and parts[0] == _VERSION and parts[1] == "slow":
+        try:
+            return float(parts[2])
+        except ValueError:
+            return 0.0
+    return None
 
 
 def decode(text: str) -> VideoSignature | None:
