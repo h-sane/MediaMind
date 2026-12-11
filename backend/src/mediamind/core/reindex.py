@@ -22,6 +22,7 @@ from pathlib import Path
 from mediamind.core.faces.teach import _ensure_person
 from mediamind.store import face_assignments, face_writes, rejected_matches
 from mediamind.store.db import open_library_db
+from mediamind.store.duplicates import store_video_signatures
 from mediamind.store.file_lookup import file_row_for
 
 logger = logging.getLogger(__name__)
@@ -47,13 +48,15 @@ def _relpath(path: str, root: Path) -> str | None:
 
 def _knowledge(conn: sqlite3.Connection, rel: str) -> dict | None:
     """What this library knows about one file, to hand to another library."""
-    f = file_row_for(conn, rel, "kind, size, mtime, content_hash, decoded_ok, phash")
+    f = file_row_for(conn, rel, "kind, size, mtime, content_hash, decoded_ok, phash, full_hash, width, height")
     if f is None or not f["content_hash"]:
         return None
     h = f["content_hash"]
     names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL")}
     return {
         "file": dict(f),
+        "video": [dict(r) for r in conn.execute(
+            "SELECT size, mtime, signature, tails FROM video_signatures WHERE path = ?", (rel,))],
         "assignments": [(r["provider_id"], (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]),
                          names[r["person_id"]], r["source"], r["frame_no"])
                         for r in conn.execute("SELECT * FROM face_assignments WHERE content_hash = ?", (h,))
@@ -90,7 +93,10 @@ def _receive(conn: sqlite3.Connection, root: Path, rel: str, k: dict) -> int:
             rejected_matches.record(conn, h, provider_id, bbox, pid, frame_no)
     f = k["file"]
     # The hash cache: copy2 kept size and mtime, so indexing below reads nothing from the file.
-    upsert_file(conn, rel, f["kind"], f["size"], f["mtime"], h, f["decoded_ok"], phash=f["phash"])
+    upsert_file(conn, rel, f["kind"], f["size"], f["mtime"], h, f["decoded_ok"], phash=f["phash"],
+                full_hash=f["full_hash"], width=f["width"], height=f["height"])
+    for v in k["video"]:
+        store_video_signatures(conn, [(rel, v["size"], v["mtime"], v["signature"])], tails=v["tails"])
     conn.commit()
     for provider_id in {e[0] for e in k["embeddings"]}:
         ingest_path(conn, root, root / rel, provider=None, provider_id=provider_id, warm_thumbnail=False)

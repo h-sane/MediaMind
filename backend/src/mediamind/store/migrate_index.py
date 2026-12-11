@@ -246,6 +246,11 @@ class _Build:
                 else:
                     self.db.execute("UPDATE files SET content_hash = COALESCE(content_hash, ?), "
                                     "phash = COALESCE(phash, ?) WHERE id = ?", (r["content_hash"], r["phash"], new_id))
+            extra = dict(r)  # a folder index not opened since schema v20 has none of these
+            self.db.execute("UPDATE files SET full_hash = COALESCE(full_hash, ?), width = COALESCE(width, ?), "
+                            "height = COALESCE(height, ?) WHERE id = ? AND content_hash IS ?",
+                            (extra.get("full_hash"), extra.get("width"), extra.get("height"), new_id,
+                             r["content_hash"]))
             file_ids[r["id"]] = new_id
             self._map(lib.id, "file", r["id"], new_id)
 

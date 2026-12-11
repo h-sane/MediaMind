@@ -128,6 +128,9 @@ def upsert_file(
     content_hash: str | None,
     decoded_ok: bool | None,
     phash: str | None = None,
+    full_hash: str | None = None,
+    width: int | None = None,
+    height: int | None = None,
 ) -> int:
     """INSERT or UPDATE files row; returns stable files.id for the path.
 
@@ -138,7 +141,14 @@ def upsert_file(
     """
     row = scoped.place(conn, rel_path) | {
         "kind": kind, "size": size, "mtime": mtime, "content_hash": content_hash,
-        "decoded_ok": int(decoded_ok) if decoded_ok is not None else None, "phash": phash}
+        "decoded_ok": int(decoded_ok) if decoded_ok is not None else None, "phash": phash,
+        "full_hash": full_hash, "width": width, "height": height}
+    # A caller that does not know one of these passes None: the stored value stays, but only while
+    # the file is unchanged.
+    kept = ", ".join(
+        f"{c}=CASE WHEN files.size=excluded.size AND files.mtime=excluded.mtime"
+        f" THEN COALESCE(excluded.{c}, files.{c}) ELSE excluded.{c} END"
+        for c in ("phash", "full_hash", "width", "height"))
     key = "volume_id, path_key" if scoped.folder_of(conn) else "path"
     conn.execute(
         f"""
@@ -147,7 +157,7 @@ def upsert_file(
             kind=excluded.kind, size=excluded.size, mtime=excluded.mtime,
             content_hash=excluded.content_hash,
             decoded_ok=COALESCE(excluded.decoded_ok, files.decoded_ok),
-            phash=COALESCE(excluded.phash, files.phash)
+            {kept}
         """,
         tuple(row.values()),
     )

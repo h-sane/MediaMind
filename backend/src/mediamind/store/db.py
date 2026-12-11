@@ -22,7 +22,7 @@ from mediamind.config import LIBRARY_DATA_DIRNAME, app_data_dir, library_index_d
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import legacy_scrub, unified_views
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 BUSY_TIMEOUT_MS = 30000  # the tests lower it, so a connection that blocks itself fails fast
 
 # Two connections racing to create/migrate the SAME brand-new database file
@@ -482,6 +482,32 @@ DROP INDEX IF EXISTS idx_faces_provider;
 
 
 # v2 is a string; v3+ are callables (ALTER TABLE requires special handling).
+def _v20_migration(conn: sqlite3.Connection) -> None:
+    """Schema v20: what a scan read from a file and used to throw away, so it read it again: the
+    full hash of a video filed under a sampled one, a picture's size in pixels, and the frames of a
+    longer video compared with a shorter one."""
+    for ddl in ("files ADD COLUMN full_hash TEXT", "files ADD COLUMN width INTEGER",
+                "files ADD COLUMN height INTEGER", "video_signatures ADD COLUMN tails TEXT"):
+        try:
+            conn.execute(f"ALTER TABLE {ddl}")
+        except sqlite3.OperationalError:
+            pass  # column already exists
+    # An older engine (the stable app) shares these files and does not know the new columns: when it
+    # records a changed file, what was learnt about the old content must not survive.
+    conn.executescript("""
+CREATE TRIGGER IF NOT EXISTS files_full_hash_stale AFTER UPDATE OF size, mtime ON files
+WHEN (OLD.size IS NOT NEW.size OR OLD.mtime IS NOT NEW.mtime) AND NEW.full_hash IS OLD.full_hash
+BEGIN UPDATE files SET full_hash = NULL WHERE id = NEW.id; END;
+CREATE TRIGGER IF NOT EXISTS files_dimensions_stale AFTER UPDATE OF size, mtime ON files
+WHEN (OLD.size IS NOT NEW.size OR OLD.mtime IS NOT NEW.mtime) AND NEW.width IS OLD.width AND NEW.height IS OLD.height
+BEGIN UPDATE files SET width = NULL, height = NULL WHERE id = NEW.id; END;
+CREATE TRIGGER IF NOT EXISTS video_tails_stale AFTER UPDATE OF size, mtime ON video_signatures
+WHEN (OLD.size IS NOT NEW.size OR OLD.mtime IS NOT NEW.mtime) AND NEW.tails IS OLD.tails
+BEGIN UPDATE video_signatures SET tails = NULL WHERE path = NEW.path; END;
+""")
+    conn.commit()
+
+
 _MIGRATIONS: list[tuple[int, str | Callable[[sqlite3.Connection], None]]] = [
     (2, _V2_ADDITIONS),
     (3, _v3_migration),
@@ -501,6 +527,7 @@ _MIGRATIONS: list[tuple[int, str | Callable[[sqlite3.Connection], None]]] = [
     (17, _v17_migration),
     (18, _v18_migration),
     (19, _V19),
+    (20, _v20_migration),
 ]
 
 

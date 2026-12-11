@@ -22,6 +22,7 @@ for how the confidence-based review gate is preserved).
 
 from __future__ import annotations
 
+import io
 import logging
 import sqlite3
 import threading
@@ -33,6 +34,7 @@ import numpy as np
 
 from mediamind.core.faces.engine import extract_file_faces
 from mediamind.core.hashing import identity_hash, is_sampled
+from mediamind.core.loaders import register_heif
 from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile, kind_of
 from mediamind.core.thumbnails import media_thumbnail_jpeg
 from mediamind.providers.base import FaceProvider
@@ -81,19 +83,32 @@ class _HashCache:
     content_hash: str
     phash: str | None
     was_cached: bool = False
+    width: int | None = None
+    height: int | None = None
 
 
-def picture_hash(path: Path) -> str | None:
-    """Perceptual hash as a hex string (DB-storable). None on any decode
-    failure — an undecodable image just never gets a near-dup candidate."""
+# A picture up to this size is read once into memory and hashed and measured from there.
+IN_MEMORY_MAX_BYTES = 64 * 1024 * 1024
+
+
+def picture_facts(source: Path | bytes) -> tuple[int, int, str | None]:
+    """(width, height, perceptual hash) of a picture. A picture that cannot be decoded gets "", which
+    is stored so it is not read again; None means the read failed and is worth another try."""
     try:
         import imagehash
         from PIL import Image
 
-        with Image.open(str(path)) as im:
-            return str(imagehash.phash(im))
-    except Exception:
-        return None
+        register_heif()
+        with Image.open(io.BytesIO(source) if isinstance(source, bytes) else str(source)) as im:
+            width, height = im.size
+            return width, height, str(imagehash.phash(im))
+    except Exception as exc:
+        return 0, 0, None if getattr(exc, "errno", None) else ""
+
+
+def picture_hash(path: Path) -> str | None:
+    """Perceptual hash as a hex string, or None if the picture cannot be read."""
+    return picture_facts(path)[2] or None
 
 
 def _hex_to_imagehash(hex_str: str):
@@ -122,19 +137,18 @@ def lookup_file_cache(
     the pool — see those modules for the split lookup/hash/store pattern.
     """
     rel = scanned.path.relative_to(library_root).as_posix()
-    row = file_row_for(conn, rel, "id, size, mtime, content_hash, phash")
-    if (
-        row is not None
-        and row["size"] == scanned.size
-        and row["mtime"] == scanned.mtime
-        and row["content_hash"]
-        # A sampled fingerprint (big videos, face scan only) is not proof of identical
-        # bytes, so callers that treat equal hashes as exact duplicates must not get it.
-        and (accept_sampled or not is_sampled(row["content_hash"]))
-        and (scanned.kind != KIND_IMAGE or row["phash"] is not None)
-    ):
-        return _HashCache(file_id=row["id"], content_hash=row["content_hash"], phash=row["phash"], was_cached=True)
-    return None
+    row = file_row_for(conn, rel, "id, size, mtime, content_hash, phash, full_hash, width, height")
+    if row is None or row["size"] != scanned.size or row["mtime"] != scanned.mtime:
+        return None
+    content_hash = row["content_hash"]
+    # A sampled fingerprint (big videos, face scan only) is not proof of identical bytes, so a
+    # caller that treats equal hashes as exact duplicates gets the full one, or reads the file.
+    if is_sampled(content_hash) and not accept_sampled:
+        content_hash = row["full_hash"]
+    if not content_hash or (scanned.kind == KIND_IMAGE and row["phash"] is None):
+        return None
+    return _HashCache(file_id=row["id"], content_hash=content_hash, phash=row["phash"], was_cached=True,
+                      width=row["width"], height=row["height"])
 
 
 def store_file_cache(
@@ -143,21 +157,26 @@ def store_file_cache(
     scanned: ScannedFile,
     content_hash: str,
     phash: str | None,
+    width: int | None = None,
+    height: int | None = None,
 ) -> int:
     """DB-write-only: upsert the files row with a freshly computed hash/phash.
     Same single-thread-owns-`conn` constraint as `lookup_file_cache` — callers
     that hashed in a pool must call this back on the connection's own thread."""
     rel = scanned.path.relative_to(library_root).as_posix()
     # An unchanged file keeps the kind of hash it has: names, Nos and found faces are filed
-    # under it. Duplicates, which compares whole files, still gets its full hash back to group by.
-    # ponytail: so it re-reads same-size large videos on every run; a full-hash cache if that bites.
+    # under it. A full hash read for a file filed under a sampled one is kept beside it.
+    full_hash = None
     row = file_row_for(conn, rel, "size, mtime, content_hash")
     if (row is not None and row["content_hash"] and row["size"] == scanned.size and row["mtime"] == scanned.mtime
             and is_sampled(row["content_hash"]) != is_sampled(content_hash)):
+        if not is_sampled(content_hash):
+            full_hash = content_hash
         content_hash = row["content_hash"]
-    file_id = upsert_file(conn, rel, scanned.kind, scanned.size, scanned.mtime, content_hash, None, phash=phash)
+    file_id = upsert_file(conn, rel, scanned.kind, scanned.size, scanned.mtime, content_hash, None, phash=phash,
+                          full_hash=full_hash, width=width or None, height=height or None)
     conn.commit()
-    fingerprints.note(library_root, library_root / rel, content_hash, scanned.size, phash)
+    fingerprints.note(library_root, library_root / rel, content_hash, scanned.size, phash or None)
     return file_id
 
 
@@ -180,8 +199,8 @@ def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: S
     if cached is not None:
         return cached
     content_hash = content_hash_of(scanned)
-    phash = picture_hash(scanned.path) if scanned.kind == KIND_IMAGE else None
-    file_id = store_file_cache(conn, library_root, scanned, content_hash, phash)
+    width, height, phash = picture_facts(scanned.path) if scanned.kind == KIND_IMAGE else (0, 0, None)
+    file_id = store_file_cache(conn, library_root, scanned, content_hash, phash, width, height)
     return _HashCache(file_id=file_id, content_hash=content_hash, phash=phash, was_cached=False)
 
 

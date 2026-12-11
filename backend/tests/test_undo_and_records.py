@@ -86,8 +86,8 @@ def test_a_series_is_not_chained_into_one_set(tmp_path, monkeypatch):
     hashes = {"a.jpg": base, "b.jpg": base ^ 0xF, "c.jpg": base ^ 0xFF}
     for name in hashes:
         _file(tmp_path / name, name)
-    monkeypatch.setattr(dedupe, "_image_facts",
-                        lambda data: (1, 1, imagehash.hex_to_hash(f"{hashes[data.decode()]:016x}")))
+    monkeypatch.setattr(dedupe, "picture_facts",
+                        lambda data: (1, 1, f"{hashes[data.decode()]:016x}"))
     groups = dedupe.find_duplicates(list(scan_folder(tmp_path)))
     assert [len(g.files) for g in groups] == [2]
 

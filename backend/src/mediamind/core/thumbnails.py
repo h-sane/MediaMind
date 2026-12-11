@@ -41,7 +41,8 @@ def _cache_key(path: Path, kind: str, size: int) -> tuple | None:
         st = path.stat()
     except OSError:
         return None
-    return (str(path), kind, size, st.st_mtime_ns, st.st_size)
+    # By name, not whole path: a renamed or moved folder keeps its thumbnails.
+    return ("n", path.name, kind, size, st.st_mtime_ns, st.st_size)
 
 
 def _mem_store(key: tuple, data: bytes) -> None:
@@ -175,6 +176,10 @@ def media_thumbnail_jpeg(
                 _cache.move_to_end(key)
                 return cached
         disk = _disk_get(key)
+        if disk is None and content_hash is None:
+            disk = _disk_get((str(path), kind, size, key[-2], key[-1]))  # made before keys went by name
+            if disk is not None:
+                _disk_put(key, disk)
         if disk is not None:
             _mem_store(key, disk)  # promote L2 -> L1
             return disk

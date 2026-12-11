@@ -431,7 +431,8 @@ def unchanged(f: NamedFile) -> bool:
         return False
 
 
-def safe_to_remove(p: Placement, deadline: float | None = None) -> bool:
+def safe_to_remove(p: Placement, deadline: float | None = None,
+                   listings: dict[str, dict[int, list[str]]] | None = None) -> bool:
     """`p`'s file is unchanged and a copy of it is in its destination, byte for byte. A sampled
     hash is no proof, so both files are read through. TimeoutError past `deadline`."""
     f = p.file
@@ -440,7 +441,10 @@ def safe_to_remove(p: Placement, deadline: float | None = None) -> bool:
     if not is_sampled(f.content_hash):
         return True
     try:
-        return any(same_bytes(f.abs_path, Path(other), deadline) for other in _sizes_under(p.dest).get(f.size, ()))
+        listings = {} if listings is None else listings
+        if p.dest not in listings:
+            listings[p.dest] = _sizes_under(p.dest)
+        return any(same_bytes(f.abs_path, Path(other), deadline) for other in listings[p.dest].get(f.size, ()))
     except TimeoutError:
         raise
     except OSError:

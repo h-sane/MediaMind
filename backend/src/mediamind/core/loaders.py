@@ -38,7 +38,7 @@ SCAN_VIDEO_OPENS = threading.BoundedSemaphore(4)
 _VIDEO_OPEN_WAIT_SECONDS = 30
 
 
-def _register_heif() -> None:
+def register_heif() -> None:
     global _HEIF_REGISTERED
     if _HEIF_REGISTERED:
         return
@@ -63,7 +63,7 @@ def load_image(path: Path) -> np.ndarray | None:
         except Exception:
             img = None
     if img is None:
-        _register_heif()
+        register_heif()
         try:
             from PIL import Image
 

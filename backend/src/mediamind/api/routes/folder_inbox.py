@@ -210,9 +210,10 @@ def remove_copies(library_id: str, body: RemoveCopiesIn, request: Request):
     _, there, _ = _plan(request.app.state.registry, lib, body.person)
     still = {m.file.path: m for m in there}
     paths, deadline = [], time.monotonic() + VERIFY_BUDGET_S
+    listings: dict = {}  # each destination folder is listed once
     for p in body.paths:
         try:
-            if p in still and placement.safe_to_remove(still[p], deadline):
+            if p in still and placement.safe_to_remove(still[p], deadline, listings):
                 paths.append(lib.root / p)
         except TimeoutError:
             logger.warning("inbox %s: too large to compare in full here; kept the rest", lib.name)

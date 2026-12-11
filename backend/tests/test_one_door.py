@@ -27,6 +27,7 @@ SCHEMA = re.compile(r"\s*(CREATE|DROP|ALTER|PRAGMA|VACUUM|REINDEX|ATTACH|DETACH)
 MAY_CONNECT = {
     "store/db.py", "store/unified_views.py", "store/global_people.py", "store/legacy_scrub.py", "store/migrate_index.py",
     "core/discovery.py", "core/folder_stats.py", "core/media_index.py", "store/switch.py",
+    "store/borrow.py",  # reads other folders' indexes, read-only
 }
 SEPARATE_DATABASES = {"core/discovery.py", "core/folder_stats.py", "core/media_index.py"}
 # Store files whose every write statement already names `main.<table>`.

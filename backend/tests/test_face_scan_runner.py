@@ -65,8 +65,9 @@ def test_stalled_hash_is_skipped_not_hung(tmp_path: Path, conn, monkeypatch):
         return real_hash_file(path)
 
     monkeypatch.setattr(hashing, "hash_file", hanging_hash_file)
-    monkeypatch.setattr(scan_mod, "DEFAULT_HASH_TIMEOUT_SECONDS", 0.2)
-    monkeypatch.setattr(scan_mod, "SECOND_CHANCE_TIMEOUT_SECONDS", 0.2)  # the patient retry stalls too
+    _pictures_read_through(monkeypatch, hanging_hash_file)
+    monkeypatch.setattr(scan_mod, "DEFAULT_HASH_TIMEOUT_SECONDS", 3)
+    monkeypatch.setattr(scan_mod, "SECOND_CHANCE_TIMEOUT_SECONDS", 3)  # the patient retry stalls too
 
     Image.new("RGB", (64, 64), (255, 0, 0)).save(tmp_path / "stalled.jpg")
     Image.new("RGB", (64, 64), (0, 0, 255)).save(tmp_path / "blue.jpg")
@@ -113,6 +114,18 @@ def test_a_file_that_only_stalled_once_is_recovered_by_the_second_chance(tmp_pat
     assert conn.execute("SELECT COUNT(*) FROM unprocessed_files").fetchone()[0] == 0
 
 
+def _pictures_read_through(monkeypatch, hook):
+    """A picture is read once into memory, so a stalled or failing drive shows up in that read."""
+    real = Path.read_bytes
+
+    def read(path):
+        if path.suffix == ".jpg":
+            hook(path)
+        return real(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read)
+
+
 def test_a_read_error_on_the_second_chance_skips_the_file_not_the_scan(tmp_path: Path, conn, monkeypatch):
     """Bug reproduction (2026-12-05): a file that timed out in the first pass and
     then raised OSError (Errno 22 on an encrypted-drive vault) in the patient retry
@@ -134,6 +147,7 @@ def test_a_read_error_on_the_second_chance_skips_the_file_not_the_scan(tmp_path:
         return real_hash_file(path)
 
     monkeypatch.setattr(hashing, "hash_file", failing_hash_file)
+    _pictures_read_through(monkeypatch, failing_hash_file)
     monkeypatch.setattr(scan_mod, "DEFAULT_HASH_TIMEOUT_SECONDS", 0.2)
 
     Image.new("RGB", (64, 64), (255, 0, 0)).save(tmp_path / "broken.jpg")
@@ -323,7 +337,7 @@ def test_big_videos_are_fingerprinted_from_slices_not_read_whole(tmp_path: Path,
 
     _run(tmp_path)
 
-    assert seen == ["a.jpg"], "only the image was read whole"
+    assert seen == [], "no video was read whole (the picture is read once into memory)"
     hashes = dict(conn.execute("SELECT path, content_hash FROM files").fetchall())
     assert hashes["long.mp4"].startswith(SAMPLED_PREFIX) and not hashes["a.jpg"].startswith(SAMPLED_PREFIX)
     assert hashes["long.mp4"] == sampled_hash(tmp_path / "long.mp4", 1 << 20)

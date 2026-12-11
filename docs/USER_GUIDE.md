@@ -99,6 +99,12 @@ A scan only reads your files. You can **stop** it from the task list; nothing on
 your drive changes, and the people and duplicates you already had stay as
 they were.
 
+A file is read once. A later scan of the same folder, of a folder above or
+below it, or after you rename a folder in another program, uses what is already
+known and only reads files that are new or changed. A stopped scan keeps what
+it had read. A file that cannot be opened as a picture or video is tried twice,
+then left alone until it changes.
+
 Files that could not be read are listed afterwards under **Not scanned**, at
 the bottom of the folder view, each with a still from it where one can be made.
 Double-click a row (or **Open**) to play it. To tag several at once, tick them

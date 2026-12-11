@@ -13,7 +13,7 @@ CREATE TABLE files (
     volume_id INTEGER NOT NULL REFERENCES volumes(id),
     path TEXT NOT NULL, path_key TEXT NOT NULL,
     kind TEXT NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL,
-    content_hash TEXT, decoded_ok INTEGER, phash TEXT,
+    content_hash TEXT, decoded_ok INTEGER, phash TEXT, full_hash TEXT, width INTEGER, height INTEGER,
     UNIQUE (volume_id, path_key)
 );
 CREATE INDEX idx_files_hash ON files(content_hash);
@@ -148,6 +148,7 @@ CREATE TABLE watch_arrivals (
 );
 CREATE TABLE video_signatures (
     path TEXT NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL, signature TEXT NOT NULL, folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    tails TEXT,
     PRIMARY KEY (folder_id, path)
 );
 CREATE TABLE pending_matches (

@@ -75,6 +75,22 @@ A waiting scan does not block other work on its folder: you can still sort and m
 turn comes it checks again, and it also waits for a move working on its folder to end.
 Cancelling a waiting scan ends it at once without it running.
 
+## What a scan remembers, so it is not worked out twice
+
+| Work | Remembered under | Shared across folders |
+|---|---|---|
+| File hash, picture hash, size in pixels | the folder's `files` row: path, size, date | yes (`store/borrow.py` until the one-index switch) |
+| Full hash of a video filed under a sampled one | `files.full_hash` | yes |
+| Video fingerprint, frames read for the longer-version check | `video_signatures` | yes |
+| Faces found | `embeddings`, by content hash | yes |
+| A file that cannot be decoded | `unprocessed_files`: tried twice per folder, then left until it changes | no |
+| Thumbnails | name, size, date, so a renamed folder keeps them | yes |
+
+Still worked out on every scan, from the database and not from the files: grouping faces into
+people (4 s for 19,000 faces), picture and video look-alike comparison (under 1 s for 20,000
+files), and the folder listing itself. `tests/test_no_repeat_work.py` fails if a second scan, a
+scan of an outer or inner folder, or a scan after a rename opens a media file again.
+
 ## How many files a scan reads at once (per drive)
 
 `core/drives.read_workers(path)`:

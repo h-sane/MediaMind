@@ -29,16 +29,17 @@ from mediamind.core.faces.engine import (
     MediaFaces,
     extract_file_faces,
 )
-from mediamind.core.ingest import content_hash_of, lookup_file_cache, picture_hash, store_file_cache
+from mediamind.core.hashing import hash_bytes
+from mediamind.core.ingest import IN_MEMORY_MAX_BYTES, content_hash_of, lookup_file_cache, picture_facts, store_file_cache
 from mediamind.core.jobs import JobContext
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile, scan_folder
 from mediamind.providers.base import FaceProvider
-from mediamind.store import face_writes, frame_backfill
+from mediamind.store import borrow, face_writes, frame_backfill
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
 from mediamind.store.persons import FileFaces, file_ids_with_faces, persist_face_scan, upsert_file
 from mediamind.store.rejected_faces import is_rejected, regions_for
-from mediamind.store.unprocessed import replace_unprocessed
+from mediamind.store.unprocessed import list_unprocessed, replace_unprocessed
 
 logger = logging.getLogger("mediamind.faces.scan")
 
@@ -171,7 +172,12 @@ def make_face_scan_runner(
         stall_limiter = threading.Semaphore(MAX_LEAKED_STALL_THREADS)
 
         try:
+            borrow.adopt_files(conn, library_root, [f for f in scanned_files if f.is_media])
             existing_file_ids = file_ids_with_faces(conn, provider_id)
+            # Failed to decode twice: not tried again until the file changes. Timeouts and read
+            # errors are the drive's, so those are always tried again.
+            broken = {u.path for u in list_unprocessed(conn) if u.reason == "decode_failed" and u.attempts >= 2}
+            unchanged: set[int] = set()  # indexes of files known from before with this size and date
 
             file_ids: list[int | None] = []
             content_hashes: list[str | None] = []
@@ -191,13 +197,19 @@ def make_face_scan_runner(
             def _hash_one(scanned: ScannedFile, timeout: float | None = None) -> object | None:
                 """Just the I/O-bound read+hash — no DB access, so this is
                 safe to run from a worker thread. Returns TIMED_OUT,
-                (content hash, picture hash or None), or None (stat/hash failure)."""
+                (content hash, picture hash or None, width, height), or None (stat/hash failure)."""
 
-                def facts() -> tuple[str, str | None]:
-                    # The picture hash is taken while the file is at hand, so a later
-                    # duplicate scan does not read every picture again.
-                    return (content_hash_of(scanned),
-                            picture_hash(scanned.path) if scanned.kind == KIND_IMAGE else None)
+                def facts() -> tuple[str, str | None, int, int]:
+                    # The picture's facts are taken while the file is at hand, from one read,
+                    # so a later duplicate scan does not read every picture again.
+                    if scanned.kind != KIND_IMAGE:
+                        return content_hash_of(scanned), None, 0, 0
+                    if scanned.size <= IN_MEMORY_MAX_BYTES:
+                        data = scanned.path.read_bytes()
+                        width, height, phash = picture_facts(data)
+                        return hash_bytes(data), phash, width, height
+                    width, height, phash = picture_facts(scanned.path)
+                    return content_hash_of(scanned), phash, width, height
                 if timeout is None:
                     timeout = hash_timeout_for(scanned.size, floor=DEFAULT_HASH_TIMEOUT_SECONDS)
                 try:
@@ -257,6 +269,7 @@ def make_face_scan_runner(
                 for i, scanned in enumerate(batch):
                     if i in cached_by_idx:
                         cached = cached_by_idx[i]
+                        unchanged.add(len(file_ids))
                         file_ids.append(cached.file_id)
                         content_hashes.append(cached.content_hash)
                         continue
@@ -278,12 +291,12 @@ def make_face_scan_runner(
                         file_ids.append(None)
                         content_hashes.append(None)
                         continue
-                    content_hash, phash = outcome  # type: ignore[misc]
+                    content_hash = outcome[0]  # type: ignore[index]
                     # Just read: a probe that times out while this scan keeps the drive busy must
                     # not call the folder offline.
                     mark_reachable(library_root)
                     try:
-                        fid = store_file_cache(conn, library_root, scanned, content_hash, phash)
+                        fid = store_file_cache(conn, library_root, scanned, *outcome)  # type: ignore[misc]
                         file_ids.append(fid)
                         content_hashes.append(content_hash)
                     except Exception:
@@ -316,6 +329,12 @@ def make_face_scan_runner(
                         stats["no_face"] += 1
                     stats["faces"] += len(kept)
                     return FileFaces(file_id=fid, content_hash=content_hash, decoded_ok=True, faces=kept)
+
+                if _given_up(i, rel):
+                    failures[i] = (scanned, "decode_failed")
+                    unreadable_files += 1
+                    stats["unreadable"] += 1
+                    return FileFaces(file_id=fid, content_hash=content_hash, decoded_ok=False, faces=[])
 
                 # cache miss: run provider
                 if provider is None:
@@ -378,9 +397,13 @@ def make_face_scan_runner(
                     min_face_size=min_face_size,
                 )
 
-            def _needs_extract(i: int) -> bool:
+            def _given_up(i: int, rel: str) -> bool:
+                return i in unchanged and rel in broken
+
+            def _needs_extract(i: int, scanned: ScannedFile) -> bool:
                 return (file_ids[i] is not None and content_hashes[i] is not None
-                        and get_cached_faces(conn, content_hashes[i], provider_id) is None)
+                        and get_cached_faces(conn, content_hashes[i], provider_id) is None
+                        and not _given_up(i, scanned.path.relative_to(library_root).as_posix()))
 
             def detect_batch(batch: list[ScannedFile], start_offset: int) -> bool:
                 """Detect faces (cache-first) for one batch, appending to
@@ -391,7 +414,8 @@ def make_face_scan_runner(
                 at a time on worker threads (when the provider runs on a GPU), ahead
                 of this thread; every database read and write stays here, in file order."""
                 nonlocal provider
-                misses = [j for j in range(len(batch)) if _needs_extract(start_offset + j)]
+                borrow.adopt_faces(conn, content_hashes[start_offset:start_offset + len(batch)], provider_id)
+                misses = [j for j in range(len(batch)) if _needs_extract(start_offset + j, batch[j])]
                 if misses and provider is None:
                     provider = provider_factory()
                     provider.prepare()

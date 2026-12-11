@@ -27,10 +27,13 @@ from mediamind.core.concurrency import TIMED_OUT, hash_timeout_for, run_with_tim
 from mediamind.store.fingerprints import tells_apart
 from mediamind.core.drives import read_workers
 from mediamind.core.hashing import hash_bytes, hash_file
-from mediamind.core.ingest import _hex_to_imagehash, lookup_file_cache, store_file_cache
+from mediamind.core.ingest import IN_MEMORY_MAX_BYTES, _hex_to_imagehash, lookup_file_cache, picture_facts, store_file_cache
 from mediamind.core import video_signature
+from mediamind.core.loaders import register_heif
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile
-from mediamind.store.duplicates import cached_video_signature, store_video_signatures
+from mediamind.store import borrow
+from mediamind.store.duplicates import (cached_tails, cached_video_signature, store_tails,
+                                        store_video_signatures)
 
 logger = logging.getLogger("mediamind.dedupe")
 
@@ -123,47 +126,15 @@ def _image_dimensions(path: Path) -> tuple[int, int]:
     try:
         from PIL import Image
 
+        register_heif()
         with Image.open(str(path)) as im:
             return im.size
     except Exception:
         return (0, 0)
 
 
-# A picture up to this size is read once into memory and hashed, measured and fingerprinted
-# from there: on a network or encrypted drive every separate open is a round-trip, and the
-# old path read each new picture twice in full (hash, then the perceptual hash) and opened
-# it a third time for its size.
-_IN_MEMORY_MAX_BYTES = 64 * 1024 * 1024
-
-
-def _image_facts(data: bytes):
-    """(width, height, perceptual hash) of a picture in memory; (0, 0, None) if undecodable."""
-    try:
-        import io
-
-        import imagehash
-        from PIL import Image
-
-        with Image.open(io.BytesIO(data)) as im:
-            size = im.size
-            return size[0], size[1], imagehash.phash(im)
-    except Exception:
-        return 0, 0, None
-
-
 def _phash_bits(phash) -> int:
     return int(str(phash), 16)
-
-
-def _perceptual_hash(path: Path):
-    try:
-        import imagehash
-        from PIL import Image
-
-        with Image.open(str(path)) as im:
-            return imagehash.phash(im)
-    except Exception:
-        return None  # undecodable image -> participates in exact matching only
 
 
 # Folder names that signal "not yet organized" â€” a named folder (a person's
@@ -251,29 +222,27 @@ def find_duplicates(
     # threading note above) â€” resolved before any file reaches the pool.
     cache_by_index: list[object | None] = [None] * total
     if caching:
+        borrow.adopt_files(conn, library_root, media)  # type: ignore[arg-type]
         for i, f in enumerate(media):
             cache_by_index[i] = lookup_file_cache(conn, library_root, f)  # type: ignore[arg-type]
 
     def _process(f: ScannedFile, needs_hash: bool, cached) -> tuple:
         if cached is not None:
-            # No I/O at all: a cached file's size in pixels is only read if it turns out to
-            # have copies (below), instead of opening every picture on every rescan.
             phash = _hex_to_imagehash(cached.phash) if cached.phash else None
-            return cached.content_hash, 0, 0, phash, None
+            return cached.content_hash, cached.width or 0, cached.height or 0, phash, None
         if needs_hash and f.size >= _LOG_BIG_FILE_BYTES:
             logger.info("dedupe: reading %s in full (%.1f GB) to compare it", f.path, f.size / 1024**3)
-        if f.kind == KIND_IMAGE and f.size <= _IN_MEMORY_MAX_BYTES:
+        if f.kind == KIND_IMAGE and f.size <= IN_MEMORY_MAX_BYTES:
             data = f.path.read_bytes()
             content_hash = hash_bytes(data) if needs_hash else None
-            width, height, phash = _image_facts(data)
+            width, height, text = picture_facts(data)
         else:
             content_hash = hash_file(f.path) if needs_hash else None
-            width, height = _image_dimensions(f.path) if f.kind == KIND_IMAGE else (0, 0)
-            phash = _perceptual_hash(f.path) if f.kind == KIND_IMAGE else None
+            width, height, text = picture_facts(f.path) if f.kind == KIND_IMAGE else (0, 0, None)
         to_store = None
         if caching and content_hash is not None:
-            to_store = (content_hash, str(phash) if phash is not None else None)
-        return content_hash, width, height, phash, to_store
+            to_store = (content_hash, text, width, height)
+        return content_hash, width, height, _hex_to_imagehash(text) if text else None, to_store
 
     limiter = threading.Semaphore(MAX_LEAKED_STALL_THREADS)
 
@@ -426,7 +395,7 @@ def find_duplicates(
     # another. Two different videos that both start with the same short clip are not one video:
     # keeping the longest would remove the other, so those stay in their own sets.
     base_root = [uf.find(i) for i in range(len(entries))]
-    longer = _longer_pairs(entries, vsigs, limiter)
+    longer = _longer_pairs(entries, vsigs, limiter, conn if caching else None, library_root)
     for i, j in longer:
         uf.union(i, j)
     linked = {frozenset((base_root[i], base_root[j])) for i, j in longer}
@@ -447,6 +416,7 @@ def find_duplicates(
                 index_groups.append(([i for i in idxs if base_root[i] == root], False))
 
     groups: list[DuplicateGroup] = []
+    by_path = {f.path: f for f in media}
     for idxs, is_longer in index_groups:
         if len(idxs) < 2:
             continue
@@ -467,12 +437,16 @@ def find_duplicates(
             else:
                 e.identity = e.content_hash
         group_files = [entries[i] for i in idxs]
-        # Size in pixels decides which copy to keep; read now, only for pictures that have copies.
+        # Size in pixels decides which copy to keep. A record from before it was stored is
+        # read once, and stored.
         for e in group_files:
             if e.kind == KIND_IMAGE and not e.width:
                 dims = run_with_timeout(lambda p=e.path: _image_dimensions(p), file_timeout_seconds, limiter)
                 if dims is not TIMED_OUT:
                     e.width, e.height = dims
+                    if caching and e.width and not e.content_hash.startswith("\x00uniq:"):
+                        store_file_cache(conn, library_root, by_path[e.path], e.content_hash, None,  # type: ignore[arg-type]
+                                         e.width, e.height)
         _pick_best(group_files, longest=is_longer)
         match = "longer" if is_longer else "near" if any(near_edge[i] for i in idxs) else "exact"
         group_files.sort(key=lambda f: (not f.is_best, str(f.path)))
@@ -490,11 +464,12 @@ def _longer_pairs(
     entries: list[DuplicateFile],
     vsigs: dict[int, "video_signature.VideoSignature"],
     limiter: threading.Semaphore,
+    conn: sqlite3.Connection | None = None,
+    library_root: Path | None = None,
 ) -> list[tuple[int, int]]:
     """(shorter, longer) entry pairs where the longer video starts with the whole shorter one.
-    Only videos whose first frames agree are read again, a few frames each."""
-    # ponytail: re-reads the candidates on every check (seconds for a few dozen); cache by both
-    # fingerprints if a library ever has hundreds of them.
+    Only videos whose first frames agree are read again, a few frames each, once: the frames are
+    kept with the video's fingerprint."""
     started = time.monotonic()
     vidx = list(vsigs)
     sigs = [vsigs[i] for i in vidx]
@@ -502,27 +477,43 @@ def _longer_pairs(
     for short, long in video_signature.start_pairs(sigs):
         by_long.setdefault(long, []).append(short)
 
-    def _one(long: int, shorts: list[int]) -> list[tuple[int, int]]:
+    def _where(long: int) -> tuple[str, int, float]:
+        e = entries[vidx[long]]
+        return e.path.relative_to(library_root).as_posix(), e.size, e.mtime  # type: ignore[arg-type]
+
+    # Database reads and writes stay on this thread.
+    known = {long: cached_tails(conn, *_where(long)) if conn is not None else {} for long in by_long}
+
+    def _one(long: int, shorts: list[int]) -> tuple[int, dict, list[tuple[int, int]]]:
         times = [t for s in shorts for t in video_signature.continue_times(sigs[s])]
         path = entries[vidx[long]].path
-        try:
-            outcome = run_with_timeout(lambda: video_signature.hashes_at(path, times), _VIDEO_SIGNATURE_TIMEOUT_SECONDS, limiter)
-        except Exception:
-            logger.exception("dedupe: cannot read %s to compare it with shorter versions", path)
-            return []
-        if outcome is TIMED_OUT:
-            logger.warning("dedupe: skipping longer-version check of %s - timed out", path)
-            return []
+        frames = {t: known[long][f"{t:.3f}"] for t in times if f"{t:.3f}" in known[long]}
+        unread = [t for t in times if t not in frames]
+        taken: dict = {}
+        if unread:
+            try:
+                outcome = run_with_timeout(lambda: video_signature.hashes_at(path, unread),
+                                           _VIDEO_SIGNATURE_TIMEOUT_SECONDS, limiter)
+            except Exception:
+                logger.exception("dedupe: cannot read %s to compare it with shorter versions", path)
+                return long, {}, []
+            if outcome is TIMED_OUT:
+                logger.warning("dedupe: skipping longer-version check of %s - timed out", path)
+                return long, {}, []
+            frames.update(zip(unread, outcome))
+            taken = {f"{t:.3f}": frames[t] for t in unread}
         found, step = [], len(times) // len(shorts)
         for k, s in enumerate(shorts):
-            if video_signature.continues(sigs[s], outcome[k * step:(k + 1) * step]):
+            if video_signature.continues(sigs[s], [frames[t] for t in times[k * step:(k + 1) * step]]):
                 found.append((vidx[s], vidx[long]))
-        return found
+        return long, taken, found
 
     pairs: list[tuple[int, int]] = []
     with ThreadPoolExecutor(max_workers=_workers(entries)) as pool:
-        for result in pool.map(lambda item: _one(*item), by_long.items()):
-            pairs.extend(result)
+        for long, taken, found in pool.map(lambda item: _one(*item), by_long.items()):
+            pairs.extend(found)
+            if taken and conn is not None:
+                store_tails(conn, *_where(long), video_signature.encode(sigs[long]), known[long] | taken)
     logger.info(
         "dedupe: %d longer versions among %d videos that start alike, in %.1fs",
         len(pairs), sum(len(s) for s in by_long.values()), time.monotonic() - started,
