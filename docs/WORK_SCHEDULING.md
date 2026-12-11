@@ -192,7 +192,7 @@ is what the app does until the switch.
 
 | Page | Folder indexes | One index |
 |---|---|---|
-| People view | 2.2 s (13.5 s before the link lookup was fixed) | 16 s |
+| People view | 2.2 s (13.5 s before the link lookup was fixed) | 16 s (later, 2026-12-11, on a fresh copy: 0.6-1.2 s on the one index against 0.9-1.7 s on folder indexes) |
 | Suggestions | 3 s | 3 s |
 | One large folder: person list | 0.2 to 0.6 s | 0.5 to 1.1 s |
 | One large folder: Who's who faces | 0.5 s | 0.6 s |
