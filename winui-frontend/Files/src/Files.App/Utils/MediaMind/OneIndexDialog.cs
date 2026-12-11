@@ -95,10 +95,7 @@ namespace Files.App.Utils.MediaMind
 			var preview = await LongPostAsync(api, "/v1/index/preview");
 			body.Children.Remove(waiting);
 
-			var counts = new StackPanel { Spacing = 4 };
-			foreach (var line in preview.EnumerateObject())
-				counts.Children.Add(Text($"{line.Name}: {line.Value}"));
-			body.Children.Add(counts);
+			AddCounts(body, preview);
 
 			if (!state.SqliteOk)
 			{
@@ -139,6 +136,43 @@ namespace Files.App.Utils.MediaMind
 				}
 				dialog.CloseButtonText = "Close".GetLocalizedResource();
 			};
+		}
+
+		// The engine's report is written for the command line; only its totals are shown here.
+		private static void AddCounts(StackPanel body, JsonElement report)
+		{
+			var counts = new Grid { ColumnSpacing = 24, RowSpacing = 4 };
+			counts.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+			counts.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+			void Row(string label, long value)
+			{
+				var row = counts.RowDefinitions.Count;
+				counts.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+				var name = Text(label);
+				var number = Text(value.ToString("N0"));
+				number.HorizontalAlignment = HorizontalAlignment.Right;
+				Grid.SetRow(name, row);
+				Grid.SetRow(number, row);
+				Grid.SetColumn(number, 1);
+				counts.Children.Add(name);
+				counts.Children.Add(number);
+			}
+			// "1200 rows -> 1100 files": the number after the arrow is what ends up in the one index.
+			long Total(string key)
+				=> long.Parse(report.GetProperty(key).GetString()!.Split("-> ")[1].Split(' ')[0]);
+
+			Row(Strings.MediaMind_OneIndexFolders.GetLocalizedResource(), report.GetProperty("folders_with_an_index").GetInt64());
+			Row(Strings.MediaMind_OneIndexFiles.GetLocalizedResource(), Total("files"));
+			Row(Strings.MediaMind_OneIndexFaces.GetLocalizedResource(), Total("faces"));
+			Row(Strings.MediaMind_OneIndexPeople.GetLocalizedResource(), Total("people"));
+			body.Children.Add(counts);
+
+			long questions = 0;
+			foreach (var line in report.EnumerateObject())
+				if (line.Name.StartsWith("to settle: ", StringComparison.Ordinal))
+					questions += line.Value.GetInt64();
+			if (questions > 0)
+				body.Children.Add(Text(string.Format(Strings.MediaMind_OneIndexQuestions.GetLocalizedResource(), questions)));
 		}
 
 		// Preview and switch read every index, far past the client's usual time limit.

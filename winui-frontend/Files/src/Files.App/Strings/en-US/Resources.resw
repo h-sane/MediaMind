@@ -7195,6 +7195,21 @@
   <data name="MediaMind_FileFacesNone" xml:space="preserve">
     <value>No faces are on record for this file. Scan its folder for people first.</value>
   </data>
+  <data name="MediaMind_OneIndexFolders" xml:space="preserve">
+    <value>Folders</value>
+  </data>
+  <data name="MediaMind_OneIndexFiles" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="MediaMind_OneIndexFaces" xml:space="preserve">
+    <value>Faces</value>
+  </data>
+  <data name="MediaMind_OneIndexPeople" xml:space="preserve">
+    <value>People, named or not</value>
+  </data>
+  <data name="MediaMind_OneIndexQuestions" xml:space="preserve">
+    <value>Questions to answer after switching: {0}</value>
+  </data>
   <data name="MediaMind_OneIndexTitle" xml:space="preserve">
     <value>One index for all folders</value>
   </data>
