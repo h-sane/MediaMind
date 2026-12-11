@@ -4,17 +4,28 @@ from __future__ import annotations
 
 import json
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
 from mediamind.cli import main
 from mediamind.config import app_data_dir, library_index_db_path
+from mediamind.core.faces import corrections
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.store import settle
+from mediamind.store.db import open_library_db
 from mediamind.store.migrate_index import PERSON_ID_BASE, migrate
 from mediamind.store.migrate_shared import remap_layout
 from mediamind.store.persons import merge_persons
-from test_migrate_index import _data, _done, _face, _folder, _person, _seed_folder_indexes  # noqa: F401
+from test_migrate_index import _built, _data, _done, _face, _folder, _person, _seed_folder_indexes  # noqa: F401
+
+
+def _migrate() -> None:
+    """Moved to one index, with the pictures it names really on disk."""
+    migrate(LibraryRegistry(), apply=True)
+    for root, path in _built("SELECT root, path FROM files JOIN volumes ON volumes.id = files.volume_id"):
+        Path(root, path).parent.mkdir(parents=True, exist_ok=True)
+        Path(root, path).write_bytes(b"x")
 
 
 def _no(conn, person, content="h1") -> None:
@@ -37,7 +48,7 @@ def _two_names(tmp_path):
     _face(a, "inner/x.jpg", _person(a, "Asha"))
     _face(b, "x.jpg", _person(b, "Bela", face=1))
     _done(a, b)
-    migrate(LibraryRegistry(), apply=True)
+    _migrate()
 
 
 @pytest.mark.parametrize("name", ["Bela", None])
@@ -64,7 +75,7 @@ def test_a_name_against_a_no_can_be_taken_either_way(tmp_path):
     _face(b, "x.jpg", other, answer=None)
     _no(b, other)
     _done(a, b)
-    migrate(LibraryRegistry(), apply=True)
+    _migrate()
     with _index() as conn:
         [item] = settle.items(conn)
         assert item["kind"] == "name_against_no"
@@ -81,7 +92,7 @@ def test_a_split_name(tmp_path, choice, people):
     _face(b, "y.jpg", second, content="h2")
     _no(b, second, content="h3")
     _done(a, b)
-    migrate(LibraryRegistry(), apply=True)
+    _migrate()
     with _index() as conn:
         [item] = settle.items(conn)
         assert item["kind"] == "split_name"
@@ -116,7 +127,7 @@ def test_new_person_numbers_never_meet_old_ones_and_the_layout_follows(tmp_path)
     old = _person(a, "Asha")
     _face(a, "x.jpg", old)
     _done(a)
-    migrate(LibraryRegistry(), apply=True)
+    _migrate()
     with _index() as conn:
         new = conn.execute("SELECT id FROM persons").fetchone()[0]
         assert new > PERSON_ID_BASE
@@ -150,7 +161,7 @@ def test_export_says_what_the_index_holds_and_never_overwrites(tmp_path):
     _no(a, asha, content="h2")
     a.execute("INSERT INTO manual_tags (path, person_id, tagged_at) VALUES ('z.jpg', ?, 1)", (asha,))
     _done(a)
-    migrate(LibraryRegistry(), apply=True)
+    _migrate()
     out = tmp_path / "answers.json"
     assert main(["index", "export", str(out)]) == 0
     data = json.loads(out.read_text(encoding="utf-8"))
@@ -180,7 +191,7 @@ def test_an_empty_record_of_a_name_is_not_asked_about(tmp_path):
     _no(b, _person(b, "Asha", face=1))  # made to ask "is this Asha?", answered no
     _face(a, "x.jpg", _person(a, "Asha"))
     _done(a, b)
-    migrate(LibraryRegistry(), apply=True)
+    _migrate()
     with _index() as conn:
         assert settle.items(conn) == []
         [person] = conn.execute("SELECT id FROM persons").fetchall()
@@ -196,7 +207,7 @@ def test_two_names_can_be_one_person(tmp_path):
         _face(a, f"inner/{name}", first, content=content)
         _face(b, name, second, content=content)
     _done(a, b)
-    migrate(LibraryRegistry(), apply=True)
+    _migrate()
     with _index() as conn:
         item = settle.items(conn)[0]
         kept = next(p["id"] for p in item["persons"] if p["name"] == "Bela")
@@ -223,3 +234,62 @@ def test_naming_finds_the_person_from_another_folder(tmp_path, monkeypatch):
             conn.commit()
             assert conn.execute("SELECT name FROM persons WHERE id = ?", (ids[-1],)).fetchone()
     assert ids[0] == ids[1]
+
+
+def _split_ashas(tmp_path):
+    """Two groups both called Asha, one picture each, in folders a and b."""
+    _, a = _folder(tmp_path / "a")
+    library, b = _folder(tmp_path / "b")
+    _face(a, "x.jpg", _person(a, "Asha"))
+    _face(b, "y.jpg", _person(b, "Asha", face=1), content="h2")
+    _done(a, b)
+    _migrate()
+    with _index() as conn:
+        assert [i["kind"] for i in settle.items(conn)] == ["split_name"]
+    return library
+
+
+def _ashas(conn) -> int:
+    return conn.execute("SELECT count(*) FROM persons WHERE name = 'Asha'").fetchone()[0]
+
+
+def test_naming_a_group_someone_else_closes_the_question(tmp_path, monkeypatch):
+    library = _split_ashas(tmp_path)
+    monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
+    with closing(open_library_db(library.root)) as conn:
+        [face] = [r["id"] for r in conn.execute("SELECT faces.id FROM faces JOIN files ON files.id = faces.file_id")]
+        corrections.name_faces(LibraryRegistry(), library.id, conn, [face], name="Bela")
+        conn.commit()
+    with _index() as conn:
+        assert settle.items(conn) == [] and _ashas(conn) == 1
+
+
+def test_deleting_a_groups_pictures_closes_the_question(tmp_path):
+    _split_ashas(tmp_path)
+    (tmp_path / "b" / "y.jpg").unlink()
+    with _index() as conn:
+        assert settle.items(conn) == [] and _ashas(conn) == 1
+        assert conn.execute("SELECT count(*) FROM faces").fetchone()[0] == 1
+
+
+def test_a_folder_out_of_reach_closes_nothing(tmp_path):
+    _split_ashas(tmp_path)
+    (tmp_path / "b").rename(tmp_path / "unplugged")
+    with _index() as conn:
+        assert [i["kind"] for i in settle.items(conn)] == ["split_name"] and _ashas(conn) == 2
+
+
+def test_deleting_the_file_closes_the_question_about_its_face(tmp_path):
+    _two_names(tmp_path)
+    (tmp_path / "all" / "inner" / "x.jpg").unlink()
+    with _index() as conn:
+        assert settle.items(conn) == []
+
+
+def test_naming_the_face_closes_the_question_about_it(tmp_path):
+    _two_names(tmp_path)
+    with _index() as conn:
+        [item] = settle.items(conn)
+        settle._name_face(conn, item["face"], item["persons"][0]["id"], [])
+        conn.commit()
+        assert settle.items(conn) == []

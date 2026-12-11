@@ -816,7 +816,9 @@ same person everywhere. Your pictures and videos are not touched.
 What it could not decide for you is asked on the same screen afterwards: **Open**, then **Answer them**.
 The questions are listed on the left; click any of them, or use **Previous** and **Next**. The picture or
 video is in the middle. On the right are the question, the face it is about, and each person's own faces
-with the button that picks them. An answered question leaves the list.
+with the button that picks them. An answered question leaves the list. So does one you have settled another
+way: you named the face or said who it is not, you emptied one of two groups with the same name, or you
+deleted the file. A drive that is only disconnected closes nothing.
 
 If two names are one person spelled two ways, use **Same person, keep …** with the name you want to stay.
 **Rename…** shows the people in the file on screen: pick a face to name it, or to say it is **not**

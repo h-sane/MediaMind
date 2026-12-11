@@ -23,6 +23,7 @@ def test_preview_switch_and_settle(tmp_path, monkeypatch):
     _face(a, "inner/x.jpg", _person(a, "Asha"))
     _face(b, "x.jpg", _person(b, "Bela", face=1))
     _done(a, b)
+    (tmp_path / "all" / "inner" / "x.jpg").write_bytes(b"x")
     app = create_app(token="t")
     client = TestClient(app, headers={TOKEN_HEADER: "t"})
     app.state.job_manager = SimpleNamespace(active_jobs=lambda: [])  # made by the lifespan, not run here

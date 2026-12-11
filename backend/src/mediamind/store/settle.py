@@ -7,15 +7,20 @@ a person and a face are the same ones in every folder that holds them.
 from __future__ import annotations
 
 import json
+import logging
+import os
 import sqlite3
 import time
 from itertools import combinations
 from pathlib import Path
 
 from mediamind.core.faces.in_file import video_position
+from mediamind.store import face_writes
 from mediamind.store.migrate_index import _BOX, _same_face
 from mediamind.store.persons import dismiss_merge_suggestion, merge_persons
 from mediamind.store.unified_views import open_index
+
+logger = logging.getLogger("mediamind.settle")
 
 # What each kind can be answered with, besides a person's number. Every kind can be dismissed.
 ANSWERS = {"split_name": ("same", "different"), "two_names": ("none",), "face_named_two_ways": ("none",),
@@ -25,6 +30,24 @@ ANSWERS = {"split_name": ("same", "different"), "two_names": ("none",), "face_na
 SHOWN_PER_PERSON = 4  # enough to tell two people apart without a long wait for pictures
 
 
+def _folder_of(conn: sqlite3.Connection, volume_id: int, path_key: str) -> sqlite3.Row | None:
+    for folder in conn.execute("SELECT id, path FROM folders WHERE volume_id = ?", (volume_id,)):
+        if not folder["path"] or path_key.startswith(folder["path"].casefold() + "/"):
+            return folder
+    return None
+
+
+def _gone(root: str, folder: str, path: str) -> bool:
+    """Deleted, not merely out of reach: its folder answers and the file is not in it."""
+    try:
+        os.stat(Path(root) / path)
+    except FileNotFoundError:
+        return (Path(root) / folder).is_dir()
+    except OSError:
+        return False
+    return False
+
+
 def _shown(conn: sqlite3.Connection, face_id: int) -> dict | None:
     """The face as the app shows it: a folder that holds its file (for the picture), where the
     file is, and for a video where in it the face was seen (0 to 1)."""
@@ -32,12 +55,12 @@ def _shown(conn: sqlite3.Connection, face_id: int) -> dict | None:
         "SELECT faces.frame_no, files.volume_id, files.path, files.path_key, files.kind, volumes.root FROM faces "
         "JOIN files ON files.id = faces.file_id JOIN volumes ON volumes.id = files.volume_id "
         "WHERE faces.id = ?", (face_id,)).fetchone()
-    for folder in conn.execute("SELECT id, path FROM folders WHERE volume_id = ?", (face["volume_id"],)):
-        if not folder["path"] or face["path_key"].startswith(folder["path"].casefold() + "/"):
-            video = face["kind"] == "video"
-            return {"library_id": folder["id"], "face_id": face_id, "path": str(Path(face["root"]) / face["path"]),
-                    "video": video, "at": video_position(face["frame_no"]) if video else None}
-    return None
+    folder = _folder_of(conn, face["volume_id"], face["path_key"])
+    if folder is None or _gone(face["root"], folder["path"], face["path"]):
+        return None
+    video = face["kind"] == "video"
+    return {"library_id": folder["id"], "face_id": face_id, "path": str(Path(face["root"]) / face["path"]),
+            "video": video, "at": video_position(face["frame_no"]) if video else None}
 
 
 def _faces_of(conn: sqlite3.Connection, person_id: int) -> list[dict]:
@@ -56,7 +79,75 @@ def _faces_of(conn: sqlite3.Connection, person_id: int) -> list[dict]:
     return out
 
 
+def _gone_files(conn: sqlite3.Connection, where: str, value) -> tuple[list[int], int]:
+    """Of the files matching `where`: the deleted ones, and how many there are in all."""
+    rows = conn.execute("SELECT files.id, files.volume_id, files.path, files.path_key, volumes.root FROM files "
+                        f"JOIN volumes ON volumes.id = files.volume_id WHERE {where}", (value,)).fetchall()
+    gone = []
+    for r in rows:
+        folder = _folder_of(conn, r["volume_id"], r["path_key"])
+        if folder and _gone(r["root"], folder["path"], r["path"]):
+            gone.append(r["id"])
+    return gone, len(rows)
+
+
+def _face_answered(conn: sqlite3.Connection, data: dict) -> bool:
+    """Its file is deleted, or the user has since said who the face is, or that it is none of them."""
+    face = data["face"]
+    gone, total = _gone_files(conn, "files.content_hash = ?", face["content_hash"])
+    if len(gone) == total:
+        return True
+
+    def mine(table: str) -> list[sqlite3.Row]:
+        return [r for r in conn.execute(f"SELECT * FROM {table} WHERE content_hash = ? AND provider_id = ?",
+                                        (face["content_hash"], face["provider_id"])) if _same_face(r, face)]
+
+    if any(r["source"] == "user" for r in mine("face_assignments")):
+        return True
+    return set(data["persons"]) <= {r["person_id"] for r in mine("rejected_matches")}
+
+
+def _close_split(conn: sqlite3.Connection, data: dict) -> bool:
+    """True when there are no longer two groups under one name to compare. A group that was
+    emptied (its faces renamed or ignored, its files deleted) joins the one that is left."""
+    names = {}
+    for i in data["persons"]:
+        for r in conn.execute("SELECT name FROM persons WHERE id = ?", (i,)):
+            names[i] = " ".join((r["name"] or "").split()).casefold()
+    shown = [i for i in names if _faces_of(conn, i)]
+    if len(shown) > 1:
+        return len({names[i] for i in shown}) > 1  # renamed apart: already told apart
+    keep = shown[0] if shown else next(iter(names), None)
+    for other in names:
+        if other == keep or names[other] != names[keep]:
+            continue
+        # Forgotten first, so deleted pictures do not count towards the one who stays.
+        face_writes.delete_files(conn, _gone_files(
+            conn, "files.id IN (SELECT file_id FROM faces WHERE person_id = ?)", other)[0])
+        if not _faces_held(conn, other):
+            _merge(conn, other, keep)
+    return True
+
+
+def _close_answered(conn: sqlite3.Connection) -> None:
+    """A question can be answered without its buttons: drop what has nothing left to ask."""
+    for item_id in [r["id"] for r in conn.execute("SELECT id FROM migration_conflicts")]:
+        row = conn.execute("SELECT kind, data FROM migration_conflicts WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            continue
+        data = json.loads(row["data"])
+        if row["kind"] == "split_name":
+            done = _close_split(conn, data)
+        else:
+            done = bool(data.get("face")) and _face_answered(conn, data)
+        if done:
+            conn.execute("DELETE FROM migration_conflicts WHERE id = ?", (item_id,))
+            logger.info("settle: item %d (%s) needs no answer any more", item_id, row["kind"])
+    conn.commit()
+
+
 def items(conn: sqlite3.Connection) -> list[dict]:
+    _close_answered(conn)
     out = []
     for row in conn.execute("SELECT * FROM migration_conflicts ORDER BY id").fetchall():
         data = json.loads(row["data"])
@@ -69,8 +160,7 @@ def items(conn: sqlite3.Connection) -> list[dict]:
             for f in conn.execute("SELECT faces.* FROM faces JOIN files ON files.id = faces.file_id "
                                   "WHERE content_hash = ? AND provider_id = ?",
                                   (face["content_hash"], face["provider_id"])).fetchall():
-                if _same_face(f, face):
-                    picture = _shown(conn, f["id"])
+                if _same_face(f, face) and (picture := _shown(conn, f["id"])):
                     break
         out.append({"id": row["id"], "kind": row["kind"], "detail": row["detail"], "persons": people,
                     "face": face, "files": files, "picture": picture,

@@ -46,7 +46,6 @@ namespace Files.App.Views.MediaMind
 		private readonly FileFacesStrip strip;
 		private readonly Grid actions = new() { ColumnSpacing = 8 };
 		private readonly List<(Button Button, SettlePicture Picture)> thumbnails = [];
-		private readonly HashSet<string> deleted = new(StringComparer.OrdinalIgnoreCase);
 		private SettlePicture? current;
 
 		[DynamicWindowsRuntimeCast(typeof(Style))]
@@ -224,11 +223,11 @@ namespace Files.App.Views.MediaMind
 				var title = item.Kind == "split_name"
 					? string.Format(Strings.MediaMind_OneIndexNthPerson.GetLocalizedResource(), person.Name, i + 1)
 					: person.Name;
-				var section = Section(title, person.Faces.Where(f => !deleted.Contains(f.Path)).ToList(), 60);
+				var section = Section(title, person.Faces, 60);
 				if (item.Answers.Contains("none"))
 					section.Children.Add(Answer(item, string.Format(Strings.MediaMind_OneIndexItIs.GetLocalizedResource(), person.Name), person.Id.ToString()));
 				body.Children.Add(section);
-				start ??= person.Faces.FirstOrDefault(f => !deleted.Contains(f.Path));
+				start ??= person.Faces.FirstOrDefault();
 			}
 
 			// The two names are one person spelled two ways: pick the name that stays.
@@ -361,12 +360,8 @@ namespace Files.App.Views.MediaMind
 				var report = await api.FsOps.DeleteAsync((string[])[picture.Path], permanent.Value);
 				if (!report.Ok)
 					throw new InvalidOperationException(report.Entries.FirstOrDefault(e => e.Error.Length > 0)?.Error ?? Strings.MediaMind_OneIndexUnreachable.GetLocalizedResource());
-				deleted.Add(picture.Path);
-				// A question about that very file has nothing left to decide.
-				if (questions[index] is var item && string.Equals(item.Picture?.Path, picture.Path, StringComparison.OrdinalIgnoreCase))
-					await AnswerAsync(item, "dismiss");
-				else
-					Show(index);
+				// The question may have nothing left to decide.
+				await ReloadAsync();
 			}
 			catch (Exception ex)
 			{
