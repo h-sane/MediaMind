@@ -73,6 +73,7 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(IsReviewing));
 					OnPropertyChanged(nameof(ReviewVisibility));
 					OnPropertyChanged(nameof(FacesAreaVisibility));
+					ResetSection();
 					ApplyFilter();
 				}
 			}
@@ -196,7 +197,7 @@ namespace Files.App.ViewModels.People
 		}
 
 		public string ShownText
-			=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachShownCount.GetLocalizedResource(), VisibleFaces.Count);
+			=> Utils.MediaMind.Counts.Format((SelectedFilter?.Kind == TeachFilterKind.Person ? Strings.MediaMind_TeachShownFiles : Strings.MediaMind_TeachShownCount).GetLocalizedResource(), VisibleFaces.Count);
 
 		private int selectedCount;
 		public int SelectedCount
@@ -327,7 +328,10 @@ namespace Files.App.ViewModels.People
 			};
 			Review.FileFaces.Corrected += c =>
 			{
-				Review.AfterCorrection();
+				if (c.Removed)
+					Review.AfterRemoved(c.FaceIds);
+				else
+					Review.AfterCorrection();
 				OnFaceCorrected(c);
 			};
 			Viewer.FileFaces.Corrected += OnFaceCorrected;
@@ -738,11 +742,12 @@ namespace Files.App.ViewModels.People
 
 			var q = allFaces.Where(f => InFolder(f.Face.Path));
 			var sorted = filter.Kind is TeachFilterKind.NoOneNamed or TeachFilterKind.Others ? SortedFiles() : [];
+			if (filter.Kind == TeachFilterKind.Person)
+				q = PersonFiles(filter, q);
 			q = filter.Kind switch
 			{
 				TeachFilterKind.NoOneNamed => q.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && !sorted.Contains(f.Face.FileId)),
 				TeachFilterKind.Others => q.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && sorted.Contains(f.Face.FileId)),
-				TeachFilterKind.Person => q.Where(f => f.Face.PersonId == filter.PersonId),
 				TeachFilterKind.Review or TeachFilterKind.Groups => [],
 				_ => q,
 			};
@@ -771,6 +776,10 @@ namespace Files.App.ViewModels.People
 				TeachFilterKind.Others => Strings.MediaMind_TeachEmptyOthers.GetLocalizedResource(),
 				TeachFilterKind.Person when filter.PersonId is null
 					=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyElsewhere.GetLocalizedResource(), filter.Name),
+				TeachFilterKind.Person when SectionsActive && section == 1 => Strings.MediaMind_TeachEmptyCheck.GetLocalizedResource(),
+				TeachFilterKind.Person when SectionsActive && section == 2 => Strings.MediaMind_TeachEmptyOtherFaces.GetLocalizedResource(),
+				TeachFilterKind.Person when SectionsActive
+					=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyReady.GetLocalizedResource(), filter.Name),
 				TeachFilterKind.Person => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyPerson.GetLocalizedResource(), filter.Name),
 				_ => Strings.MediaMind_TeachEmptyAll.GetLocalizedResource(),
 			};
@@ -794,7 +803,7 @@ namespace Files.App.ViewModels.People
 		}
 
 		public Task<bool> NameSelectedAsync(string name)
-			=> NameFacesAsync(selected.Select(f => f.Face.FaceId).ToList(), name);
+			=> NameFacesAsync(FaceIdsOf(selected), name);
 
 		// Shown at once; the engine is told behind. A failure puts the page right again.
 		private async Task<bool> NameFacesAsync(IReadOnlyList<long> faceIds, string name)
@@ -825,7 +834,7 @@ namespace Files.App.ViewModels.People
 
 		public Task NotThemSelectedAsync()
 		{
-			var ids = selected.Select(f => f.Face.FaceId).ToList();
+			var ids = FaceIdsOf(selected);
 			var said = NotThemText;
 			return RunAsync(said, async api =>
 			{
@@ -863,7 +872,7 @@ namespace Files.App.ViewModels.People
 
 		public Task RemoveSelectedExamplesAsync()
 		{
-			var ids = selected.Where(f => f.IsExample).Select(f => f.Face.FaceId).ToList();
+			var ids = FaceIdsOf(selected.Where(f => f.IsExample));
 			return RunAsync(Strings.MediaMind_ActivityRemovingExamples.GetLocalizedResource(), async api =>
 			{
 				await api.Teach.RemoveExamplesAsync(LibraryId, ids);
@@ -875,8 +884,13 @@ namespace Files.App.ViewModels.People
 		// Faces nobody should be asked about (strangers, posters): they leave the page and stay out
 		// after rescans. The file is untouched. Examples are removed first, so none points at nothing.
 		public Task IgnoreSelectedAsync()
+			=> IgnoreAsync(FaceIdsOf(selected.Where(f => !f.IsExample)));
+
+		public Task IgnoreTileAsync(TeachFaceTileViewModel tile)
+			=> IgnoreAsync([tile.Face.FaceId]);
+
+		private Task IgnoreAsync(List<long> ids)
 		{
-			var ids = selected.Where(f => !f.IsExample).Select(f => f.Face.FaceId).ToList();
 			return RunAsync(Strings.MediaMind_ActivityIgnoringFaces.GetLocalizedResource(), async api =>
 			{
 				var ignored = new HashSet<long>();
@@ -1198,7 +1212,14 @@ namespace Files.App.ViewModels.People
 
 		public Visibility VideoBadgeVisibility => Face.Kind == "video" ? Visibility.Visible : Visibility.Collapsed;
 
-		public string NameText => Face.PersonName ?? Strings.MediaMind_TeachNoName.GetLocalizedResource();
+		// Who the sort doubts this unnamed face is, shown under it in a person's Check list.
+		public string? Hint { get; set; }
+
+		public bool Removable { get; set; }
+
+		public Visibility RemoveVisibility => Removable ? Visibility.Visible : Visibility.Collapsed;
+
+		public string NameText => Face.PersonName ?? Hint ?? Strings.MediaMind_TeachNoName.GetLocalizedResource();
 
 		public double NameOpacity => Face.PersonName is null ? 0.6 : 1.0;
 

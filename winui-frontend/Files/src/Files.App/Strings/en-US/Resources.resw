@@ -5346,6 +5346,39 @@
   <data name="MediaMind_TeachExamplesHere" xml:space="preserve">
     <value>{0} examples</value>
   </data>
+  <data name="MediaMind_TeachShownFiles" xml:space="preserve">
+    <value>{0} files</value>
+  </data>
+  <data name="MediaMind_TeachSectionReady" xml:space="preserve">
+    <value>Ready ({0})</value>
+  </data>
+  <data name="MediaMind_TeachSectionCheck" xml:space="preserve">
+    <value>Check ({0})</value>
+  </data>
+  <data name="MediaMind_TeachSectionOther" xml:space="preserve">
+    <value>Other faces ({0})</value>
+  </data>
+  <data name="MediaMind_TeachEmptyCheck" xml:space="preserve">
+    <value>No file here has a face the sort is unsure about.</value>
+  </data>
+  <data name="MediaMind_TeachEmptyOtherFaces" xml:space="preserve">
+    <value>No file here has another face nobody has looked at.</value>
+  </data>
+  <data name="MediaMind_TeachEmptyReady" xml:space="preserve">
+    <value>Nothing of {0} is ready to move. Check the other lists above.</value>
+  </data>
+  <data name="MediaMind_TeachMaybe" xml:space="preserve">
+    <value>Maybe {0}</value>
+  </data>
+  <data name="MediaMind_TeachNotSureWho" xml:space="preserve">
+    <value>Not sure who</value>
+  </data>
+  <data name="MediaMind_TeachTileRemoveFace" xml:space="preserve">
+    <value>Remove this face (it is nobody to name)</value>
+  </data>
+  <data name="MediaMind_TeachSectionsLabel" xml:space="preserve">
+    <value>Which files to show</value>
+  </data>
   <data name="MediaMind_TeachNoName" xml:space="preserve">
     <value>No name</value>
   </data>

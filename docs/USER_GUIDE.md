@@ -458,6 +458,15 @@ to each person's own folder. Other folders are where people's pictures **live**
   folder: "12 here, going to LARCH") and **Needs a folder** (choose one for them
   first). There are no Guests and no Belongs to this folder switch, and
   everyone in the inbox is sorted alike.
+- A person's page shows **one tile per file** and counts files, not faces. Three
+  tabs sort those files so the safe ones can be skimmed first: **Ready** (only
+  this person is in the file; this is what Move takes), **Check** (another face
+  the sort is unsure about, shown under "Maybe …": name it, or remove it with the
+  minus on the tile) and **Other faces** (another face of a real size that nobody
+  has named or been asked about: mostly bystanders, so remove them with the minus
+  one by one, or name them). A tiny background face never holds a file back. A
+  file with two named people is not here: it waits in **Groups**. When you
+  answer a face the file moves to Ready on its own.
 - Select a person and press **Move 12 to LARCH**: only that person's pictures in
   **this** folder move, into their folder. **Move everyone ready** at the top
   does it for everyone who has a folder at once. You see what goes where

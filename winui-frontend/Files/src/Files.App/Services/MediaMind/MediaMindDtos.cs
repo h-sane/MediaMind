@@ -577,7 +577,16 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("name")] string Name,
 		[property: JsonPropertyName("files_here")] int FilesHere,
 		[property: JsonPropertyName("ready")] int Ready,
-		[property: JsonPropertyName("folder")] string? Folder);
+		[property: JsonPropertyName("folder")] string? Folder,
+		[property: JsonPropertyName("check")] IReadOnlyList<InboxHeldFile> Check,
+		[property: JsonPropertyName("other")] IReadOnlyList<InboxHeldFile> Other);
+
+	// A file of this person that holds another face the user has to look at: Suggestion is who the
+	// sort doubts it is (empty when it asks about someone with no name), null when nobody asked.
+	public sealed record InboxHeldFile(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("face_id")] long FaceId,
+		[property: JsonPropertyName("suggestion")] string? Suggestion);
 
 	public sealed record InboxReady(
 		[property: JsonPropertyName("people")] IReadOnlyList<InboxPerson> People,

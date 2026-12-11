@@ -149,8 +149,20 @@ def ready(library_id: str, request: Request):
             here[k] += 1
             display.setdefault(k, n)
     ready_n: Counter = Counter(next(iter(m.file.names)) for m in moves if len(m.file.names) == 1)
+    # Files of one person with another face that needs the user, per person: `check` when the
+    # sort has an open question about that face, `other` when nobody has looked at it.
+    check: dict[str, list] = {}
+    other: dict[str, list] = {}
+    for f in files:
+        if len(f.names) != 1 or not f.held:
+            continue
+        key = next(iter(f.names))
+        asked = [h for h in f.held if h.suggestion is not None]
+        pick = max(asked or f.held, key=lambda h: h.width)
+        (check if asked else other).setdefault(key, []).append(
+            {"path": f.path, "face_id": pick.face_id, "suggestion": pick.suggestion or None})
     people = [{"person_id": ids.get(k), "name": display[k], "files_here": n, "ready": ready_n.get(k, 0),
-               "folder": folders.get(k)} for k, n in here.items()]
+               "folder": folders.get(k), "check": check.get(k, []), "other": other.get(k, [])} for k, n in here.items()]
     people.sort(key=lambda p: (p["folder"] is None, -p["files_here"], p["name"].casefold()))
     return {"people": people, "ready_total": len(moves), "groups_waiting": len(questions),
             "no_folder_files": sum(1 for f in files if len(f.names) == 1 and next(iter(f.names)) not in folders)}

@@ -86,6 +86,19 @@ namespace Files.App.Views.People
 				tile.EnsureThumbnail();
 		}
 
+		private void SectionBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+		{
+			var at = sender.Items.IndexOf(sender.SelectedItem);
+			if (at >= 0)
+				ViewModel.Section = at;
+		}
+
+		private async void TileRemove_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is FrameworkElement { DataContext: TeachFaceTileViewModel tile })
+				await ViewModel.IgnoreTileAsync(tile);
+		}
+
 		private void FaceGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
 			=> ViewModel.SetSelection(FaceGrid.SelectedItems.OfType<TeachFaceTileViewModel>());
 
@@ -166,6 +179,11 @@ namespace Files.App.Views.People
 
 		private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
 		{
+			if (e.PropertyName == nameof(TeachPageViewModel.Section) && SectionBar.Items.Count > ViewModel.Section)
+			{
+				SectionBar.SelectedItem = SectionBar.Items[ViewModel.Section];
+				return;
+			}
 			if (e.PropertyName == nameof(TeachPageViewModel.CurrentNoFace))
 			{
 				OnCurrentNoFaceChanged();

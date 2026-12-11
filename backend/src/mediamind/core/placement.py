@@ -17,12 +17,13 @@ import os
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
 from mediamind.config import global_moves_dir
+from mediamind.core.faces.in_file import is_background
 from mediamind.core.faces.teach import name_key
 from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_hash
 from mediamind.core.organize_plan import safe_folder_name
@@ -31,6 +32,7 @@ from mediamind.store import face_writes, fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import file_rows_for
+from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
 
 logger = logging.getLogger(__name__)
 
@@ -229,10 +231,52 @@ class NamedFile:
     size: int = 0
     content_hash: str | None = None
     kind: str = "image"
+    held: tuple["HeldFace", ...] = ()  # other faces in the file that still need the user
 
     @property
     def abs_path(self) -> Path:
         return self.library_root / self.path
+
+
+@dataclass(frozen=True)
+class HeldFace:
+    """A face nobody named in a file where someone is named, that is big enough to be a person
+    in the shot (not a background face). `suggestion` is who the sort doubts it is: None when it
+    has no open question, "" when the question is about someone with no name yet."""
+    face_id: int
+    width: float
+    suggestion: str | None = None
+
+
+def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tuple[HeldFace, ...]]:
+    held: dict[int, list[HeldFace]] = {}
+    for i in range(0, len(file_ids), 900):
+        part = file_ids[i:i + 900]
+        rows = conn.execute(
+            """SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, p.name, f.embedding,
+                      (SELECT COALESCE(pp.name, '') FROM pending_matches pm JOIN persons pp ON pp.id = pm.person_id
+                       WHERE pm.face_id = f.id AND pm.decision IS NULL ORDER BY pm.confidence DESC LIMIT 1) AS suggestion
+               FROM faces f LEFT JOIN persons p ON p.id = f.person_id
+               WHERE f.file_id IN (%s)""" % ",".join("?" * len(part)), part).fetchall()
+        frames: dict[tuple[int, int], list[float]] = {}
+        for r in rows:
+            frames.setdefault((r["file_id"], r["frame_no"]), []).append(r["w"])
+        for ws in frames.values():
+            ws.sort(reverse=True)
+        named: dict[int, list] = {}
+        for r in rows:
+            if r["name"] is not None:
+                named.setdefault(r["file_id"], []).append(_unit(r["embedding"]))
+        for r in rows:
+            if r["name"] is not None or is_background(r["w"], frames[(r["file_id"], r["frame_no"])]):
+                continue
+            # A face that looks like someone already named in this file is that person again
+            # (another frame, another angle), not someone else.
+            look = _unit(r["embedding"])
+            if any(other.shape == look.shape and float(look @ other) >= SAME_FACE_SIM for other in named.get(r["file_id"], ())):
+                continue
+            held.setdefault(r["file_id"], []).append(HeldFace(r["id"], r["w"], r["suggestion"]))
+    return {k: tuple(v) for k, v in held.items()}
 
 
 def _named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids: list[int] | None = None) -> list[NamedFile]:
@@ -257,7 +301,8 @@ def _named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids
         for r in conn.execute(q, params):
             nf = by_file.setdefault(r["id"], NamedFile(library_id, root, r["id"], r["path"], {}, r["size"] or 0, r["content_hash"], r["kind"]))
             nf.names.setdefault(name_key(r["name"]), " ".join(r["name"].split()))
-    return list(by_file.values())
+    held = _held_faces(conn, list(by_file))
+    return [replace(nf, held=held[fid]) if fid in held else nf for fid, nf in by_file.items()]
 
 
 @lru_cache(maxsize=4096)
@@ -297,7 +342,7 @@ class GroupQuestion:
 def classify(files: list[NamedFile], primaries: dict[str, str], rules: dict[str, GroupRule],
              *, only_name: str | None = None, settled: set[str] | frozenset[str] = frozenset(),
              ) -> tuple[list[Placement], list[GroupQuestion]]:
-    """Where each file goes. One named person: their primary folder. Two or more: the group's
+    """Where each file goes. One named person (and no other face that needs the user): their primary folder. Two or more: the group's
     rule, else a question — asked only when someone in it has a primary folder. Files already
     in their destination (or in any of their people's folders, for a question) are left out,
     and so are group pictures the user already placed (`settled` content hashes)."""
@@ -309,6 +354,8 @@ def classify(files: list[NamedFile], primaries: dict[str, str], rules: dict[str,
         if len(f.names) > 1 and f.content_hash in settled:
             continue
         if len(f.names) == 1:
+            if f.held:  # someone else may be in it: the user decides first
+                continue
             dest = primaries.get(next(iter(f.names)))
             if dest and not _under(f, dest):
                 moves.append(Placement(f, dest))

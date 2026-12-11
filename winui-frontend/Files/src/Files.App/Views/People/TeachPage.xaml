@@ -387,6 +387,17 @@
 						</Button>
 					</Grid>
 				</Border>
+
+				<!--  An inbox person's files in three groups: only them, another face the sort doubts, another face nobody looked at  -->
+				<SelectorBar
+					x:Name="SectionBar"
+					AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachSectionsLabel}"
+					SelectionChanged="SectionBar_SelectionChanged"
+					Visibility="{x:Bind ViewModel.SectionsVisibility, Mode=OneWay}">
+					<SelectorBarItem x:Name="ReadySectionItem" IsSelected="True" Text="{x:Bind ViewModel.ReadyLabel, Mode=OneWay}" />
+					<SelectorBarItem x:Name="CheckSectionItem" Text="{x:Bind ViewModel.CheckLabel, Mode=OneWay}" />
+					<SelectorBarItem x:Name="OtherSectionItem" Text="{x:Bind ViewModel.OtherLabel, Mode=OneWay}" />
+				</SelectorBar>
 				</StackPanel>
 
 				<Grid Grid.Row="1" Visibility="{x:Bind ViewModel.FacesAreaVisibility, Mode=OneWay}">
@@ -455,6 +466,25 @@
 											Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
 											Glyph="&#xE735;" />
 									</Border>
+									<!--  Check and Other faces: one click takes a background face out of the way  -->
+									<Button
+										Width="24"
+										Height="24"
+										Margin="4"
+										Padding="0"
+										HorizontalAlignment="Left"
+										VerticalAlignment="Top"
+										Background="{ThemeResource SmokeFillColorDefaultBrush}"
+										Click="TileRemove_Click"
+										CornerRadius="12"
+										ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_TeachTileRemoveFace}"
+										Visibility="{x:Bind RemoveVisibility, Mode=OneWay}"
+										AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachTileRemoveFace}">
+										<FontIcon
+											FontSize="12"
+											Foreground="White"
+											Glyph="&#xE108;" />
+									</Button>
 									<Border
 										Margin="4"
 										Padding="4,2"

@@ -1,4 +1,4 @@
-﻿// Copyright (c) Files Community
+// Copyright (c) Files Community
 // Licensed under the MIT License.
 
 using Files.App.Services.MediaMind;
@@ -454,6 +454,30 @@ namespace Files.App.ViewModels.People
 			{
 				onWritten();
 			}
+		}
+
+		// After a face is removed in the strip: a question about it is settled, so its card goes and the
+		// next one shows; a removed face the card was not asking about leaves the question as it is.
+		public void AfterRemoved(IReadOnlyList<long> faceIds)
+		{
+			var gone = faceIds.ToHashSet();
+			var settled = Items.Where(i => i.FaceIds.Any(gone.Contains)).ToList();
+			if (settled.Count == 0)
+			{
+				AfterCorrection();
+				return;
+			}
+			var index = Current is { } shown ? Items.IndexOf(shown) : 0;
+			var askedGone = Current is { } asked && settled.Contains(asked);
+			foreach (var item in settled)
+				Items.Remove(item);
+			OnPropertyChanged(nameof(CountText));
+			if (!askedGone)
+			{
+				AfterCorrection();
+				return;
+			}
+			Select(Items.Count == 0 ? [] : [Items[Math.Clamp(index, 0, Items.Count - 1)]]);
 		}
 
 		// After "Not them" in the strip: back to the question.
