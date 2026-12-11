@@ -17,23 +17,25 @@ using WinRT;
 
 namespace Files.App.Views.MediaMind
 {
-	// What the move to one index could not decide, one question at a time: the picture or video
-	// full height on the left with the faces to look at under it, the answers in a column on the
-	// right.
+	// What the move to one index could not decide. Every question is listed on the left; the
+	// picture or video stands full height in the middle; the question, the faces it is about and
+	// the answers are in a column on the right.
 	public sealed partial class OneIndexSettleView : Grid
 	{
 		private readonly MediaMindApiClient api;
-		private readonly List<SettleItem> questions;
+		private List<SettleItem> questions;
 		private int index;
 
 		private readonly MediaZoomView media = new();
 		private readonly TextBlock unreachable;
-		private readonly StackPanel faces = new() { Orientation = Orientation.Horizontal, Spacing = 24 };
-		private readonly TextBlock question;
-		private readonly StackPanel answers = new() { Spacing = 8 };
-		private readonly InfoBar failure = new() { IsClosable = false, Severity = InfoBarSeverity.Error };
+		private readonly TextBlock left;
+		private readonly ListView list = new() { SelectionMode = ListViewSelectionMode.Single };
 		private readonly TextBlock position;
-		private readonly Button skip;
+		private readonly TextBlock question;
+		private readonly StackPanel body = new() { Spacing = 20 };
+		private readonly InfoBar failure = new() { IsClosable = false, Severity = InfoBarSeverity.Error };
+		private readonly Button previous;
+		private readonly Button next;
 		private readonly Button fullScreen;
 		private MediaPlayer? player;
 		private int shown;
@@ -46,53 +48,102 @@ namespace Files.App.Views.MediaMind
 			this.questions = questions;
 			Padding = new Thickness(16, 8, 16, 16);
 			ColumnSpacing = 24;
+			ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(260) });
 			ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-			ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
+			ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });
 
-			var left = new Grid { RowSpacing = 12 };
-			left.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-			left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+			var listColumn = Rows(GridLength.Auto, new GridLength(1, GridUnitType.Star));
+			left = Text(string.Empty);
+			left.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
+			list.SelectionChanged += (_, _) =>
+			{
+				if (list.SelectedIndex >= 0)
+					Show(list.SelectedIndex);
+			};
+			Add(listColumn, left, 0);
+			Add(listColumn, list, 1);
+			Children.Add(listColumn);
+
+			var middle = new Grid();
 			unreachable = Text(Strings.MediaMind_OneIndexUnreachable.GetLocalizedResource());
 			unreachable.HorizontalAlignment = HorizontalAlignment.Center;
 			unreachable.VerticalAlignment = VerticalAlignment.Center;
 			unreachable.Visibility = Visibility.Collapsed;
-			left.Children.Add(media);
-			left.Children.Add(unreachable);
-			var strip = new ScrollViewer
-			{
-				Content = faces,
-				HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-				HorizontalScrollMode = ScrollMode.Enabled,
-				VerticalScrollMode = ScrollMode.Disabled,
-			};
-			SetRow(strip, 1);
-			left.Children.Add(strip);
-			Children.Add(left);
+			middle.Children.Add(media);
+			middle.Children.Add(unreachable);
+			SetColumn(middle, 1);
+			Children.Add(middle);
 
-			var side = new StackPanel { Spacing = 16 };
+			var side = Rows(GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto);
+			position = Text(string.Empty);
+			position.Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
 			question = Text(string.Empty);
 			question.Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"];
-			position = Text(string.Empty);
-			position.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
-			position.Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-			skip = Wide(Strings.MediaMind_OneIndexSkip.GetLocalizedResource());
-			skip.Click += (_, _) => Show(index + 1);
+			var head = new StackPanel { Spacing = 4, Children = { position, question, failure } };
+			Add(side, head, 0);
+			Add(side, new ScrollViewer { Content = body, Padding = new Thickness(0, 0, 12, 0) }, 1);
+
+			previous = Wide(Strings.MediaMind_OneIndexPrevious.GetLocalizedResource());
+			previous.Click += (_, _) => list.SelectedIndex = index - 1;
+			next = Wide(Strings.MediaMind_OneIndexNext.GetLocalizedResource());
+			next.Click += (_, _) => list.SelectedIndex = index + 1;
 			fullScreen = Wide(Strings.MediaMind_OneIndexFullScreen.GetLocalizedResource());
 			fullScreen.Click += (_, _) => SetFullScreen(!IsFullScreen);
-			side.Children.Add(question);
-			side.Children.Add(answers);
-			side.Children.Add(failure);
-			side.Children.Add(skip);
-			side.Children.Add(fullScreen);
-			side.Children.Add(position);
-			var column = new ScrollViewer { Content = side };
-			SetColumn(column, 1);
-			Children.Add(column);
+			var steps = new Grid { ColumnSpacing = 8 };
+			steps.ColumnDefinitions.Add(new ColumnDefinition());
+			steps.ColumnDefinitions.Add(new ColumnDefinition());
+			SetColumn(next, 1);
+			steps.Children.Add(previous);
+			steps.Children.Add(next);
+			Add(side, new StackPanel { Spacing = 8, Children = { steps, fullScreen } }, 2);
+			SetColumn(side, 2);
+			Children.Add(side);
 
 			KeyboardAccelerators.Add(Key(VirtualKey.Escape, () => SetFullScreen(false)));
 			KeyboardAccelerators.Add(Key(VirtualKey.F11, () => SetFullScreen(!IsFullScreen)));
 			KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-			Loaded += (_, _) => Show(0);
+			Loaded += (_, _) => Fill(0);
+		}
+
+		private void Fill(int select)
+		{
+			list.Items.Clear();
+			for (var i = 0; i < questions.Count; i++)
+			{
+				var (title, about) = Summary(questions[i]);
+				var name = new TextBlock { Text = $"{i + 1}.  {title}", TextTrimming = TextTrimming.CharacterEllipsis };
+				var kind = new TextBlock { Text = about, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.7 };
+				var row = new StackPanel { Padding = new Thickness(0, 6, 0, 6), Children = { name, kind } };
+				AutomationProperties.SetName(row, $"{i + 1}. {title}, {about}");
+				ToolTipService.SetToolTip(row, title);
+				list.Items.Add(row);
+			}
+			left.Text = string.Format(Strings.MediaMind_OneIndexToSettle.GetLocalizedResource(), questions.Count);
+			if (questions.Count > 0)
+			{
+				list.SelectedIndex = Math.Min(select, questions.Count - 1);
+				list.ScrollIntoView(list.SelectedItem);
+				return;
+			}
+
+			Stop();
+			body.Children.Clear();
+			position.Text = string.Empty;
+			question.Text = Strings.MediaMind_OneIndexSettled.GetLocalizedResource();
+			previous.IsEnabled = next.IsEnabled = fullScreen.IsEnabled = false;
+			media.Visibility = Visibility.Collapsed;
+		}
+
+		private static (string Title, string About) Summary(SettleItem item)
+		{
+			var names = item.Persons.Select(x => x.Name).Distinct().ToList();
+			var about = item.Kind switch
+			{
+				"split_name" => Strings.MediaMind_OneIndexListSplit,
+				"name_against_no" => Strings.MediaMind_OneIndexListNo,
+				_ => Strings.MediaMind_OneIndexListTwo,
+			};
+			return (names.Count > 0 ? string.Join(" / ", names) : item.Detail, about.GetLocalizedResource());
 		}
 
 		// The window this view is in is gone: nothing may keep playing.
@@ -108,85 +159,80 @@ namespace Files.App.Views.MediaMind
 			player = null;
 		}
 
-		private void Show(int next)
+		private void Show(int at)
 		{
 			Stop();
+			index = at;
+			var item = questions[index];
 			failure.IsOpen = false;
-			answers.Children.Clear();
-			faces.Children.Clear();
+			body.Children.Clear();
 			media.ImageSource = null;
 			unreachable.Visibility = Visibility.Collapsed;
-			if (questions.Count == 0)
-			{
-				question.Text = Strings.MediaMind_OneIndexSettled.GetLocalizedResource();
-				position.Text = string.Empty;
-				skip.Visibility = fullScreen.Visibility = media.Visibility = Visibility.Collapsed;
-				return;
-			}
-
-			index = next % questions.Count;
-			var item = questions[index];
 			position.Text = string.Format(Strings.MediaMind_OneIndexPosition.GetLocalizedResource(), index + 1, questions.Count);
-			skip.IsEnabled = questions.Count > 1;
+			previous.IsEnabled = index > 0;
+			next.IsEnabled = index < questions.Count - 1;
 
 			var first = item.Persons.FirstOrDefault()?.Name ?? string.Empty;
+			var names = string.Join(" / ", item.Persons.Select(x => x.Name));
 			question.Text = item.Kind switch
 			{
 				"split_name" => string.Format(Strings.MediaMind_OneIndexAskSplit.GetLocalizedResource(), first),
-				"two_names" or "face_named_two_ways" => Strings.MediaMind_OneIndexAskWho.GetLocalizedResource(),
+				"two_names" or "face_named_two_ways" => string.Format(Strings.MediaMind_OneIndexAskWho.GetLocalizedResource(), names),
 				"name_against_no" => string.Format(Strings.MediaMind_OneIndexAskNo.GetLocalizedResource(), first),
 				_ => item.Detail,
 			};
 
-			// The face asked about stands first; then each person's own pictures, to compare with.
-			SettlePicture? start = item.Picture;
+			var start = item.Picture;
 			if (item.Picture is not null)
-				faces.Children.Add(Group(Strings.MediaMind_OneIndexThisFace.GetLocalizedResource(), [item.Picture]));
+				body.Children.Add(Section(Strings.MediaMind_OneIndexThisFace.GetLocalizedResource(), [item.Picture], 144));
+
+			// Each person's own faces, with the button that picks them directly underneath.
 			for (var i = 0; i < item.Persons.Count; i++)
 			{
 				var person = item.Persons[i];
 				var title = item.Kind == "split_name"
 					? string.Format(Strings.MediaMind_OneIndexNthPerson.GetLocalizedResource(), person.Name, i + 1)
 					: person.Name;
-				faces.Children.Add(Group(title, person.Faces));
+				var section = Section(title, person.Faces, 60);
+				if (item.Answers.Contains("none"))
+					section.Children.Add(Answer(item, string.Format(Strings.MediaMind_OneIndexItIs.GetLocalizedResource(), person.Name), person.Id.ToString()));
+				body.Children.Add(section);
 				start ??= person.Faces.FirstOrDefault();
 			}
-			if (start is not null)
-				_ = OpenAsync(start);
 
 			if (item.Answers.Contains("same"))
 			{
-				Add(Strings.MediaMind_OneIndexSame.GetLocalizedResource(), "same");
-				Add(Strings.MediaMind_OneIndexDifferent.GetLocalizedResource(), "different");
+				body.Children.Add(Answer(item, Strings.MediaMind_OneIndexSame.GetLocalizedResource(), "same"));
+				body.Children.Add(Answer(item, Strings.MediaMind_OneIndexDifferent.GetLocalizedResource(), "different"));
 			}
 			else if (item.Answers.Contains("none"))
-			{
-				foreach (var person in item.Persons)
-					Add(person.Name, person.Id.ToString());
-				Add(Strings.MediaMind_OneIndexNeither.GetLocalizedResource(), "none");
-			}
+				body.Children.Add(Answer(item, Strings.MediaMind_OneIndexNeither.GetLocalizedResource(), "none"));
 			else
-				Add(Strings.MediaMind_OneIndexNoted.GetLocalizedResource(), "dismiss");
+				body.Children.Add(Answer(item, Strings.MediaMind_OneIndexNoted.GetLocalizedResource(), "dismiss"));
 
-			void Add(string label, string answer)
-			{
-				// One button a line: names can be long, and a row of them would be cut off.
-				var button = Wide(label);
-				button.Click += async (_, _) => await AnswerAsync(item, answer);
-				answers.Children.Add(button);
-			}
+			if (start is not null)
+				_ = OpenAsync(start);
+		}
+
+		private Button Answer(SettleItem item, string label, string answer)
+		{
+			var button = Wide(label);
+			button.Click += async (_, _) => await AnswerAsync(item, answer);
+			return button;
 		}
 
 		private async Task AnswerAsync(SettleItem item, string answer)
 		{
-			answers.IsHitTestVisible = false;
+			body.IsHitTestVisible = false;
 			failure.IsOpen = false;
 			try
 			{
 				await api.PostAsync($"/v1/index/settle/{item.Id}", new SettleAnswer(answer),
 					MediaMindJsonContext.Default.SettleAnswer, MediaMindJsonContext.Default.DictionaryStringBoolean, CancellationToken.None);
-				questions.Remove(item);
-				Show(index);
+				// Asked again: one answer can change the people other questions are about.
+				var at = index;
+				questions = (await api.GetAsync("/v1/index/settle", MediaMindJsonContext.Default.SettleList, CancellationToken.None)).Items;
+				Fill(at);
 			}
 			catch (Exception ex)
 			{
@@ -194,24 +240,24 @@ namespace Files.App.Views.MediaMind
 				failure.Message = ex.Message;
 				failure.IsOpen = true;
 			}
-			answers.IsHitTestVisible = true;
+			body.IsHitTestVisible = true;
 		}
 
-		private StackPanel Group(string title, List<SettlePicture> pictures)
+		private StackPanel Section(string title, List<SettlePicture> pictures, double size)
 		{
 			var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
 			foreach (var picture in pictures)
 			{
-				var image = new Image { Width = 96, Height = 96, Stretch = Stretch.UniformToFill };
+				var image = new Image { Width = size, Height = size, Stretch = Stretch.UniformToFill };
 				var button = new Button { Content = image, Padding = new Thickness(2) };
 				AutomationProperties.SetName(button, $"{title} {row.Children.Count + 1}");
 				button.Click += async (_, _) => await OpenAsync(picture);
 				row.Children.Add(button);
 				_ = LoadFaceAsync(image, picture);
 			}
-			var name = new TextBlock { Text = title, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis };
+			var name = new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis };
 			ToolTipService.SetToolTip(name, title);
-			return new StackPanel { Spacing = 4, Children = { name, row } };
+			return new StackPanel { Spacing = 8, Children = { name, row } };
 		}
 
 		private async Task LoadFaceAsync(Image image, SettlePicture face)
@@ -291,6 +337,20 @@ namespace Files.App.Views.MediaMind
 				act();
 			};
 			return accelerator;
+		}
+
+		private static Grid Rows(params GridLength[] heights)
+		{
+			var grid = new Grid { RowSpacing = 12 };
+			foreach (var height in heights)
+				grid.RowDefinitions.Add(new RowDefinition { Height = height });
+			return grid;
+		}
+
+		private static void Add(Grid grid, FrameworkElement child, int row)
+		{
+			SetRow(child, row);
+			grid.Children.Add(child);
 		}
 
 		private static TextBlock Text(string text)

@@ -813,8 +813,10 @@ same person everywhere. Your pictures and videos are not touched.
 3. Read what would be carried over. Nothing has changed yet.
 4. Click **Switch to one index**, then close MediaMind and open it again.
 
-What it could not decide for you is listed on the same screen afterwards: two names given to one face,
-a face named and also marked "not them", and people with the same name who may or may not be one.
+What it could not decide for you is asked on the same screen afterwards: **Open**, then **Answer them**.
+The questions are listed on the left; click any of them, or use **Previous** and **Next**. The picture or
+video is in the middle. On the right are the question, the face it is about, and each person's own faces
+with the button that picks them. An answered question leaves the list.
 
 The old indexes are copied aside and kept, read-only. `mediamind index rollback` goes back to them;
 answers given since the switch are written to a readable file first. `mediamind index export out.json`

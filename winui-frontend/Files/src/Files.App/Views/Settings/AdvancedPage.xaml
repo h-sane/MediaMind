@@ -35,12 +35,14 @@
 
 			<!--  MediaMind: one index for all folders  -->
 			<wctcontrols:SettingsCard
-				Click="OneIndex_Click"
-				Header="{helpers:ResourceString Name=MediaMind_OneIndexTitle}"
-				IsClickEnabled="True">
+				Header="{helpers:ResourceString Name=MediaMind_OneIndexTitle}">
 				<wctcontrols:SettingsCard.HeaderIcon>
 					<FontIcon Glyph="&#xEE94;" />
 				</wctcontrols:SettingsCard.HeaderIcon>
+				<Button
+					AutomationProperties.Name="Open one index for all folders"
+					Click="OneIndex_Click"
+					Content="{helpers:ResourceString Name=Open}" />
 			</wctcontrols:SettingsCard>
 
 			<!--  Export  -->

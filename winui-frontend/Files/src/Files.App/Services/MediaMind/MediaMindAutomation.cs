@@ -183,7 +183,7 @@ namespace Files.App.Services.MediaMind
 		// What is on screen now: the window's content and any open dialog or flyout.
 		private static IEnumerable<UIElement> Roots()
 		{
-			if (MainWindow.Instance.Content is UIElement content)
+			foreach (var content in Files.App.Utils.MediaMind.MediaMindWindows.OpenViews.Prepend(MainWindow.Instance.Content).OfType<UIElement>())
 			{
 				yield return content;
 				foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(content.XamlRoot))
@@ -345,7 +345,8 @@ namespace Files.App.Services.MediaMind
 		// other windows on top don't matter. A minimised window isn't drawn and fails.
 		private static async Task<JsonObject> ShotAsync(string outPath)
 		{
-			if (MainWindow.Instance.Content is not UIElement root)
+			// A window MediaMind opened on top of the main one is the one worth seeing.
+			if ((Files.App.Utils.MediaMind.MediaMindWindows.OpenViews.LastOrDefault() ?? MainWindow.Instance.Content) is not UIElement root)
 				throw new InvalidOperationException("The window has no content yet.");
 			var bitmap = new RenderTargetBitmap();
 			await bitmap.RenderAsync(root);

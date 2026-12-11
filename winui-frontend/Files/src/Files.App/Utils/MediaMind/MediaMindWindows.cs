@@ -46,6 +46,10 @@ namespace Files.App.Utils.MediaMind
 				: MainWindow.Instance.ShowFolderAsync(folder, SystemIO.Path.GetFileName(filePath));
 		}
 
+		// What the automation channel can see besides the main window.
+		public static IEnumerable<UIElement> OpenViews
+			=> mediaWindows.Select(w => w.Content).OfType<UIElement>();
+
 		public static void ShowSuggestions()
 		{
 			if (suggestionsWindow is not null)
@@ -212,7 +216,7 @@ namespace Files.App.Utils.MediaMind
 		{
 			var view = new OneIndexSettleView(api, questions);
 			var title = Strings.MediaMind_OneIndexTitle.GetLocalizedResource();
-			var window = CreateWindow(view, title, title, 1200, 800, 800, 560);
+			var window = CreateWindow(view, title, title, 1200, 800, 1000, 560);
 			mediaWindows.Add(window);
 			window.Closed += (_, _) =>
 			{

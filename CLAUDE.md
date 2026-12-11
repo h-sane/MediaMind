@@ -170,11 +170,13 @@ The packaged MSIX engine does not bundle `openvino` yet.
   same library index, so CLI results show in the app. New features get a CLI
   command alongside the UI so they can be tried on real data early. Re-run
   `pip install -e backend --no-deps` in the venv after adding an entry point.
-- **Dev loop (set 2026-11-30):** The maintainer uses **MediaMind (stable)** for real
-  work while the dev app ("Files - Dev") is rebuilt; `scripts\promote-stable.ps1`
-  copies a checked dev build plus an `engine-src` snapshot into it (the app puts
-  `engine-src` on PYTHONPATH when present). Both share `%APPDATA%\MediaMind`: run
-  one at a time. `MEDIAMIND_DEV_RELOAD=1` (user env) makes the dev engine exit on a
+- **Dev loop (set 2026-12-11):** The maintainer does his real work and testing in
+  "Files - Dev" on his own data (`%APPDATA%\MediaMind`, which "MediaMind (stable)" from
+  `scripts\promote-stable.ps1` reads too; run one at a time). Anything an agent runs on its
+  own uses test data only: after a build, `scripts\test-app.ps1` registers "MediaMind (test)",
+  which runs beside his app with its data in `%USERPROFILE%\MediaMind-Test\data` (drive it with
+  `mediamind app <command> --app MediaMindTest`; set `MEDIAMIND_DATA_DIR` to that folder for CLI
+  runs). Touch his data only when he says so. `MEDIAMIND_DEV_RELOAD=1` (user env) makes the dev engine exit on a
   `.py` change and the app restarts it (MediaMindEngineService restarts an engine
   that exits after 10 s or more). Screen changes: build only the app with
   `-p:BuildProjectReferences=false` (about 4 min). Before rebuilding, check the

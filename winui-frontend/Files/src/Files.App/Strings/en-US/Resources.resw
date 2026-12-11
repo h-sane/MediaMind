@@ -7210,6 +7210,24 @@
   <data name="MediaMind_OneIndexQuestions" xml:space="preserve">
     <value>Questions to answer after switching: {0}</value>
   </data>
+  <data name="MediaMind_OneIndexPrevious" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="MediaMind_OneIndexNext" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="MediaMind_OneIndexItIs" xml:space="preserve">
+    <value>It's {0}</value>
+  </data>
+  <data name="MediaMind_OneIndexListSplit" xml:space="preserve">
+    <value>Same person?</value>
+  </data>
+  <data name="MediaMind_OneIndexListTwo" xml:space="preserve">
+    <value>One face, two names</value>
+  </data>
+  <data name="MediaMind_OneIndexListNo" xml:space="preserve">
+    <value>Named, but also marked as not</value>
+  </data>
   <data name="MediaMind_OneIndexTitle" xml:space="preserve">
     <value>One index for all folders</value>
   </data>
@@ -7244,13 +7262,13 @@
     <value>Nothing left to settle.</value>
   </data>
   <data name="MediaMind_OneIndexToSettle" xml:space="preserve">
-    <value>{0} to settle</value>
+    <value>{0} to answer</value>
   </data>
   <data name="MediaMind_OneIndexAskSplit" xml:space="preserve">
     <value>There are separate people called {0}. Are they one person?</value>
   </data>
   <data name="MediaMind_OneIndexAskWho" xml:space="preserve">
-    <value>This face was given two names. Who is it?</value>
+    <value>This face has two names: {0}. Who is it?</value>
   </data>
   <data name="MediaMind_OneIndexAskNo" xml:space="preserve">
     <value>This face is named {0}, and also marked as not {0}. Who is it?</value>
@@ -7270,14 +7288,11 @@
   <data name="MediaMind_OneIndexAnswer" xml:space="preserve">
     <value>Answer them</value>
   </data>
-  <data name="MediaMind_OneIndexSkip" xml:space="preserve">
-    <value>Skip for now</value>
-  </data>
   <data name="MediaMind_OneIndexFullScreen" xml:space="preserve">
     <value>Full screen (F11)</value>
   </data>
   <data name="MediaMind_OneIndexPosition" xml:space="preserve">
-    <value>{0} of {1}</value>
+    <value>Question {0} of {1}</value>
   </data>
   <data name="MediaMind_OneIndexThisFace" xml:space="preserve">
     <value>The face in question</value>

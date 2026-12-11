@@ -69,6 +69,10 @@ namespace Files.App.Services.MediaMind
 				foreach (var arg in arguments)
 					startInfo.ArgumentList.Add(arg);
 				startInfo.EnvironmentVariables["MEDIAMIND_TOKEN"] = token;
+				// The test copy of the app (scripts\test-app.ps1) never sees the user's data.
+				if (Windows.ApplicationModel.Package.Current.Id.Name == "MediaMindTest")
+					startInfo.EnvironmentVariables["MEDIAMIND_DATA_DIR"] = SystemIO.Path.Combine(
+						Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "MediaMind-Test", "data");
 				// The stable copy of the app (scripts\promote-stable.ps1) carries a snapshot of the engine
 				// code beside it, so engine edits in the repository don't reach it.
 				var engineSource = SystemIO.Path.Combine(AppContext.BaseDirectory, "engine-src");
