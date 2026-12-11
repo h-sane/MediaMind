@@ -78,14 +78,15 @@ def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
         for g in groups:
             if r["frame_no"] in g["frames"] or (name and (name != g["key"] or mine != g["confirmed"])):
                 continue
-            score = float(look @ g["look"])
+            score = max(float(look @ other) for other in g["looks"])
             if score >= best_score:
                 best, best_score = g, score
         background = is_background(r["w"], widths[r["frame_no"]])
         if best is None:
-            groups.append({"key": name, "look": look, "confirmed": mine, "frames": {r["frame_no"]}, "face_ids": [r["id"]],
+            groups.append({"key": name, "looks": [look], "confirmed": mine, "frames": {r["frame_no"]}, "face_ids": [r["id"]],
                            "face": r, "background": background})
         else:
+            best["looks"].append(look)
             best["frames"].add(r["frame_no"])
             best["face_ids"].append(r["id"])
             best["background"] = best["background"] and background

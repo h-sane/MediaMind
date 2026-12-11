@@ -24,6 +24,7 @@ from typing import Callable, Iterable
 import numpy as np
 
 from mediamind.core.faces import classify as clf
+from mediamind.core.faces import same_file
 from mediamind.store import face_assignments, face_writes, rejected_matches
 from mediamind.store import frame_backfill
 from mediamind.store.persons import next_auto_label
@@ -173,6 +174,7 @@ def add_examples(conn: sqlite3.Connection, face_ids: list[int], *, person_id: in
             face_assignments.record_assignment(conn, f["content_hash"], f["provider_id"], bbox, person_id, source="user",
                                                frame_no=f["frame_no"])
         face_writes.drop_open_questions_on_face(conn, fid, person_id)
+    link_files(conn, row["provider_id"], {f["file_id"] for f in (_face_row(conn, i) for i in face_ids) if f})
     conn.commit()
     return person_id
 
@@ -249,6 +251,64 @@ def _one_per_frame(rows, verdicts: list) -> list:
     return out
 
 
+def _same_file_links(rows, known: dict, answered: set, refused) -> dict:
+    """{face id: person key} for faces that join a person already known in their file.
+    `known`: {face id: person key}; `answered`: the ids the user named."""
+    files: dict = defaultdict(list)
+    for r in rows:
+        files[r["file_id"]].append(r)
+    out: dict = {}
+    for faces in files.values():
+        found = same_file.link(
+            np.asarray([np.frombuffer(r["embedding"], dtype=np.float32) for r in faces], dtype=np.float32),
+            [r["frame_no"] for r in faces], [known.get(r["id"]) for r in faces],
+            [r["id"] in answered for r in faces], lambda i, key: refused(faces[i], key))
+        out.update({faces[i]["id"]: key for i, key in found.items()})
+    return out
+
+
+def link_files(conn: sqlite3.Connection, provider_id: str, file_ids: set[int]) -> list[int]:
+    """Right after an answer: the unnamed faces of those files that join a person now known in
+    them (core/faces/same_file.py). Only faces with no person are touched. Does not commit.
+    Returns the faces filed."""
+    if not file_ids:
+        return []
+    marks = ",".join("?" * len(file_ids))
+    rows = conn.execute(
+        f"""SELECT f.id, f.file_id, f.frame_no, f.person_id, f.embedding, p.name,
+                   f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+            FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
+            WHERE f.provider_id = ? AND f.file_id IN ({marks})""", (provider_id, *file_ids)).fetchall()
+    answered = {e.face_id for e in library_examples(conn, provider_id, rows)}
+    said_no = rejected_matches.load(conn, provider_id)
+    rejected = {(r["face_id"], r["person_id"]) for r in conn.execute(
+        "SELECT face_id, person_id FROM pending_matches WHERE decision = 'rejected'")}
+
+    def refused(r, pid) -> bool:
+        bbox = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
+        return (r["id"], pid) in rejected or rejected_matches.is_rejected(
+            said_no, r["content_hash"], bbox, pid, r["frame_no"])
+
+    # Unnamed clusters are not "someone known": only named or answered faces vouch.
+    known = {r["id"]: r["person_id"] for r in rows
+             if r["person_id"] is not None and (r["name"] or r["id"] in answered)}
+    unnamed = {r["id"] for r in rows if r["person_id"] is None or r["id"] not in known}
+    found = _same_file_links(rows, known, answered, refused)
+    filed = []
+    for r in rows:
+        pid = found.get(r["id"])
+        if pid is None or r["id"] not in unnamed:
+            continue
+        face_writes.set_face_person(conn, r["id"], pid)
+        if r["content_hash"]:
+            face_assignments.record_assignment(
+                conn, r["content_hash"], provider_id, (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]),
+                pid, source="cluster", frame_no=r["frame_no"])
+        face_writes.drop_open_questions_on_face(conn, r["id"], pid)
+        filed.append(r["id"])
+    return filed
+
+
 def apply_teaching(
     conn: sqlite3.Connection,
     provider_id: str,
@@ -310,14 +370,27 @@ def apply_teaching(
                 if name_key(r["name"]) == k:
                     key_person[k] = r["id"]
                     break
+
+    def is_refused(r, target) -> bool:
+        bbox = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
+        return (r["id"], target) in rejected or (
+            target is not None and rejected_matches.is_rejected(said_no, r["content_hash"], bbox, target, r["frame_no"]))
+
+    # Faces too unlike a person's examples on their own join them through the same file.
+    known = {e.face_id: name_key(e.name) if e.name else ("pid", e.person_id) for e in local}
+    for r, v in zip(todo, verdicts):
+        if v.decision == clf.AUTO and not is_refused(r, person_for(v.person)):
+            known[r["id"]] = v.person
+    linked = _same_file_links(rows, known, example_ids, lambda r, key: is_refused(r, person_for(key)))
+    verdicts = [clf.Verdict(linked[r["id"]], v.score, v.runner_up, clf.AUTO) if r["id"] in linked else v
+                for r, v in zip(todo, verdicts)]
     taught_ids = set(key_person.values())
 
     attached = pending = detached = 0
     for r, v in zip(todo, verdicts):
         bbox = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
         target = person_for(v.person) if v.decision in (clf.AUTO, clf.PENDING) else None
-        refused = (r["id"], target) in rejected or (
-            target is not None and rejected_matches.is_rejected(said_no, r["content_hash"], bbox, target, r["frame_no"]))
+        refused = is_refused(r, target)
         if v.decision == clf.AUTO and not refused:
             if r["person_id"] != target:
                 face_writes.set_face_person(conn, r["id"], target)

@@ -7175,7 +7175,13 @@
     <value>Couldn't save that: {0}</value>
   </data>
   <data name="MediaMind_FileFacesHint" xml:space="preserve">
-    <value>Click a face to name it or correct it.</value>
+    <value>Click a face to name it or correct it. The minus removes a face you don't need.</value>
+  </data>
+  <data name="MediaMind_FaceRemove" xml:space="preserve">
+    <value>Remove this face</value>
+  </data>
+  <data name="MediaMind_FaceRemoved" xml:space="preserve">
+    <value>Face removed. Your file is not touched.</value>
   </data>
   <data name="MediaMind_TeachNotThemMany" xml:space="preserve">
     <value>Not these people</value>

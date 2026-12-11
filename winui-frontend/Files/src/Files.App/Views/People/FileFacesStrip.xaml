@@ -21,42 +21,70 @@
 			</ItemsControl.ItemsPanel>
 			<ItemsControl.ItemTemplate>
 				<DataTemplate x:DataType="vm:FileFaceViewModel">
-					<Button
-						Width="64"
-						Padding="0"
-						HorizontalContentAlignment="Stretch"
-						AutomationProperties.Name="{x:Bind Label}"
-						Background="Transparent"
-						BorderThickness="0"
-						Click="Face_Click"
-						ToolTipService.ToolTip="{x:Bind Label}">
-						<Grid>
-							<Border
-								Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-								CornerRadius="{StaticResource ControlCornerRadius}"
-								Visibility="{x:Bind SelectedVisibility, Mode=OneWay}" />
-							<StackPanel Padding="2,4" Spacing="2">
-								<Grid Width="52" Height="52">
-									<Ellipse
-										Stroke="{ThemeResource AccentFillColorDefaultBrush}"
-										StrokeThickness="3"
-										Visibility="{x:Bind AskedVisibility}" />
-									<PersonPicture
-										Width="44"
-										Height="44"
-										DisplayName="{x:Bind Label}"
-										Opacity="{x:Bind FaceOpacity}"
-										ProfilePicture="{x:Bind Thumbnail, Mode=OneWay}" />
-								</Grid>
-								<TextBlock
-									HorizontalAlignment="Center"
-									MaxLines="1"
-									Style="{StaticResource CaptionTextBlockStyle}"
-									Text="{x:Bind Label}"
-									TextTrimming="CharacterEllipsis" />
-							</StackPanel>
-						</Grid>
-					</Button>
+					<Grid>
+						<Button
+							Width="64"
+							Padding="0"
+							HorizontalContentAlignment="Stretch"
+							AutomationProperties.Name="{x:Bind Label}"
+							Background="Transparent"
+							BorderThickness="0"
+							Click="Face_Click"
+							ToolTipService.ToolTip="{x:Bind Label}">
+							<Grid>
+								<Border
+									Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+									CornerRadius="{StaticResource ControlCornerRadius}"
+									Visibility="{x:Bind SelectedVisibility, Mode=OneWay}" />
+								<StackPanel Padding="2,4" Spacing="2">
+									<Grid Width="52" Height="52">
+										<Ellipse
+											Stroke="{ThemeResource AccentFillColorDefaultBrush}"
+											StrokeThickness="3"
+											Visibility="{x:Bind AskedVisibility}" />
+										<PersonPicture
+											Width="44"
+											Height="44"
+											DisplayName="{x:Bind Label}"
+											Opacity="{x:Bind FaceOpacity}"
+											ProfilePicture="{x:Bind Thumbnail, Mode=OneWay}" />
+									</Grid>
+									<TextBlock
+										HorizontalAlignment="Center"
+										MaxLines="1"
+										Style="{StaticResource CaptionTextBlockStyle}"
+										Text="{x:Bind Label}"
+										TextTrimming="CharacterEllipsis" />
+								</StackPanel>
+							</Grid>
+						</Button>
+						<!--  A face nobody needs: gone in one click  -->
+						<Button
+							Width="20"
+							Height="20"
+							MinWidth="0"
+							MinHeight="0"
+							Margin="0,0,3,0"
+							Padding="0"
+							HorizontalAlignment="Right"
+							VerticalAlignment="Top"
+							AutomationProperties.Name="{x:Bind RemoveName}"
+							BorderThickness="0"
+							Click="Remove_Click"
+							CornerRadius="10"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_FaceRemove}"
+							Visibility="{x:Bind RemoveVisibility}">
+							<Button.Resources>
+								<StaticResource x:Key="ButtonBackground" ResourceKey="SystemFillColorCriticalBrush" />
+								<StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="SystemFillColorCriticalBrush" />
+								<StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="SystemFillColorCriticalBrush" />
+								<SolidColorBrush x:Key="ButtonForeground" Color="White" />
+								<SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
+								<SolidColorBrush x:Key="ButtonForegroundPressed" Color="White" />
+							</Button.Resources>
+							<FontIcon FontSize="10" Glyph="&#xE738;" />
+						</Button>
+					</Grid>
 				</DataTemplate>
 			</ItemsControl.ItemTemplate>
 		</ItemsControl>

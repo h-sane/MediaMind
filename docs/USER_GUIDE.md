@@ -174,9 +174,16 @@ In a group's folder, the people named there come first. Someone named only in
 another folder is suggested only when the match is clearly better. Two or more
 frames of a video that agree on a person file the video without asking.
 
+Faces in one file also help each other. Once one face is known to be someone
+(you said so, or MediaMind was sure), a turned or half-hidden face that looks
+like it in the same file is filed under the same name. This happens as soon as
+you answer, with no sort needed.
+
 Below the closest people, **People in this video** (or **picture**) shows a
 round face for everyone found in the file, named or not, one per person. The
-one with the ring is who the question is about. Click any face:
+one with the ring is who the question is about. A face with no name has a red
+minus on it: one click removes a face you don't need (a bad angle, a stranger)
+for good. The file itself is not touched. Click any face:
 
 - a video jumps to the moment that face was seen and plays from there; a
   picture outlines it;

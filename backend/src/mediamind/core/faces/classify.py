@@ -25,6 +25,10 @@ SUGGEST_SIM = 0.32
 MARGIN = 0.08
 TOP_K = 3
 
+# A score is mostly the nearest examples, partly the centre of all of them: the centre does not
+# move for one odd example, the nearest ones know the person's different looks.
+CENTRE_WEIGHT = 0.3
+
 # A guest (named only in other folders) is scored this much lower than a member of the folder
 # being sorted. When a guest was the best guess it was almost always wrong; with the penalty,
 # more faces were filed and none wrongly.
@@ -55,16 +59,19 @@ def _unit(x: np.ndarray) -> np.ndarray:
 
 
 def person_scores(faces: np.ndarray, examples: dict[Hashable, np.ndarray], top_k: int = TOP_K) -> tuple[list, np.ndarray]:
-    """Score every face against every person: mean of the top-k similarities
-    to that person's examples (nearest examples, not a centroid — a centroid
-    of stage and selfie shots looks like neither). Returns (keys, [n_faces, n_people])."""
+    """Score every face against every person: the mean of the top-k similarities to that
+    person's examples, blended with the similarity to the centre of all of them (the centre
+    alone is poor: a centre of stage and selfie shots looks like neither).
+    Returns (keys, [n_faces, n_people])."""
     keys = [k for k, e in examples.items() if len(e)]
     F = _unit(faces)
     out = np.empty((len(F), len(keys)), dtype=np.float32)
     for j, k in enumerate(keys):
-        sims = F @ _unit(examples[k]).T
-        k_eff = min(top_k, sims.shape[1])
-        out[:, j] = np.sort(sims, axis=1)[:, -k_eff:].mean(axis=1)
+        E = _unit(examples[k])
+        sims = F @ E.T
+        cut = sims.shape[1] - min(top_k, sims.shape[1])
+        nearest = np.partition(sims, cut, axis=1)[:, cut:].mean(axis=1)
+        out[:, j] = (1 - CENTRE_WEIGHT) * nearest + CENTRE_WEIGHT * (F @ _unit(E.mean(axis=0)))
     return keys, out
 
 

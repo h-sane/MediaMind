@@ -842,6 +842,15 @@ namespace Files.App.ViewModels.People
 		// counts and lists on the next refresh.
 		private void OnFaceCorrected(FaceCorrection correction)
 		{
+			if (correction.Removed)
+			{
+				var gone = correction.FaceIds.ToHashSet();
+				allFaces.RemoveAll(f => gone.Contains(f.Face.FaceId));
+				BuildFilters(lastPeople);
+				ApplyFilter(keepOrder: true);
+				_ = RefreshAsync();
+				return;
+			}
 			var name = correction.Name;
 			ShowFaces(correction.FaceIds.ToHashSet(), f => f with
 			{

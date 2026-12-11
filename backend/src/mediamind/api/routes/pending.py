@@ -128,14 +128,22 @@ def decide_pending(library_id: str, body: PendingDecisionsIn, request: Request):
     try:
         updated = 0
         folded = open_folded(conn)
+        confirmed: dict[str, set[int]] = {}  # provider -> faces given a Yes
         for item in body.decisions:
             for q in _questions_answered(conn, item, folded):
+                if item.decision == "confirmed":
+                    confirmed.setdefault(q["provider_id"], set()).add(q["face_id"])
                 target = item.reassign_to_person_id
                 # A name picked from people in any folder: that person here, made if they're new here.
                 if item.decision == "confirmed" and item.reassign_to_name and item.reassign_to_name.strip():
                     target = teach._ensure_person(conn, q["provider_id"], item.reassign_to_name)
                 _apply(conn, q, item.decision, target)
                 updated += 1
+        # A Yes settles who is in the file, so its other faces can follow at once.
+        for provider_id, face_ids in confirmed.items():
+            marks = ",".join("?" * len(face_ids))
+            teach.link_files(conn, provider_id, {r["file_id"] for r in conn.execute(
+                f"SELECT file_id FROM faces WHERE id IN ({marks})", list(face_ids))})
         conn.commit()
     finally:
         conn.close()

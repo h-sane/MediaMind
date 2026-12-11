@@ -33,6 +33,12 @@ namespace Files.App.Views.People
 				FaceClicked?.Invoke(this, face);
 		}
 
+		private async void Remove_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.DataContext is FileFaceViewModel face)
+				await Model.RemoveAsync(face);
+		}
+
 		private async void NameBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
 		{
 			var name = args.ChosenSuggestion as string ?? sender.Text;

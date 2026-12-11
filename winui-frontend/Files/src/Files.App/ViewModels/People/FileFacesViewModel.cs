@@ -9,7 +9,8 @@ using Microsoft.UI.Xaml.Media.Imaging;
 namespace Files.App.ViewModels.People
 {
 	// A face renamed (Name) or told it is not who it was called (Name null).
-	public sealed record FaceCorrection(string LibraryId, IReadOnlyList<long> FaceIds, string? Name);
+	// Removed: the faces are gone altogether (ignored), not merely unnamed.
+	public sealed record FaceCorrection(string LibraryId, IReadOnlyList<long> FaceIds, string? Name, bool Removed = false);
 
 	// "People in this video": every distinct face of the file on screen, one per person. The one
 	// picked can be named, renamed or told it is not that person, wherever the strip is shown.
@@ -109,6 +110,48 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
+		// Forgets a face nobody needs (a bad angle, a stranger): it stays out after rescans.
+		// The file is untouched.
+		public async Task RemoveAsync(FileFaceViewModel face)
+		{
+			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+			if (!IsIdle || engine.Api is null)
+				return;
+			var mine = shownFor;
+			IsIdle = false;
+			Status = string.Empty;
+			try
+			{
+				var removed = new HashSet<long>();
+				foreach (var id in face.Face.FaceIds)
+				{
+					if (removed.Contains(id))
+						continue;
+					foreach (var gone in (await engine.Api.Persons.RejectFaceAsync(face.LibraryId, id)).FaceIds)
+						removed.Add(gone);
+				}
+				if (mine == shownFor)
+				{
+					if (Selected == face)
+						Selected = null;
+					Faces.Remove(face);
+					shown = string.Empty;
+					Header = Faces.Count == 0 ? string.Empty : Utils.MediaMind.Counts.Format(titleKey.GetLocalizedResource(), Faces.Count);
+					Status = Strings.MediaMind_FaceRemoved.GetLocalizedResource();
+				}
+				Corrected?.Invoke(new(face.LibraryId, [.. removed], null, Removed: true));
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: could not remove a face");
+				Status = Utils.MediaMind.Counts.Format(Strings.MediaMind_FaceCorrectFailed.GetLocalizedResource(), ex.Message);
+			}
+			finally
+			{
+				IsIdle = true;
+			}
+		}
+
 		private async Task LoadNamesAsync(string libraryId)
 		{
 			try
@@ -125,6 +168,8 @@ namespace Files.App.ViewModels.People
 		}
 
 		public ObservableCollection<FileFaceViewModel> Faces { get; } = [];
+
+		private string titleKey = Strings.MediaMind_FileFacesPicture;
 
 		private string header = string.Empty;
 		public string Header
@@ -186,8 +231,8 @@ namespace Files.App.ViewModels.People
 			Faces.Clear();
 			foreach (var f in file.Faces)
 				Faces.Add(new FileFaceViewModel(file.LibraryId ?? libraryId, f, markAsked));
-			var title = file.Kind == "video" ? Strings.MediaMind_FileFacesVideo : Strings.MediaMind_FileFacesPicture;
-			Header = Faces.Count == 0 ? string.Empty : Utils.MediaMind.Counts.Format(title.GetLocalizedResource(), Faces.Count);
+			titleKey = file.Kind == "video" ? Strings.MediaMind_FileFacesVideo : Strings.MediaMind_FileFacesPicture;
+			Header = Faces.Count == 0 ? string.Empty : Utils.MediaMind.Counts.Format(titleKey.GetLocalizedResource(), Faces.Count);
 		}
 
 		public void Clear()
@@ -230,6 +275,10 @@ namespace Files.App.ViewModels.People
 
 		// Bystanders stay quieter than the people the file is of.
 		public double FaceOpacity => Face.Background && !IsAsked ? 0.6 : 1.0;
+
+		public Visibility RemoveVisibility => Face.Name is null ? Visibility.Visible : Visibility.Collapsed;
+
+		public string RemoveName => Strings.MediaMind_FaceRemove.GetLocalizedResource();
 
 		private bool isSelected;
 		public bool IsSelected
