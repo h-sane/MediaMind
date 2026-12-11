@@ -15,6 +15,7 @@ from itertools import combinations
 from pathlib import Path
 
 from mediamind.core.faces.in_file import video_position
+from mediamind.core.reachability import is_root_reachable
 from mediamind.store import face_writes
 from mediamind.store.migrate_index import _BOX, _same_face
 from mediamind.store.persons import dismiss_merge_suggestion, merge_persons
@@ -39,10 +40,13 @@ def _folder_of(conn: sqlite3.Connection, volume_id: int, path_key: str) -> sqlit
 
 def _gone(root: str, folder: str, path: str) -> bool:
     """Deleted, not merely out of reach: its folder answers and the file is not in it."""
+    home = Path(root) / folder
+    if not is_root_reachable(home):  # cached, so a locked vault is not asked about every file
+        return False
     try:
         os.stat(Path(root) / path)
     except FileNotFoundError:
-        return (Path(root) / folder).is_dir()
+        return home.is_dir()  # asked again: it may have gone since the cached answer
     except OSError:
         return False
     return False
@@ -91,18 +95,21 @@ def _gone_files(conn: sqlite3.Connection, where: str, value) -> tuple[list[int],
     return gone, len(rows)
 
 
-def _face_answered(conn: sqlite3.Connection, data: dict) -> bool:
+def _face_answered(conn: sqlite3.Connection, kind: str, data: dict) -> bool:
     """Its file is deleted, or the user has since said who the face is, or that it is none of them."""
     face = data["face"]
     gone, total = _gone_files(conn, "files.content_hash = ?", face["content_hash"])
-    if len(gone) == total:
+    if total and len(gone) == total:
         return True
 
     def mine(table: str) -> list[sqlite3.Row]:
         return [r for r in conn.execute(f"SELECT * FROM {table} WHERE content_hash = ? AND provider_id = ?",
                                         (face["content_hash"], face["provider_id"])) if _same_face(r, face)]
 
-    if any(r["source"] == "user" for r in mine("face_assignments")):
+    # Two folders that never agreed may already hold one of the two names as the user's own answer,
+    # given before the move: only a name from outside the question settles that one.
+    asked = set(data["persons"]) if kind == "face_named_two_ways" else set()
+    if any(r["source"] == "user" and r["person_id"] not in asked for r in mine("face_assignments")):
         return True
     return set(data["persons"]) <= {r["person_id"] for r in mine("rejected_matches")}
 
@@ -126,7 +133,9 @@ def _close_split(conn: sqlite3.Connection, data: dict) -> bool:
             conn, "files.id IN (SELECT file_id FROM faces WHERE person_id = ?)", other)[0])
         if not _faces_held(conn, other):
             _merge(conn, other, keep)
-    return True
+    # A group that could not be joined (its faces are in no folder listed here) is still a question.
+    return sum(1 for i in names if names[i] == names.get(keep)
+               and conn.execute("SELECT 1 FROM persons WHERE id = ?", (i,)).fetchone()) < 2
 
 
 def _close_answered(conn: sqlite3.Connection) -> None:
@@ -139,7 +148,7 @@ def _close_answered(conn: sqlite3.Connection) -> None:
         if row["kind"] == "split_name":
             done = _close_split(conn, data)
         else:
-            done = bool(data.get("face")) and _face_answered(conn, data)
+            done = bool(data.get("face")) and _face_answered(conn, row["kind"], data)
         if done:
             conn.execute("DELETE FROM migration_conflicts WHERE id = ?", (item_id,))
             logger.info("settle: item %d (%s) needs no answer any more", item_id, row["kind"])
@@ -171,7 +180,10 @@ def items(conn: sqlite3.Connection) -> list[dict]:
 def answer(conn: sqlite3.Connection, item_id: int, choice: str) -> None:
     """`choice` is "dismiss", one of the kind's words, the number of the person the face is, or
     "keep:<number>": the names asked about are one person, who keeps that record's name."""
+    listed = conn.execute("SELECT 1 FROM migration_conflicts WHERE id = ?", (item_id,)).fetchone()
     item = next((i for i in items(conn) if i["id"] == item_id), None)
+    if item is None and listed:
+        return  # settled another way since it was shown: nothing left to record
     if item is None:
         raise ValueError(f"nothing to settle with number {item_id}")
     people = [p["id"] for p in item["persons"]]

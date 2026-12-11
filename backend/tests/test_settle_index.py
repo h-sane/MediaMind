@@ -293,3 +293,20 @@ def test_naming_the_face_closes_the_question_about_it(tmp_path):
         settle._name_face(conn, item["face"], item["persons"][0]["id"], [])
         conn.commit()
         assert settle.items(conn) == []
+
+
+def test_answering_a_question_that_closed_itself_is_not_an_error(tmp_path):
+    _split_ashas(tmp_path)
+    with _index() as conn:
+        [item] = settle.items(conn)
+        (tmp_path / "b" / "y.jpg").unlink()
+        settle.answer(conn, item["id"], "same")
+        assert settle.items(conn) == []
+
+
+def test_a_group_with_no_listed_folder_keeps_the_question(tmp_path):
+    _split_ashas(tmp_path)
+    with _index() as conn:
+        conn.execute("DELETE FROM folders WHERE path LIKE '%/b'")
+        conn.commit()
+        assert [i["kind"] for i in settle.items(conn)] == ["split_name"] and _ashas(conn) == 2
