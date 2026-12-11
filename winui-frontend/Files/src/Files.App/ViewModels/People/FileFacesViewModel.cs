@@ -142,12 +142,15 @@ namespace Files.App.ViewModels.People
 			try
 			{
 				var removed = new HashSet<long>();
-				foreach (var id in picked.SelectMany(f => f.Face.FaceIds))
+				foreach (var pick in picked)
 				{
-					if (removed.Contains(id))
-						continue;
-					foreach (var gone in (await engine.Api.Persons.RejectFaceAsync(face.LibraryId, id)).FaceIds)
-						removed.Add(gone);
+					foreach (var id in pick.Face.FaceIds)
+					{
+						if (removed.Contains(id))
+							continue;
+						foreach (var gone in (await engine.Api.Persons.RejectFaceAsync(pick.LibraryId, id)).FaceIds)
+							removed.Add(gone);
+					}
 				}
 				if (mine == shownFor)
 				{
@@ -348,4 +351,4 @@ namespace Files.App.ViewModels.People
 			}
 		}
 	}
-}
+}
