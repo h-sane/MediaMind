@@ -315,9 +315,12 @@ def apply_teaching(
     foreign: dict[str, list[np.ndarray]] | None = None,
     foreign_display: dict[str, str] | None = None,
     inbox: bool = False,
+    only_file_ids: set[int] | None = None,
 ) -> dict:
     """Re-sort this library's faces against every example (local + foreign). An `inbox` (pictures
     arrive there to be sorted out, core/folder_role.py) has no members, so no guests either.
+    With `only_file_ids` only the faces of those files are sorted (an arrival batch): comparing
+    every face of a big folder with every example took over a minute for one new picture.
     Returns {"people": [{person_id, name, files, examples}], "attached", "pending", "detached"}."""
     # An older engine on the same index (MediaMind stable) saves records without a frame.
     frame_backfill.migrate(conn)
@@ -348,7 +351,8 @@ def apply_teaching(
     members = set() if inbox else {k for k, n in local_count.items() if n >= MEMBER_EXAMPLES}
     guests = frozenset(k for k in examples if k not in members) if members else frozenset()
 
-    todo = [r for r in rows if r["id"] not in example_ids]
+    scope = [r for r in rows if only_file_ids is None or r["file_id"] in only_file_ids]
+    todo = [r for r in scope if r["id"] not in example_ids]
     verdicts = clf.classify(
         np.asarray([np.frombuffer(r["embedding"], dtype=np.float32) for r in todo], dtype=np.float32).reshape(len(todo), -1),
         examples, guests=guests,
@@ -363,7 +367,7 @@ def apply_teaching(
     rejected = {(r["face_id"], r["person_id"]) for r in conn.execute(
         "SELECT face_id, person_id FROM pending_matches WHERE decision = 'rejected'")}
     said_no = rejected_matches.load(conn, provider_id)  # the same Nos, surviving rescans
-    face_writes.drop_open_questions_for_provider(conn, provider_id)
+    face_writes.drop_open_questions_for_provider(conn, provider_id, only_file_ids)
     for k in list(examples):  # resolve local ids for foreign-only names that already exist here
         if isinstance(k, str) and k not in key_person:
             for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL AND provider_id = ?", (provider_id,)):
@@ -381,7 +385,7 @@ def apply_teaching(
     for r, v in zip(todo, verdicts):
         if v.decision == clf.AUTO and not is_refused(r, person_for(v.person)):
             known[r["id"]] = v.person
-    linked = _same_file_links(rows, known, example_ids, lambda r, key: is_refused(r, person_for(key)))
+    linked = _same_file_links(scope, known, example_ids, lambda r, key: is_refused(r, person_for(key)))
     verdicts = [clf.Verdict(linked[r["id"]], v.score, v.runner_up, clf.AUTO) if r["id"] in linked else v
                 for r, v in zip(todo, verdicts)]
     taught_ids = set(key_person.values())

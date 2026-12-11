@@ -34,6 +34,13 @@ def make_gif(path: Path, color: tuple[int, int, int], frames: int = 4) -> Path:
 
 
 @pytest.fixture(autouse=True)
+def _no_shared_named_files(monkeypatch):
+    """Tests write straight to the index between reads; the app drops the shared answer at a write request."""
+    from mediamind.core import placement
+    monkeypatch.setattr(placement, "_NAMED_TTL_SECONDS", 0.0)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_app_data(tmp_path_factory, monkeypatch):
     """Point app-data at a throwaway dir for every test. The per-library index
     now lives in app-data (ADR-0004), so without this a test run would write

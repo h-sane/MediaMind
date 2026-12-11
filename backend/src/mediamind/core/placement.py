@@ -15,7 +15,9 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
+import threading
 import time
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -279,7 +281,37 @@ def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tupl
     return {k: tuple(v) for k, v in held.items()}
 
 
+_NAMED_TTL_SECONDS = 2.0
+_named_lock = threading.Lock()
+_named_cache: dict[str, tuple[float, int, list["NamedFile"]]] = {}
+_named_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
+_named_epoch: dict[str, int] = defaultdict(int)
+
+
+def forget_named_files(library_id: str) -> None:
+    """A write touched this library: the next read works the files out again."""
+    with _named_lock:
+        _named_epoch[library_id] += 1
+
+
 def _named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids: list[int] | None = None) -> list[NamedFile]:
+    """Every file with a named person in it. A page refresh asks for this from a dozen endpoints
+    at once (0.5 s each on 30,000 faces, 10 s when they queue), so one answer is shared for a
+    couple of seconds and dropped at the next write (`forget_named_files`)."""
+    if file_ids is not None:
+        return _read_named_files(conn, library_id, root, file_ids)
+    with _named_locks[library_id]:  # one reader works it out, the rest take its answer
+        with _named_lock:
+            epoch = _named_epoch[library_id]
+            hit = _named_cache.get(library_id)
+        if hit is not None and hit[1] == epoch and time.monotonic() - hit[0] < _NAMED_TTL_SECONDS:
+            return list(hit[2])
+        files = _read_named_files(conn, library_id, root, None)
+        _named_cache[library_id] = (time.monotonic(), epoch, files)
+        return list(files)
+
+
+def _read_named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids: list[int] | None = None) -> list[NamedFile]:
     # A person the user said No to (or whose face they ignored) in this file doesn't count in
     # it, even if other frames of them were attached by themselves, unless the user also named
     # them in it. The same rule the review uses to settle a file for a person.
@@ -561,7 +593,9 @@ def execute_moves(
     for m in moves:
         Path(m.dest).mkdir(parents=True, exist_ok=True)
     manifest_path = global_moves_dir() / "manifests" / f"{time.strftime('%Y%m%d-%H%M%S')}_{label}.csv"
+    t_files = time.perf_counter()
     report = safety_execute(ops, manifest_path=manifest_path, on_progress=on_progress, should_cancel=should_cancel)
+    t_index = time.perf_counter()
 
     by_source = {os.path.normcase(str(m.file.abs_path)): m for m in moves}
     arrived = {os.path.normcase(e.source): e.destination for e in report.entries if e.action == "moved"}
@@ -592,9 +626,19 @@ def execute_moves(
 
     from mediamind.core.reindex import reindex_moved
 
-    reindex_moved(registry, [(str(by_source[k].file.abs_path), d) for k, d in arrived.items() if k in by_source])
+    # The files are already where they go: a background job holding the index for over the busy
+    # timeout must delay the index update, never fail it and leave the index behind the disk.
+    for attempt in range(4):
+        try:
+            reindex_moved(registry, [(str(by_source[k].file.abs_path), d) for k, d in arrived.items() if k in by_source])
+            break
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e) or attempt == 3:
+                raise
+            logger.warning("Index busy after moving %d file(s); trying again (%d/3)", len(arrived), attempt + 1)
     fingerprints.move_paths(gp_conn, [(str(by_source[k].file.abs_path), d) for k, d in arrived.items() if k in by_source],
                             registry.list())
+    logger.info("move timing: %d file(s): files %.2f s, index %.2f s", len(moves), t_index - t_files, time.perf_counter() - t_index)
     moved = arrived_count - rolled_back
     if moved:
         gp_store.record_move_action(

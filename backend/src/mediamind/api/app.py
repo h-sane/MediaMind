@@ -22,6 +22,7 @@ from mediamind.core.folder_stats import FolderStatsIndex
 from mediamind.api.routes import suggestions
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
+from mediamind.core import placement
 from mediamind.core.media_index import MediaIndex
 from mediamind.core.quick_access import QuickAccessStore
 from mediamind.core.recent import RecentFilesStore
@@ -186,12 +187,40 @@ class _ExampleCacheMarker:
             await send(message)
 
         parts = scope["path"].strip("/").split("/")
-        if parts[:2] == ["v1", "libraries"] and len(parts) > 2:
-            suggestions.forget(parts[2])
+        library_id = parts[2] if parts[:2] == ["v1", "libraries"] and len(parts) > 2 else None
+        if library_id:
+            suggestions.forget(library_id)
+            placement.forget_named_files(library_id)
         await self.app(scope, receive, send_status)
+        if library_id:
+            placement.forget_named_files(library_id)  # a read during the write must not outlive it
         refresher = getattr(scope["app"].state, "example_refresher", None)
         if status < 400 and refresher is not None:
             refresher.mark_path(scope["path"])
+
+
+
+SLOW_REQUEST_SECONDS = 0.25
+
+
+class _SlowRequestLog:
+    """Logs every request that took longer than SLOW_REQUEST_SECONDS, with its duration, so a slow
+    screen can be traced to the call behind it. Plain ASGI: no extra task per request."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        start = time.perf_counter()
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            took = time.perf_counter() - start
+            if took >= SLOW_REQUEST_SECONDS:
+                logger.info("slow request: %s %s took %.2f s", scope["method"], scope["path"], took)
 
 
 def create_app(
@@ -214,6 +243,7 @@ def create_app(
     )
     app.add_middleware(TokenAuthMiddleware, token=_token)
     app.add_middleware(_ExampleCacheMarker)
+    app.add_middleware(_SlowRequestLog)
 
     # Per-request logging is a BaseHTTPMiddleware sub-task on every request and
     # spams one line per thumbnail tile; opt in with MEDIAMIND_LOG_REQUESTS when

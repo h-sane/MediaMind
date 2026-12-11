@@ -109,11 +109,14 @@ def drop_open_questions_on_face(conn: sqlite3.Connection, face_id: int, answered
                  (face_id, answered_person_id))
 
 
-def drop_open_questions_for_provider(conn: sqlite3.Connection, provider_id: str) -> None:
+def drop_open_questions_for_provider(conn: sqlite3.Connection, provider_id: str,
+                                     file_ids: set[int] | None = None) -> None:
+    """Open questions of the provider's faces; only those in `file_ids` when given."""
+    only = f" AND file_id IN ({','.join('?' * len(file_ids))})" if file_ids is not None else ""
     conn.execute(
         "DELETE FROM main.pending_matches WHERE decision IS NULL"
-        " AND face_id IN (SELECT id FROM main.faces WHERE provider_id = ?)"
-        " AND id IN (SELECT id FROM pending_matches)", (provider_id,))
+        f" AND face_id IN (SELECT id FROM main.faces WHERE provider_id = ?{only})"
+        " AND id IN (SELECT id FROM pending_matches)", (provider_id, *sorted(file_ids or ())))
 
 
 def delete_assignment(conn: sqlite3.Connection, assignment_id: int) -> None:

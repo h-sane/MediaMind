@@ -133,7 +133,8 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
                 example_cache.refresh_library(gp, library_id, conn)
                 foreign, display = example_cache.foreign_examples(
                     gp, provider_id, library_id, {l.id for l in registry.list()})
-                teach.apply_teaching(conn, provider_id, foreign, display, inbox=folder_role.is_inbox(registry, library_id))
+                teach.apply_teaching(conn, provider_id, foreign, display, inbox=folder_role.is_inbox(registry, library_id),
+                                     only_file_ids=set(ids))
             marks = ",".join("?" * len(ids))
             if ids:
                 result["questions"] = conn.execute(

@@ -415,6 +415,7 @@ def place_group_picture(library_id: str, body: PlaceIn, request: Request):
             g.close()
 
     job = jm.run_sync(library_id, "people-move", runner)
+    placement.forget_group_folders()  # listed before the move, a folder made by it was missing
     if job.state == "failed":
         raise HTTPException(status_code=500, detail=job.error or "The move failed.")
     return {**job.result, "remembered": body.remember, "dest": dest}

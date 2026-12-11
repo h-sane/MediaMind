@@ -210,6 +210,13 @@ namespace Files.App.ViewModels.People
 			{
 				// A failed one comes back with the next read.
 				placing.Remove(id);
+				if (choice == "new")
+				{
+					// Lists read before this folder existed would never show it.
+					foreach (var g in Groups)
+						g.ResetFolders();
+					_ = LoadGroupFoldersAsync(CurrentGroup);
+				}
 				_ = RefreshAsync();
 			}
 		}
@@ -246,6 +253,12 @@ namespace Files.App.ViewModels.People
 		public bool FoldersLoaded { get; private set; }
 
 		private Task? foldersTask;
+
+		public void ResetFolders()
+		{
+			foldersTask = null;
+			FoldersLoaded = false;
+		}
 
 		public Task EnsureFoldersAsync()
 			=> foldersTask ??= LoadFoldersAsync();
