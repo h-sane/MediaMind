@@ -13,13 +13,14 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Media.Playback;
 using Windows.System;
+using WinRT;
 
 namespace Files.App.Views.MediaMind
 {
 	// What the move to one index could not decide, one question at a time: the picture or video
 	// full height on the left with the faces to look at under it, the answers in a column on the
 	// right.
-	public sealed class OneIndexSettleView : Grid
+	public sealed partial class OneIndexSettleView : Grid
 	{
 		private readonly MediaMindApiClient api;
 		private readonly List<SettleItem> questions;
@@ -37,6 +38,8 @@ namespace Files.App.Views.MediaMind
 		private MediaPlayer? player;
 		private int shown;
 
+		[DynamicWindowsRuntimeCast(typeof(Style))]
+		[DynamicWindowsRuntimeCast(typeof(Brush))]
 		public OneIndexSettleView(MediaMindApiClient api, List<SettleItem> questions)
 		{
 			this.api = api;
