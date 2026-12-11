@@ -21,7 +21,7 @@ from mediamind.logging_setup import attach_websocket_handler, detach_websocket_h
 from mediamind.core.folder_stats import FolderStatsIndex
 from mediamind.api.routes import suggestions
 from mediamind.core.jobs import JobManager
-from mediamind.core.libraries import LibraryRegistry
+from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
 from mediamind.core.media_index import MediaIndex
 from mediamind.core.quick_access import QuickAccessStore
 from mediamind.core.recent import RecentFilesStore
@@ -232,6 +232,10 @@ def create_app(
                 duration_ms,
             )
             return response
+
+    @app.exception_handler(ScratchFolderError)
+    async def scratch_folder_handler(request: Request, exc: ScratchFolderError) -> JSONResponse:
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     @app.exception_handler(LibraryOffline)
     async def library_offline_handler(request: Request, exc: LibraryOffline) -> JSONResponse:

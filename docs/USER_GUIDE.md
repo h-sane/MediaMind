@@ -830,6 +830,12 @@ writes your names, "not them" answers and tags to a file at any time after the s
 
 The switch needs SQLite 3.51.3 or newer (or 3.50.7, 3.44.6) in the engine's Python.
 
+## Folders MediaMind will not add
+
+A temporary folder, or a folder inside a code project (one with a `.git` folder above it), is not added
+to your library: what is in there is usually test material, and its faces would mix with your people. You
+see a message saying why. Folders already added are not affected.
+
 ## Where MediaMind keeps its own data
 
 | Place | What is there |

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -51,6 +52,23 @@ class Library:
 def _drive_root(path: Path) -> Path:
     """ "D:" (as the app sends a whole drive) is the drive itself, not Windows' current folder on it."""
     return Path(path.drive + "\\") if path.drive and not path.root else path
+
+
+class ScratchFolderError(ValueError):
+    """A test or temporary folder offered to the user's real library."""
+
+
+def scratch_reason(root: Path) -> str | None:
+    """Why `root` may not join the real library; None when it may. Pictures in a temporary folder or
+    a code project are test material, and their faces would mix with the user's own people. A
+    MediaMind started with its own data folder (tests, the test app) takes anything."""
+    if os.environ.get("MEDIAMIND_DATA_DIR"):
+        return None
+    if root.is_relative_to(Path(tempfile.gettempdir()).resolve()):
+        return "it is a temporary folder"
+    if any(os.path.exists(folder / ".git") for folder in (root, *root.parents)):
+        return "it is inside a code project"
+    return None
 
 
 class LibraryRegistry:
@@ -130,6 +148,10 @@ class LibraryRegistry:
         for lib in self._libraries.values():
             if Path(lib.path) == root:
                 return lib  # already registered — idempotent
+        reason = scratch_reason(root)
+        if reason:
+            raise ScratchFolderError(f"{root.name} was not added to your library: {reason}. "
+                                     "Use MediaMind (test) for it.")
         lib = Library(id=uuid.uuid4().hex[:12], path=str(root), name=root.name)
         self._libraries[lib.id] = lib
         self._save()
