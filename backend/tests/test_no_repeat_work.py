@@ -1,9 +1,11 @@
-"""The expensive work of a scan, none of it twice: in both kinds of index, for the same folder, a
-folder inside or around one already scanned, and files renamed outside the app."""
+"""The expensive work of a scan, none of it twice: for the same folder and for files renamed outside
+the app in both kinds of index, and for a folder inside or around one already scanned in the one
+index. Folder indexes do not share work."""
 
 import builtins
 import collections
 import io
+import os
 import shutil
 from pathlib import Path
 
@@ -111,6 +113,7 @@ SCANS = {"face scan first": (_faces, _duplicates), "duplicates first": (_duplica
 @pytest.mark.parametrize("order", SCANS)
 @pytest.mark.parametrize("first", ["inner", "outer"])
 def test_nothing_is_read_searched_or_fingerprinted_twice(library, work, order, first):
+    shared = os.environ["MEDIAMIND_INDEX"] == "unified"
     inner, outer = library, library.parent
     start, other = (inner, outer) if first == "inner" else (outer, inner)
 
@@ -127,7 +130,7 @@ def test_nothing_is_read_searched_or_fingerprinted_twice(library, work, order, f
 
     groups = scan(start)
     scan(start)  # a second run: broken.jpg gets its one retry
-    for root in (start, other):
+    for root in (start, other) if shared else (start,):
         assert scan(root) == groups
         assert again() == {}, f"read again in {root.name}"
     scan(start)

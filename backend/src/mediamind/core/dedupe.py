@@ -31,7 +31,7 @@ from mediamind.core.ingest import IN_MEMORY_MAX_BYTES, _hex_to_imagehash, lookup
 from mediamind.core import video_signature
 from mediamind.core.loaders import register_heif
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile
-from mediamind.store import borrow
+from mediamind.store import renamed
 from mediamind.store.duplicates import (cached_tails, cached_video_signature, store_tails,
                                         store_video_signatures)
 
@@ -222,7 +222,7 @@ def find_duplicates(
     # threading note above) â€” resolved before any file reaches the pool.
     cache_by_index: list[object | None] = [None] * total
     if caching:
-        borrow.adopt_files(conn, library_root, media)  # type: ignore[arg-type]
+        renamed.adopt_renamed(conn, library_root, media)  # type: ignore[arg-type]
         for i, f in enumerate(media):
             cache_by_index[i] = lookup_file_cache(conn, library_root, f)  # type: ignore[arg-type]
 

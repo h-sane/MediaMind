@@ -79,17 +79,19 @@ Cancelling a waiting scan ends it at once without it running.
 
 | Work | Remembered under | Shared across folders |
 |---|---|---|
-| File hash, picture hash, size in pixels | the folder's `files` row: path, size, date | yes (`store/borrow.py` until the one-index switch) |
-| Full hash of a video filed under a sampled one | `files.full_hash` | yes |
-| Video fingerprint, frames read for the longer-version check | `video_signatures` | yes |
-| Faces found | `embeddings`, by content hash | yes |
+| File hash, picture hash, size in pixels | the folder's `files` row: path, size, date | on the one index |
+| Full hash of a video filed under a sampled one | `files.full_hash` | on the one index |
+| Video fingerprint, frames read for the longer-version check | `video_signatures` | on the one index |
+| Faces found | `embeddings`, by content hash | on the one index |
 | A file that cannot be decoded | `unprocessed_files`: tried twice per folder, then left until it changes | no |
 | Thumbnails | name, size, date, so a renamed folder keeps them | yes |
 
 Still worked out on every scan, from the database and not from the files: grouping faces into
 people (4 s for 19,000 faces), picture and video look-alike comparison (under 1 s for 20,000
-files), and the folder listing itself. `tests/test_no_repeat_work.py` fails if a second scan, a
-scan of an outer or inner folder, or a scan after a rename opens a media file again.
+files), and the folder listing itself. Before the one-index switch each folder has its own index, so
+a scan of an outer or inner folder reads its files again; a folder index never opens another's.
+`tests/test_no_repeat_work.py` fails if a second scan or a scan after a rename opens a media file
+again, or, on the one index, a scan of an outer or inner folder.
 
 ## How many files a scan reads at once (per drive)
 

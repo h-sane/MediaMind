@@ -34,7 +34,7 @@ from mediamind.core.ingest import IN_MEMORY_MAX_BYTES, content_hash_of, lookup_f
 from mediamind.core.jobs import JobContext
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile, scan_folder
 from mediamind.providers.base import FaceProvider
-from mediamind.store import borrow, face_writes, frame_backfill
+from mediamind.store import face_writes, frame_backfill, renamed
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
 from mediamind.store.persons import FileFaces, file_ids_with_faces, persist_face_scan, upsert_file
@@ -172,7 +172,7 @@ def make_face_scan_runner(
         stall_limiter = threading.Semaphore(MAX_LEAKED_STALL_THREADS)
 
         try:
-            borrow.adopt_files(conn, library_root, [f for f in scanned_files if f.is_media])
+            renamed.adopt_renamed(conn, library_root, [f for f in scanned_files if f.is_media])
             existing_file_ids = file_ids_with_faces(conn, provider_id)
             # Failed to decode twice: not tried again until the file changes. Timeouts and read
             # errors are the drive's, so those are always tried again.
@@ -414,7 +414,6 @@ def make_face_scan_runner(
                 at a time on worker threads (when the provider runs on a GPU), ahead
                 of this thread; every database read and write stays here, in file order."""
                 nonlocal provider
-                borrow.adopt_faces(conn, content_hashes[start_offset:start_offset + len(batch)], provider_id)
                 misses = [j for j in range(len(batch)) if _needs_extract(start_offset + j, batch[j])]
                 if misses and provider is None:
                     provider = provider_factory()
