@@ -39,6 +39,9 @@ namespace Files.App.Views.People
 				await Model.RemoveAsync(face);
 		}
 
+		private async void RemoveAll_Click(object sender, RoutedEventArgs e)
+			=> await Model.RemoveAllUnnamedAsync();
+
 		private async void NameBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
 		{
 			var name = args.ChosenSuggestion as string ?? sender.Text;
@@ -75,4 +78,4 @@ namespace Files.App.Views.People
 				player.MediaOpened += (_, _) => Go();
 		}
 	}
-}
+}

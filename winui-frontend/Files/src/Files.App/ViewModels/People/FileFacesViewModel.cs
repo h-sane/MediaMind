@@ -112,7 +112,26 @@ namespace Files.App.ViewModels.People
 
 		// Forgets a face nobody needs (a bad angle, a stranger): it stays out after rescans.
 		// The file is untouched.
-		public async Task RemoveAsync(FileFaceViewModel face)
+		private int UnnamedCount => Faces.Count(f => f.Face.Name is null);
+
+		public Visibility RemoveAllVisibility => UnnamedCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+		public string RemoveAllText => Utils.MediaMind.Counts.Format(Strings.MediaMind_FaceRemoveAll.GetLocalizedResource(), UnnamedCount);
+
+		private void UnnamedChanged()
+		{
+			OnPropertyChanged(nameof(RemoveAllVisibility));
+			OnPropertyChanged(nameof(RemoveAllText));
+		}
+
+		public Task RemoveAsync(FileFaceViewModel face)
+			=> RemoveAsync([face]);
+
+		// Every face without a name: what is left when the people who matter are named.
+		public Task RemoveAllUnnamedAsync()
+			=> RemoveAsync(Faces.Where(f => f.Face.Name is null).ToList());
+
+		private async Task RemoveAsync(IReadOnlyList<FileFaceViewModel> picked)
 		{
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 			if (!IsIdle || engine.Api is null)
@@ -123,7 +142,7 @@ namespace Files.App.ViewModels.People
 			try
 			{
 				var removed = new HashSet<long>();
-				foreach (var id in face.Face.FaceIds)
+				foreach (var id in picked.SelectMany(f => f.Face.FaceIds))
 				{
 					if (removed.Contains(id))
 						continue;
@@ -132,14 +151,16 @@ namespace Files.App.ViewModels.People
 				}
 				if (mine == shownFor)
 				{
-					if (Selected == face)
+					if (Selected is not null && picked.Contains(Selected))
 						Selected = null;
-					Faces.Remove(face);
+					foreach (var face in picked)
+						Faces.Remove(face);
+					UnnamedChanged();
 					shown = string.Empty;
 					Header = Faces.Count == 0 ? string.Empty : Utils.MediaMind.Counts.Format(titleKey.GetLocalizedResource(), Faces.Count);
 					Status = Strings.MediaMind_FaceRemoved.GetLocalizedResource();
 				}
-				Corrected?.Invoke(new(face.LibraryId, [.. removed], null, Removed: true));
+				Corrected?.Invoke(new(picked[0].LibraryId, [.. removed], null, Removed: true));
 			}
 			catch (Exception ex)
 			{
@@ -231,6 +252,7 @@ namespace Files.App.ViewModels.People
 			Faces.Clear();
 			foreach (var f in file.Faces)
 				Faces.Add(new FileFaceViewModel(file.LibraryId ?? libraryId, f, markAsked));
+			UnnamedChanged();
 			titleKey = file.Kind == "video" ? Strings.MediaMind_FileFacesVideo : Strings.MediaMind_FileFacesPicture;
 			Header = Faces.Count == 0 ? string.Empty : Utils.MediaMind.Counts.Format(titleKey.GetLocalizedResource(), Faces.Count);
 		}
@@ -244,6 +266,7 @@ namespace Files.App.ViewModels.People
 			Status = string.Empty;
 			Faces.Clear();
 			Header = string.Empty;
+			UnnamedChanged();
 		}
 
 		public void Select(FileFaceViewModel? face)
@@ -325,4 +348,4 @@ namespace Files.App.ViewModels.People
 			}
 		}
 	}
-}
+}

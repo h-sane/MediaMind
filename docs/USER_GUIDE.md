@@ -183,7 +183,8 @@ Below the closest people, **People in this video** (or **picture**) shows a
 round face for everyone found in the file, named or not, one per person. The
 one with the ring is who the question is about. A face with no name has a red
 minus on it: one click removes a face you don't need (a bad angle, a stranger)
-for good. The file itself is not touched. Click any face:
+for good. **Remove all (n) faces without a name** under the row does the same
+for every unnamed face at once. The file itself is not touched. Click any face:
 
 - a video jumps to the moment that face was seen and plays from there; a
   picture outlines it;

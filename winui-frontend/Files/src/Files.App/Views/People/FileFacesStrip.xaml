@@ -88,6 +88,12 @@
 				</DataTemplate>
 			</ItemsControl.ItemTemplate>
 		</ItemsControl>
+		<Button
+			Padding="8,4"
+			Click="RemoveAll_Click"
+			Content="{x:Bind Model.RemoveAllText, Mode=OneWay}"
+			IsEnabled="{x:Bind Model.IsIdle, Mode=OneWay}"
+			Visibility="{x:Bind Model.RemoveAllVisibility, Mode=OneWay}" />
 		<TextBlock
 			Opacity="0.7"
 			Style="{StaticResource CaptionTextBlockStyle}"
@@ -119,4 +125,4 @@
 			TextWrapping="Wrap"
 			Visibility="{x:Bind Model.StatusVisibility, Mode=OneWay}" />
 	</StackPanel>
-</UserControl>
+</UserControl>
