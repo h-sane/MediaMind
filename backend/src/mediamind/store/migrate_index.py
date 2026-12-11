@@ -130,6 +130,9 @@ class _Build:
         self._centroids()
         self._shared_records()
         self._write_conflicts()
+        from mediamind.store.settle import fold_empty_namesakes  # settle imports this module
+
+        fold_empty_namesakes(self.db)
         self._orphans(libraries)
         self.db.execute("ANALYZE")
         return self._check(len(libraries), len(sources))

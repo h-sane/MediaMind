@@ -89,6 +89,8 @@ def record_assignment(
     existing = existing if existing is not None else assignments_for(conn, content_hash, provider_id)
     prior = find_assignment(existing, bbox, frame_no)
     if prior is not None:
+        if prior.source == "user" and source != "user":
+            return  # a machine's match never replaces the user's answer
         conn.execute("DELETE FROM main.face_assignments WHERE id = ?", (prior.id,))
     conn.execute(
         """

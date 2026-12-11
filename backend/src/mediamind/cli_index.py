@@ -108,7 +108,7 @@ def add_parsers(sub) -> list:
 
     s = index.add_parser("settle", help="list what the migration left for you, or answer one")
     s.add_argument("number", type=int, nargs="?")
-    s.add_argument("answer", nargs="?", help="same, different, none, dismiss, or a person's number")
+    s.add_argument("answer", nargs="?", help="same, different, none, dismiss, a person's number, or keep:<number> (both names are that person)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_settle)
 

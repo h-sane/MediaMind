@@ -818,6 +818,10 @@ The questions are listed on the left; click any of them, or use **Previous** and
 video is in the middle. On the right are the question, the face it is about, and each person's own faces
 with the button that picks them. An answered question leaves the list.
 
+If two names are one person spelled two ways, use **Same person, keep …** with the name you want to stay.
+**Rename…** shows the people in the file on screen: pick a face to name it, or to say it is **not**
+them. **Ignore face** drops it from the person, and **Delete file…** removes the file after asking.
+
 The old indexes are copied aside and kept, read-only. `mediamind index rollback` goes back to them;
 answers given since the switch are written to a readable file first. `mediamind index export out.json`
 writes your names, "not them" answers and tags to a file at any time after the switch.

@@ -172,3 +172,54 @@ def test_merging_two_people_keeps_the_no_and_the_tag(tmp_path):
     assert [r[0] for r in a.execute("SELECT person_id FROM rejected_matches")] == [target]
     assert [r[0] for r in a.execute("SELECT person_id FROM manual_tags")] == [target]
     _done(a)
+
+
+def test_an_empty_record_of_a_name_is_not_asked_about(tmp_path):
+    _, a = _folder(tmp_path / "a")
+    _, b = _folder(tmp_path / "b")
+    _no(b, _person(b, "Asha", face=1))  # made to ask "is this Asha?", answered no
+    _face(a, "x.jpg", _person(a, "Asha"))
+    _done(a, b)
+    migrate(LibraryRegistry(), apply=True)
+    with _index() as conn:
+        assert settle.items(conn) == []
+        [person] = conn.execute("SELECT id FROM persons").fetchall()
+        assert conn.execute("SELECT count(*) FROM faces WHERE person_id = ?", (person[0],)).fetchone()[0] == 1
+        assert _names(conn, "rejected_matches") == ["Asha"]
+
+
+def test_two_names_can_be_one_person(tmp_path):
+    _, a = _folder(tmp_path / "all")
+    _, b = _folder(tmp_path / "all" / "inner")
+    first, second = _person(a, "Asha"), _person(b, "Bela", face=1)
+    for content, name in (("h1", "x.jpg"), ("h2", "y.jpg")):  # the same two names, on two files
+        _face(a, f"inner/{name}", first, content=content)
+        _face(b, name, second, content=content)
+    _done(a, b)
+    migrate(LibraryRegistry(), apply=True)
+    with _index() as conn:
+        item = settle.items(conn)[0]
+        kept = next(p["id"] for p in item["persons"] if p["name"] == "Bela")
+        settle.answer(conn, item["id"], f"keep:{kept}")
+        assert settle.items(conn) == []
+        assert [r[0] for r in conn.execute("SELECT name FROM persons")] == ["Bela"]
+        assert _names(conn) == ["Bela", "Bela"] and _names(conn, "rejected_matches") == []
+
+
+def test_naming_finds_the_person_from_another_folder(tmp_path, monkeypatch):
+    from mediamind.core.faces import teach
+    from mediamind.store.db import open_library_db
+
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir(), b.mkdir()
+    registry = LibraryRegistry()
+    registry.add(a), registry.add(b)
+    migrate(registry, apply=True)
+    monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
+    ids = []
+    for folder in (a, b):
+        with closing(open_library_db(folder)) as conn:
+            ids.append(teach._ensure_person(conn, "p", "Asha"))
+            conn.commit()
+            assert conn.execute("SELECT name FROM persons WHERE id = ?", (ids[-1],)).fetchone()
+    assert ids[0] == ids[1]

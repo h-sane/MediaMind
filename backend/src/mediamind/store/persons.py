@@ -592,11 +592,19 @@ def list_recurring_unnamed(
 
 
 def rename_person(conn: sqlite3.Connection, person_id: int, name: str | None) -> bool:
-    cur = conn.execute(
-        "UPDATE main.persons SET name = ? WHERE id = ?",
-        (name if name and name.strip() else None, person_id),
-    )
+    """On the app-wide index one name is one person: anyone else with that name joins this one,
+    who keeps their number (the screen that renamed them still holds it)."""
+    named = name if name and name.strip() else None
+    cur = conn.execute("UPDATE main.persons SET name = ? WHERE id = ?", (named, person_id))
     conn.commit()
+    row = conn.execute("SELECT provider_id FROM persons WHERE id = ?", (person_id,)).fetchone()
+    if named and row is not None and scoped.folder_of(conn):
+        from mediamind.core.faces.teach import name_key
+        from mediamind.store.face_writes import person_named
+
+        while (other := person_named(conn, row["provider_id"], name_key(named), but=person_id)) is not None:
+            if not merge_persons(conn, other, person_id):
+                break
     return cur.rowcount > 0
 
 

@@ -3,6 +3,7 @@
 
 using Files.App.Services.MediaMind;
 using Files.App.Utils.MediaMind;
+using Files.App.ViewModels.People;
 using Files.App.Views.People;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Windowing;
@@ -40,6 +41,14 @@ namespace Files.App.Views.MediaMind
 		private MediaPlayer? player;
 		private int shown;
 
+		// The file on screen: who is in it, and what can be done about it.
+		private readonly FileFacesViewModel faces = new();
+		private readonly FileFacesStrip strip;
+		private readonly Grid actions = new() { ColumnSpacing = 8 };
+		private readonly List<(Button Button, SettlePicture Picture)> thumbnails = [];
+		private readonly HashSet<string> deleted = new(StringComparer.OrdinalIgnoreCase);
+		private SettlePicture? current;
+
 		[DynamicWindowsRuntimeCast(typeof(Style))]
 		[DynamicWindowsRuntimeCast(typeof(Brush))]
 		public OneIndexSettleView(MediaMindApiClient api, List<SettleItem> questions)
@@ -74,6 +83,23 @@ namespace Files.App.Views.MediaMind
 			SetColumn(middle, 1);
 			Children.Add(middle);
 
+			strip = new FileFacesStrip { Model = faces, CanName = true };
+			strip.FaceClicked += async (_, face) => await OutlineAsync(face);
+			faces.Corrected += async _ => await ReloadAsync();
+			// What else can be done with what is on screen, always in view.
+			var other = Wide(Strings.MediaMind_OneIndexSomeoneElse.GetLocalizedResource());
+			other.Click += (_, _) => strip.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
+			var ignore = Wide(Strings.MediaMind_OneIndexIgnore.GetLocalizedResource());
+			ignore.Click += async (_, _) => await IgnoreAsync();
+			var delete = Wide(Strings.MediaMind_OneIndexDelete.GetLocalizedResource());
+			delete.Click += async (_, _) => await DeleteAsync();
+			foreach (var button in new[] { other, ignore, delete })
+			{
+				actions.ColumnDefinitions.Add(new ColumnDefinition());
+				SetColumn(button, actions.Children.Count);
+				actions.Children.Add(button);
+			}
+
 			var side = Rows(GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto);
 			position = Text(string.Empty);
 			position.Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
@@ -95,7 +121,7 @@ namespace Files.App.Views.MediaMind
 			SetColumn(next, 1);
 			steps.Children.Add(previous);
 			steps.Children.Add(next);
-			Add(side, new StackPanel { Spacing = 8, Children = { steps, fullScreen } }, 2);
+			Add(side, new StackPanel { Spacing = 8, Children = { actions, steps, fullScreen } }, 2);
 			SetColumn(side, 2);
 			Children.Add(side);
 
@@ -128,6 +154,8 @@ namespace Files.App.Views.MediaMind
 
 			Stop();
 			body.Children.Clear();
+			current = null;
+			actions.Visibility = Visibility.Collapsed;
 			position.Text = string.Empty;
 			question.Text = Strings.MediaMind_OneIndexSettled.GetLocalizedResource();
 			previous.IsEnabled = next.IsEnabled = fullScreen.IsEnabled = false;
@@ -166,6 +194,9 @@ namespace Files.App.Views.MediaMind
 			var item = questions[index];
 			failure.IsOpen = false;
 			body.Children.Clear();
+			thumbnails.Clear();
+			current = null;
+			faces.Clear();
 			media.ImageSource = null;
 			unreachable.Visibility = Visibility.Collapsed;
 			position.Text = string.Format(Strings.MediaMind_OneIndexPosition.GetLocalizedResource(), index + 1, questions.Count);
@@ -184,7 +215,7 @@ namespace Files.App.Views.MediaMind
 
 			var start = item.Picture;
 			if (item.Picture is not null)
-				body.Children.Add(Section(Strings.MediaMind_OneIndexThisFace.GetLocalizedResource(), [item.Picture], 144));
+				body.Children.Add(Section(Strings.MediaMind_OneIndexThisFace.GetLocalizedResource(), [item.Picture], 112));
 
 			// Each person's own faces, with the button that picks them directly underneath.
 			for (var i = 0; i < item.Persons.Count; i++)
@@ -193,12 +224,17 @@ namespace Files.App.Views.MediaMind
 				var title = item.Kind == "split_name"
 					? string.Format(Strings.MediaMind_OneIndexNthPerson.GetLocalizedResource(), person.Name, i + 1)
 					: person.Name;
-				var section = Section(title, person.Faces, 60);
+				var section = Section(title, person.Faces.Where(f => !deleted.Contains(f.Path)).ToList(), 60);
 				if (item.Answers.Contains("none"))
 					section.Children.Add(Answer(item, string.Format(Strings.MediaMind_OneIndexItIs.GetLocalizedResource(), person.Name), person.Id.ToString()));
 				body.Children.Add(section);
-				start ??= person.Faces.FirstOrDefault();
+				start ??= person.Faces.FirstOrDefault(f => !deleted.Contains(f.Path));
 			}
+
+			// The two names are one person spelled two ways: pick the name that stays.
+			if (item.Kind is "two_names" or "face_named_two_ways")
+				foreach (var person in item.Persons)
+					body.Children.Add(Answer(item, string.Format(Strings.MediaMind_OneIndexKeep.GetLocalizedResource(), person.Name), $"keep:{person.Id}"));
 
 			if (item.Answers.Contains("same"))
 			{
@@ -210,6 +246,8 @@ namespace Files.App.Views.MediaMind
 			else
 				body.Children.Add(Answer(item, Strings.MediaMind_OneIndexNoted.GetLocalizedResource(), "dismiss"));
 
+			body.Children.Add(strip);
+			actions.Visibility = start is null ? Visibility.Collapsed : Visibility.Visible;
 			if (start is not null)
 				_ = OpenAsync(start);
 		}
@@ -229,10 +267,7 @@ namespace Files.App.Views.MediaMind
 			{
 				await api.PostAsync($"/v1/index/settle/{item.Id}", new SettleAnswer(answer),
 					MediaMindJsonContext.Default.SettleAnswer, MediaMindJsonContext.Default.DictionaryStringBoolean, CancellationToken.None);
-				// Asked again: one answer can change the people other questions are about.
-				var at = index;
-				questions = (await api.GetAsync("/v1/index/settle", MediaMindJsonContext.Default.SettleList, CancellationToken.None)).Items;
-				Fill(at);
+				await ReloadAsync();
 			}
 			catch (Exception ex)
 			{
@@ -241,6 +276,103 @@ namespace Files.App.Views.MediaMind
 				failure.IsOpen = true;
 			}
 			body.IsHitTestVisible = true;
+		}
+
+		// Asked again: one answer or correction can change the people other questions are about.
+		private async Task ReloadAsync()
+		{
+			try
+			{
+				var at = index;
+				questions = (await api.GetAsync("/v1/index/settle", MediaMindJsonContext.Default.SettleList, CancellationToken.None)).Items;
+				Fill(at);
+			}
+			catch (Exception ex)
+			{
+				Fail(ex, "could not list the questions");
+			}
+		}
+
+		private void Fail(Exception ex, string what)
+		{
+			App.Logger.LogWarning(ex, "MediaMind: {What}", what);
+			failure.Message = ex.Message;
+			failure.IsOpen = true;
+		}
+
+		// The picked face, outlined in the picture or video frame it was found in.
+		private async Task OutlineAsync(FileFaceViewModel face)
+		{
+			faces.Select(face);
+			if (current is null)
+				return;
+			Stop();
+			var mine = shown;
+			try
+			{
+				var bitmap = await (await api.Teach.FrameAsync(face.LibraryId, face.Face.FaceId)).ToBitmapAsync();
+				if (mine != shown)
+					return;
+				media.PlayerVisibility = Visibility.Collapsed;
+				media.ImageVisibility = Visibility.Visible;
+				media.ImageSource = bitmap;
+			}
+			catch (Exception ex)
+			{
+				Fail(ex, "could not outline a face");
+			}
+		}
+
+		// A face nobody should be asked about: it leaves its person. The file is untouched.
+		private async Task IgnoreAsync()
+		{
+			if (current is not { } picture)
+				return;
+			var ids = faces.Selected?.Face.FaceIds ?? [picture.FaceId];
+			var library = faces.Selected?.LibraryId ?? picture.LibraryId;
+			actions.IsHitTestVisible = false;
+			try
+			{
+				var ignored = new HashSet<long>();
+				foreach (var id in ids)
+					if (!ignored.Contains(id))
+						ignored.UnionWith((await api.Persons.RejectFaceAsync(library, id)).FaceIds);
+				await ReloadAsync();
+			}
+			catch (Exception ex)
+			{
+				Fail(ex, "could not ignore a face");
+			}
+			actions.IsHitTestVisible = true;
+		}
+
+		[DynamicWindowsRuntimeCast(typeof(XamlRoot))]
+		private async Task DeleteAsync()
+		{
+			if (current is not { } picture)
+				return;
+			var permanent = await DeleteConfirmation.ConfirmRemoveAsync(XamlRoot, picture.Path, "MediaMind.Settle.Delete");
+			if (permanent is null)
+				return;
+			Stop();
+			actions.IsHitTestVisible = false;
+			try
+			{
+				var report = await api.FsOps.DeleteAsync((string[])[picture.Path], permanent.Value);
+				if (!report.Ok)
+					throw new InvalidOperationException(report.Entries.FirstOrDefault(e => e.Error.Length > 0)?.Error ?? Strings.MediaMind_OneIndexUnreachable.GetLocalizedResource());
+				deleted.Add(picture.Path);
+				// A question about that very file has nothing left to decide.
+				if (questions[index] is var item && string.Equals(item.Picture?.Path, picture.Path, StringComparison.OrdinalIgnoreCase))
+					await AnswerAsync(item, "dismiss");
+				else
+					Show(index);
+			}
+			catch (Exception ex)
+			{
+				Fail(ex, "could not delete a file");
+			}
+			actions.IsHitTestVisible = true;
 		}
 
 		private StackPanel Section(string title, List<SettlePicture> pictures, double size)
@@ -252,11 +384,14 @@ namespace Files.App.Views.MediaMind
 				var button = new Button { Content = image, Padding = new Thickness(2) };
 				AutomationProperties.SetName(button, $"{title} {row.Children.Count + 1}");
 				button.Click += async (_, _) => await OpenAsync(picture);
+				thumbnails.Add((button, picture));
 				row.Children.Add(button);
 				_ = LoadFaceAsync(image, picture);
 			}
 			var name = new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis };
 			ToolTipService.SetToolTip(name, title);
+			if (pictures.Count == 0)
+				row.Children.Add(new TextBlock { Text = Strings.MediaMind_OneIndexNoFaces.GetLocalizedResource(), Opacity = 0.7 });
 			return new StackPanel { Spacing = 8, Children = { name, row } };
 		}
 
@@ -278,6 +413,9 @@ namespace Files.App.Views.MediaMind
 		{
 			Stop();
 			var mine = shown;
+			current = picture;
+			Mark(picture);
+			_ = ListFacesAsync(picture);
 			unreachable.Visibility = Visibility.Collapsed;
 			media.Visibility = Visibility.Visible;
 			media.ResetZoom(true);
@@ -309,6 +447,33 @@ namespace Files.App.Views.MediaMind
 				App.Logger.LogWarning(ex, "MediaMind: could not show a file to settle");
 				Unreachable(mine);
 			}
+		}
+
+		[DynamicWindowsRuntimeCast(typeof(Brush))]
+		private void Mark(SettlePicture picture)
+		{
+			var accent = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+			foreach (var (button, of) in thumbnails)
+			{
+				if (of == picture)
+				{
+					button.BorderBrush = accent;
+					button.BorderThickness = new Thickness(3);
+				}
+				else
+				{
+					button.ClearValue(Control.BorderBrushProperty);
+					button.ClearValue(Control.BorderThicknessProperty);
+				}
+			}
+		}
+
+		// Everyone in the file, with the face this picture was chosen for already picked.
+		private async Task ListFacesAsync(SettlePicture picture)
+		{
+			await faces.LoadAsync(picture.LibraryId, picture.FaceId);
+			if (current == picture && faces.Faces.FirstOrDefault(f => f.AskedVisibility == Visibility.Visible) is { } asked)
+				faces.Select(asked);
 		}
 
 		private void Unreachable(int mine)

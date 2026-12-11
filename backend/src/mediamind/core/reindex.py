@@ -20,7 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from mediamind.core.faces.teach import _ensure_person
-from mediamind.store import face_assignments, face_writes, rejected_matches
+from mediamind.store import face_assignments, face_writes, rejected_matches, scoped
 from mediamind.store.db import open_library_db
 from mediamind.store.duplicates import store_video_signatures
 from mediamind.store.file_lookup import file_row_for
@@ -103,6 +103,35 @@ def _receive(conn: sqlite3.Connection, root: Path, rel: str, k: dict) -> int:
     return len(k["assignments"])
 
 
+def _relocated(libs, conn_of, src: str, dest: str, stats: dict, touched: set[str]) -> bool:
+    """On the app-wide index, a move between registered folders changes where the file is and
+    nothing else. False: not that case, so the folders are brought up to date one by one."""
+    def holding(path: str):
+        for lib in libs:
+            rel = _relpath(path, lib.root)
+            if rel is not None and (c := conn_of(lib)) is not None and scoped.folder_of(c):
+                yield lib, c, rel
+
+    arrivals = list(holding(dest))
+    source = next(((lib, c, rel) for lib, c, rel in holding(src) if file_row_for(c, rel, "id")), None)
+    if not arrivals or source is None:
+        return False
+    lib, c, old = source
+    known = _knowledge(c, old)
+    face_writes.relocate_file(c, old, arrivals[0][1], arrivals[0][2])
+    c.commit()
+    touched.add(lib.id)
+    for there, to, _ in arrivals:
+        if known:  # the folder's own copy of the embeddings, so its next scan decodes nothing
+            h = known["file"]["content_hash"]
+            have = {r["provider_id"] for r in to.execute("SELECT DISTINCT provider_id FROM embeddings WHERE content_hash = ?", (h,))}
+            face_writes.add_embeddings(to, h, [e for e in known["embeddings"] if e[0] not in have])
+            to.commit()
+        touched.add(there.id)
+    stats["renamed"] += 1
+    return True
+
+
 def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
     """Fix every registered library's index after files moved from pair[0] to pair[1] (absolute
     paths). A library holding both ends renames the row; one holding only the old place drops it
@@ -132,6 +161,8 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
         for src, dest in pairs:
             known = None
             leaving = []
+            if _relocated(libs, conn_of, src, dest, stats, touched):
+                continue
             for lib in libs:
                 old, new = _relpath(src, lib.root), _relpath(dest, lib.root)
                 if old is None or (c := conn_of(lib)) is None:

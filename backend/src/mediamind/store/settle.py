@@ -79,17 +79,26 @@ def items(conn: sqlite3.Connection) -> list[dict]:
 
 
 def answer(conn: sqlite3.Connection, item_id: int, choice: str) -> None:
-    """`choice` is "dismiss", one of the kind's words, or the number of the person the face is."""
+    """`choice` is "dismiss", one of the kind's words, the number of the person the face is, or
+    "keep:<number>": the names asked about are one person, who keeps that record's name."""
     item = next((i for i in items(conn) if i["id"] == item_id), None)
     if item is None:
         raise ValueError(f"nothing to settle with number {item_id}")
     people = [p["id"] for p in item["persons"]]
     picked = int(choice) if choice.isdigit() else None
+    keep = int(choice[5:]) if choice.startswith("keep:") and choice[5:].isdigit() else None
     if choice == "dismiss":
         pass
     elif item["kind"] == "split_name" and choice == "same":
-        for other in people[1:]:
-            _merge(conn, other, people[0])
+        kept = max(people, key=lambda p: _faces_held(conn, p))
+        for other in people:
+            if other != kept:
+                _merge(conn, other, kept)
+    elif item["face"] and keep in people:
+        for other in people:
+            if other != keep:
+                _merge(conn, other, keep)
+        _name_face(conn, item["face"], keep, [keep])
     elif item["kind"] == "split_name" and choice == "different":
         for a, b in combinations(people, 2):
             dismiss_merge_suggestion(conn, a, b)
@@ -109,6 +118,47 @@ def _merge(conn: sqlite3.Connection, source: int, target: int) -> None:
                  "FROM person_folders WHERE person_id = ?", (target, source))
     if not merge_persons(conn, source, target):
         raise ValueError("those two cannot be merged")
+    _repoint_questions(conn, source, target)
+
+
+def _repoint_questions(conn: sqlite3.Connection, source: int, target: int) -> None:
+    """Questions still open about a merged-away person are now about the one kept."""
+    for row in conn.execute("SELECT id, kind, data FROM migration_conflicts").fetchall():
+        data = json.loads(row["data"])
+        if source not in data.get("persons", []):
+            continue
+        data["persons"] = list(dict.fromkeys(target if p == source else p for p in data["persons"]))
+        one_left = len(data["persons"]) < 2
+        # Both names of that face were this one person: nothing is left to ask.
+        if one_left and row["kind"] in ("two_names", "face_named_two_ways") and data.get("face"):
+            _name_face(conn, data["face"], target, [target])
+        if one_left and row["kind"] != "name_against_no":
+            conn.execute("DELETE FROM migration_conflicts WHERE id = ?", (row["id"],))
+        else:
+            conn.execute("UPDATE migration_conflicts SET data = ? WHERE id = ?", (json.dumps(data), row["id"]))
+    conn.commit()
+
+
+def _faces_held(conn: sqlite3.Connection, person_id: int) -> int:
+    return conn.execute("SELECT count(*) FROM faces WHERE person_id = ?", (person_id,)).fetchone()[0]
+
+
+def fold_empty_namesakes(conn: sqlite3.Connection) -> int:
+    """A record that holds no face, with the same name as another, is the same person: it was made
+    to ask "is this them?" or left behind by a move. Nothing to ask about it."""
+    same: dict[tuple[str, str], list[int]] = {}
+    for r in conn.execute("SELECT id, name, provider_id FROM persons WHERE name IS NOT NULL ORDER BY id").fetchall():
+        same.setdefault((" ".join(r["name"].split()).casefold(), r["provider_id"]), []).append(r["id"])
+    folded = 0
+    for ids in same.values():
+        held = {i: _faces_held(conn, i) for i in ids}
+        kept = max(ids, key=held.__getitem__)
+        for other in ids:
+            if other != kept and held[kept] and not held[other]:
+                _merge(conn, other, kept)
+                folded += 1
+    conn.commit()
+    return folded
 
 
 def _name_face(conn: sqlite3.Connection, face: dict, person: int | None, asked: list[int]) -> None:

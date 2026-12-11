@@ -123,10 +123,9 @@ def pool_foreign_examples(
 
 
 def _ensure_person(conn: sqlite3.Connection, provider_id: str, name: str) -> int:
-    for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL AND provider_id = ? ORDER BY id",
-                          (provider_id,)):
-        if name_key(r["name"]) == name_key(name):
-            return r["id"]
+    known = face_writes.person_named(conn, provider_id, name_key(name))
+    if known is not None:
+        return known
     return face_writes.add_person(conn, next_auto_label(conn, provider_id), " ".join(name.split()), provider_id)
 
 

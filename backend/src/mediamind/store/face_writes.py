@@ -18,6 +18,21 @@ def add_person(conn: sqlite3.Connection, auto_label: str, name: str | None, prov
     return person_id
 
 
+def person_named(conn: sqlite3.Connection, provider_id: str, key: str, but: int | None = None) -> int | None:
+    """The person with this name (`teach.name_key` form) anywhere in the index, made a person of
+    this folder too. One name is one person, wherever they were first seen."""
+    from mediamind.core.faces.teach import name_key
+
+    for r in conn.execute("SELECT id, name FROM main.persons WHERE name IS NOT NULL AND provider_id = ? ORDER BY id",
+                          (provider_id,)).fetchall():
+        if r["id"] != but and name_key(r["name"]) == key:
+            if scoped.folder_of(conn):
+                conn.execute("INSERT OR IGNORE INTO main.person_folders (person_id, folder_id) VALUES (?, ?)",
+                             (r["id"], conn.folder_id))
+            return r["id"]
+    return None
+
+
 def set_person_fact(conn: sqlite3.Connection, person_id: int, column: str, value: str | None) -> int:
     """`membership` and `primary_folder_path`: in the app-wide index these are facts about a person
     in one folder. Returns 0 for a person this folder does not have."""
@@ -144,6 +159,24 @@ def move_file_path(conn: sqlite3.Connection, old: str, new: str) -> int:
     return conn.execute(
         f"UPDATE main.files SET {', '.join(f'{c} = ?' for c in row)} WHERE id IN (SELECT id FROM files WHERE path = ?)",
         (*row.values(), old)).rowcount
+
+
+def relocate_file(conn: sqlite3.Connection, old: str, to: sqlite3.Connection, new: str) -> int:
+    """App-wide index: a file moved to another folder is the same record at a new place. Its faces,
+    and the people on them, are not touched. `conn` and `to` are the two folders' views."""
+    was, now = scoped.place(conn, old), scoped.place(to, new)
+    here = (was["volume_id"], was["path_key"])
+    there = (now["volume_id"], now["path_key"])
+    if here != there:
+        conn.execute("DELETE FROM main.files WHERE volume_id = ? AND path_key = ?", there)
+    moved = 0
+    for table in ("files", "manual_tags", "no_face_kept"):
+        count = conn.execute(f"UPDATE OR REPLACE main.{table} SET volume_id = ?, path = ?, path_key = ? "
+                             "WHERE volume_id = ? AND path_key = ?", (now["volume_id"], now["path"], now["path_key"], *here)).rowcount
+        moved = moved or (count if table == "files" else 0)
+    conn.execute("UPDATE OR REPLACE main.video_signatures SET folder_id = ?, path = ? WHERE folder_id = ? AND path = ?",
+                 (to.folder_id, new, conn.folder_id, old))
+    return moved
 
 
 def forget_file(conn: sqlite3.Connection, path: str) -> int:
