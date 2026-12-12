@@ -282,7 +282,7 @@
 					<RowDefinition Height="*" />
 				</Grid.RowDefinitions>
 
-				<StackPanel Spacing="8">
+				<StackPanel x:Name="ScopeRows" Spacing="8">
 				<Grid ColumnSpacing="12">
 					<Grid.ColumnDefinitions>
 						<ColumnDefinition Width="Auto" />

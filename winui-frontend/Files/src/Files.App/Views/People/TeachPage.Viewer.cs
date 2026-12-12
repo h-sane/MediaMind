@@ -146,6 +146,8 @@ namespace Files.App.Views.People
 			if (e.PropertyName == nameof(TeachViewerViewModel.IsOpen))
 			{
 				HeaderGrid.Visibility = ViewModel.Viewer.IsOpen || focusMode ? Visibility.Collapsed : Visibility.Visible;
+				// The picture gets the whole height: the folder, person and section rows step aside.
+				ScopeRows.Visibility = ViewModel.Viewer.IsOpen ? Visibility.Collapsed : Visibility.Visible;
 				if (!ViewModel.Viewer.IsOpen)
 					SetFocusMode(false);
 			}

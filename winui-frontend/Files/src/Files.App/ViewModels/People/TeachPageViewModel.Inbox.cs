@@ -120,7 +120,7 @@ namespace Files.App.ViewModels.People
 			{
 				watched = library?.Watched ?? false;
 				role = await api.Teach.RoleAsync(LibraryId);
-				inboxReady = IsInbox ? await api.Teach.InboxReadyAsync(LibraryId) : null;
+				inboxReady = IsInbox ? WithoutCopies(await api.Teach.InboxReadyAsync(LibraryId)) : null;
 				autoFile = IsInbox && watched && (await api.Teach.AutoFileAsync(LibraryId)).Enabled;
 			}
 			catch (Exception)
@@ -129,6 +129,20 @@ namespace Files.App.ViewModels.People
 				inboxReady = null;
 			}
 			return true;
+		}
+
+		// The engine counts by name; files a move already found as exact copies would not move.
+		private InboxReady WithoutCopies(InboxReady ready)
+		{
+			var copies = Utils.MediaMind.FoundCopies.Of(LibraryId).Where(c => c.LibraryId == LibraryId).ToList();
+			if (copies.Count == 0)
+				return ready;
+			int There(string? folder) => copies.Count(c => string.Equals(c.Folder.TrimEnd('\\'), folder?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+			return ready with
+			{
+				ReadyTotal = Math.Max(0, ready.ReadyTotal - copies.Count),
+				People = ready.People.Select(p => p with { Ready = Math.Max(0, p.Ready - There(p.Folder)) }).ToList(),
+			};
 		}
 
 		// Watch was switched while the page is open: "Move by itself" comes and goes with it.

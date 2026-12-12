@@ -788,7 +788,7 @@
 							Visibility="Collapsed" />
 						<Border
 							x:Name="ViewerNewLabel"
-							Margin="16"
+							Margin="16,68,16,16"
 							Padding="8,4"
 							HorizontalAlignment="Left"
 							VerticalAlignment="Top"
@@ -834,8 +834,9 @@
 							TextAlignment="Center"
 							TextWrapping="Wrap"
 							Visibility="Collapsed" />
+						<!--  Under the buttons: beside them it was covered on a narrow pane  -->
 						<Border
-							Margin="16"
+							Margin="16,68,16,16"
 							Padding="8,4"
 							HorizontalAlignment="Left"
 							VerticalAlignment="Top"

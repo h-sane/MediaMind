@@ -35,6 +35,13 @@ namespace Files.App.Views.People
 
 		public static async Task ShowAsync(XamlRoot xamlRoot, string libraryId)
 		{
+			// A file gone by other means is no longer a pair. Off the page: a network drive is slow.
+			await Task.Run(() =>
+			{
+				foreach (var pair in FoundCopies.Of(libraryId))
+					if (!SystemIO.File.Exists(pair.AbsPath) || !SystemIO.File.Exists(pair.Existing))
+						FoundCopies.Remove(libraryId, pair);
+			});
 			var view = new CompareCopiesView(libraryId)
 			{
 				Width = Math.Max(640, xamlRoot.Size.Width - 120),
@@ -170,8 +177,11 @@ namespace Files.App.Views.People
 			if (working || sender is not Button { Tag: string action } button || Current is not { } pair)
 				return;
 			var trash = Ioc.Default.GetRequiredService<IStorageTrashBinService>();
-			var goes = action switch { "keep_existing" => pair.AbsPath, "keep_new" => pair.Existing, "delete_both" => pair.AbsPath, _ => null };
-			var permanent = goes is not null && !await trash.CanGoTrashBin(goes);
+			// Every file that goes: one of them on a drive with no Recycle Bin makes it for good.
+			string[] goes = action switch { "keep_existing" => [pair.AbsPath], "keep_new" => [pair.Existing], "delete_both" => [pair.AbsPath, pair.Existing], _ => [] };
+			var permanent = false;
+			foreach (var path in goes)
+				permanent |= !await trash.CanGoTrashBin(path);
 			if ((permanent || action == "delete_both") && armed != button)
 			{
 				Disarm();
