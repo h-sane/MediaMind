@@ -3,9 +3,7 @@
 
 using Files.App.Services.MediaMind;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
-using Windows.UI;
 
 namespace Files.App.ViewModels.People
 {
@@ -21,14 +19,44 @@ namespace Files.App.ViewModels.People
 		private long previewFaceId;
 		private bool videoFailed;
 
-		public TeachViewerViewModel(string libraryId, Func<TeachFaceTileViewModel, string, Task<bool>> name, Func<IReadOnlyList<long>, string, Task<bool>> nameFaces)
+		public TeachViewerViewModel(string libraryId, Func<TeachFaceTileViewModel, string, Task<bool>> name, Func<IReadOnlyList<long>, string, Task<bool>> nameFaces,
+			Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf)
 		{
+			Finder = new ClosestPeople(libraryId, examplesOf);
 			this.libraryId = libraryId;
 			this.name = name;
 			this.nameFaces = nameFaces;
 		}
 
-		public ObservableCollection<TeachViewerPerson> People { get; } = [];
+		// Who else the face on the answers looks like, best first.
+		public ClosestPeople Finder { get; }
+
+		private string? shownName;
+
+		// The circled face's name: the file's tile, or the one picked below.
+		public string? FaceName => picked is null ? Current?.Face.PersonName : picked.Face.Name;
+
+		public string WhoText => string.IsNullOrEmpty(FaceName)
+			? Strings.MediaMind_ViewerWho.GetLocalizedResource()
+			: Utils.MediaMind.Counts.Format(Strings.MediaMind_ViewerThisIs.GetLocalizedResource(), FaceName);
+
+		public string NotThemText => string.IsNullOrEmpty(FaceName) ? string.Empty
+			: Utils.MediaMind.Counts.Format(Strings.MediaMind_FaceNotThem.GetLocalizedResource(), FaceName);
+
+		public Visibility NotThemVisibility => string.IsNullOrEmpty(FaceName) ? Visibility.Collapsed : Visibility.Visible;
+
+		// The faces the answers are about.
+		public IReadOnlyList<long> FaceIds => picked?.Face.FaceIds ?? (Current is { } tile ? [tile.Face.FaceId] : []);
+
+		private void WhoChanged()
+		{
+			shownName = FaceName;
+			OnPropertyChanged(nameof(NowText));
+			OnPropertyChanged(nameof(WhoText));
+			OnPropertyChanged(nameof(NotThemText));
+			OnPropertyChanged(nameof(NotThemVisibility));
+			_ = Finder.LoadAsync(picked?.Face.FaceId ?? Current?.Face.FaceId, FaceName);
+		}
 
 		public FileFacesViewModel FileFaces { get; } = new();
 
@@ -41,7 +69,7 @@ namespace Files.App.ViewModels.People
 				return;
 			FileFaces.Select(face);
 			picked = face.IsAsked ? null : face;
-			OnPropertyChanged(nameof(NowText));
+			WhoChanged();
 			if (!IsVideo || videoFailed)
 				_ = LoadFrameAsync(picked?.Face.FaceId ?? tile.Face.FaceId);
 		}
@@ -65,7 +93,6 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(Visibility));
 				OnPropertyChanged(nameof(IsOpen));
 				OnPropertyChanged(nameof(FileName));
-				OnPropertyChanged(nameof(NowText));
 				OnPropertyChanged(nameof(PositionText));
 				OnPropertyChanged(nameof(IsVideo));
 				OnPropertyChanged(nameof(ImageVisibility));
@@ -74,6 +101,7 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(CanGoBack));
 				OnPropertyChanged(nameof(CanGoForward));
 				LoadFileFaces();
+				WhoChanged();
 				_ = LoadPreviewAsync(value, false);
 			}
 		}
@@ -87,18 +115,10 @@ namespace Files.App.ViewModels.People
 		public string FileName => Current?.FileName ?? string.Empty;
 
 		// Who this face is now, so a named face can be checked or renamed.
-		public string NowText
-		{
-			get
-			{
-				if (Current is null)
-					return string.Empty;
-				var named = picked is null ? Current.Face.PersonName : picked.Face.Name;
-				return string.IsNullOrEmpty(named)
-					? Strings.MediaMind_ViewerNoName.GetLocalizedResource()
-					: Utils.MediaMind.Counts.Format(Strings.MediaMind_ViewerNamed.GetLocalizedResource(), named);
-			}
-		}
+		public string NowText => Current is null ? string.Empty
+			: string.IsNullOrEmpty(FaceName)
+				? Strings.MediaMind_ViewerNoName.GetLocalizedResource()
+				: Utils.MediaMind.Counts.Format(Strings.MediaMind_ViewerNamed.GetLocalizedResource(), FaceName);
 
 		private int Index => Current is null ? -1 : IndexOf(Current);
 
@@ -183,17 +203,12 @@ namespace Files.App.ViewModels.People
 				Current = list.Count == 0 ? null : list[Math.Min(at, list.Count - 1)];
 			else
 				LoadFileFaces();
-			OnPropertyChanged(nameof(NowText));
+			// The name may have just changed under the same face.
+			if (FaceName != shownName)
+				WhoChanged();
 			OnPropertyChanged(nameof(PositionText));
 			OnPropertyChanged(nameof(CanGoBack));
 			OnPropertyChanged(nameof(CanGoForward));
-		}
-
-		public void SetPeople(IEnumerable<TeachViewerPerson> people)
-		{
-			People.Clear();
-			foreach (var p in people)
-				People.Add(p);
 		}
 
 		// Names the face and moves on: the face after it, or the one that took its place.
@@ -268,15 +283,5 @@ namespace Files.App.ViewModels.People
 					IsLoading = false;
 			}
 		}
-	}
-
-	// A named person as a button in the viewer: their review colour, and the digit that picks them.
-	public sealed record TeachViewerPerson(string Name, string Key, Color TintColor)
-	{
-		public SolidColorBrush Background { get; } = new(Color.FromArgb(0x2E, TintColor.R, TintColor.G, TintColor.B));
-
-		public SolidColorBrush Border { get; } = new(Color.FromArgb(0x80, TintColor.R, TintColor.G, TintColor.B));
-
-		public string Label => Key.Length > 0 ? $"{Name}  ({Key})" : Name;
 	}
 }

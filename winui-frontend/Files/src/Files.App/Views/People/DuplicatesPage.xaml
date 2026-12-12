@@ -683,7 +683,7 @@
 				<ColumnDefinition x:Name="CopyViewerSideColumn" Width="300" />
 			</Grid.ColumnDefinitions>
 			<Grid Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource OverlayCornerRadius}">
-				<local:MediaZoomView x:Name="CopyMedia" Margin="8" />
+				<local:MediaZoomView x:Name="CopyMedia" Margin="8" OpenRequested="CopyViewerOpen_Click" />
 				<ProgressRing
 					x:Name="CopyViewerRing"
 					Width="32"
@@ -740,10 +740,7 @@
 						HorizontalAlignment="Stretch"
 						Click="CopyViewerKeep_Click"
 						Style="{ThemeResource AccentButtonStyle}" />
-					<Button
-						HorizontalAlignment="Stretch"
-						Click="CopyViewerOpen_Click"
-						Content="{helpers:ResourceString Name=MediaMind_ReviewOpenFile}" />
+					<local:DeleteFileButton HorizontalAlignment="Stretch" Click="CopyViewerDelete_Click" />
 					<TextBlock
 						Margin="0,8,0,0"
 						Opacity="0.6"

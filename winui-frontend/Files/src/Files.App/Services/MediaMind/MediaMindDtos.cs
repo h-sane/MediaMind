@@ -594,35 +594,22 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("groups_waiting")] int GroupsWaiting,
 		[property: JsonPropertyName("no_folder_files")] int NoFolderFiles);
 
-	public sealed record InboxDestination(
-		[property: JsonPropertyName("folder")] string Folder,
-		[property: JsonPropertyName("names")] IReadOnlyList<string> Names,
-		[property: JsonPropertyName("moves")] int Moves);
-
-	public sealed record InboxFile(
+	// A file still waiting and the identical one already in the person's folder, to compare.
+	public sealed record CopyPair(
+		[property: JsonPropertyName("library_id")] string LibraryId,
 		[property: JsonPropertyName("path")] string Path,
-		[property: JsonPropertyName("folder")] string Folder);
-
-	public sealed record InboxMovePlan(
-		[property: JsonPropertyName("person")] string? Person,
-		[property: JsonPropertyName("moves")] int Moves,
-		[property: JsonPropertyName("destinations")] IReadOnlyList<InboxDestination> Destinations,
-		[property: JsonPropertyName("groups_waiting")] int GroupsWaiting,
-		[property: JsonPropertyName("already_there")] int AlreadyThere,
-		[property: JsonPropertyName("already_there_files")] IReadOnlyList<InboxFile> AlreadyThereFiles,
-		[property: JsonPropertyName("plan_hash")] string PlanHash);
+		[property: JsonPropertyName("abs_path")] string AbsPath,
+		[property: JsonPropertyName("folder")] string Folder,
+		[property: JsonPropertyName("existing")] string Existing);
 
 	public sealed record InboxMoveBody(
-		[property: JsonPropertyName("person")] string? Person,
-		[property: JsonPropertyName("expected_plan_hash")] string? ExpectedPlanHash = null);
+		[property: JsonPropertyName("person")] string? Person);
 
-	public sealed record InboxRemoveCopiesBody(
-		[property: JsonPropertyName("person")] string? Person,
-		[property: JsonPropertyName("paths")] List<string> Paths);
-
-	public sealed record InboxRemoveCopiesResult(
-		[property: JsonPropertyName("removed")] int Removed,
-		[property: JsonPropertyName("kept")] int Kept);
+	public sealed record ResolveCopyBody(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("existing")] string Existing,
+		[property: JsonPropertyName("action")] string Action,
+		[property: JsonPropertyName("permanent")] bool Permanent);
 
 	public sealed record AutoFileLibraries(
 		[property: JsonPropertyName("library_ids")] IReadOnlyList<string> LibraryIds);

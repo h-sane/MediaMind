@@ -777,7 +777,7 @@
 						BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
 						BorderThickness="1"
 						CornerRadius="{StaticResource OverlayCornerRadius}">
-						<people:MediaZoomView x:Name="ViewerMedia" Margin="8" />
+						<people:MediaZoomView x:Name="ViewerMedia" Margin="8" OpenRequested="ViewerOpen_Click" Tag="new" />
 						<TextBlock
 							x:Name="ViewerMediaError"
 							MaxWidth="320"
@@ -806,10 +806,7 @@
 							BorderThickness="1"
 							CornerRadius="{StaticResource OverlayCornerRadius}">
 							<StackPanel Orientation="Horizontal" Spacing="6">
-								<Button
-									Click="ViewerOpen_Click"
-									Content="{helpers:ResourceString Name=MediaMind_ReviewOpenFile}"
-									Tag="new" />
+								<people:DeleteFileButton Click="ViewerDelete_Click" Tag="new" />
 								<Button
 									AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_ShowInFolder}"
 									Click="ViewerShowInFolder_Click"
@@ -828,7 +825,7 @@
 						BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
 						BorderThickness="1"
 						CornerRadius="{StaticResource OverlayCornerRadius}">
-						<people:MediaZoomView x:Name="ViewerOtherMedia" Margin="8" />
+						<people:MediaZoomView x:Name="ViewerOtherMedia" Margin="8" OpenRequested="ViewerOpen_Click" Tag="other" />
 						<TextBlock
 							x:Name="ViewerOtherError"
 							MaxWidth="320"
@@ -856,10 +853,7 @@
 							BorderThickness="1"
 							CornerRadius="{StaticResource OverlayCornerRadius}">
 							<StackPanel Orientation="Horizontal" Spacing="6">
-								<Button
-									Click="ViewerOpen_Click"
-									Content="{helpers:ResourceString Name=MediaMind_ReviewOpenFile}"
-									Tag="other" />
+								<people:DeleteFileButton Click="ViewerDelete_Click" Tag="other" />
 								<Button
 									AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_ShowInFolder}"
 									Click="ViewerShowInFolder_Click"

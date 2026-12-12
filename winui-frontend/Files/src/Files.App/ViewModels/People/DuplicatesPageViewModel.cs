@@ -805,6 +805,26 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
+		// One copy removed from the full-screen view (the page asked first): the sets are read again.
+		public async Task DeleteOneAsync(string path, bool permanent)
+		{
+			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+			if (engine.Api is null)
+				return;
+			ErrorText = string.Empty;
+			try
+			{
+				var report = await engine.Api.FsOps.DeleteAsync([path], permanent);
+				if (!report.Ok)
+					ErrorText = report.Entries.FirstOrDefault(e => e.Action == "error")?.Error ?? string.Empty;
+				await LoadAsync();
+			}
+			catch (Exception ex)
+			{
+				ErrorText = ex.Message;
+			}
+		}
+
 		private Dictionary<DuplicateGroupViewModel, int> TakeOut(IReadOnlyList<DuplicateGroupViewModel> groups)
 		{
 			ErrorText = string.Empty;

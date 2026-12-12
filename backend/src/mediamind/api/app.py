@@ -67,6 +67,10 @@ async def _lifespan(app: FastAPI):
     def _broadcast_job(job) -> None:
         if job.state in ("succeeded", "failed", "cancelled"):
             app.state.example_refresher.mark(job.library_id)
+            # A job writes long after its request answered (a move changes several folders), so
+            # what was read while it ran is dropped here.
+            placement.forget_named_files()
+            suggestions.forget_all()
         app.state.connection_manager.broadcast_job(job)
 
     app.state.job_manager.set_broadcast(_broadcast_job)

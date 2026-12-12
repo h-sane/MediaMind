@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Services.MediaMind;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -38,26 +39,25 @@ namespace Files.App.Views.People
 			await ViewModel.UndoMoveAsync();
 		}
 
-		// The plan, a confirmation with what moves where, then the move (or the copies to the Recycle Bin).
+		// What moves where, from the counts on screen, then the move joins the queue at once.
 		private async Task MoveInboxAsync(string? person)
 		{
-			if (await ViewModel.GetInboxPlanAsync(person) is not { } plan)
+			if (ViewModel.Ready is not { } ready)
 				return;
 			string F(string key, params object[] args) => Utils.MediaMind.Counts.Format(key.GetLocalizedResource(), args);
+			static string Leaf(string folder) => SystemIO.Path.GetFileName(folder.TrimEnd('\\'));
 
-			var lines = new List<string>();
-			if (plan.Moves == 0)
-				lines.Add("MediaMind_InboxPlanNothing".GetLocalizedResource());
-			foreach (var d in plan.Destinations)
-				lines.Add(F("MediaMind_InboxPlanLine", d.Moves, SystemIO.Path.GetFileName(d.Folder.TrimEnd('\\'))));
-			if (plan.AlreadyThere > 0)
-				lines.Add(F("MediaMind_InboxPlanAlready", plan.AlreadyThere));
-			if (plan.GroupsWaiting > 0)
-				lines.Add(F("MediaMind_InboxPlanGroups", plan.GroupsWaiting));
+			var people = ready.People.Where(p => p.Folder is not null && p.Ready > 0
+				&& (person is null || string.Equals(p.Name, person, StringComparison.CurrentCultureIgnoreCase))).ToList();
+			var count = person is null ? ready.ReadyTotal : people.Sum(p => p.Ready);
+			if (count == 0)
+				return;
+			var lines = people.Select(p => F("MediaMind_InboxPlanLine", p.Ready, Leaf(p.Folder!))).ToList();
+			if (ready.GroupsWaiting > 0)
+				lines.Add(F("MediaMind_InboxPlanGroups", ready.GroupsWaiting));
 			if (person is null && ViewModel.NoFolderFiles > 0)
 				lines.Add(F("MediaMind_InboxPlanNoFolder", ViewModel.NoFolderFiles));
-			if (plan.Moves > 0)
-				lines.Add("MediaMind_TeachMoveSafety".GetLocalizedResource());
+			lines.Add("MediaMind_InboxMoveSafety".GetLocalizedResource());
 
 			var dialog = new ContentDialog
 			{
@@ -68,20 +68,45 @@ namespace Files.App.Views.People
 					MaxHeight = 360,
 					Content = new TextBlock { Text = string.Join("\n\n", lines), TextWrapping = TextWrapping.Wrap, MaxWidth = 480 },
 				},
-				PrimaryButtonText = plan.Moves > 0 ? F("MediaMind_InboxMoveConfirm", plan.Moves) : string.Empty,
-				SecondaryButtonText = plan.AlreadyThere > 0 ? F("MediaMind_InboxRemoveCopies", plan.AlreadyThere) : string.Empty,
-				CloseButtonText = plan.Moves > 0 || plan.AlreadyThere > 0 ? "Cancel".GetLocalizedResource() : "MediaMind_TeachMoveOk".GetLocalizedResource(),
-				DefaultButton = plan.Moves > 0 ? ContentDialogButton.Primary : ContentDialogButton.Close,
+				PrimaryButtonText = F("MediaMind_InboxMoveConfirm", count),
+				CloseButtonText = "Cancel".GetLocalizedResource(),
+				DefaultButton = ContentDialogButton.Primary,
 			};
-			switch (await dialog.ShowAsync())
+			if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+				return;
+			var where = people.Count == 1 ? Leaf(people[0].Folder!) : F("MediaMind_InboxFolders", people.Count);
+			await ViewModel.MoveInboxAsync(person, count, where);
+		}
+
+		private async void CompareCopies_Click(object sender, RoutedEventArgs e)
+			=> await ShowCopiesAsync();
+
+		// Shown by itself after a move only when nothing else is queued or open.
+		private async void ViewModel_CopiesFound(object? sender, EventArgs e)
+		{
+			// The signal comes from inside the queued move: give it a moment to let go of the queue.
+			for (var tries = 0; tries < 10 && Utils.MediaMind.LibraryQueue.IsBusy(ViewModel.LibraryId); tries++)
+				await Task.Delay(300);
+			if (IsLoaded && !Utils.MediaMind.LibraryQueue.IsBusy(ViewModel.LibraryId))
+				await ShowCopiesAsync();
+		}
+
+		private async Task ShowCopiesAsync()
+		{
+			StopVideo();
+			StopViewerVideo();
+			StopGroupVideo();
+			StopNoFaceVideo();
+			try
 			{
-				case ContentDialogResult.Primary:
-					await ViewModel.MoveInboxAsync(plan);
-					break;
-				case ContentDialogResult.Secondary:
-					await ViewModel.RemoveCopiesAsync(plan);
-					break;
+				await CompareCopiesView.ShowAsync(XamlRoot, ViewModel.LibraryId);
 			}
+			// Another dialog is open: the button in the header brings this one up later.
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: could not show the copies");
+			}
+			ViewModel.CopiesDecided();
 		}
 	}
 }

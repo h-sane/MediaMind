@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from mediamind.core import folder_role, placement
 from mediamind.api.routes.inbox import VERIFY_BUDGET_S
 from mediamind.core.faces import teach
-from mediamind.store import global_people as gp_store
+from mediamind.store import fingerprints, global_people as gp_store
 from mediamind.store.db import open_library_db
 
 logger = logging.getLogger(__name__)
@@ -41,6 +41,13 @@ class RoleIn(BaseModel):
 class InboxMoveIn(BaseModel):
     person: str | None = None
     expected_plan_hash: str | None = None
+
+
+class ResolveCopyIn(BaseModel):
+    path: str  # library-relative: the file still waiting
+    existing: str  # the identical file already in the person's folder
+    action: str  # keep_existing | keep_new | keep_both | delete_both
+    permanent: bool = False  # the app asked first, on a drive with no Recycle Bin
 
 
 class RemoveCopiesIn(BaseModel):
@@ -119,7 +126,7 @@ def _plan(registry, lib, person: str | None, ctx=None) -> tuple[list[placement.P
     return moves, there, {
         "person": person, "moves": len(moves), "destinations": sorted(per_dest.values(), key=lambda d: -d["moves"]),
         "groups_waiting": len(questions), "already_there": len(there),
-        "already_there_files": [{"path": m.file.path, "folder": m.dest} for m in there],
+        "already_there_files": placement.copies_out(there),
         "plan_hash": placement.plan_hash(moves),
     }
 
@@ -193,22 +200,80 @@ def move(library_id: str, body: InboxMoveIn, request: Request):
 
     def runner(ctx) -> dict:
         moves, _, summary = _plan(registry, lib, body.person, ctx)
-        if summary["plan_hash"] != body.expected_plan_hash:
+        # No hash: the app asks from the ready counts and queues at once; the plan is worked out here.
+        if body.expected_plan_hash is not None and summary["plan_hash"] != body.expected_plan_hash:
             raise ValueError("The files changed since you looked. Open Move again.")
+        copies = summary["already_there_files"]
         if not moves:
-            return {"planned": 0, "moved": 0, "errors": []}
+            return {"planned": 0, "moved": 0, "errors": [], "already_there_files": copies}
         label = "inbox-" + (placement.name_key(body.person) if body.person else "everyone")
         gp = gp_store.open_global_db()
         try:
             return placement.execute_moves(
                 gp, registry, moves, label=label, should_cancel=ctx.cancelled,
-                on_progress=lambda d, t: ctx.report_progress(d, t, "moving", Path(moves[min(d, len(moves) - 1)].file.path).name))
+                on_progress=lambda d, t: ctx.report_progress(d, t, "moving", Path(moves[min(d, len(moves) - 1)].file.path).name)
+            ) | {"already_there_files": copies}
         finally:
             gp.close()
 
     job = jm.start(library_id, "people-move", runner)
     _invalidate_cache()
     return _snapshot(job)
+
+
+def _remove(path: Path, permanent: bool) -> None:
+    from mediamind.core import fsops
+
+    report = fsops.delete_entries([path], permanent=permanent)
+    if report.errors:
+        raise HTTPException(status_code=409, detail=report.errors[0].error)
+
+
+@router.post("/libraries/{library_id}/copies/resolve")
+def resolve_copy(library_id: str, body: ResolveCopyIn, request: Request):
+    """What the user chose after seeing both files side by side. The file that goes is only removed
+    once the one that stays is where it should be."""
+    from mediamind.store.missing_files import forget_missing
+
+    if body.action not in ("keep_existing", "keep_new", "keep_both", "delete_both"):
+        raise HTTPException(status_code=422, detail="action is keep_existing, keep_new, keep_both or delete_both")
+    lib = _library(request, library_id)
+    registry = request.app.state.registry
+    new, old = lib.root / body.path, Path(body.existing)
+    gp = gp_store.open_global_db()
+    try:
+        allowed = [Path(x.path) for x in registry.list()] + [Path(f).parent for f in placement.primary_folders(gp).values()]
+        real_old = placement._real(str(old))
+        if (not new.resolve().is_relative_to(lib.root.resolve())
+                or not any(real_old.startswith(placement._real(str(a)).rstrip(os.sep) + os.sep) for a in allowed)):
+            raise HTTPException(status_code=422, detail="That file is outside your folders.")
+        if not new.is_file() or not old.is_file() or os.path.samefile(new, old) or new.stat().st_size != old.stat().st_size:
+            raise HTTPException(status_code=409, detail="The files changed since you looked. Nothing was done.")
+        conn = open_library_db(lib.root)
+        try:
+            if body.action in ("keep_new", "keep_both"):
+                f = next((f for f in placement._named_files(conn, lib.id, lib.root) if f.path == body.path), None)
+                if f is None:
+                    raise HTTPException(status_code=409, detail="This file has no name any more. Nothing was done.")
+                moved = placement.execute_moves(gp, registry, [placement.Placement(f, str(old.parent))], label="inbox-copy")
+                if not moved["moved"]:
+                    raise HTTPException(status_code=409, detail="Could not move the file. Nothing was removed.")
+                if body.action == "keep_new":
+                    _remove(old, body.permanent)
+                    fingerprints.forget(gp, str(old))
+            elif body.action == "keep_existing":
+                _remove(new, body.permanent)
+            else:
+                _remove(new, body.permanent)
+                _remove(old, body.permanent)
+                fingerprints.forget(gp, str(old))
+            forget_missing(conn, lib.root)
+        finally:
+            conn.close()
+    finally:
+        gp.close()
+    logger.info("copy resolved in %s: %s", lib.name, body.action)
+    return {"ok": True}
 
 
 @router.post("/libraries/{library_id}/inbox/remove-copies")

@@ -221,6 +221,22 @@ namespace Files.App.Views.People
 			}
 		}
 
+		// Removes just the copy on screen, after asking. The set is read again afterwards.
+		private async void CopyViewerDelete_Click(object sender, RoutedEventArgs e)
+		{
+			var copies = ViewerCopies;
+			if (viewerIndex < 0 || viewerIndex >= copies.Count)
+				return;
+			var path = copies[viewerIndex].AbsPath;
+			if (await Utils.MediaMind.DeleteConfirmation.ConfirmRemoveAsync(XamlRoot, path, "MediaMind.Duplicates.DeleteCopy") is not { } permanent)
+				return;
+			// A file that is playing cannot be deleted.
+			CloseCopyViewer();
+			foreach (var entry in players.Values)
+				entry.Player.Pause();
+			await ViewModel.DeleteOneAsync(path, permanent);
+		}
+
 		// Left/Right = the other copies, 1-9 = keep that copy, 0 = fit, F or Esc = close.
 		// Anything else (K, N, S) closes the viewer and then acts as on the page.
 		private bool CopyViewerKey(VirtualKey key)
@@ -232,6 +248,9 @@ namespace Files.App.Views.People
 					return true;
 				case VirtualKey.Right:
 					ShowCopy(viewerIndex + 1);
+					return true;
+				case VirtualKey.Delete:
+					CopyViewerDelete_Click(this, new RoutedEventArgs());
 					return true;
 				case VirtualKey.Escape or VirtualKey.F:
 					CloseCopyViewer();

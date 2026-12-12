@@ -11,7 +11,7 @@ using Windows.Media.Playback;
 
 namespace Files.App.Views.People
 {
-	// A picture or a playing video that zooms (pinch, Ctrl+scroll, double-click; the badge top-left
+	// A picture or a playing video that zooms (pinch, Ctrl+scroll; the badge top-left
 	// fits it again) with its own video controls (play, time, seek, mute) that stay put while zoomed.
 	// Used by Who's who's review preview and by its full-size viewer, so both behave the same.
 	// The owner creates the MediaPlayer and hands it over with SetPlayer; this control never owns it.
@@ -60,8 +60,6 @@ namespace Files.App.Views.People
 
 		// --- Zoom -------------------------------------------------------------------
 
-		private const float DoubleTapZoom = 2.5f;
-
 		private void ZoomScroller_SizeChanged(object sender, SizeChangedEventArgs e)
 		{
 			ZoomContent.Width = e.NewSize.Width;
@@ -75,6 +73,10 @@ namespace Files.App.Views.People
 			ZoomText.Text = $"{Math.Round(zoom * 100)}%";
 		}
 
+		// Double-click on a picture or video that fits: open it in the computer's own viewer or
+		// player (the sender is this control). Zoomed in, it fits the picture again.
+		public event RoutedEventHandler? OpenRequested;
+
 		private void ZoomScroller_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
 		{
 			if (ZoomScroller.ZoomFactor > 1.01f)
@@ -82,9 +84,8 @@ namespace Files.App.Views.People
 				ResetZoom(false);
 				return;
 			}
-			// Zoom in around the point that was double-clicked (at 100% content and viewport coincide).
-			var p = e.GetPosition(ZoomContent);
-			ZoomScroller.ChangeView(p.X * (DoubleTapZoom - 1), p.Y * (DoubleTapZoom - 1), DoubleTapZoom);
+			Player?.Pause();
+			OpenRequested?.Invoke(this, new RoutedEventArgs());
 		}
 
 		private void ZoomReset_Click(object sender, RoutedEventArgs e)

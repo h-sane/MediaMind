@@ -114,6 +114,12 @@
 					</StackPanel>
 				</Button>
 				<Button
+					x:Name="CompareCopiesButton"
+					AutomationProperties.Name="{x:Bind ViewModel.CopiesText, Mode=OneWay}"
+					Click="CompareCopies_Click"
+					Content="{x:Bind ViewModel.CopiesText, Mode=OneWay}"
+					Visibility="{x:Bind ViewModel.CopiesVisibility, Mode=OneWay}" />
+				<Button
 					x:Name="SortButton"
 					AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachSort}"
 					Click="SortButton_Click"
@@ -601,6 +607,7 @@
 						<!--  Zoom and video controls as in Needs your check  -->
 						<local:MediaZoomView
 							x:Name="ViewerMedia"
+							OpenRequested="ViewerOpen_Click"
 							Margin="8"
 							ImageName="{x:Bind ViewModel.Viewer.FileName, Mode=OneWay}"
 							ImageSource="{x:Bind ViewModel.Viewer.Preview, Mode=OneWay}"
@@ -638,10 +645,7 @@
 										FontSize="14"
 										Glyph="&#xE740;" />
 								</Button>
-								<Button
-									x:Name="ViewerOpenButton"
-									Click="ViewerOpen_Click"
-									Content="{helpers:ResourceString Name=MediaMind_ReviewOpenFile}" />
+								<local:DeleteFileButton x:Name="ViewerDeleteButton" Click="ViewerDelete_Click" />
 							</StackPanel>
 						</Border>
 					</Grid>
@@ -654,63 +658,46 @@
 						x:Name="ViewerAnswers"
 						Padding="0,0,4,0"
 						Spacing="8">
-						<TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{helpers:ResourceString Name=MediaMind_ViewerWho}" />
-						<!--  Each person in their review colour, so a name looks the same here as in the queue  -->
-						<ItemsControl x:Name="ViewerPeople" ItemsSource="{x:Bind ViewModel.Viewer.People, Mode=OneWay}">
-							<ItemsControl.ItemsPanel>
-								<ItemsPanelTemplate>
-									<StackPanel Spacing="6" />
-								</ItemsPanelTemplate>
-							</ItemsControl.ItemsPanel>
-							<ItemsControl.ItemTemplate>
-								<DataTemplate x:DataType="vm:TeachViewerPerson">
-									<Button
-										HorizontalAlignment="Stretch"
-										HorizontalContentAlignment="Left"
-										AutomationProperties.Name="{x:Bind Name}"
-										Background="{x:Bind Background}"
-										BorderBrush="{x:Bind Border}"
-										Click="ViewerPerson_Click"
-										Content="{x:Bind Label}"
-										Tag="{x:Bind Name}" />
-								</DataTemplate>
-							</ItemsControl.ItemTemplate>
-						</ItemsControl>
+						<!--  Who the circled face below is, then who else it looks like  -->
 						<TextBlock
-							Style="{StaticResource CaptionTextBlockStyle}"
-							Text="{helpers:ResourceString Name=MediaMind_ReviewVideoFallback}"
-							TextWrapping="Wrap"
-							Visibility="{x:Bind ViewModel.Viewer.VideoNoteVisibility, Mode=OneWay}" />
-						<StackPanel Margin="0,4,0,0" Spacing="12">
-							<DropDownButton
-								x:Name="ViewerNewPersonButton"
-								HorizontalAlignment="Stretch"
-								HorizontalContentAlignment="Left"
-								Content="{helpers:ResourceString Name=MediaMind_ViewerSomeoneNew}">
-								<DropDownButton.Flyout>
-									<Flyout x:Name="ViewerNameFlyout" Placement="BottomEdgeAlignedLeft">
-										<AutoSuggestBox
-											x:Name="ViewerNameBox"
-											Width="280"
-											AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
-											PlaceholderText="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
-											QueryIcon="Accept"
-											QuerySubmitted="ViewerNameBox_QuerySubmitted" />
-									</Flyout>
-								</DropDownButton.Flyout>
-							</DropDownButton>
-							<TextBlock
-								Opacity="0.7"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{helpers:ResourceString Name=MediaMind_ViewerKeysHint}"
-								TextWrapping="Wrap" />
-						</StackPanel>
-						<!--  Everyone in this file, below the names so they never move  -->
+							MaxLines="2"
+							Style="{StaticResource SubtitleTextBlockStyle}"
+							Text="{x:Bind ViewModel.Viewer.WhoText, Mode=OneWay}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="Wrap" />
+						<Button
+							x:Name="ViewerNotThemButton"
+							HorizontalAlignment="Stretch"
+							Click="ViewerNotThem_Click"
+							Content="{x:Bind ViewModel.Viewer.NotThemText, Mode=OneWay}"
+							Visibility="{x:Bind ViewModel.Viewer.NotThemVisibility, Mode=OneWay}" />
+						<Button
+							x:Name="ViewerIgnoreButton"
+							HorizontalAlignment="Stretch"
+							Click="ViewerIgnore_Click"
+							Content="{helpers:ResourceString Name=MediaMind_ViewerIgnoreFace}" />
+						<local:ClosestFacesPanel
+							x:Name="ViewerClosest"
+							Margin="0,8,0,0"
+							Model="{x:Bind ViewModel.Viewer.Finder}"
+							Picked="ViewerClosest_Picked" />
+						<local:PersonSearchButton
+							x:Name="ViewerElse"
+							HorizontalAlignment="Stretch"
+							NewName="ViewerElse_NewName"
+							Picked="ViewerClosest_Picked" />
+						<!--  Everyone in this file, below the answers so they never move  -->
 						<local:FileFacesStrip
 							x:Name="ViewerFileFaces"
 							Margin="0,8,0,0"
 							FaceClicked="ViewerFace_Clicked"
 							Model="{x:Bind ViewModel.Viewer.FileFaces, Mode=OneWay}" />
+						<TextBlock
+							Margin="0,8,0,0"
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{helpers:ResourceString Name=MediaMind_ViewerKeysHint}"
+							TextWrapping="Wrap" />
 					</StackPanel>
 					</ScrollViewer>
 				</Grid>
@@ -799,6 +786,7 @@
 					<Grid Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource OverlayCornerRadius}">
 						<local:MediaZoomView
 							x:Name="GroupMedia"
+							OpenRequested="GroupOpen_Click"
 							Margin="8"
 							ImageName="{x:Bind ViewModel.GroupFileName, Mode=OneWay}"
 							ImageSource="{x:Bind ViewModel.GroupPreview, Mode=OneWay}"
@@ -828,7 +816,7 @@
 										FontSize="14"
 										Glyph="&#xE740;" />
 								</Button>
-								<Button Click="GroupOpen_Click" Content="{helpers:ResourceString Name=MediaMind_ReviewOpenFile}" />
+								<local:DeleteFileButton Click="GroupDelete_Click" />
 							</StackPanel>
 						</Border>
 					</Grid>
@@ -1077,6 +1065,7 @@
 					<Grid Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource OverlayCornerRadius}">
 						<local:MediaZoomView
 							x:Name="NoFaceMedia"
+							OpenRequested="NoFaceOpen_Click"
 							Margin="8"
 							ImageName="{x:Bind ViewModel.NoFaceFileName, Mode=OneWay}"
 							ImageSource="{x:Bind ViewModel.NoFacePreview, Mode=OneWay}"
@@ -1106,7 +1095,7 @@
 										FontSize="14"
 										Glyph="&#xE740;" />
 								</Button>
-								<Button Click="NoFaceOpen_Click" Content="{helpers:ResourceString Name=MediaMind_ReviewOpenFile}" />
+								<local:DeleteFileButton x:Name="NoFaceDeleteButton" Click="NoFaceDelete_Click" />
 							</StackPanel>
 						</Border>
 					</Grid>
@@ -1215,17 +1204,6 @@
 								<StackPanel Orientation="Horizontal" Spacing="10">
 									<FontIcon FontSize="14" Glyph="&#xE76C;" />
 									<TextBlock Text="{helpers:ResourceString Name=MediaMind_NoFaceKeep}" />
-								</StackPanel>
-							</Button>
-							<Button
-								x:Name="NoFaceDeleteButton"
-								HorizontalAlignment="Stretch"
-								HorizontalContentAlignment="Left"
-								AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_NoFaceDelete}"
-								Click="NoFaceDelete_Click">
-								<StackPanel Orientation="Horizontal" Spacing="10">
-									<FontIcon FontSize="14" Glyph="&#xE74D;" />
-									<TextBlock Text="{helpers:ResourceString Name=MediaMind_NoFaceDelete}" />
 								</StackPanel>
 							</Button>
 							<TextBlock
@@ -1346,6 +1324,7 @@
 						CornerRadius="{StaticResource OverlayCornerRadius}">
 						<local:MediaZoomView
 							x:Name="PreviewMedia"
+							OpenRequested="ReviewOpen_Click"
 							Margin="8"
 							ImageName="{x:Bind ViewModel.Review.DetailText, Mode=OneWay}"
 							ImageSource="{x:Bind ViewModel.Review.Preview, Mode=OneWay}"
@@ -1386,50 +1365,13 @@
 											FontSize="14"
 											Glyph="&#xE740;" />
 									</Button>
-									<Button
-										x:Name="ReviewOpenButton"
-										Click="ReviewOpen_Click"
-										Content="{helpers:ResourceString Name=MediaMind_ReviewOpenFile}" />
 									<!--  Delete: same glassy button, soft red tint; always confirms first  -->
-									<Button
+									<local:DeleteFileButton
 										x:Name="ReviewDeleteButton"
 										AutomationProperties.Name="{x:Bind ViewModel.Review.DeleteText, Mode=OneWay}"
 										Click="ReviewDelete_Click"
-										IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}"
-										ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ReviewDeleteTip}">
-										<Button.Resources>
-											<ResourceDictionary>
-												<ResourceDictionary.ThemeDictionaries>
-													<ResourceDictionary x:Key="Default">
-														<SolidColorBrush x:Key="ButtonBackground" Color="#2EF85149" />
-														<SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#47F85149" />
-														<SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#24F85149" />
-														<SolidColorBrush x:Key="ButtonBorderBrush" Color="#66F85149" />
-														<SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#80F85149" />
-														<SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#55F85149" />
-														<SolidColorBrush x:Key="ButtonForeground" Color="#FF9492" />
-														<SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFB1AF" />
-														<SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FF9492" />
-													</ResourceDictionary>
-													<ResourceDictionary x:Key="Light">
-														<SolidColorBrush x:Key="ButtonBackground" Color="#1FCF222E" />
-														<SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#33CF222E" />
-														<SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#14CF222E" />
-														<SolidColorBrush x:Key="ButtonBorderBrush" Color="#55CF222E" />
-														<SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#70CF222E" />
-														<SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#44CF222E" />
-														<SolidColorBrush x:Key="ButtonForeground" Color="#A40E26" />
-														<SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#82071E" />
-														<SolidColorBrush x:Key="ButtonForegroundPressed" Color="#A40E26" />
-													</ResourceDictionary>
-												</ResourceDictionary.ThemeDictionaries>
-											</ResourceDictionary>
-										</Button.Resources>
-										<StackPanel Orientation="Horizontal" Spacing="8">
-											<FontIcon FontSize="14" Glyph="&#xE74D;" />
-											<TextBlock Text="{x:Bind ViewModel.Review.DeleteText, Mode=OneWay}" />
-										</StackPanel>
-									</Button>
+										Content="{x:Bind ViewModel.Review.DeleteText, Mode=OneWay}"
+										IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}" />
 								</StackPanel>
 						</Border>
 						<TextBlock
@@ -1553,89 +1495,14 @@
 								<TextBlock Text="{helpers:ResourceString Name=MediaMind_ReviewIgnore}" />
 							</StackPanel>
 						</Button>
-						<DropDownButton
-							x:Name="ReviewElseButton"
+						<local:PersonSearchButton
+							x:Name="ReviewElse"
 							Grid.Row="2"
 							Grid.ColumnSpan="2"
 							HorizontalAlignment="Stretch"
-							HorizontalContentAlignment="Center"
-							Content="{helpers:ResourceString Name=MediaMind_ReviewSomeoneElse}"
-							IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}">
-							<!--  Everyone named in any folder, found by typing: grouped by the folder they
-							      belong to, names A to Z; a name nobody has yet adds someone new  -->
-							<DropDownButton.Flyout>
-								<Flyout
-									x:Name="ReviewElseFlyout"
-									Opened="ReviewElseFlyout_Opened"
-									Opening="ReviewElseFlyout_Opening"
-									Placement="TopEdgeAlignedLeft">
-									<StackPanel Width="280" Spacing="8">
-										<TextBox
-											x:Name="ReviewElseSearch"
-											AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewElseSearch}"
-											KeyDown="ReviewElseSearch_KeyDown"
-											PlaceholderText="{helpers:ResourceString Name=MediaMind_ReviewElseSearch}"
-											TextChanged="ReviewElseSearch_TextChanged" />
-										<ListView
-											x:Name="ReviewElseList"
-											MaxHeight="360"
-											IsItemClickEnabled="True"
-											ItemClick="ReviewElseList_ItemClick"
-											SelectionMode="None">
-											<ListView.GroupStyle>
-												<GroupStyle>
-													<GroupStyle.HeaderContainerStyle>
-														<Style TargetType="ListViewHeaderItem">
-															<Setter Property="MinHeight" Value="28" />
-															<Setter Property="Padding" Value="12,10,12,4" />
-														</Style>
-													</GroupStyle.HeaderContainerStyle>
-													<GroupStyle.HeaderTemplate>
-														<DataTemplate x:DataType="vm:TeachPickGroup">
-															<TextBlock
-																MaxLines="1"
-																Opacity="0.7"
-																Style="{StaticResource CaptionTextBlockStyle}"
-																Text="{x:Bind Key}"
-																TextTrimming="CharacterEllipsis" />
-														</DataTemplate>
-													</GroupStyle.HeaderTemplate>
-												</GroupStyle>
-											</ListView.GroupStyle>
-											<ListView.ItemTemplate>
-												<DataTemplate x:DataType="vm:TeachPickPerson">
-													<TextBlock
-														MaxLines="1"
-														Text="{x:Bind Name}"
-														TextTrimming="CharacterEllipsis"
-														ToolTipService.ToolTip="{x:Bind Name}" />
-												</DataTemplate>
-											</ListView.ItemTemplate>
-										</ListView>
-										<TextBlock
-											x:Name="ReviewElseEmpty"
-											Opacity="0.7"
-											Style="{StaticResource CaptionTextBlockStyle}"
-											TextWrapping="Wrap"
-											Visibility="Collapsed" />
-										<Button
-											x:Name="ReviewElseNewButton"
-											HorizontalAlignment="Stretch"
-											HorizontalContentAlignment="Left"
-											Click="ReviewElseNew_Click"
-											Visibility="Collapsed">
-											<StackPanel Orientation="Horizontal" Spacing="8">
-												<FontIcon FontSize="14" Glyph="&#xE710;" />
-												<TextBlock
-													x:Name="ReviewElseNewText"
-													MaxLines="1"
-													TextTrimming="CharacterEllipsis" />
-											</StackPanel>
-										</Button>
-									</StackPanel>
-								</Flyout>
-							</DropDownButton.Flyout>
-						</DropDownButton>
+							NewName="ReviewElse_NewName"
+							Picked="ReviewElse_Picked"
+							IsEnabled="{x:Bind ViewModel.Review.CanDecide, Mode=OneWay}" />
 						<Button
 							x:Name="ReviewSkipButton"
 							Grid.Row="1"
@@ -1649,70 +1516,11 @@
 
 					<!--  Who else it could be, closest first: one click (or 1-5) says it's them. Room for all
 					      five is kept while the next card's names load, so nothing below moves  -->
-					<StackPanel
+					<local:ClosestFacesPanel
 						x:Name="ClosestPanel"
-						Spacing="6"
-						Visibility="{x:Bind ViewModel.Review.PreviewVisibility, Mode=OneWay}">
-						<TextBlock
-							Opacity="0.7"
-							Style="{StaticResource CaptionTextBlockStyle}"
-							Text="{helpers:ResourceString Name=MediaMind_ReviewClosestHeader}" />
-						<Grid MinHeight="150">
-							<ItemsControl x:Name="ClosestStrip" ItemsSource="{x:Bind ViewModel.Review.Closest, Mode=OneWay}">
-								<ItemsControl.ItemsPanel>
-									<ItemsPanelTemplate>
-										<toolkit:UniformGrid
-											VerticalAlignment="Top"
-											ColumnSpacing="6"
-											Columns="3"
-											RowSpacing="6" />
-									</ItemsPanelTemplate>
-								</ItemsControl.ItemsPanel>
-								<ItemsControl.ItemTemplate>
-									<DataTemplate x:DataType="vm:TeachPickPerson">
-										<Button
-											Height="72"
-											Padding="2,4"
-											HorizontalAlignment="Stretch"
-											HorizontalContentAlignment="Stretch"
-											VerticalContentAlignment="Stretch"
-											AutomationProperties.Name="{x:Bind Name}"
-											Click="ClosestPerson_Click"
-											ToolTipService.ToolTip="{x:Bind Name}">
-											<Grid>
-												<StackPanel VerticalAlignment="Center" Spacing="4">
-													<PersonPicture
-														Width="38"
-														Height="38"
-														DisplayName="{x:Bind Name}"
-														ProfilePicture="{x:Bind Face.Thumbnail, Mode=OneWay}" />
-													<TextBlock
-														HorizontalAlignment="Center"
-														MaxLines="1"
-														Style="{StaticResource CaptionTextBlockStyle}"
-														Text="{x:Bind Name}"
-														TextTrimming="CharacterEllipsis" />
-												</StackPanel>
-												<TextBlock
-													Margin="0,0,2,0"
-													HorizontalAlignment="Right"
-													VerticalAlignment="Top"
-													FontSize="10"
-													Opacity="0.6"
-													Text="{x:Bind KeyText}" />
-											</Grid>
-										</Button>
-									</DataTemplate>
-								</ItemsControl.ItemTemplate>
-							</ItemsControl>
-							<TextBlock
-								Opacity="0.7"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind ViewModel.Review.ClosestNote, Mode=OneWay}"
-								TextWrapping="Wrap"
-								Visibility="{x:Bind ViewModel.Review.ClosestNoteVisibility, Mode=OneWay}" />
-						</Grid>
-					</StackPanel>
+						Model="{x:Bind ViewModel.Review.Finder}"
+						Picked="Closest_Picked"
+						Visibility="{x:Bind ViewModel.Review.PreviewVisibility, Mode=OneWay}" />
 
 					<!--  Everyone in this file; the ringed one is who the question is about  -->
 					<local:FileFacesStrip
@@ -1884,6 +1692,7 @@
 					Visibility="{x:Bind ViewModel.NotThemVisibility, Mode=OneWay}" />
 				<Button
 					x:Name="ViewButton"
+					AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachView}"
 					Click="ViewButton_Click"
 					IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}">
 					<StackPanel Orientation="Horizontal" Spacing="8">

@@ -274,6 +274,7 @@ def _plan(registry, name: str, ctx=None) -> tuple[list[placement.Placement], dic
         "name": name, "primary_location": primary, "moves": len(moves),
         "to_group_folders": sum(1 for m in moves if m.dest != primary),
         "groups_waiting": len(questions), "already_there": len(there), "plan_hash": placement.plan_hash(moves),
+        "already_there_files": placement.copies_out(there),
     }
 
 
@@ -310,16 +311,17 @@ def move_person_files(library_id: str, person_id: int, body: MoveIn, request: Re
         raise HTTPException(status_code=409, detail=f"A {running.type} job is still running here. Try again when it's done.")
 
     def runner(ctx) -> dict:
-        moves, _ = _plan(registry, name, ctx)
+        moves, summary = _plan(registry, name, ctx)
         if placement.plan_hash(moves) != body.expected_plan_hash:
             raise ValueError("The files changed since you looked. Open Move files again.")
+        copies = summary["already_there_files"]
         if not moves:
-            return {"planned": 0, "moved": 0, "errors": []}
+            return {"planned": 0, "moved": 0, "errors": [], "already_there_files": copies}
         gp = gp_store.open_global_db()
         try:
             return placement.execute_moves(
                 gp, registry, moves, label=f"move-{placement.name_key(name)}",
-                on_progress=_moving(ctx, moves), should_cancel=ctx.cancelled)
+                on_progress=_moving(ctx, moves), should_cancel=ctx.cancelled) | {"already_there_files": copies}
         finally:
             gp.close()
 

@@ -1,0 +1,88 @@
+﻿<!--  Copyright (c) Files Community. Licensed under the MIT License.  -->
+<UserControl
+	x:Class="Files.App.Views.People.PersonSearchButton"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:helpers="using:Files.App.Helpers"
+	xmlns:vm="using:Files.App.ViewModels.People">
+
+	<!--  Everyone named in any folder, found by typing: grouped by the folder they belong to,
+	      names A to Z; a name nobody has yet adds someone new  -->
+	<DropDownButton
+		HorizontalAlignment="Stretch"
+		HorizontalContentAlignment="Center"
+		Content="{helpers:ResourceString Name=MediaMind_ReviewSomeoneElse}">
+		<DropDownButton.Flyout>
+								<Flyout
+									x:Name="Flyout"
+									Opened="Flyout_Opened"
+									Opening="Flyout_Opening"
+									Placement="TopEdgeAlignedLeft">
+									<StackPanel Width="280" Spacing="8">
+										<TextBox
+											x:Name="SearchBox"
+											AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewElseSearch}"
+											KeyDown="Search_KeyDown"
+											PlaceholderText="{helpers:ResourceString Name=MediaMind_ReviewElseSearch}"
+											TextChanged="Search_TextChanged" />
+										<ListView
+											x:Name="List"
+											MaxHeight="360"
+											IsItemClickEnabled="True"
+											ItemClick="List_ItemClick"
+											SelectionMode="None">
+											<ListView.GroupStyle>
+												<GroupStyle>
+													<GroupStyle.HeaderContainerStyle>
+														<Style TargetType="ListViewHeaderItem">
+															<Setter Property="MinHeight" Value="28" />
+															<Setter Property="Padding" Value="12,10,12,4" />
+														</Style>
+													</GroupStyle.HeaderContainerStyle>
+													<GroupStyle.HeaderTemplate>
+														<DataTemplate x:DataType="vm:TeachPickGroup">
+															<TextBlock
+																MaxLines="1"
+																Opacity="0.7"
+																Style="{StaticResource CaptionTextBlockStyle}"
+																Text="{x:Bind Key}"
+																TextTrimming="CharacterEllipsis" />
+														</DataTemplate>
+													</GroupStyle.HeaderTemplate>
+												</GroupStyle>
+											</ListView.GroupStyle>
+											<ListView.ItemTemplate>
+												<DataTemplate x:DataType="vm:TeachPickPerson">
+													<TextBlock
+														MaxLines="1"
+														Text="{x:Bind Name}"
+														TextTrimming="CharacterEllipsis"
+														ToolTipService.ToolTip="{x:Bind Name}" />
+												</DataTemplate>
+											</ListView.ItemTemplate>
+										</ListView>
+										<TextBlock
+											x:Name="EmptyText"
+											Opacity="0.7"
+											Style="{StaticResource CaptionTextBlockStyle}"
+											TextWrapping="Wrap"
+											Visibility="Collapsed" />
+										<Button
+											x:Name="NewButton"
+											HorizontalAlignment="Stretch"
+											HorizontalContentAlignment="Left"
+											Click="New_Click"
+											Visibility="Collapsed">
+											<StackPanel Orientation="Horizontal" Spacing="8">
+												<FontIcon FontSize="14" Glyph="&#xE710;" />
+												<TextBlock
+													x:Name="NewText"
+													MaxLines="1"
+													TextTrimming="CharacterEllipsis" />
+											</StackPanel>
+										</Button>
+									</StackPanel>
+								</Flyout>
+							</DropDownButton.Flyout>
+	</DropDownButton>
+</UserControl>

@@ -30,3 +30,8 @@ def test_burst_of_reads_shares_one_answer_and_a_write_drops_it(tmp_path: Path, m
     placement.forget_named_files("lib")
     placement._named_files(conn, "lib", tmp_path)
     assert len(reads) == 2
+
+    # A finished job may have written to any folder.
+    placement.forget_named_files()
+    placement._named_files(conn, "lib", tmp_path)
+    assert len(reads) == 3

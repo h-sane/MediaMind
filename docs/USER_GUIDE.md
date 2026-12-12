@@ -150,9 +150,14 @@ Things to know:
   bottom. They leave the page and are not asked about again, also after a
   rescan; the files stay as they are. (A named example is removed with
   **Remove examples** first.)
-- **View full size.** Open any face to see the whole picture or video.
-  Left and Right move between faces, the number keys 1 to 9 name the face,
-  double-click or Ctrl+scroll zooms, 0 fits the picture again, Esc goes back.
+- **View full size.** Open any face to see the whole picture or video. The
+  column on the right shows who the circled face is, the closest-matching
+  people, and **Someone else** to search every name; it also has **Not them**
+  and **Ignore this face**. **Delete file** is on the picture itself, as on
+  every full-size screen, and always asks first. Double-click the picture or
+  video to open it in your player. Left and Right move between faces, 1 to 5
+  pick a match, I ignores, Delete deletes the file, Ctrl+scroll zooms, 0 fits
+  the picture again, Esc goes back.
 
 ### Needs your check
 
@@ -424,9 +429,10 @@ you. It is laid out like Who's who:
   - Folder check: **Move out** or **Keep here**.
 
 **See one picture full size**: double-click it, or press the button in its
-corner. The picture fills the height (zoom with Ctrl+scroll or a double-click),
-a video plays with sound, and for a copy both files are side by side, each with
-**Open** and **Show in folder**, and their size and date to tell them apart.
+corner. The picture fills the height (zoom with Ctrl+scroll; a double-click opens
+the file in your player), a video plays with sound, and for a copy both files are
+side by side, each with **Delete file** and **Show in folder**, and their size
+and date to tell them apart.
 The answers for that one picture are on the right, including **Remove the one
 already there** (keeps the new copy instead). **Left** and **Right** go
 through the row, **F** is full screen, **Esc** goes back, **Delete** removes a
@@ -471,9 +477,15 @@ to each person's own folder. Other folders are where people's pictures **live**
   **this** folder move, into their folder. **Move everyone ready** at the top
   does it for everyone who has a folder at once. You see what goes where
   first, and confirm.
-- Pictures already in the person's folder as an identical copy are counted
-  apart. From the same window you can send them to the Recycle Bin
-  (**Recycle N copies**); each is checked again just before.
+- A picture already in the person's folder as an identical copy is not moved.
+  After the move **Compare copies** opens (it also stays as a button at the top):
+  both files side by side, and for each pair you choose **Keep the one in the
+  folder**, **Keep this one instead**, **Keep both** or **Delete both**. Only
+  byte-identical files are listed, so the two never differ in quality. A better
+  version of the same picture is moved as its own file and shows up in
+  Duplicates.
+- A move joins the queue as soon as you confirm it. You can go on to the next
+  person and press Move there too.
 - The names travel with the pictures: everything you answered in the inbox
   is known in the person's folder too, even when that folder isn't watched, so
   nothing is asked twice and nothing you taught is lost.

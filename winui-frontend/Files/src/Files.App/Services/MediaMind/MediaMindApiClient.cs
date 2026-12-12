@@ -778,15 +778,12 @@ namespace Files.App.Services.MediaMind
 			public Task<InboxReady> InboxReadyAsync(string libraryId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/inbox/ready", MediaMindJsonContext.Default.InboxReady, ct);
 
-			// Jobs: the plan (compares with what is already in each folder) and the move itself.
-			public Task<JobSnapshot> StartInboxMovePlanAsync(string libraryId, string? person, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move-plan", new InboxMoveBody(person), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+			// A job: moves what is ready and reports the files whose identical copy is already there.
+			public Task<JobSnapshot> InboxMoveAsync(string libraryId, string? person, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move", new InboxMoveBody(person), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 
-			public Task<JobSnapshot> InboxMoveAsync(string libraryId, string? person, string planHash, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move", new InboxMoveBody(person, planHash), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
-
-			public Task<InboxRemoveCopiesResult> InboxRemoveCopiesAsync(string libraryId, string? person, List<string> paths, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/remove-copies", new InboxRemoveCopiesBody(person, paths), MediaMindJsonContext.Default.InboxRemoveCopiesBody, MediaMindJsonContext.Default.InboxRemoveCopiesResult, ct);
+			public Task<OkResult> ResolveCopyAsync(string libraryId, ResolveCopyBody body, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/copies/resolve", body, MediaMindJsonContext.Default.ResolveCopyBody, MediaMindJsonContext.Default.OkResult, ct);
 
 			// "member": belongs to this folder; "guest": only in a few of its pictures.
 			public Task<TeachMembershipResult> SetMembershipAsync(string libraryId, long personId, string membership, CancellationToken ct = default)

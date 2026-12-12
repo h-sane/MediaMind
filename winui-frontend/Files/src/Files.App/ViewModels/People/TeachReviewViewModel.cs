@@ -46,23 +46,10 @@ namespace Files.App.ViewModels.People
 		// Yes and No answer the question, so they wait while another face is picked.
 		public bool CanAnswer => CanDecide && Picked is null;
 
-		// Who else the face looks most like, best first: one click (or 1-5) says it's them.
-		public ObservableCollection<TeachPickPerson> Closest { get; } = [];
+		// Who else the face looks most like: one click (or 1-5) says it's them.
+		public ClosestPeople Finder { get; }
 
-		public const int ClosestCount = 5;
-
-		private string closestNote = string.Empty;
-		public string ClosestNote
-		{
-			get => closestNote;
-			private set
-			{
-				if (SetProperty(ref closestNote, value))
-					OnPropertyChanged(nameof(ClosestNoteVisibility));
-			}
-		}
-
-		public Visibility ClosestNoteVisibility => ClosestNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+		public ObservableCollection<TeachPickPerson> Closest => Finder.Items;
 
 		private TeachReviewItemViewModel? current;
 		public TeachReviewItemViewModel? Current
@@ -203,6 +190,7 @@ namespace Files.App.ViewModels.People
 			this.onFaceIgnored = onFaceIgnored;
 			this.libraryId = libraryId;
 			this.examplesOf = examplesOf;
+			Finder = new ClosestPeople(libraryId, examplesOf);
 			this.onDecided = onDecided;
 			this.onFileDeleted = onFileDeleted;
 		}
@@ -320,91 +308,22 @@ namespace Files.App.ViewModels.People
 				if (CandidateExamples.Count < ExampleCount && next.Match.PersonName is { } name)
 					_ = AddExamplesElsewhereAsync(next, name);
 			}
-			_ = LoadClosestAsync(next?.Match.FaceId);
+			_ = Finder.LoadAsync(next?.Match.FaceId);
 			_ = FileFaces.LoadAsync(libraryId, next?.Match.FaceId);
 			_ = LoadPreviewAsync(next, false);
 		}
 
 		private const int ExampleCount = 6;
 
-		private readonly Dictionary<string, List<TeachFaceTileViewModel>> examplesElsewhere = new(StringComparer.CurrentCultureIgnoreCase);
-
-		// A guest's examples usually live in the library that named them, not this one. Null when
-		// they can't be read now (not cached: the next card of this person asks again).
-		private async Task<List<TeachFaceTileViewModel>?> ExamplesElsewhereAsync(string name)
-		{
-			if (examplesElsewhere.TryGetValue(name, out var tiles))
-				return tiles;
-			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-			if (engine.Api is null)
-				return null;
-			try
-			{
-				tiles = (await engine.Api.Teach.ExamplesElsewhereAsync(libraryId, name, ExampleCount))
-					.Select(e => new TeachFaceTileViewModel(e.LibraryId, e.Face)).ToList();
-			}
-			catch (Exception)
-			{
-				return null;
-			}
-			examplesElsewhere[name] = tiles;
-			return tiles;
-		}
-
 		private async Task AddExamplesElsewhereAsync(TeachReviewItemViewModel item, string name)
 		{
-			if (await ExamplesElsewhereAsync(name) is not { } tiles || Current != item)
+			if (await Finder.ElsewhereAsync(name) is not { } tiles || Current != item)
 				return;
 			foreach (var t in tiles.Take(ExampleCount - CandidateExamples.Count))
 			{
 				t.EnsureThumbnail();
 				CandidateExamples.Add(t);
 			}
-		}
-
-		// Only the latest card's answer is shown, even when the same card is shown twice quickly.
-		private int closestLoad;
-
-		private async Task LoadClosestAsync(long? faceId)
-		{
-			var load = ++closestLoad;
-			Closest.Clear();
-			ClosestNote = string.Empty;
-			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-			if (faceId is not long id || engine.Api is null)
-				return;
-			List<TeachName> names;
-			try
-			{
-				names = await engine.Api.Teach.ClosestAsync(libraryId, id, ClosestCount);
-			}
-			catch (Exception)
-			{
-				if (load == closestLoad)
-					ClosestNote = Strings.MediaMind_ReviewClosestFailed.GetLocalizedResource();
-				return;
-			}
-			if (load != closestLoad)
-				return;
-			foreach (var n in names)
-			{
-				var person = new TeachPickPerson(n.PersonId, n.Name, (Closest.Count + 1).ToString());
-				Closest.Add(person);
-				_ = ShowFaceAsync(person);
-			}
-			if (Closest.Count == 0)
-				ClosestNote = Strings.MediaMind_ReviewClosestNone.GetLocalizedResource();
-		}
-
-		// One of their examples here, else one from the folder that named them.
-		private async Task ShowFaceAsync(TeachPickPerson person)
-		{
-			var face = person.PersonId is long id ? examplesOf(id).FirstOrDefault() : null;
-			face ??= (await ExamplesElsewhereAsync(person.Name))?.FirstOrDefault();
-			if (face is null)
-				return;
-			face.EnsureThumbnail();
-			person.Face = face;
 		}
 
 		// "It's someone else" with a name from the closest row or the list. Someone not yet a person
@@ -422,7 +341,7 @@ namespace Files.App.ViewModels.People
 			FileFaces.Select(face);
 			Picked = face.IsAsked ? null : face;
 			var faceId = Picked?.Face.FaceId ?? item.Match.FaceId;
-			_ = LoadClosestAsync(faceId);
+			_ = Finder.LoadAsync(faceId);
 			if (!item.IsVideo || videoFailed)
 				_ = ShowFrameAsync(faceId);
 		}
@@ -493,7 +412,7 @@ namespace Files.App.ViewModels.People
 				return;
 			Picked = null;
 			FileFaces.Select(null);
-			_ = LoadClosestAsync(item.Match.FaceId);
+			_ = Finder.LoadAsync(item.Match.FaceId);
 			_ = FileFaces.LoadAsync(libraryId, item.Match.FaceId);
 			if (!item.IsVideo || videoFailed)
 				_ = ShowFrameAsync(item.Match.FaceId);

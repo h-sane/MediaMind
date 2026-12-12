@@ -1,0 +1,40 @@
+﻿<!--  Copyright (c) Files Community. Licensed under the MIT License.  -->
+<!--  The one "Delete file" every full-size picture and video carries: soft red, always confirms  -->
+<Button
+	x:Class="Files.App.Views.People.DeleteFileButton"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:helpers="using:Files.App.Helpers"
+	AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewDelete}"
+	Content="{helpers:ResourceString Name=MediaMind_ReviewDelete}"
+	Style="{StaticResource DefaultButtonStyle}"
+	ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ReviewDeleteTip}">
+	<Button.Resources>
+		<ResourceDictionary>
+			<ResourceDictionary.ThemeDictionaries>
+				<ResourceDictionary x:Key="Default">
+					<SolidColorBrush x:Key="ButtonBackground" Color="#2EF85149" />
+					<SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#47F85149" />
+					<SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#24F85149" />
+					<SolidColorBrush x:Key="ButtonBorderBrush" Color="#66F85149" />
+					<SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#80F85149" />
+					<SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#55F85149" />
+					<SolidColorBrush x:Key="ButtonForeground" Color="#FF9492" />
+					<SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFB1AF" />
+					<SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FF9492" />
+				</ResourceDictionary>
+				<ResourceDictionary x:Key="Light">
+					<SolidColorBrush x:Key="ButtonBackground" Color="#1FCF222E" />
+					<SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#33CF222E" />
+					<SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#14CF222E" />
+					<SolidColorBrush x:Key="ButtonBorderBrush" Color="#55CF222E" />
+					<SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#70CF222E" />
+					<SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#44CF222E" />
+					<SolidColorBrush x:Key="ButtonForeground" Color="#B3261E" />
+					<SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#8C1D18" />
+					<SolidColorBrush x:Key="ButtonForegroundPressed" Color="#B3261E" />
+				</ResourceDictionary>
+			</ResourceDictionary.ThemeDictionaries>
+		</ResourceDictionary>
+	</Button.Resources>
+</Button>

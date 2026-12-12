@@ -288,10 +288,12 @@ _named_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
 _named_epoch: dict[str, int] = defaultdict(int)
 
 
-def forget_named_files(library_id: str) -> None:
-    """A write touched this library: the next read works the files out again."""
+def forget_named_files(library_id: str | None = None) -> None:
+    """A write touched this library (None: any library): the next read works the files out again."""
     with _named_lock:
-        _named_epoch[library_id] += 1
+        # _named_locks has every library ever read, one being read right now included.
+        for key in list(_named_locks) if library_id is None else [library_id]:
+            _named_epoch[key] += 1
 
 
 def _named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids: list[int] | None = None) -> list[NamedFile]:
@@ -362,6 +364,7 @@ def _under(f: NamedFile, folder: str | None) -> bool:
 class Placement:
     file: NamedFile
     dest: str
+    existing: str = ""  # the identical file already in dest (already_there)
 
 
 @dataclass(frozen=True)
@@ -547,9 +550,18 @@ def already_there(moves: list[Placement], on_progress: Progress | None = None,
             done += 1
             if on_progress is not None:
                 on_progress(done, len(moves), Path(m.file.path).name)
-            same = m.file.size > 0 and any(_same_content(p, m.file) for p in sizes.get(m.file.size, ()))
-            (there if same else keep).append(m)
+            same = next((p for p in sizes.get(m.file.size, ()) if _same_content(p, m.file)), None) if m.file.size > 0 else None
+            if same is None:
+                keep.append(m)
+            else:
+                there.append(replace(m, existing=same))
     return keep, there
+
+
+def copies_out(there: list[Placement]) -> list[dict]:
+    """The pairs the app compares: the file still waiting and the identical one already filed."""
+    return [{"library_id": m.file.library_id, "path": m.file.path, "abs_path": str(m.file.abs_path),
+             "folder": m.dest, "existing": m.existing} for m in there]
 
 
 # --- moving ---------------------------------------------------------------------------------

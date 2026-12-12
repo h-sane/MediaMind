@@ -5440,7 +5440,7 @@
     <value>Someone new…</value>
   </data>
   <data name="MediaMind_ViewerKeysHint" xml:space="preserve">
-    <value>Keys: 1 to 9 names the face, Left and Right move between faces, Esc goes back. Double-click, pinch or Ctrl+scroll zooms; 0 fits the picture again.</value>
+    <value>Keys: 1 to 5 picks a closest face, I ignores this face, Delete deletes the file (asks first), Left and Right move between files, F full screen, Esc goes back. Double-click the picture to open it in your player; pinch or Ctrl+scroll zooms, 0 fits it again.</value>
   </data>
   <data name="MediaMind_ScanPhase_sorting" xml:space="preserve">
     <value>Sorting faces into people…</value>
@@ -5547,7 +5547,7 @@
     <value>That answer wasn't saved: {0}</value>
   </data>
   <data name="MediaMind_ReviewKeysHint" xml:space="preserve">
-    <value>Y yes, N no, I ignore this face, S skip, D delete the file, F full screen. Pinch, Ctrl+scroll or double-click the picture to zoom. Select several faces to answer them together; every yes becomes one more example.</value>
+    <value>Y yes, N no, I ignore this face, S skip, D delete the file, F full screen. Double-click the picture to open it in your player; pinch or Ctrl+scroll zooms. Select several faces to answer them together; every yes becomes one more example.</value>
   </data>
   <data name="MediaMind_ReviewDone" xml:space="preserve">
     <value>Nothing left to check. Your yes answers are now examples too, so sort again to use them.</value>
@@ -7359,5 +7359,65 @@
   </data>
   <data name="MediaMind_OneIndexSomeoneElse" xml:space="preserve">
     <value>Rename…</value>
+  </data>
+  <data name="MediaMind_ViewerThisIs" xml:space="preserve">
+    <value>This is {0}</value>
+  </data>
+  <data name="MediaMind_ViewerIgnoreFace" xml:space="preserve">
+    <value>Ignore this face</value>
+  </data>
+  <data name="MediaMind_CopiesTitle" xml:space="preserve">
+    <value>Exact copies</value>
+  </data>
+  <data name="MediaMind_CopiesList" xml:space="preserve">
+    <value>Files with a copy</value>
+  </data>
+  <data name="MediaMind_CopiesCount" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="MediaMind_CopiesWaiting" xml:space="preserve">
+    <value>Waiting here</value>
+  </data>
+  <data name="MediaMind_CopiesThere" xml:space="preserve">
+    <value>Already in {0}</value>
+  </data>
+  <data name="MediaMind_CopiesThereShort" xml:space="preserve">
+    <value>Already in the folder</value>
+  </data>
+  <data name="MediaMind_CopiesSame" xml:space="preserve">
+    <value>These two hold the same data, so the quality is the same. Only the name, date and place differ.</value>
+  </data>
+  <data name="MediaMind_CopiesKeepThere" xml:space="preserve">
+    <value>Keep the one in the folder</value>
+  </data>
+  <data name="MediaMind_CopiesKeepWaiting" xml:space="preserve">
+    <value>Keep this one instead</value>
+  </data>
+  <data name="MediaMind_CopiesKeepBoth" xml:space="preserve">
+    <value>Keep both</value>
+  </data>
+  <data name="MediaMind_CopiesDeleteBoth" xml:space="preserve">
+    <value>Delete both</value>
+  </data>
+  <data name="MediaMind_CopiesConfirm" xml:space="preserve">
+    <value>Click again to delete</value>
+  </data>
+  <data name="MediaMind_CopiesConfirmForGood" xml:space="preserve">
+    <value>Click again to delete for good</value>
+  </data>
+  <data name="MediaMind_CopiesDone" xml:space="preserve">
+    <value>All copies are sorted.</value>
+  </data>
+  <data name="MediaMind_CopiesCompare" xml:space="preserve">
+    <value>Compare {0} copies</value>
+  </data>
+  <data name="MediaMind_CopiesFound" xml:space="preserve">
+    <value>{0} are exact copies of files already there. Compare them to choose which to keep.</value>
+  </data>
+  <data name="MediaMind_MoveWaiting" xml:space="preserve">
+    <value>Moving or waiting</value>
+  </data>
+  <data name="MediaMind_InboxMoveSafety" xml:space="preserve">
+    <value>Each file is copied first and removed from here only after the copy is complete. Exact copies already there stay here for you to compare.</value>
   </data>
 </root>

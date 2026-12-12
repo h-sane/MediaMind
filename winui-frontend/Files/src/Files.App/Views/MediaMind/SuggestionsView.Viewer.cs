@@ -325,6 +325,41 @@ namespace Files.App.Views.MediaMind
 			}
 		}
 
+		// Deletes the file on screen (either side of a pair), after asking.
+		private async void ViewerDelete_Click(object sender, RoutedEventArgs e)
+			=> await DeleteShownAsync(sender);
+
+		private async Task DeleteShownAsync(object sender)
+		{
+			if (shownGroup is not { } group || ViewerPath(sender) is not { Length: > 0 } path)
+				return;
+			// A copy has its own record: removing it through that keeps the card right.
+			if (group.Kind == SuggestionKind.Copy)
+			{
+				_ = RemoveCopiesAsync(One(), (sender as FrameworkElement)?.Tag as string == "other" ? "there" : "new");
+				return;
+			}
+			if (await DeleteConfirmation.ConfirmRemoveAsync(XamlRoot, path, RemoveAskKey) is not { } permanent)
+				return;
+			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+			if (engine.Api is null)
+				return;
+			// A file that is playing cannot be deleted.
+			StopMedia();
+			try
+			{
+				var report = await engine.Api.FsOps.DeleteAsync([path], permanent);
+				if (!report.Ok)
+					ShowMediaError(ViewerMedia, ViewerMediaError);
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: could not delete a suggested file");
+			}
+			await ViewModel.RefreshAsync();
+			ShowEntry(viewerIndex);
+		}
+
 		private async void ViewerShowInFolder_Click(object sender, RoutedEventArgs e)
 		{
 			if (ViewerPath(sender) is { Length: > 0 } path)

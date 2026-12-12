@@ -44,6 +44,11 @@ _started: dict[str, float] = {}  # library id -> when that read began
 _last: dict[str, dict] = {}  # library id -> its last finished read
 
 
+def forget_all() -> None:
+    with _lock:
+        _last.clear()
+
+
 def forget(library_id: str) -> None:
     """Something was changed in this folder: its last read must not be shown again."""
     with _lock:

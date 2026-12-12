@@ -320,7 +320,7 @@ namespace Files.App.ViewModels.People
 			initialUnder = under;
 			UnscannedFolder = unscannedFolder;
 			Review = new TeachReviewViewModel(libraryId, ExamplesOf, OnReviewDecided, OnFileDeleted, OnFaceIgnored, BeginWrite, EndWrite);
-			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync, NameFacesAsync);
+			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync, NameFacesAsync, ExamplesOf);
 			Viewer.PropertyChanged += (_, e) =>
 			{
 				if (e.PropertyName == nameof(TeachViewerViewModel.IsOpen))
@@ -355,16 +355,6 @@ namespace Files.App.ViewModels.People
 
 		private void LoadReview(bool keepOrder = true)
 			=> Review.Load(lastPending.Where(m => InFolder(m.Path)), PersonOrder(), keepOrder);
-
-		private void LoadViewerPeople()
-		{
-			var order = PersonOrder();
-			var members = lastPeople.Where(p => p.PersonId is not null && !p.Guest).ToList();
-			Viewer.SetPeople(members.Select((p, i) =>
-				new TeachViewerPerson(p.Name, i < 9 ? (i + 1).ToString() : string.Empty, TeachReviewViewModel.TintOf(p.PersonId!.Value, order)))
-				.Concat(lastPeople.Where(p => p.PersonId is not null && p.Guest).Select(p =>
-					new TeachViewerPerson(p.Name, string.Empty, TeachReviewViewModel.TintOf(p.PersonId!.Value, order)))));
-		}
 
 		// Named from the viewer: the same call as the selection bar's Name as, for this one face.
 		private Task<bool> NameTileAsync(TeachFaceTileViewModel tile, string name)
@@ -580,7 +570,6 @@ namespace Files.App.ViewModels.People
 						BuildFolders();
 					LoadReview(keepOrder: !regroupReview);
 					regroupReview = false;
-					LoadViewerPeople();
 					BuildFilters(people);
 					ApplyFilter(keepOrder: !firstLoad);
 					OnPropertyChanged(nameof(CanSort));
@@ -697,7 +686,7 @@ namespace Files.App.ViewModels.People
 			ApplyFilter(keepOrder: true);
 		}
 
-		private void OnFileDeleted(string absPath)
+		public void OnFileDeleted(string absPath)
 		{
 			allFaces.RemoveAll(f => string.Equals(f.Face.AbsPath, absPath, StringComparison.OrdinalIgnoreCase));
 			reviewFilter?.SetCount(Review.Items.Count);
@@ -833,10 +822,10 @@ namespace Files.App.ViewModels.People
 		}
 
 		public Task NotThemSelectedAsync()
-		{
-			var ids = FaceIdsOf(selected);
-			var said = NotThemText;
-			return RunAsync(said, async api =>
+			=> NotThemAsync(FaceIdsOf(selected), NotThemText);
+
+		public Task NotThemAsync(IReadOnlyList<long> ids, string said)
+			=> RunAsync(said, async api =>
 			{
 				await api.Teach.NotThemAsync(LibraryId, ids);
 				// The lists of people and their counts follow on the next refresh.
@@ -845,7 +834,6 @@ namespace Files.App.ViewModels.People
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachClearedTitle.GetLocalizedResource(), ids.Count),
 					Strings.MediaMind_TeachClearedMessage.GetLocalizedResource());
 			}, optimistic: () => ShowFaces(ids.ToHashSet(), f => f with { PersonId = null, PersonName = null, IsExample = false }));
-		}
 
 		// Renamed or un-named in a "People in this ..." strip: the tiles follow at once, the
 		// counts and lists on the next refresh.
@@ -939,6 +927,8 @@ namespace Files.App.ViewModels.People
 				waits = LibraryQueue.IsBusy(LibraryId);
 				if (!LibraryQueue.TryClaim(LibraryId, queue))
 					return false;
+				// The move buttons say it is waiting from this click on.
+				OnUi(OnInboxChanged);
 			}
 			else
 				BeginWrite();
@@ -996,7 +986,10 @@ namespace Files.App.ViewModels.People
 					EndWrite();
 				}
 				else
+				{
+					OnUi(OnInboxChanged);
 					_ = RefreshAsync();
+				}
 			}
 		}
 

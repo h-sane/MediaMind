@@ -61,6 +61,15 @@ namespace Files.App.ViewModels.People
 
 		public int NoFolderFiles => inboxReady?.NoFolderFiles ?? 0;
 
+		public InboxReady? Ready => inboxReady;
+
+		public string CopiesText => Utils.MediaMind.Counts.Format(Strings.MediaMind_CopiesCompare.GetLocalizedResource(), Utils.MediaMind.FoundCopies.Of(LibraryId).Count);
+
+		public Visibility CopiesVisibility => Utils.MediaMind.FoundCopies.Of(LibraryId).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		// A move just left exact copies behind: the page shows them when nothing else is waiting.
+		public event EventHandler? CopiesFound;
+
 		public string MoveAllText => Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxMoveAll.GetLocalizedResource(), ReadyTotal);
 
 		public bool CanMoveAll => ReadyTotal > 0 && !LibraryQueue.IsPending(LibraryId, MoveKey(null));
@@ -71,7 +80,9 @@ namespace Files.App.ViewModels.People
 				: null;
 
 		// The person bar's button: in an inbox it says what it moves and where.
-		public string MoveFilesText => IsInbox
+		public string MoveFilesText => LibraryQueue.IsPending(LibraryId, MoveKey(SelectedPersonName))
+			? Strings.MediaMind_MoveWaiting.GetLocalizedResource()
+			: IsInbox
 			? SelectedInboxPerson is { Ready: > 0, Folder: { } folder } p
 				? Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxMovePerson.GetLocalizedResource(), p.Ready, SystemIO.Path.GetFileName(folder.TrimEnd('\\')))
 				: Strings.MediaMind_InboxNothingToMove.GetLocalizedResource()
@@ -98,6 +109,8 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(MoveFilesText));
 			OnPropertyChanged(nameof(MembershipSwitchVisibility));
 			OnPropertyChanged(nameof(CanMoveFiles));
+			OnPropertyChanged(nameof(CopiesText));
+			OnPropertyChanged(nameof(CopiesVisibility));
 		}
 
 		// Part of every load; a folder the engine can't answer for stays a people folder.
@@ -183,46 +196,15 @@ namespace Files.App.ViewModels.People
 				? Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxPersonReady.GetLocalizedResource(), p.FilesHere, SystemIO.Path.GetFileName(folder.TrimEnd('\\')))
 				: Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxPersonNoFolder.GetLocalizedResource(), p.FilesHere);
 
-		// What Move would do (one person, or everyone with null); null when it can't or was cancelled.
-		public async Task<InboxMovePlan?> GetInboxPlanAsync(string? person)
-		{
-			if (planning || await ApiAsync() is not { } api)
-				return null;
-			planning = true;
-			Working(1);
-			BeginActivity(person is null
-				? Strings.MediaMind_ActivityPlanningAll.GetLocalizedResource()
-				: Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityPlanning.GetLocalizedResource(), person));
-			try
-			{
-				var job = await FollowJobAsync(api, await api.Teach.StartInboxMovePlanAsync(LibraryId, person), cancelable: true);
-				if (job.State == "cancelled")
-					return null;
-				if (job.State != "succeeded" || ResultAs(job, MediaMindJsonContext.Default.InboxMovePlan) is not { } plan)
-					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
-				return plan;
-			}
-			catch (Exception ex)
-			{
-				ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachActionFailed.GetLocalizedResource(), ex.Message);
-				return null;
-			}
-			finally
-			{
-				planning = false;
-				Working(-1);
-				EndActivity();
-			}
-		}
-
 		public string? SelectedPersonName => SelectedFilter is { Kind: TeachFilterKind.Person } f ? f.Name : null;
 
-		public Task MoveInboxAsync(InboxMovePlan plan)
-			=> RunAsync(plan.Person is null
+		// Queued at once; the engine works out the plan when this move's turn comes.
+		public Task MoveInboxAsync(string? person, int expected, string where)
+			=> RunAsync(person is null
 				? Strings.MediaMind_ActivityMovingAll.GetLocalizedResource()
-				: Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityMoving.GetLocalizedResource(), plan.Person), async api =>
+				: Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityMoving.GetLocalizedResource(), person), async api =>
 			{
-				var job = await FollowJobAsync(api, await api.Teach.InboxMoveAsync(LibraryId, plan.Person, plan.PlanHash), cancelable: true);
+				var job = await FollowJobAsync(api, await StartWhenFreeAsync(() => api.Teach.InboxMoveAsync(LibraryId, person)), cancelable: true);
 				if (job.State == "failed")
 					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
 				if (job.State == "cancelled")
@@ -233,26 +215,56 @@ namespace Files.App.ViewModels.People
 						: Strings.MediaMind_JobStoppedNothingMoved.GetLocalizedResource());
 					return;
 				}
-				var moved = job.Result is { } r && r.TryGetValue("moved", out var m) && int.TryParse(m?.ToString(), out var n) ? n : plan.Moves;
+				var moved = job.Result is { } r && r.TryGetValue("moved", out var m) && int.TryParse(m?.ToString(), out var n) ? n : expected;
 				undoManifest = job.Result is { } u && u.TryGetValue("manifest_path", out var p) && p is JsonElement { ValueKind: JsonValueKind.String } s ? s.GetString() : null;
-				var where = plan.Destinations.Count == 1
-					? SystemIO.Path.GetFileName(plan.Destinations[0].Folder.TrimEnd('\\'))
-					: Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxFolders.GetLocalizedResource(), plan.Destinations.Count);
-				ShowStatus(moved == plan.Moves ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
+				var copies = CopiesIn(job);
+				ShowStatus(copies == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxMovedTitle.GetLocalizedResource(), moved, where),
-					Strings.MediaMind_InboxMovedMessage.GetLocalizedResource(), undo: moved > 0);
+					copies == 0 ? Strings.MediaMind_InboxMovedMessage.GetLocalizedResource()
+						: Utils.MediaMind.Counts.Format(Strings.MediaMind_CopiesFound.GetLocalizedResource(), copies),
+					undo: moved > 0);
 				_ = App.PeopleManager.RefreshAsync();
-			}, queue: MoveKey(plan.Person));
+			}, queue: MoveKey(person));
 
-		public Task RemoveCopiesAsync(InboxMovePlan plan)
-			=> RunAsync(Strings.MediaMind_ActivityRemovingCopies.GetLocalizedResource(), async api =>
+		// Keeps the exact copies a move left behind for the compare view; how many there are.
+		private int CopiesIn(JobSnapshot job)
+		{
+			if (job.Result is not { } r || !r.TryGetValue("already_there_files", out var v) || v is not JsonElement list
+				|| list.Deserialize(MediaMindJsonContext.Default.ListCopyPair) is not { Count: > 0 } found)
+				return 0;
+			Utils.MediaMind.FoundCopies.Add(LibraryId, found);
+			OnUi(() =>
 			{
-				var result = await api.Teach.InboxRemoveCopiesAsync(LibraryId, plan.Person, plan.AlreadyThereFiles.Select(f => f.Path).ToList());
-				ShowStatus(result.Kept == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
-					Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxCopiesRemovedTitle.GetLocalizedResource(), result.Removed),
-					result.Kept == 0 ? Strings.MediaMind_InboxCopiesRemovedMessage.GetLocalizedResource()
-						: Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxCopiesKept.GetLocalizedResource(), result.Kept));
-			}, queue: "copies:" + plan.Person);
+				OnInboxChanged();
+				CopiesFound?.Invoke(this, EventArgs.Empty);
+			});
+			return found.Count;
+		}
+
+		// Another job here (a scan, a plan being made): wait for it instead of giving up the move.
+		private async Task<JobSnapshot> StartWhenFreeAsync(Func<Task<JobSnapshot>> start)
+		{
+			for (var tries = 0; ; tries++)
+			{
+				try
+				{
+					return await start();
+				}
+				catch (MediaMindApiException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Conflict && !ex.IsLibraryOffline && tries < 720)
+				{
+					if (tries == 0)
+						ShowStatus(InfoBarSeverity.Informational, Strings.MediaMind_TeachQueuedTitle.GetLocalizedResource(), ex.Message);
+					await Task.Delay(5000);
+				}
+			}
+		}
+
+		// The compare view closed: counts and lists follow what was decided.
+		public void CopiesDecided()
+		{
+			OnInboxChanged();
+			_ = RefreshAsync();
+		}
 
 		// The message's Undo: puts that move back, files and names (by its manifest, so a file
 		// auto-filed meanwhile is not what gets undone).

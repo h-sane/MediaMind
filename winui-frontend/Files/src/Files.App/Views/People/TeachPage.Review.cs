@@ -45,7 +45,7 @@ namespace Files.App.Views.People
 		private async void Window_KeyDown(object sender, KeyRoutedEventArgs e)
 		{
 			if (appInstance is not { IsCurrentPane: true }
-				|| ReviewElseFlyout.IsOpen
+				|| ReviewElse.IsOpen
 				|| HotKeyHelpers.GetCurrentKeyModifiers() is not KeyModifiers.None
 				|| e.OriginalSource is DependencyObject source && (source.FindAscendantOrSelf<TextBox>() is not null || source.FindAscendantOrSelf<AutoSuggestBox>() is not null))
 				return;

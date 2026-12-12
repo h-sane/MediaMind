@@ -42,18 +42,43 @@ namespace Files.App.Views.People
 		private void ViewerNext_Click(object sender, RoutedEventArgs e)
 			=> ViewModel.Viewer.Next();
 
-		private async void ViewerPerson_Click(object sender, RoutedEventArgs e)
+		private async void ViewerClosest_Picked(object? sender, TeachPickPerson person)
+			=> await ViewModel.Viewer.NameAsync(person.Name);
+
+		private async void ViewerElse_NewName(object? sender, string name)
+			=> await ViewModel.Viewer.NameAsync(name);
+
+		private async void ViewerNotThem_Click(object sender, RoutedEventArgs e)
 		{
-			if ((sender as FrameworkElement)?.Tag is string name)
-				await ViewModel.Viewer.NameAsync(name);
+			if (ViewModel.Viewer.FaceName is not null)
+				await ViewModel.NotThemAsync(ViewModel.Viewer.FaceIds, ViewModel.Viewer.NotThemText);
 		}
 
-		private async void ViewerNameBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+		// A face nobody cares about leaves the people data; the file is untouched.
+		private async void ViewerIgnore_Click(object sender, RoutedEventArgs e)
 		{
-			var name = args.ChosenSuggestion as string ?? sender.Text;
-			ViewerNameFlyout.Hide();
-			sender.Text = string.Empty;
-			await ViewModel.Viewer.NameAsync(name);
+			var faces = ViewModel.Viewer.FileFaces;
+			var ids = ViewModel.Viewer.FaceIds;
+			if (faces.Faces.FirstOrDefault(f => f.Face.FaceIds.Any(ids.Contains)) is { } face)
+				await faces.RemoveAsync(face);
+		}
+
+		private async void ViewerDelete_Click(object sender, RoutedEventArgs e)
+			=> await DeleteViewedAsync();
+
+		private async Task DeleteViewedAsync()
+		{
+			if (ViewModel.Viewer.Current is not { } tile)
+				return;
+			string[] paths = [tile.Face.AbsPath];
+			if (!await ConfirmDeleteAsync(paths))
+				return;
+			// A file that is playing cannot be deleted.
+			StopViewerVideo();
+			if (await DeleteFilesAsync(paths))
+				ViewModel.OnFileDeleted(paths[0]);
+			else
+				PlayViewerVideo();
 		}
 
 		private async void ViewerOpen_Click(object sender, RoutedEventArgs e)
@@ -96,6 +121,12 @@ namespace Files.App.Views.People
 				case VirtualKey.Right:
 					viewer.Next();
 					return true;
+				case VirtualKey.Delete:
+					_ = DeleteViewedAsync();
+					return true;
+				case VirtualKey.I:
+					ViewerIgnore_Click(this, new RoutedEventArgs());
+					return true;
 				case VirtualKey.Number0 or VirtualKey.NumberPad0:
 					ViewerMedia.ResetZoom(false);
 					return true;
@@ -103,9 +134,9 @@ namespace Files.App.Views.People
 			var digit = key is >= VirtualKey.Number1 and <= VirtualKey.Number9 ? key - VirtualKey.Number1
 				: key is >= VirtualKey.NumberPad1 and <= VirtualKey.NumberPad9 ? key - VirtualKey.NumberPad1
 				: -1;
-			if (digit < 0 || digit >= viewer.People.Count || viewer.People[digit].Key.Length == 0)
+			if (digit < 0 || digit >= viewer.Finder.Items.Count)
 				return false;
-			_ = viewer.NameAsync(viewer.People[digit].Name);
+			_ = viewer.NameAsync(viewer.Finder.Items[digit].Name);
 			return true;
 		}
 

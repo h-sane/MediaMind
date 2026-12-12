@@ -55,7 +55,8 @@ namespace Files.App.ViewModels.People
 		private static string MoveKey(string? person)
 			=> "move:" + person?.ToLowerInvariant();
 
-		private bool planning;
+		// People whose plan is being worked out; a second click on the same one is the only one ignored.
+		private readonly HashSet<long> planning = [];
 
 		private void OnPersonBarChanged()
 		{
@@ -83,9 +84,8 @@ namespace Files.App.ViewModels.People
 		// so it runs as a job and the card names the folder being read.
 		public async Task<PersonMovePlan?> GetMovePlanAsync()
 		{
-			if (planning || SelectedPerson is not { PersonId: long id } person || await ApiAsync() is not { } api)
+			if (SelectedPerson is not { PersonId: long id } person || await ApiAsync() is not { } api || !planning.Add(id))
 				return null;
-			planning = true;
 			Working(1);
 			BeginActivity(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityPlanning.GetLocalizedResource(), person.Name));
 			try
@@ -104,7 +104,7 @@ namespace Files.App.ViewModels.People
 			}
 			finally
 			{
-				planning = false;
+				planning.Remove(id);
 				Working(-1);
 				EndActivity();
 			}
@@ -115,7 +115,7 @@ namespace Files.App.ViewModels.People
 			=> RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityMoving.GetLocalizedResource(), plan.Name), async api =>
 			{
 				// A cancelled move stops between two files; what moved so far stays moved (and undoable).
-				var job = await FollowJobAsync(api, await api.Teach.MoveAsync(LibraryId, personId, plan.PlanHash), cancelable: true);
+				var job = await FollowJobAsync(api, await StartWhenFreeAsync(() => api.Teach.MoveAsync(LibraryId, personId, plan.PlanHash)), cancelable: true);
 				if (job.State == "failed")
 					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
 				if (job.State == "cancelled")
@@ -127,6 +127,7 @@ namespace Files.App.ViewModels.People
 					return;
 				}
 				var moved = job.Result is { } r && r.TryGetValue("moved", out var m) && int.TryParse(m?.ToString(), out var n) ? n : plan.Moves;
+				CopiesIn(job);
 				Utils.MediaMind.FolderPicker.Remember(plan.PrimaryLocation);
 				var waiting = plan.GroupsWaiting > 0
 					? " " + Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupsWaiting.GetLocalizedResource(), plan.GroupsWaiting)
