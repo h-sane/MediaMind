@@ -43,7 +43,8 @@ def adopt_renamed(conn: sqlite3.Connection, library_root: Path, files: list[Scan
         if path.startswith(here) and path not in wanted:
             old_prints[(os.path.basename(path), row["size"], row["mtime"])] = row
 
-    adopted = signatures = 0
+    signatures = 0
+    found: list[tuple] = []  # fingerprints to note once the write lock is released
     for path, f in wanted.items():
         key = (os.path.basename(path), f.size, f.mtime)
         rel = f.path.relative_to(root).as_posix()
@@ -53,8 +54,7 @@ def adopt_renamed(conn: sqlite3.Connection, library_root: Path, files: list[Scan
             upsert_file(conn, rel, f.kind, f.size, f.mtime, content, None, phash=old["phash"],
                         full_hash=old["full_hash"] if is_sampled(content) else None,
                         width=old["width"], height=old["height"])
-            fingerprints.note(root, f.path, content, f.size, old["phash"] or None)
-            adopted += 1
+            found.append((root, f.path, content, f.size, old["phash"] or None))
         row = old_prints.get(key)
         if row is not None and f.kind == KIND_VIDEO and printed.get(path) != (f.size, f.mtime):
             from mediamind.store.duplicates import store_video_signatures
@@ -62,6 +62,9 @@ def adopt_renamed(conn: sqlite3.Connection, library_root: Path, files: list[Scan
             store_video_signatures(conn, [(rel, f.size, f.mtime, row["signature"])], tails=row.get("tails"))
             signatures += 1
     conn.commit()
-    if adopted or signatures:
+    # note() writes through its own connection, which in one-index mode is the same file.
+    for args in found:
+        fingerprints.note(*args)
+    if found or signatures:
         logger.info("%d renamed files and %d video fingerprints found again; not read again",
-                    adopted, signatures)
+                    len(found), signatures)
