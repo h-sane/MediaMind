@@ -19,7 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mediamind.core.faces.teach import name_key
-from mediamind.core.global_people import _load_all_lib_face_data, list_link_suggestions
+from mediamind.core import example_cache, same_person
+from mediamind.core.global_people import _load_all_lib_face_data, named_centroids, sync_named_persons
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import reads_unified
@@ -241,15 +242,15 @@ def load_overview(registry: LibraryRegistry, layout: PeopleLayoutStore):
 
     gp_conn = gp_store.open_global_db()
     try:
-        suggestions = list_link_suggestions(gp_conn, registry, lib_data=lib_data)
+        sync_named_persons(gp_conn, registry, lib_data=lib_data)
+        examples = example_cache.name_sums(gp_conn)
     finally:
         gp_conn.close()
-    for s in suggestions:
-        a = entry_of.get((s["library_id_a"], s["local_person_id_a"]))
-        b = entry_of.get((s["library_id_b"], s["local_person_id_b"]))
-        if a in by_id and b in by_id and a != b:
-            by_id[a].duplicates.append((b, s["similarity"]))
-            by_id[b].duplicates.append((a, s["similarity"]))
+    # Names that look like one person, in one folder or across several: the page asks about them.
+    centroids = named_centroids(registry, lib_data)
+    for a, b, similarity in same_person.pairs(entries, centroids, examples, layout.not_same()):
+        by_id[a].duplicates.append((b, similarity))
+        by_id[b].duplicates.append((a, similarity))
 
     pin_list = layout.pins()
     pin_set = set(pin_list)

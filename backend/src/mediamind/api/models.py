@@ -873,6 +873,11 @@ class PeopleMergeIn(BaseModel):
     target_keys: list[str]
 
 
+class PeopleNamesIn(BaseModel):
+    keep: str
+    drop: str
+
+
 class PeoplePinIn(BaseModel):
     key: str
 

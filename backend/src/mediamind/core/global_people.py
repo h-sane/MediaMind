@@ -239,6 +239,12 @@ def _one_index_entries(registry: LibraryRegistry, lib_data: dict[str, _LibFaceDa
     return list(entries.values())
 
 
+def named_centroids(registry: LibraryRegistry, lib_data: dict) -> dict:
+    """(library_id, person id) -> (face provider, centre of their faces), for every named person."""
+    entries = _one_index_entries(registry, lib_data) if reads_unified() else _folder_entries(registry)
+    return {(lib, e["local_person_id"]): (e["provider_id"], e["centroid"]) for e in entries for lib in e["folders"]}
+
+
 def list_link_suggestions(
     gp_conn: sqlite3.Connection, registry: LibraryRegistry, *, lib_data: dict[str, _LibFaceData] | None = None
 ) -> list[dict]:

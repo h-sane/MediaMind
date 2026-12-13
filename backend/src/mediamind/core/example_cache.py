@@ -84,6 +84,20 @@ def rows(gp: sqlite3.Connection, provider_id: str | None = None):
             yield r["library_id"], r["provider_id"], r["name_key"], r["name"]
 
 
+def name_sums(gp: sqlite3.Connection) -> dict[tuple[str, str], np.ndarray]:
+    """(provider_id, name key) -> the sum of that name's example faces. A name given in Who's who
+    has these and no stored centre."""
+    sums: dict[tuple[str, str], np.ndarray] = {}
+    if reads_unified():
+        found = ((provider, teach.name_key(name), e) for _, provider, name, e in _app_examples())
+    else:
+        found = ((r["provider_id"], r["name_key"], np.frombuffer(r["embedding"], dtype=np.float32))
+                 for r in gp.execute("SELECT provider_id, name_key, embedding FROM example_cache"))
+    for provider, key, embedding in found:
+        sums[provider, key] = sums.get((provider, key), 0) + embedding
+    return sums
+
+
 def foreign_examples(gp: sqlite3.Connection, provider_id: str, exclude_library: str,
                      library_ids: set[str]) -> tuple[dict[str, list[np.ndarray]], dict[str, str]]:
     """Named examples of every other registered library, in `teach.pool_foreign_examples`' shape."""

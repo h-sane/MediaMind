@@ -63,7 +63,8 @@ def delete_person(conn: sqlite3.Connection, person_id: int) -> None:
 
 def merge_person_folders(conn: sqlite3.Connection, source_id: int, target_id: int) -> None:
     """Before `source` is deleted by a merge: every folder that had them now has `target`."""
-    if scoped.folder_of(conn):
+    # The one index keeps a person's folders in a table of its own; a folder index has no such thing.
+    if conn.execute("SELECT 1 FROM main.sqlite_master WHERE name = 'person_folders'").fetchone():
         conn.execute(
             "INSERT OR IGNORE INTO main.person_folders (person_id, folder_id, membership, primary_folder_path)"
             " SELECT ?, folder_id, membership, primary_folder_path FROM main.person_folders WHERE person_id = ?",

@@ -48,3 +48,18 @@ def set_auto_file(gp: sqlite3.Connection, library_id: str, on: bool) -> None:
 
 def dismiss_home_prompt(gp: sqlite3.Connection, key: str, when: float) -> None:
     gp.execute("INSERT OR IGNORE INTO main.home_prompt_dismissed (name_key, created_at) VALUES (?, ?)", (key, when))
+
+
+def rename_in_group_rules(gp: sqlite3.Connection, old_key: str, new_key: str, new_name: str, key_of) -> None:
+    """A "pictures of exactly these people go here" rule follows a name that was merged away. A
+    rule the new set of people already has stays as it is."""
+    for row in gp.execute("SELECT key, names, dest, created_at FROM group_rules").fetchall():
+        parts = set(row["key"].split("|"))
+        if old_key not in parts:
+            continue
+        key = "|".join(sorted(parts - {old_key} | {new_key}))
+        names = [n for n in row["names"].split(", ") if key_of(n) not in (old_key, new_key)] + [new_name]
+        gp.execute("DELETE FROM main.group_rules WHERE key = ?", (row["key"],))
+        if "|" in key:
+            gp.execute("INSERT OR IGNORE INTO main.group_rules (key, names, dest, created_at) VALUES (?, ?, ?, ?)",
+                       (key, ", ".join(sorted(names, key=str.casefold)), row["dest"], row["created_at"]))

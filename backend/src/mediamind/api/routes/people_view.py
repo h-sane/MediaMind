@@ -19,12 +19,14 @@ from mediamind.api.models import (
     PeopleEntryOut,
     PeopleKeysIn,
     PeopleMergeIn,
+    PeopleNamesIn,
     PeopleMemberOut,
     PeopleNodeOut,
     PeopleOverviewOut,
     PeoplePinIn,
     PeoplePinOut,
 )
+from mediamind.core import same_person
 from mediamind.core.faces.teach import name_key
 from mediamind.core.global_people import open_library_db, resolve_link_suggestion
 from mediamind.core.people_overview import Entry, Node, load_entries, load_overview
@@ -207,6 +209,32 @@ def hide(body: PeopleKeysIn, request: Request):
 @router.post("/unhide")
 def unhide(body: PeopleKeysIn, request: Request):
     _layout(request).unhide(body.keys)
+    return {"ok": True}
+
+
+def _two_names(body: PeopleNamesIn) -> tuple[str, str]:
+    a, b = name_key(body.keep), name_key(body.drop)
+    if not a or not b or a == b:
+        raise HTTPException(status_code=422, detail="Two different names are needed")
+    return a, b
+
+
+@router.post("/same-person")
+def merge_same_person(body: PeopleNamesIn, request: Request):
+    """The user said two names are one person: everything under `drop` moves to `keep`."""
+    _two_names(body)
+    if any(j.type == "faces" and j.state == "running" for j in request.app.state.job_manager.active_jobs()):
+        raise HTTPException(status_code=409, detail="A face scan is running. Merge these two when it has finished.")
+    try:
+        same_person.merge_names(request.app.state.registry, body.keep, body.drop)
+    except (LibraryOffline, OSError) as exc:
+        raise HTTPException(status_code=409, detail="A folder of these two can't be reached. Connect it first.") from exc
+    return {"ok": True}
+
+
+@router.post("/not-same-person")
+def keep_apart(body: PeopleNamesIn, request: Request):
+    _layout(request).keep_apart(*_two_names(body))
     return {"ok": True}
 
 

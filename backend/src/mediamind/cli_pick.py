@@ -1,4 +1,4 @@
-"""`mediamind faces names|closest|in-file|rename|not-them`: Who's who's face choices
+"""`mediamind faces names|closest|in-file|rename|not-them|same-names|merge-names`: Who's who's face choices
 on the command line (api/routes/teach_pick.py; the same code the app runs)."""
 
 from __future__ import annotations
@@ -98,6 +98,31 @@ def cmd_correct(args) -> int:
     return 0
 
 
+def cmd_same_names(args) -> int:
+    """Names whose faces look like one person, as the People page asks about them."""
+    from mediamind.cli import _emit
+    from mediamind.core.people_overview import load_overview
+    from mediamind.store.people_layout import PeopleLayoutStore
+
+    entries = load_overview(LibraryRegistry(), PeopleLayoutStore())[0]
+    name = {e.id: e.name for e in entries}
+    asked = {tuple(sorted((e.id, other))): s for e in entries for other, s in e.duplicates}
+    _emit({"pairs": len(asked), **{f"{name[a]} / {name[b]}": f"{s:.2f}" for (a, b), s in asked.items()}}, args.json)
+    return 0
+
+
+def cmd_merge_names(args) -> int:
+    from mediamind.cli import _emit
+    from mediamind.core.same_person import merge_names
+
+    if not args.yes:
+        logger.error("this removes the name %r for good; add --yes to do it", args.drop)
+        return 2
+    merge_names(LibraryRegistry(), args.keep, args.drop)
+    _emit({"kept": args.keep, "removed": args.drop}, args.json)
+    return 0
+
+
 def add_parsers(faces) -> list:
     n = faces.add_parser("names", help="everyone named in any folder, by the folder they belong to")
     n.add_argument("folder")
@@ -120,4 +145,11 @@ def add_parsers(faces) -> list:
     x.add_argument("folder")
     x.add_argument("face_ids", type=int, nargs="+")
     x.set_defaults(func=cmd_correct, name=None)
-    return [n, c, i, r, x]
+    s = faces.add_parser("same-names", help="names whose faces look like one person")
+    s.set_defaults(func=cmd_same_names)
+    m = faces.add_parser("merge-names", help="fold one name into another: the second name is removed")
+    m.add_argument("keep")
+    m.add_argument("drop")
+    m.add_argument("--yes", action="store_true")
+    m.set_defaults(func=cmd_merge_names)
+    return [n, c, i, r, x, s, m]

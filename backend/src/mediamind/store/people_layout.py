@@ -39,6 +39,7 @@ class PeopleLayoutStore:
         self._hidden: list[str] = []
         self._unusable: list[str] = []
         self._collections: list[dict] = []  # {"id", "name", "members": [key, ...]}
+        self._not_same: list[list[str]] = []  # pairs of name keys the user said are two people
         self._load()
 
     def _load(self) -> None:
@@ -50,6 +51,7 @@ class PeopleLayoutStore:
             # A corrupt store must never block the app; pins can be re-added.
             return
         self._pins = [k for k in data.get("pins", []) if isinstance(k, str)]
+        self._not_same = [p for p in data.get("not_same", []) if isinstance(p, list) and len(p) == 2]
         self._hidden = [k for k in data.get("hidden", []) if isinstance(k, str)]
         self._unusable = [k for k in data.get("unusable", []) if isinstance(k, str)]
         for c in data.get("collections", []):
@@ -59,9 +61,23 @@ class PeopleLayoutStore:
 
     def _save(self) -> None:
         tmp = self._path.with_suffix(".tmp")
-        payload = {"pins": self._pins, "hidden": self._hidden, "unusable": self._unusable, "collections": self._collections}
+        payload = {"pins": self._pins, "hidden": self._hidden, "unusable": self._unusable,
+                   "collections": self._collections, "not_same": self._not_same}
         tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         replace_file(tmp, self._path)
+
+    # -- two names that are two people ---------------------------------------
+
+    def not_same(self) -> set[frozenset[str]]:
+        with self._lock:
+            return {frozenset(p) for p in self._not_same}
+
+    def keep_apart(self, a: str, b: str) -> None:
+        with self._lock:
+            pair = sorted((a, b))
+            if pair not in self._not_same:
+                self._not_same.append(pair)
+                self._save()
 
     # -- pins ---------------------------------------------------------------
 
