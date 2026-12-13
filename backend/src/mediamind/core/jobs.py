@@ -18,8 +18,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import sys
 import threading
 import time
+import traceback
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,6 +34,8 @@ logger = logging.getLogger("mediamind.jobs")
 # Every job writes a progress line this often, so a log alone shows whether a
 # long job is moving and how fast.
 _PROGRESS_LOG_SECONDS = 10.0
+# A running job that reports nothing for this long is logged with the line it is on.
+_STALL_SECONDS = 60.0
 
 # Job types that must never overlap ANY other job for the same library, in
 # either direction: a destructive move/delete batch racing a scan's
@@ -74,6 +78,7 @@ class Job:
     finished_at: float | None = None
     triggered_by: str = "user"  # "user" | "watcher" (Phase 8 auto-scan); watcher jobs queue behind user ones
     device: str = ""  # drive a heavy job reads (core/drives.drive_key); "" = not queued
+    progress_at: float = field(default_factory=time.monotonic)  # last report, for the stall warning
 
 
 class JobContext:
@@ -107,6 +112,7 @@ class JobContext:
     def report_progress(
         self, done: int, total: int, phase: str = "", detail: str | None = None, stats: dict | None = None
     ) -> None:
+        self._job.progress_at = time.monotonic()
         self._job.done = done
         self._job.total = total
         if phase and phase != self._job.phase:
@@ -348,6 +354,20 @@ class JobManager:
             logger.info("Job %s (%s) starts after waiting %.1fs", job.id, job.type, time.monotonic() - waited)
         return True
 
+    def _watch_for_stall(self, job: Job, thread_id: int, done_event: threading.Event) -> None:
+        """One warning per silence: the job's phase, counts and current stack."""
+        warned = None
+        while not done_event.wait(_STALL_SECONDS / 4):
+            seen = job.progress_at
+            quiet = time.monotonic() - seen
+            if quiet < _STALL_SECONDS or seen == warned:
+                continue
+            warned = seen
+            frame = sys._current_frames().get(thread_id)
+            logger.warning("Job %s (%s) has reported nothing for %.0fs (phase %s, %d/%d); it is at:\n%s",
+                           job.id, job.type, quiet, job.phase, job.done, job.total,
+                           "".join(traceback.format_stack(frame)) if frame else "(thread gone)")
+
     def _worker(
         self,
         job: Job,
@@ -375,7 +395,9 @@ class JobManager:
                 done_event.set()
                 return
         job.state = "running"
-        started = time.monotonic()
+        started = job.progress_at = time.monotonic()
+        threading.Thread(target=self._watch_for_stall, args=(job, threading.get_ident(), done_event),
+                         daemon=True).start()
         logger.info("Job %s started (type=%s, library=%s, by=%s)", job.id, job.type, job.library_id, job.triggered_by)
         try:
             loop.call_soon_threadsafe(self._emit, job)

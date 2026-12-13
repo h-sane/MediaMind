@@ -110,6 +110,13 @@ namespace Files.App.Services.MediaMind
 					return false;
 				}
 
+				// Read the rest of stdout for as long as the engine lives: a pipe nobody reads fills up,
+				// and the engine thread that writes to it next never returns.
+				_ = Task.Run(() => SafetyExtensions.IgnoreExceptions(() =>
+				{
+					while (process.StandardOutput.ReadLine() is not null) { }
+				}), CancellationToken.None);
+
 				// __main__.py starts uvicorn with its default 5s keep-alive timeout, but
 				// SocketsHttpHandler's default pooled-connection idle timeout is much longer
 				// (60s) — a request issued after 5-60s of client-side idle reuses a

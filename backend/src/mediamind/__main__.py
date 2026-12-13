@@ -81,6 +81,16 @@ def _below_the_app() -> None:
         logging.getLogger("mediamind").exception("Could not lower the engine's CPU priority")
 
 
+def _release_stdout() -> None:
+    """Point stdout at nothing once the port is announced. The app reads the pipe only up to
+    that line, so whatever is printed later (InsightFace prints on every model load) fills it,
+    and the thread that prints next waits forever: a scan stopped with no error. File
+    descriptor 1 itself is replaced, so native libraries are covered too."""
+    sys.stdout.flush()
+    with open(os.devnull, "w") as devnull:
+        os.dup2(devnull.fileno(), sys.stdout.fileno())
+
+
 def main() -> None:
     configure_logging()
     _below_the_app()
@@ -92,6 +102,7 @@ def main() -> None:
     sock = _listen(args.host, args.port)
     port = sock.getsockname()[1]
     print(f"MEDIAMIND_PORT={port}", flush=True)
+    _release_stdout()
     if not os.environ.get("MEDIAMIND_TOKEN"):
         # Started by hand: still never serve without one. stderr only, so it stays out of the log file.
         os.environ["MEDIAMIND_TOKEN"] = secrets.token_hex(32)

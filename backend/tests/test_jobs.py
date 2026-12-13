@@ -342,3 +342,22 @@ def test_a_drive_is_classified_once_whatever_folder_asks(monkeypatch):
     assert drives.read_workers(r"d:\b\two.jpg") == drives.HDD_READERS
     assert calls == ["D:"]
     assert drives.drive_key(r"\\Server\Share\x") == r"\\server\share"
+
+
+def test_a_silent_job_is_logged_with_where_it_is(monkeypatch, caplog):
+    monkeypatch.setattr("mediamind.core.jobs._STALL_SECONDS", 0.2)
+
+    def stuck_on_this_line(ctx):
+        ctx.report_progress(1, 2, "detecting")
+        time.sleep(0.8)
+        return {}
+
+    loop = asyncio.new_event_loop()
+    try:
+        manager = JobManager()
+        manager.set_event_loop(loop)
+        with caplog.at_level("WARNING", logger="mediamind.jobs"):
+            manager.run_sync("lib", "faces", stuck_on_this_line)
+    finally:
+        loop.close()
+    assert "reported nothing" in caplog.text and "stuck_on_this_line" in caplog.text
