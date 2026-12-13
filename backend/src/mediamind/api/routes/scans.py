@@ -49,7 +49,27 @@ def _snapshot(job) -> JobSnapshot:
         finished_at=job.finished_at,
         detail=job.detail,
         stats=job.stats,
+        steps=job.steps,
+        step=job.step,
+        percent=job.percent,
     )
+
+
+# What each kind of scan does, in order, and roughly how long each part takes against the others.
+# ponytail: fixed shares; take them from past runs if the bar proves lopsided.
+_COPIES_STEPS = [("copies", {"duplicates": 30})]
+_PEOPLE_STEPS = [("read", {"scanning": 2, "reading": 3, "hashing": 10}),
+                 ("faces", {"detecting": 48, "retrying": 2}),
+                 ("sort", {"clustering": 2, "saving": 1, "sorting": 2})]
+_DEDUPE_STEPS = [("read", {"scanning": 3, "reading": 7}), ("compare", {"hashing": 90})]
+
+
+def _planned(steps, runner):
+    def run(ctx: JobContext):
+        ctx.set_plan(steps)
+        return runner(ctx)
+
+    return run
 
 
 def _make_dedupe_runner(library_root: Path, threshold: int):
@@ -210,7 +230,7 @@ def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFA
     422; the watcher just skips faces). Raises ValueError for an unknown type.
     """
     if scan_type == "dedupe":
-        return _make_dedupe_runner(Path(lib.path), near_threshold)
+        return _planned(_DEDUPE_STEPS, _make_dedupe_runner(Path(lib.path), near_threshold))
     if scan_type == "faces":
         from mediamind.core.faces.scan import make_face_scan_runner
         from mediamind.core.faces.teach import apply_in_registry
@@ -232,8 +252,9 @@ def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFA
                                                    refresher=getattr(app_state, "example_refresher", None)),
         )
         if with_duplicates:
-            return _duplicates_then_faces(_make_dedupe_runner(Path(lib.path), near_threshold), faces)
-        return faces
+            return _planned(_COPIES_STEPS + _PEOPLE_STEPS,
+                            _duplicates_then_faces(_make_dedupe_runner(Path(lib.path), near_threshold), faces))
+        return _planned(_PEOPLE_STEPS, faces)
     raise ValueError(f"Unknown scan type '{scan_type}'")
 
 

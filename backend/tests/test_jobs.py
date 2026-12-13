@@ -361,3 +361,20 @@ def test_a_silent_job_is_logged_with_where_it_is(monkeypatch, caplog):
     finally:
         loop.close()
     assert "reported nothing" in caplog.text and "stuck_on_this_line" in caplog.text
+
+
+def test_a_planned_job_has_one_percentage_that_never_goes_back():
+    """A scan reports each inner step from zero; the whole job must still only move forward."""
+    from mediamind.core.jobs import Job, JobContext
+
+    job = Job(id="j", library_id="l", type="faces", state="running")
+    ctx = JobContext(job, threading.Event(), None, None)
+    ctx.set_plan([("read", {"reading": 1}), ("faces", {"detecting": 3})])
+    ctx.set_plan([("ignored", {"x": 1})])  # the outer plan stands
+    seen = []
+    for done, total, phase in ((5, 10, "reading"), (0, 0, "detecting"), (1, 4, "detecting"),
+                               (0, 9, "reading"), (2, 3, "reviewable"), (4, 4, "detecting")):
+        ctx.report_progress(done, total, phase)
+        seen.append((job.step, job.percent))
+    assert job.steps == ["read", "faces"]
+    assert seen == [(0, 12.5), (1, 25.0), (1, 43.75), (1, 43.75), (1, 43.75), (1, 100.0)]

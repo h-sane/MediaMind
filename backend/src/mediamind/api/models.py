@@ -30,6 +30,9 @@ class JobSnapshot(BaseModel):
     triggered_by: str = "user"  # "user" | "watcher" (Phase 8 auto-scan)
     detail: str = ""  # what is being worked on right now
     stats: dict[str, int] = {}  # running counters for the live progress display
+    steps: list[str] = []  # everything a long scan will do, in order: names the app translates
+    step: int = 0  # which of `steps` is running
+    percent: float = 0.0  # how far the whole job is, never backwards
 
 
 class ScanIn(BaseModel):

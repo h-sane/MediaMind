@@ -79,6 +79,12 @@ class Job:
     triggered_by: str = "user"  # "user" | "watcher" (Phase 8 auto-scan); watcher jobs queue behind user ones
     device: str = ""  # drive a heavy job reads (core/drives.drive_key); "" = not queued
     progress_at: float = field(default_factory=time.monotonic)  # last report, for the stall warning
+    # A long scan says up front what it will do: the step names, which one is running (0-based)
+    # and how far the whole job is (0-100, never backwards). Empty for jobs without a plan.
+    steps: list[str] = field(default_factory=list)
+    step: int = 0
+    percent: float = 0.0
+    plan: dict[str, tuple[int, float, float]] = field(default_factory=dict)  # phase -> (step, from, share)
 
 
 class JobContext:
@@ -109,9 +115,30 @@ class JobContext:
     def cancelled(self) -> bool:
         return self._cancel.is_set()
 
+    def set_plan(self, steps: list[tuple[str, dict[str, float]]]) -> None:
+        """Name every step before the work starts: [(step, {phase: share of the whole job})].
+        The first plan wins, so a job made of two runners keeps the one that covers both."""
+        if self._job.plan:
+            return
+        whole = sum(share for _, phases in steps for share in phases.values())
+        before = 0.0
+        for i, (name, phases) in enumerate(steps):
+            self._job.steps.append(name)
+            for phase, share in phases.items():
+                self._job.plan[phase] = (i, before, share * 100 / whole)
+                before += share * 100 / whole
+
+    def _advance(self, done: int, total: int, phase: str) -> None:
+        if (at := self._job.plan.get(phase or self._job.phase)) is None:
+            return  # a side report inside a step
+        step, before, share = at
+        self._job.step = max(self._job.step, step)
+        self._job.percent = max(self._job.percent, before + (share * min(done / total, 1) if total else 0))
+
     def report_progress(
         self, done: int, total: int, phase: str = "", detail: str | None = None, stats: dict | None = None
     ) -> None:
+        self._advance(done, total, phase)
         self._job.progress_at = time.monotonic()
         self._job.done = done
         self._job.total = total
