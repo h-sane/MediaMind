@@ -62,7 +62,11 @@ namespace Files.App.Services.MediaMind
 		// What the engine is working on right now (a file name) and running counters;
 		// absent from an older engine.
 		[property: JsonPropertyName("detail")] string? Detail = null,
-		[property: JsonPropertyName("stats")] Dictionary<string, long>? Stats = null);
+		[property: JsonPropertyName("stats")] Dictionary<string, long>? Stats = null,
+		// A long scan's whole plan: what it will do, which step is running, and how far the job is.
+		[property: JsonPropertyName("steps")] List<string>? Steps = null,
+		[property: JsonPropertyName("step")] long Step = 0,
+		[property: JsonPropertyName("percent")] double Percent = 0);
 
 	public sealed record DuplicateFile(
 		[property: JsonPropertyName("id")] long Id,
@@ -1063,6 +1067,10 @@ namespace Files.App.Services.MediaMind
 	public sealed record PeopleVerifyResult([property: JsonPropertyName("unusable")] IReadOnlyList<string> Unusable);
 
 	public sealed record PeopleKeysBody([property: JsonPropertyName("keys")] IReadOnlyList<string> Keys);
+
+	public sealed record PeopleNamesBody(
+		[property: JsonPropertyName("keep")] string Keep,
+		[property: JsonPropertyName("drop")] string Drop);
 
 	public sealed record PeopleMergeBody(
 		[property: JsonPropertyName("source_keys")] IReadOnlyList<string> SourceKeys,

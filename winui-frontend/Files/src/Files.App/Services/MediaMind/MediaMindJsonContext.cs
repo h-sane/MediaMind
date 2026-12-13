@@ -57,6 +57,7 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(GlobalPersonMember))]
 	[JsonSerializable(typeof(GlobalPerson))]
 	[JsonSerializable(typeof(List<GlobalPerson>))]
+	[JsonSerializable(typeof(PeopleNamesBody))]
 	[JsonSerializable(typeof(GlobalLinkSuggestion))]
 	[JsonSerializable(typeof(List<GlobalLinkSuggestion>))]
 	[JsonSerializable(typeof(GlobalLinkSuggestionPair))]

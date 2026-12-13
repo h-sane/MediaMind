@@ -241,6 +241,13 @@ namespace Files.App.ViewModels.People
 			private set => SetProperty(ref checkDetail, value);
 		}
 
+		private string checkSteps = string.Empty;
+		public string CheckSteps
+		{
+			get => checkSteps;
+			private set => SetProperty(ref checkSteps, value);
+		}
+
 		private double checkProgress;
 		public double CheckProgress
 		{
@@ -603,7 +610,8 @@ namespace Files.App.ViewModels.People
 			var counted = job.Total > 0 && job.Phase is "reading" or "hashing" or "duplicates";
 			IsCheckQueued = job.State == "queued" && !cancelRequested;
 			CheckIndeterminate = !counted && !IsCheckQueued; // a queued check does no work yet: a still, empty bar
-			CheckProgress = counted ? Math.Min(100d, job.Done * 100d / job.Total) : 0;
+			var planned = job.State == "running" && job.Type == "dedupe" && job.Steps is { Count: > 0 };
+			CheckProgress = planned ? job.Percent : counted ? Math.Min(100d, job.Done * 100d / job.Total) : 0;
 			if (cancelRequested)
 				CheckPhase = F("MediaMind_ActivityStopping");
 			else if (job.State == "queued")
@@ -617,6 +625,13 @@ namespace Files.App.ViewModels.People
 			else
 				CheckPhase = F("MediaMind_ScanPhase_duplicatesStart");
 			CheckDetail = string.IsNullOrEmpty(job.Detail) || job.Phase is "scanning" or "reading" ? string.Empty : job.Detail;
+			CheckSteps = string.Empty;
+			if (planned && !cancelRequested)
+			{
+				CheckIndeterminate = false;
+				CheckPhase = ScanJobRowViewModel.StepSentence(job, CheckPhase);
+				CheckSteps = $"{(int)job.Percent}%      {ScanJobRowViewModel.StepLine(job)}";
+			}
 		}
 
 		public async Task CancelCheckAsync()

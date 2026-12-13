@@ -506,42 +506,28 @@ namespace Files.App.Views.People
 			await ViewModel.MoveToCollectionAsync(target.Id, keys);
 		}
 
-		// ---- possible duplicates ------------------------------------------------
+		// ---- the same-person question ---------------------------------------------
 
-		private async void DuplicateBadge_Click(object sender, RoutedEventArgs e)
+		private void SameNameYes_Click(object sender, RoutedEventArgs e)
+			=> ViewModel.IsChoosingName = true;
+
+		private void SameNameBack_Click(object sender, RoutedEventArgs e)
+			=> ViewModel.IsChoosingName = false;
+
+		private async void SameNameNo_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.KeepApartAsync();
+
+		private async void SameNameKeepA_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.KeepNameAsync(keepA: true);
+
+		private async void SameNameKeepB_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.KeepNameAsync(keepA: false);
+
+		// A look at that person's photos before answering.
+		private void QuestionFace_Click(object sender, RoutedEventArgs e)
 		{
-			if (TagOf(sender) is not PeopleTileViewModel tile || ViewModel.DuplicateCounterpart(tile) is not { } other)
-				return;
-
-			var content = new StackPanel
-			{
-				Orientation = Orientation.Horizontal,
-				Spacing = 32,
-				HorizontalAlignment = HorizontalAlignment.Center,
-			};
-			content.Children.Add(FaceColumn(tile));
-			content.Children.Add(FaceColumn(other));
-
-			var dialog = new ContentDialog
-			{
-				XamlRoot = XamlRoot,
-				Title = Loc("MediaMind_PeopleDuplicateDialogTitle"),
-				Content = content,
-				PrimaryButtonText = Loc("MediaMind_PeopleLinkSame"),
-				SecondaryButtonText = Loc("MediaMind_PeopleLinkDifferent"),
-				CloseButtonText = Loc("Cancel"),
-				DefaultButton = ContentDialogButton.Close,
-			};
-
-			switch (await dialog.ShowAsync())
-			{
-				case ContentDialogResult.Primary:
-					await ViewModel.LinkDuplicateAsync(tile, same: true);
-					break;
-				case ContentDialogResult.Secondary:
-					await ViewModel.LinkDuplicateAsync(tile, same: false);
-					break;
-			}
+			if (TagOf(sender) is PeopleTileViewModel tile)
+				ViewModel.OpenDetail(tile);
 		}
 
 		private static PersonPicture TilePicture(PeopleTileViewModel tile, double size)

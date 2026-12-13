@@ -124,6 +124,13 @@
 					IsIndeterminate="{x:Bind ViewModel.CheckIndeterminate, Mode=OneWay}"
 					Maximum="100"
 					Value="{x:Bind ViewModel.CheckProgress, Mode=OneWay}" />
+				<!--  How far the whole check is, and every step of it  -->
+				<TextBlock
+					MinHeight="16"
+					Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					Text="{x:Bind ViewModel.CheckSteps, Mode=OneWay}"
+					TextWrapping="Wrap" />
 				<!--  Always one line high, so the button below doesn't jump as files go by  -->
 				<TextBlock
 					MinHeight="16"

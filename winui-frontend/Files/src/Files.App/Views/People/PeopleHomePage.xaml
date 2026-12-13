@@ -87,14 +87,6 @@
 								Style="{StaticResource CaptionTextBlockStyle}"
 								Text="{x:Bind MediaCount, Mode=OneWay}" />
 
-							<!--  Possible duplicate: same face scanned in another folder. Opens the compare dialog.  -->
-							<HyperlinkButton
-								HorizontalAlignment="Center"
-								Padding="4,0"
-								Click="DuplicateBadge_Click"
-								Content="{x:Bind DuplicateLabel}"
-								Tag="{x:Bind}"
-								Visibility="{x:Bind DuplicateVisibility}" />
 						</StackPanel>
 
 						<Button
@@ -397,6 +389,145 @@
 							Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
 							Visibility="{x:Bind ViewModel.ErrorVisibility, Mode=OneWay}" />
 
+						<!--  Two names that look like one person. Asked here, one at a time; nothing changes without an answer.  -->
+						<Border
+							MaxWidth="720"
+							Padding="16"
+							HorizontalAlignment="Left"
+							Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+							BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+							BorderThickness="1"
+							CornerRadius="{StaticResource OverlayCornerRadius}"
+							Visibility="{x:Bind ViewModel.QuestionVisibility, Mode=OneWay}">
+							<StackPanel Spacing="12">
+								<StackPanel Orientation="Horizontal" Spacing="12">
+									<TextBlock
+										x:Name="SameNameTitle"
+										Style="{StaticResource BodyStrongTextBlockStyle}"
+										Text="{helpers:ResourceString Name=MediaMind_SameNameTitle}" />
+									<TextBlock
+										Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+										Text="{x:Bind ViewModel.QuestionCount, Mode=OneWay}" />
+								</StackPanel>
+								<StackPanel Orientation="Horizontal" Spacing="8">
+									<Button
+										Padding="8"
+										Background="Transparent"
+										BorderThickness="0"
+										Click="QuestionFace_Click"
+										Tag="{x:Bind ViewModel.QuestionA, Mode=OneWay}"
+										ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_SameNameSee}">
+										<StackPanel Width="132" Spacing="6">
+											<PersonPicture
+												Width="96"
+												Height="96"
+												DisplayName="{x:Bind ViewModel.QuestionA.Text, Mode=OneWay}"
+												ProfilePicture="{x:Bind ViewModel.QuestionA.Thumbnail, Mode=OneWay}" />
+											<TextBlock
+												FontWeight="SemiBold"
+												MaxLines="2"
+												Text="{x:Bind ViewModel.QuestionA.Text, Mode=OneWay}"
+												TextAlignment="Center"
+												TextTrimming="CharacterEllipsis"
+												TextWrapping="Wrap" />
+											<TextBlock
+												Opacity="0.7"
+												Style="{StaticResource CaptionTextBlockStyle}"
+												Text="{x:Bind ViewModel.QuestionA.MediaCount, Mode=OneWay}"
+												TextAlignment="Center" />
+										</StackPanel>
+									</Button>
+									<Button
+										Padding="8"
+										Background="Transparent"
+										BorderThickness="0"
+										Click="QuestionFace_Click"
+										Tag="{x:Bind ViewModel.QuestionB, Mode=OneWay}"
+										ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_SameNameSee}">
+										<StackPanel Width="132" Spacing="6">
+											<PersonPicture
+												Width="96"
+												Height="96"
+												DisplayName="{x:Bind ViewModel.QuestionB.Text, Mode=OneWay}"
+												ProfilePicture="{x:Bind ViewModel.QuestionB.Thumbnail, Mode=OneWay}" />
+											<TextBlock
+												FontWeight="SemiBold"
+												MaxLines="2"
+												Text="{x:Bind ViewModel.QuestionB.Text, Mode=OneWay}"
+												TextAlignment="Center"
+												TextTrimming="CharacterEllipsis"
+												TextWrapping="Wrap" />
+											<TextBlock
+												Opacity="0.7"
+												Style="{StaticResource CaptionTextBlockStyle}"
+												Text="{x:Bind ViewModel.QuestionB.MediaCount, Mode=OneWay}"
+												TextAlignment="Center" />
+										</StackPanel>
+									</Button>
+								</StackPanel>
+								<StackPanel
+									Orientation="Horizontal"
+									Spacing="8"
+									Visibility="{x:Bind ViewModel.AskVisibility, Mode=OneWay}">
+									<Button
+										x:Name="SameNameYes"
+										Click="SameNameYes_Click"
+										Content="{helpers:ResourceString Name=MediaMind_SameNameYes}"
+										Style="{StaticResource AccentButtonStyle}" />
+									<Button
+										x:Name="SameNameNo"
+										Click="SameNameNo_Click"
+										Content="{helpers:ResourceString Name=MediaMind_SameNameNo}" />
+								</StackPanel>
+								<StackPanel Spacing="8" Visibility="{x:Bind ViewModel.ChooseVisibility, Mode=OneWay}">
+									<TextBlock
+										Text="{helpers:ResourceString Name=MediaMind_SameNameWhich}"
+										TextWrapping="Wrap" />
+									<StackPanel Orientation="Horizontal" Spacing="8">
+										<Button
+											x:Name="SameNameKeepA"
+											Click="SameNameKeepA_Click"
+											Content="{x:Bind ViewModel.KeepAText, Mode=OneWay}" />
+										<Button
+											x:Name="SameNameKeepB"
+											Click="SameNameKeepB_Click"
+											Content="{x:Bind ViewModel.KeepBText, Mode=OneWay}" />
+										<Button
+											x:Name="SameNameBack"
+											Click="SameNameBack_Click"
+											Content="{helpers:ResourceString Name=Cancel}" />
+									</StackPanel>
+								</StackPanel>
+								<StackPanel
+									Orientation="Horizontal"
+									Spacing="8"
+									Visibility="{x:Bind ViewModel.AnsweringVisibility, Mode=OneWay}">
+									<ProgressRing
+										Width="16"
+										Height="16"
+										IsActive="True" />
+									<TextBlock Text="{helpers:ResourceString Name=MediaMind_SameNameWorking}" />
+								</StackPanel>
+								<TextBlock
+									Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+									Text="{x:Bind ViewModel.QuestionError, Mode=OneWay}"
+									TextWrapping="Wrap"
+									Visibility="{x:Bind ViewModel.QuestionErrorVisibility, Mode=OneWay}" />
+							</StackPanel>
+						</Border>
+						<StackPanel
+							Orientation="Horizontal"
+							Spacing="8"
+							Visibility="{x:Bind ViewModel.UpToDateVisibility, Mode=OneWay}">
+							<FontIcon
+								FontSize="14"
+								Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+								Glyph="&#xE73E;" />
+							<TextBlock
+								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+								Text="{helpers:ResourceString Name=MediaMind_SameNameNone}" />
+						</StackPanel>
+
 						<!--  Collections: drop a person or folder on one to file it there (display only — nothing moves on disk)  -->
 						<StackPanel Spacing="8">
 							<TextBlock
@@ -443,26 +574,6 @@
 								SelectionMode="None"
 								Visibility="{x:Bind ViewModel.PinnedPeopleVisibility, Mode=OneWay}" />
 						</StackPanel>
-
-						<!--  Faces mode: people who may be the same person scanned in two folders, kept out of the main grid  -->
-						<Border
-							Padding="12"
-							Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
-							BorderBrush="{ThemeResource SystemFillColorCautionBrush}"
-							BorderThickness="1"
-							CornerRadius="{StaticResource ControlCornerRadius}"
-							Visibility="{x:Bind ViewModel.DuplicatesVisibility, Mode=OneWay}">
-							<StackPanel Spacing="8">
-								<TextBlock
-									FontWeight="SemiBold"
-									Text="{helpers:ResourceString Name=MediaMind_PeopleDuplicates}" />
-								<GridView
-									IsItemClickEnabled="False"
-									ItemTemplate="{StaticResource PersonTileTemplate}"
-									ItemsSource="{x:Bind ViewModel.DuplicatePeople, Mode=OneWay}"
-									SelectionMode="None" />
-							</StackPanel>
-						</Border>
 
 						<!--  Folders mode: where you are, and the folders below it  -->
 						<StackPanel

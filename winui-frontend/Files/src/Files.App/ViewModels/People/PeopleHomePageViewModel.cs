@@ -32,7 +32,6 @@ namespace Files.App.ViewModels.People
 
 		public ObservableCollection<PeopleTileViewModel> MainPeople { get; } = [];
 
-		public ObservableCollection<PeopleTileViewModel> DuplicatePeople { get; } = [];
 
 		public ObservableCollection<PeopleTileViewModel> PinnedPeople { get; } = [];
 
@@ -144,7 +143,6 @@ namespace Files.App.ViewModels.People
 
 		public Visibility PinnedFoldersVisibility => PinnedFolders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public Visibility DuplicatesVisibility => !IsFoldersMode && DuplicatePeople.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility FolderCardsVisibility => IsFoldersMode && FolderCards.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -321,7 +319,6 @@ namespace Files.App.ViewModels.People
 			BuildBreadcrumb();
 
 			var main = new List<PeopleTileViewModel>();
-			var duplicates = new List<PeopleTileViewModel>();
 			var cards = new List<FolderCardViewModel>();
 
 			if (IsFoldersMode)
@@ -337,19 +334,12 @@ namespace Files.App.ViewModels.People
 			}
 			else
 			{
-				// Possible duplicates are pulled out of the main grid into their own section
-				// so they can never be mistaken for two different people.
 				foreach (var entry in Ordered(overview.Entries.Where(Matches)))
-				{
-					if (entry.Duplicates.Count > 0)
-						duplicates.Add(Track(new PeopleTileViewModel(entry, DuplicateLabelFor(entry))));
-					else
-						main.Add(Track(new PeopleTileViewModel(entry)));
-				}
+					main.Add(Track(new PeopleTileViewModel(entry)));
 			}
 
 			Show(MainPeople, main);
-			Show(DuplicatePeople, duplicates);
+			BuildQuestion();
 			Show(FolderCards, cards);
 
 			RaiseVisibility();
@@ -372,16 +362,6 @@ namespace Files.App.ViewModels.People
 				.ThenBy(e => e.Name is null ? 1 : 0)
 				.ThenByDescending(e => e.MediaCount);
 
-		private string DuplicateLabelFor(PeopleEntry entry)
-		{
-			var other = entry.Duplicates
-				.OrderByDescending(d => d.Similarity)
-				.Select(d => entriesById.GetValueOrDefault(d.EntryId))
-				.FirstOrDefault(e => e is not null);
-
-			return Utils.MediaMind.Counts.Format("MediaMind_PeopleDuplicateBadge".GetLocalizedResource(), other?.Name ?? other?.AutoLabel ?? "?");
-		}
-
 		private void BuildCollections()
 		{
 			Collections.SyncTo(overview!.Collections
@@ -399,11 +379,11 @@ namespace Files.App.ViewModels.People
 		// already recorded by the engine, so the card just leaves every list it is in.
 		private void OnTileUnusable(PeopleTileViewModel tile)
 		{
-			foreach (var list in new[] { MainPeople, DuplicatePeople, PinnedPeople })
+			foreach (var list in new[] { MainPeople, PinnedPeople })
 				foreach (var match in list.Where(t => t.Entry.Id == tile.Entry.Id).ToList())
 					list.Remove(match);
 
-			OnPropertyChanged(nameof(DuplicatesVisibility));
+			RaiseQuestion();
 			OnPropertyChanged(nameof(PinnedVisibility));
 			OnPropertyChanged(nameof(PinnedPeopleVisibility));
 		}
@@ -457,7 +437,7 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(PinnedVisibility));
 			OnPropertyChanged(nameof(PinnedPeopleVisibility));
 			OnPropertyChanged(nameof(PinnedFoldersVisibility));
-			OnPropertyChanged(nameof(DuplicatesVisibility));
+			RaiseQuestion();
 			OnPropertyChanged(nameof(FolderCardsVisibility));
 			OnPropertyChanged(nameof(CollectionChipsVisibility));
 		}
@@ -517,33 +497,6 @@ namespace Files.App.ViewModels.People
 
 		public Task RemoveFromCollectionAsync(IReadOnlyList<string> keys)
 			=> RunAsync(api => api.PeopleView.RemoveFromCollectionsAsync(keys));
-
-		public Task LinkDuplicateAsync(PeopleTileViewModel tile, bool same)
-		{
-			var other = tile.Entry.Duplicates
-				.OrderByDescending(d => d.Similarity)
-				.Select(d => entriesById.GetValueOrDefault(d.EntryId))
-				.FirstOrDefault(e => e is not null);
-			if (other is null)
-				return Task.CompletedTask;
-
-			var a = tile.Entry.Members[0];
-			var b = other.Members[0];
-			var pair = new GlobalLinkSuggestionPair(a.LibraryId, a.LocalPersonId, b.LibraryId, b.LocalPersonId);
-			return RunAsync(api => same
-				? api.GlobalPeople.AcceptLinkSuggestionAsync(pair)
-				: api.GlobalPeople.DismissLinkSuggestionAsync(pair));
-		}
-
-		// The entry a possible-duplicate tile is being compared with (for the dialog).
-		public PeopleTileViewModel? DuplicateCounterpart(PeopleTileViewModel tile)
-		{
-			var other = tile.Entry.Duplicates
-				.OrderByDescending(d => d.Similarity)
-				.Select(d => entriesById.GetValueOrDefault(d.EntryId))
-				.FirstOrDefault(e => e is not null);
-			return other is null ? null : new PeopleTileViewModel(other);
-		}
 
 		public async Task NamedAsync(PeopleTileViewModel tile, string name)
 		{

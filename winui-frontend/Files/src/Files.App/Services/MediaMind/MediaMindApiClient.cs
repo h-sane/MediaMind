@@ -908,6 +908,12 @@ namespace Files.App.Services.MediaMind
 			public Task<OkResult> MergeAsync(IReadOnlyList<string> sourceKeys, IReadOnlyList<string> targetKeys, CancellationToken ct = default)
 				=> c.PostAsync("/v1/people-view/merge", new PeopleMergeBody(sourceKeys, targetKeys), MediaMindJsonContext.Default.PeopleMergeBody, MediaMindJsonContext.Default.OkResult, ct);
 
+			public Task<OkResult> MergeNamesAsync(string keep, string drop, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/same-person", new PeopleNamesBody(keep, drop), MediaMindJsonContext.Default.PeopleNamesBody, MediaMindJsonContext.Default.OkResult, ct);
+
+			public Task<OkResult> KeepNamesApartAsync(string keep, string drop, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/not-same-person", new PeopleNamesBody(keep, drop), MediaMindJsonContext.Default.PeopleNamesBody, MediaMindJsonContext.Default.OkResult, ct);
+
 			public Task<PeopleCollection> CreateCollectionAsync(string name, CancellationToken ct = default)
 				=> c.PostAsync("/v1/people-view/collections", new PeopleCollectionNameBody(name), MediaMindJsonContext.Default.PeopleCollectionNameBody, MediaMindJsonContext.Default.PeopleCollection, ct);
 

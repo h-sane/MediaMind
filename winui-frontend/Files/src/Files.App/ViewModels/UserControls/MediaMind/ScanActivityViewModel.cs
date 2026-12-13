@@ -466,6 +466,37 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			private set => SetProperty(ref phaseText, value);
 		}
 
+		// Everything the scan does, ticked off as it goes; empty for jobs without a plan.
+		private string stepsText = string.Empty;
+		public string StepsText
+		{
+			get => stepsText;
+			private set
+			{
+				if (SetProperty(ref stepsText, value))
+					OnPropertyChanged(nameof(StepsVisibility));
+			}
+		}
+
+		public Visibility StepsVisibility => string.IsNullOrEmpty(StepsText) ? Visibility.Collapsed : Visibility.Visible;
+
+		private string percentText = string.Empty;
+		public string PercentText
+		{
+			get => percentText;
+			private set => SetProperty(ref percentText, value);
+		}
+
+		// "✓ Find copies    ● Find faces    ○ Sort into people": done, running, still to come.
+		public static string StepLine(JobSnapshot job)
+			=> job.Steps is not { } steps ? string.Empty : string.Join("      ", steps.Select((step, i)
+				=> $"{(i < job.Step ? "✓" : i == job.Step ? "●" : "○")} {$"MediaMind_ScanStep_{step}".GetLocalizedResource()}"));
+
+		// "Step 2 of 4: Looking for faces — 12 of 90"
+		public static string StepSentence(JobSnapshot job, string doing)
+			=> job.Steps is not { Count: > 1 } steps ? doing
+				: Utils.MediaMind.Counts.Format("MediaMind_ScanStepOf".GetLocalizedResource(), job.Step + 1, steps.Count, doing);
+
 		private string countersText = string.Empty;
 		public string CountersText
 		{
@@ -646,14 +677,18 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 					return;
 			}
 
-			PhaseText = job.State == "queued" ? "MediaMind_ScanQueued".GetLocalizedResource() : PhaseSentence(job);
+			var planned = job.State == "running" && job.Steps is { Count: > 0 };
+			PhaseText = job.State == "queued" ? "MediaMind_ScanQueued".GetLocalizedResource() : StepSentence(job, PhaseSentence(job));
+			StepsText = planned ? StepLine(job) : string.Empty;
+			PercentText = planned ? $"{(int)job.Percent}%" : string.Empty;
 			DetailText = string.IsNullOrEmpty(job.Detail) || job.Phase is "scanning" or "reading"
 				? string.Empty
 				: Utils.MediaMind.Counts.Format("MediaMind_ScanNow".GetLocalizedResource(), job.Detail);
 
+			// A planned scan has one bar for the whole job; an inner step's count only shows in words.
 			var counted = job.Total > 0 && job.Phase is not "scanning";
-			IsIndeterminate = !counted;
-			Progress = counted ? Math.Min(100d, job.Done * 100d / job.Total) : 0;
+			IsIndeterminate = !planned && !counted;
+			Progress = planned ? job.Percent : counted ? Math.Min(100d, job.Done * 100d / job.Total) : 0;
 			OnPropertyChanged(nameof(ProgressVisibility));
 		}
 
@@ -677,6 +712,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			PhaseText = message;
 			// The finished message carries its own counts.
 			CountersText = string.Empty;
+			StepsText = string.Empty;
+			PercentText = string.Empty;
 			DetailText = string.Empty;
 			HeartbeatText = string.Empty;
 			IsIndeterminate = false;

@@ -5036,14 +5036,6 @@
     <value>Remove from collection</value>
     <comment>Context menu item returning a person or folder to its automatic place.</comment>
   </data>
-  <data name="MediaMind_PeopleDuplicates" xml:space="preserve">
-    <value>Possible duplicates</value>
-    <comment>People page section heading for people that may be the same person scanned in different folders.</comment>
-  </data>
-  <data name="MediaMind_PeopleDuplicateBadge" xml:space="preserve">
-    <value>May be {0}</value>
-    <comment>Badge on a person tile that may be the same person as another; {0} is the other person's name.</comment>
-  </data>
   <data name="MediaMind_PeopleSearch" xml:space="preserve">
     <value>Search people</value>
     <comment>Placeholder of the People page search box.</comment>
@@ -5055,18 +5047,6 @@
   <data name="MediaMind_PeopleUnavailable" xml:space="preserve">
     <value>Unavailable</value>
     <comment>Label on a pinned card whose person or folder is offline or no longer exists.</comment>
-  </data>
-  <data name="MediaMind_PeopleLinkSame" xml:space="preserve">
-    <value>Same person</value>
-    <comment>Button in the possible-duplicate dialog that links two people as one identity.</comment>
-  </data>
-  <data name="MediaMind_PeopleLinkDifferent" xml:space="preserve">
-    <value>Different people</value>
-    <comment>Button in the possible-duplicate dialog that dismisses the suggestion.</comment>
-  </data>
-  <data name="MediaMind_PeopleDuplicateDialogTitle" xml:space="preserve">
-    <value>Same person?</value>
-    <comment>Title of the possible-duplicate dialog.</comment>
   </data>
   <data name="MediaMind_PeopleActionFailed" xml:space="preserve">
     <value>That didn't work. Try again.</value>
@@ -7419,5 +7399,65 @@
   </data>
   <data name="MediaMind_InboxMoveSafety" xml:space="preserve">
     <value>Each file is copied first and removed from here only after the copy is complete. Exact copies already there stay here for you to compare.</value>
+  </data>
+  <data name="MediaMind_ScanStepOf" xml:space="preserve">
+    <value>Step {0} of {1}: {2}</value>
+    <comment>Scan progress: which step of the whole scan, then what it is doing.</comment>
+  </data>
+  <data name="MediaMind_ScanStep_copies" xml:space="preserve">
+    <value>Find copies</value>
+    <comment>Scan step name.</comment>
+  </data>
+  <data name="MediaMind_ScanStep_read" xml:space="preserve">
+    <value>Read files</value>
+    <comment>Scan step name.</comment>
+  </data>
+  <data name="MediaMind_ScanStep_faces" xml:space="preserve">
+    <value>Find faces</value>
+    <comment>Scan step name.</comment>
+  </data>
+  <data name="MediaMind_ScanStep_sort" xml:space="preserve">
+    <value>Sort into people</value>
+    <comment>Scan step name.</comment>
+  </data>
+  <data name="MediaMind_ScanStep_compare" xml:space="preserve">
+    <value>Compare files</value>
+    <comment>Scan step name.</comment>
+  </data>
+  <data name="MediaMind_SameNameTitle" xml:space="preserve">
+    <value>Are these the same person?</value>
+    <comment>People page: question about two names that look alike.</comment>
+  </data>
+  <data name="MediaMind_SameNameCount" xml:space="preserve">
+    <value>{0} to check</value>
+    <comment>How many such questions are waiting.</comment>
+  </data>
+  <data name="MediaMind_SameNameYes" xml:space="preserve">
+    <value>Yes, same person</value>
+    <comment>Answer button.</comment>
+  </data>
+  <data name="MediaMind_SameNameNo" xml:space="preserve">
+    <value>No, two people</value>
+    <comment>Answer button.</comment>
+  </data>
+  <data name="MediaMind_SameNameWhich" xml:space="preserve">
+    <value>Which name should stay? The other one is removed and its photos join this one. No files are moved or deleted. This can't be undone.</value>
+    <comment>Shown before merging two names.</comment>
+  </data>
+  <data name="MediaMind_SameNameKeep" xml:space="preserve">
+    <value>Keep {0}</value>
+    <comment>Button: the name to keep.</comment>
+  </data>
+  <data name="MediaMind_SameNameWorking" xml:space="preserve">
+    <value>Updating…</value>
+    <comment>While an answer is being saved.</comment>
+  </data>
+  <data name="MediaMind_SameNameSee" xml:space="preserve">
+    <value>See their photos</value>
+    <comment>Tooltip on a face in the question.</comment>
+  </data>
+  <data name="MediaMind_SameNameNone" xml:space="preserve">
+    <value>You're up to date: no names to check.</value>
+    <comment>Shown when nothing needs confirming.</comment>
   </data>
 </root>

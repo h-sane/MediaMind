@@ -42,10 +42,6 @@ namespace Files.App.ViewModels.People
 
 		public Visibility NameBoxVisibility => IsUnnamed ? Visibility.Visible : Visibility.Collapsed;
 
-		public string? DuplicateLabel { get; }
-
-		public Visibility DuplicateVisibility => DuplicateLabel is null ? Visibility.Collapsed : Visibility.Visible;
-
 		// The engine's person-media view is per library; a linked identity opens its first member's.
 		public string Path => $"person:{Entry.Members[0].LibraryId}:{Entry.Members[0].LocalPersonId}";
 
@@ -108,10 +104,9 @@ namespace Files.App.ViewModels.People
 			private set => SetProperty(ref thumbnail, value);
 		}
 
-		public PeopleTileViewModel(PeopleEntry entry, string? duplicateLabel = null)
+		public PeopleTileViewModel(PeopleEntry entry)
 		{
 			Entry = entry;
-			DuplicateLabel = duplicateLabel;
 			isPinned = entry.Pinned;
 		}
 
@@ -120,7 +115,7 @@ namespace Files.App.ViewModels.People
 			=> Entry.Name == other.Entry.Name && Entry.AutoLabel == other.Entry.AutoLabel
 				&& MediaCount == other.MediaCount && Entry.FaceCount == other.Entry.FaceCount
 				&& Entry.Members.SequenceEqual(other.Entry.Members)
-				&& DuplicateLabel == other.DuplicateLabel && IsPinned == other.IsPinned;
+				&& IsPinned == other.IsPinned;
 
 		// Raised (on the UI thread) when the engine finds this is not a person at all.
 		public event Action<PeopleTileViewModel>? Unusable;

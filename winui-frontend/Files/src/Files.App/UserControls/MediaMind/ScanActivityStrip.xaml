@@ -268,7 +268,7 @@
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="16" />
 								<ColumnDefinition Width="280" />
-								<ColumnDefinition Width="120" />
+								<ColumnDefinition Width="160" />
 								<ColumnDefinition Width="*" />
 								<ColumnDefinition Width="Auto" />
 							</Grid.ColumnDefinitions>
@@ -307,13 +307,27 @@
 								TextTrimming="CharacterEllipsis"
 								ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
 
-							<ProgressBar
-								Grid.Column="2"
-								VerticalAlignment="Center"
-								IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
-								Maximum="100"
-								Visibility="{x:Bind ProgressVisibility, Mode=OneWay}"
-								Value="{x:Bind Progress, Mode=OneWay}" />
+							<!--  One bar for the whole job, with how far it is  -->
+							<Grid Grid.Column="2" ColumnSpacing="8">
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="*" />
+									<ColumnDefinition Width="Auto" />
+								</Grid.ColumnDefinitions>
+								<ProgressBar
+									VerticalAlignment="Center"
+									IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
+									Maximum="100"
+									Visibility="{x:Bind ProgressVisibility, Mode=OneWay}"
+									Value="{x:Bind Progress, Mode=OneWay}" />
+								<TextBlock
+									Grid.Column="1"
+									MinWidth="34"
+									VerticalAlignment="Center"
+									HorizontalTextAlignment="Right"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind PercentText, Mode=OneWay}"
+									Visibility="{x:Bind StepsVisibility, Mode=OneWay}" />
+							</Grid>
 
 							<!--  What it is doing or did; a failure in its own colour, the full text on hover  -->
 							<StackPanel
@@ -332,6 +346,15 @@
 									<Run Text="   " />
 									<Run Foreground="{ThemeResource TextFillColorTertiaryBrush}" Text="{x:Bind DetailText, Mode=OneWay}" />
 								</TextBlock>
+								<!--  Every step of the scan, named from the start  -->
+								<TextBlock
+									Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+									MaxLines="1"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind StepsText, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									ToolTipService.ToolTip="{x:Bind StepsText, Mode=OneWay}"
+									Visibility="{x:Bind StepsVisibility, Mode=OneWay}" />
 								<TextBlock
 									Foreground="{ThemeResource SystemFillColorCriticalBrush}"
 									MaxLines="2"
