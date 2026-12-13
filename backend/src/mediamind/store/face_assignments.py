@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass
 
 from mediamind.store.rejected_faces import _iou
+from mediamind.store.scoped import folder_of
 
 BBox = tuple[float, float, float, float]
 
@@ -39,11 +40,11 @@ def same_frame(a: int | None, b: int | None) -> bool:
 
 def assignments_for(conn: sqlite3.Connection, content_hash: str, provider_id: str) -> list[Assignment]:
     """All durable assignments recorded for one file's content, for one provider."""
+    # The app-wide index has a view made for this lookup (store/unified_views.py).
+    table = "face_assignments_of_content" if folder_of(conn) else "face_assignments"
     rows = conn.execute(
-        """
-        SELECT id, person_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, source, frame_no
-        FROM face_assignments WHERE content_hash = ? AND provider_id = ?
-        """,
+        "SELECT id, person_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, source, frame_no"
+        f" FROM {table} WHERE content_hash = ? AND provider_id = ?",
         (content_hash, provider_id),
     ).fetchall()
     return [

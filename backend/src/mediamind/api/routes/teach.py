@@ -36,7 +36,7 @@ from mediamind.api.models import (
 from mediamind.core.faces import corrections, teach
 from mediamind.core.faces.in_file import is_background
 from mediamind.store import face_writes
-from mediamind.store.db import open_library_db
+from mediamind.store.db import open_library_db, reads_unified
 from mediamind.store.persons import latest_faces_scan
 
 router = APIRouter(tags=["teach"])
@@ -79,7 +79,7 @@ def _examples_elsewhere(request: Request, library_id: str, provider_id: str):
     """Other folders' named examples, for counting. From the cache once it is filled
     (core/example_cache.py); before that, by reading every folder's index."""
     refresher = getattr(request.app.state, "example_refresher", None)
-    if refresher is None or not refresher.ready.is_set():
+    if not reads_unified() and (refresher is None or not refresher.ready.is_set()):
         return teach.pool_foreign_examples(_other_library_openers(request, library_id), provider_id)
     from mediamind.core import example_cache
     from mediamind.store import global_people as gp_store
@@ -226,21 +226,21 @@ def examples_elsewhere(
     when this folder has none of their examples. Only the libraries (and face models) the global
     example cache lists for the name are read. One that can't be reached is skipped, as its
     pictures couldn't be shown; one with a damaged row is skipped rather than failing the rest."""
+    from mediamind.core import example_cache
     from mediamind.core.reachability import is_root_reachable
     from mediamind.store import global_people as gp_store
 
     key = teach.name_key(name)
     gp = gp_store.open_global_db()
     try:
-        holders = gp.execute(
-            "SELECT DISTINCT library_id, provider_id FROM example_cache WHERE name_key = ? AND library_id != ?",
-            (key, library_id)).fetchall()
+        holders = {(lib, provider) for lib, provider, k, _ in example_cache.rows(gp)
+                   if k == key and lib != library_id}
     finally:
         gp.close()
 
     out: list[TeachForeignExampleOut] = []
-    for h in holders:
-        lib = request.app.state.registry.get(h["library_id"])
+    for holder_id, provider_id in sorted(holders):
+        lib = request.app.state.registry.get(holder_id)
         if lib is None or not is_root_reachable(lib.root):
             continue
         try:
@@ -249,7 +249,7 @@ def examples_elsewhere(
             continue
         try:
             persons = [r["id"] for r in conn.execute(
-                "SELECT id, name FROM persons WHERE name IS NOT NULL AND provider_id = ?", (h["provider_id"],))
+                "SELECT id, name FROM persons WHERE name IS NOT NULL AND provider_id = ?", (provider_id,))
                 if teach.name_key(r["name"]) == key]
             # Only this person's faces, not the whole library's embeddings.
             rows = conn.execute(
@@ -257,8 +257,8 @@ def examples_elsewhere(
                           fi.path, fi.kind, f.embedding, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
                    FROM faces f JOIN files fi ON fi.id = f.file_id JOIN persons p ON p.id = f.person_id
                    WHERE f.provider_id = ? AND f.person_id IN ({",".join("?" * len(persons))})""",
-                (h["provider_id"], *persons)).fetchall() if persons else []
-            examples = {e.face_id for e in teach.library_examples(conn, h["provider_id"], rows)}
+                (provider_id, *persons)).fetchall() if persons else []
+            examples = {e.face_id for e in teach.library_examples(conn, provider_id, rows)}
         except (sqlite3.Error, ValueError):
             continue
         finally:
@@ -318,7 +318,8 @@ def remove_examples(library_id: str, body: TeachExamplesRemoveIn, request: Reque
 def apply(library_id: str, request: Request):
     conn = open_library_db(_library_root(request, library_id))
     try:
-        return teach.apply_in_registry(request.app.state.registry, library_id, conn, _provider(conn, require_scan=True))
+        return teach.apply_in_registry(request.app.state.registry, library_id, conn, _provider(conn, require_scan=True),
+                                       refresher=getattr(request.app.state, "example_refresher", None))
     finally:
         conn.close()
 
@@ -331,6 +332,7 @@ def start_apply(library_id: str, request: Request):
 
     root = _library_root(request, library_id)
     registry = request.app.state.registry
+    refresher = getattr(request.app.state, "example_refresher", None)
     conn = open_library_db(root)
     try:
         provider = _provider(conn, require_scan=True)  # "scan first" answers the click, not the job
@@ -341,7 +343,8 @@ def start_apply(library_id: str, request: Request):
         conn = open_library_db(root)
         try:
             return teach.apply_in_registry(registry, library_id, conn, provider,
-                                           lambda d, t, phase, what: ctx.report_progress(d, t, phase, what))
+                                           lambda d, t, phase, what: ctx.report_progress(d, t, phase, what),
+                                           refresher=refresher)
         finally:
             conn.close()
 

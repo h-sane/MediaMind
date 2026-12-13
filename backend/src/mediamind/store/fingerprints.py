@@ -97,9 +97,14 @@ def flush() -> None:
 def backfill(libraries) -> int:
     """Copy every library's indexed hashes into the global index (existing rows win: they are
     newer). Reads only the off-drive indexes, never the libraries' drives, so an offline vault
-    costs nothing. Returns the number of libraries read."""
-    from mediamind.store.db import library_index_exists, open_library_db
+    costs nothing. Returns the number of libraries read.
 
+    Nothing to copy with the one index: the switch carried these rows over, and every file hashed
+    since is noted as it is stored."""
+    from mediamind.store.db import library_index_exists, open_library_db, reads_unified
+
+    if reads_unified():
+        return 0
     read = 0
     gp = gp_store.open_global_db()
     try:

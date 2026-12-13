@@ -174,3 +174,63 @@ def test_every_folder_table_has_a_treatment_and_keeps_its_columns(tmp_path, monk
     conn = open_library_db(root)
     assert {t: columns(conn, t) for t in tables} == expected
     conn.close()
+
+
+def test_a_face_lookup_does_not_list_the_folder_first(monkeypatch, tmp_path):
+    """Looking up one face's name must cost the same in a folder of ten faces and of ten
+    thousand: rebuilding the folder's people for every lookup made a scan take minutes."""
+    from mediamind.store.db import open_library_db
+
+    monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
+    conn = open_library_db(tmp_path)
+    try:
+        plan = " | ".join(r[3] for r in conn.execute(
+            "EXPLAIN QUERY PLAN SELECT id FROM face_assignments_of_content"
+            " WHERE content_hash = ? AND provider_id = ?", ("h", "p")))
+        assert "LIST SUBQUERY" not in plan and "idx_face_assignments_key" in plan, plan
+    finally:
+        conn.close()
+
+
+def test_named_faces_come_from_the_index_without_the_copy_table(tmp_path, monkeypatch):
+    """Other folders' named faces, for matching: the folder indexes copy them into `example_cache`,
+    the one index is asked directly. Same answer, the copy never filled."""
+    from mediamind.core import example_cache
+    from mediamind.store import global_people as gp_store
+    from mediamind.store import unified_overview
+
+    one, two = tmp_path / "one", tmp_path / "two"
+    other = tmp_path / "other"
+    _register(one, two, other)
+    for root, tag in ((one, "a"), (two, "b"), (other, "c")):
+        _seed(root, tag)
+    registry = LibraryRegistry()
+    ids = {lib.id for lib in registry.list()}
+    here = next(lib.id for lib in registry.list() if lib.root == other)
+
+    def ask():
+        gp = gp_store.open_global_db()
+        try:
+            pool, display = example_cache.foreign_examples(gp, P, here, ids)
+            return ({k: sorted(v.tobytes() for v in vs) for k, vs in pool.items()}, display,
+                    sorted(example_cache.rows(gp)))
+        finally:
+            gp.close()
+
+    example_cache.refresh(registry)
+    copied = ask()
+    migrate(registry, apply=True)
+    monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
+    gp = gp_store.open_global_db()
+    gp.execute("DELETE FROM main.example_cache")
+    gp.commit()
+    gp.close()
+    assert ask() == copied
+    assert copied[0]  # something to compare
+
+    assert unified_overview.folders_waiting(0) == set()  # open questions, but nothing newly arrived
+    conn = open_library_db(other)
+    conn.execute("INSERT INTO main.watch_arrivals (path, arrived_at, folder_id) VALUES ('c/four.jpg', 5, ?)", (here,))
+    conn.commit()
+    conn.close()
+    assert unified_overview.folders_waiting(0) == {here}

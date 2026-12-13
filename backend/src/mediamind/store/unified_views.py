@@ -213,6 +213,16 @@ def _create_views(conn: sqlite3.Connection, library_id: str, folder_path: str) -
     view("dismissed_merge_suggestions",
          "main.dismissed_merge_suggestions t WHERE t.person_a_id IN (SELECT id FROM temp.persons) "
          "AND t.person_b_id IN (SELECT id FROM temp.persons)", id="t.rowid")
+    # For looking up one file's assignments, never for listing them all. The view above lists the
+    # folder's people again on every query: 9 ms per face, a minute of each scan in a folder of
+    # a few thousand faces. This one asks only about the people on the rows it found.
+    conn.execute(
+        "CREATE TEMP VIEW face_assignments_of_content AS SELECT "
+        + ", ".join(f"t.{c} AS {c}" for c in _columns(conn, "face_assignments"))
+        + " FROM main.face_assignments t WHERE "
+        f"EXISTS (SELECT 1 FROM main.person_folders pf WHERE pf.folder_id = {folder} AND pf.person_id = t.person_id) "
+        "OR EXISTS (SELECT 1 FROM main.faces f JOIN main.files fi ON fi.id = f.file_id "
+        f"WHERE f.person_id = t.person_id AND {under('fi')[0]})")
 
     for table in OF_A_FOLDER:
         view(table, f"main.{table} t WHERE t.folder_id = {folder}")

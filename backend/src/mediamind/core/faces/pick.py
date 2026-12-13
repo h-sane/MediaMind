@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from mediamind.core import example_cache
 from mediamind.core.faces import classify as clf
 from mediamind.core.faces.teach import name_key
 
@@ -48,11 +49,10 @@ def everyone(gp: sqlite3.Connection, registered: set[str], inboxes: set[str]) ->
     held: dict[str, Counter] = defaultdict(Counter)
     linked: dict[str, set[str]] = defaultdict(set)
     names: dict[str, str] = {}
-    for r in gp.execute("SELECT name_key, library_id, MIN(name) AS name, COUNT(*) AS n"
-                        " FROM example_cache GROUP BY name_key, library_id"):
-        if r["library_id"] in registered:
-            held[r["name_key"]][r["library_id"]] += r["n"]
-            names.setdefault(r["name_key"], r["name"])
+    for library_id, _, key, name in example_cache.rows(gp):
+        if library_id in registered:
+            held[key][library_id] += 1
+            names.setdefault(key, name)
     for r in gp.execute("SELECT g.name, l.library_id FROM global_persons g"
                         " LEFT JOIN global_person_links l ON l.global_person_id = g.id"
                         " WHERE g.name IS NOT NULL AND TRIM(g.name) != ''"):

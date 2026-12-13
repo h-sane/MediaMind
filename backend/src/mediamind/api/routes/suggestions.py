@@ -6,6 +6,7 @@ The inbox (GET /v1/inbox, which the "Copy found" window still reads) with every 
 plus each folder's duplicate flags and its "is this X?" questions about pictures the watcher
 picked up. Before, the app asked each registered folder two or three times in a row (slow with
 many folders); here the folders are read in parallel by a pool that outlives the request.
+With the one index only the folders that have something waiting are read at all.
 A folder still being read after WAIT_SECONDS (a vault over the network) is shown from its last
 read and counted as `still_reading`, so one slow folder never holds the page up; the app asks
 again a moment later. An offline folder is counted as `unreachable`, never failing the rest.
@@ -22,11 +23,12 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 
 from mediamind.api.routes import inbox
-from mediamind.api.routes.pending import pending_matches
+from mediamind.api.routes.pending import ARRIVAL_WINDOW_SECONDS, pending_matches
 from mediamind.core import unknown_faces
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
-from mediamind.store.db import open_library_db
+from mediamind.store import unified_overview
+from mediamind.store.db import open_library_db, reads_unified
 from mediamind.store.duplicate_flags import list_flags
 
 router = APIRouter(tags=["suggestions"])
@@ -137,7 +139,9 @@ def get_suggestions(request: Request) -> dict:
     libraries = registry.list()
     watched = [lib for lib in libraries if lib.watched]
 
-    futures = {_submit(lib): lib for lib in libraries}
+    # One index says which folders have anything to show; opening all of them took most of the page's time.
+    waiting = unified_overview.folders_waiting(time.time() - ARRIVAL_WINDOW_SECONDS) if reads_unified() else None
+    futures = {_submit(lib): lib for lib in libraries if waiting is None or lib.id in waiting}
 
     gp = gp_store.open_global_db()
     try:

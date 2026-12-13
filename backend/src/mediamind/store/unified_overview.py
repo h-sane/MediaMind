@@ -13,7 +13,7 @@ from contextlib import closing
 import numpy as np
 
 from mediamind.store.db import LibraryOffline, open_library_db
-from mediamind.store.unified_views import open_index
+from mediamind.store.unified_views import build_index, open_index
 
 SAMPLES = 4
 logger = logging.getLogger(__name__)
@@ -83,6 +83,59 @@ def folder_people(libraries: list) -> dict[str, tuple[str, list[dict]]]:
                             "primary_folder_path": kept.get((lib, person_id)), "faces": faces, "media": media,
                             "samples": samples.get((lib, person_id), [])})
     return out
+
+
+def app_wide() -> sqlite3.Connection:
+    """The whole index, made first if nothing has opened it yet, with every registered folder
+    known by its current id: one added again since it was last opened still has its records
+    under the old one, and a query over all folders would leave them out."""
+    from mediamind.core.libraries import LibraryRegistry  # imports modules that import the doors
+
+    build_index()
+    _adopt(LibraryRegistry().list())
+    return open_index()
+
+
+def folders_holding(conn: sqlite3.Connection):
+    """A function (volume_id, path_key) -> ids of the folders that hold the file at that place."""
+    at: dict[tuple[int, str], list[str]] = {}
+    for f in conn.execute("SELECT id, volume_id, path FROM folders"):
+        at.setdefault((f["volume_id"], f["path"].casefold()), []).append(f["id"])
+
+    def holding(volume_id: int, path_key: str) -> list[str]:
+        parts = path_key.split("/")[:-1]
+        return [lib for i in range(len(parts) + 1) for lib in at.get((volume_id, "/".join(parts[:i])), ())]
+
+    return holding
+
+
+def folders_waiting(arrived_since: float) -> set[str]:
+    """Folders holding a duplicate flag or an unanswered question about an arrival. Suggestions
+    opens no others."""
+    with closing(app_wide()) as conn:
+        return {r[0] for r in conn.execute(
+            """SELECT folder_id FROM duplicate_flags WHERE dismissed = 0
+               UNION
+               SELECT folder_id FROM pending_matches WHERE decision IS NULL
+                 AND folder_id IN (SELECT folder_id FROM watch_arrivals WHERE arrived_at > ?)""",
+            (arrived_since,))}
+
+
+def persons_by_folder(wanted: str, key_of) -> list[tuple[str, int]]:
+    """(folder id, person id) for every folder that has a person whose name has the key `wanted`:
+    one it keeps a record of, or has a face of."""
+    with closing(app_wide()) as conn:
+        ids = [r["id"] for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL")
+               if key_of(r["name"]) == wanted]
+        marks = ",".join("?" * len(ids))
+        found = {(r["folder_id"], r["person_id"]) for r in conn.execute(
+            f"SELECT folder_id, person_id FROM person_folders WHERE person_id IN ({marks})", ids)}
+        holding = folders_holding(conn)
+        for r in conn.execute(
+                "SELECT DISTINCT f.person_id, fi.volume_id, fi.path_key FROM faces f JOIN files fi"
+                f" ON fi.id = f.file_id WHERE f.person_id IN ({marks})", ids):
+            found.update((lib, r["person_id"]) for lib in holding(r["volume_id"], r["path_key"]))
+        return sorted(found)
 
 
 def centroids() -> dict[int, np.ndarray]:

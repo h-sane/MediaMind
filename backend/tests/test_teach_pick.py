@@ -40,7 +40,8 @@ def test_closest_ranks_by_the_sorts_score_and_leaves_out_excluded_names():
     assert pick.closest(face, {}, set(), 5) == []
 
 
-def test_everyone_lists_each_name_once_under_the_folder_that_holds_most_of_them(tmp_path):
+def test_everyone_lists_each_name_once_under_the_folder_that_holds_most_of_them(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDIAMIND_INDEX", "folders")  # the grouping, fed rows by hand
     from mediamind.store import global_people as gp_store
 
     gp = gp_store.open_global_db(tmp_path / "gp.sqlite3")

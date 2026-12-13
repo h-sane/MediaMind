@@ -189,11 +189,11 @@ def test_naming_through_the_api_refreshes_the_cache(tmp_path):
         gp = gp_store.open_global_db()
         try:
             for _ in range(100):
-                rows = gp.execute("SELECT name FROM example_cache WHERE library_id = ?", (a_id,)).fetchall()
+                rows = [name for lib_id, _, _, name in example_cache.rows(gp) if lib_id == a_id]
                 if rows:
                     break
                 time.sleep(0.05)
-            assert [r["name"] for r in rows] == ["Kestrel"]
+            assert rows == ["Kestrel"]
         finally:
             gp.close()
 
@@ -277,8 +277,7 @@ def test_naming_and_dismissing_groups(tmp_path):
         res = client.post(f"/v1/inbox/unknown-groups/{first['id']}/name", json={"name": "Nimbus"}).json()
         assert res["status"] == "started" and _job(client, res["job_id"]).state == "succeeded"
         gp = gp_store.open_global_db()
-        assert gp.execute("SELECT COUNT(*) FROM example_cache WHERE name = 'Nimbus' AND library_id = ?",
-                          (d_id,)).fetchone()[0] == 3
+        assert [(lib_id, name) for lib_id, _, _, name in example_cache.rows(gp)] == [(d_id, "Nimbus")] * 3
         gp.close()
         conn = open_library_db(downloads)
         named = {r["id"] for r in conn.execute(
@@ -422,6 +421,7 @@ def test_dismissed_filed_batch_leaves_the_inbox(tmp_path):
 
 
 def test_fingerprints_backfill_and_buffered_flush(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDIAMIND_INDEX", "folders")  # the one index has nothing to copy
     monkeypatch.setattr(fingerprints, "_FLUSH_SECONDS", 3600)
     with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
         lib = tmp_path / "Old"

@@ -1,6 +1,7 @@
 # One index database for the whole app
 
-Status: accepted 2026-12-07. Not yet built.
+Status: accepted 2026-12-07. Built; the real data was switched on 2026-12-11. What still works folder by folder
+is listed in `docs/ONE_INDEX_BLUEPRINT.md`.
 
 MediaMind keeps **one index database in app data**, for every folder on every drive.
 A folder the user adds becomes a row in it and a filter on file paths, not a database of

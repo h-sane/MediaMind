@@ -29,7 +29,8 @@ from mediamind.core.faces.teach import name_key
 from mediamind.core.global_people import open_library_db, resolve_link_suggestion
 from mediamind.core.people_overview import Entry, Node, load_entries, load_overview
 from mediamind.store import global_people as gp_store
-from mediamind.store.db import LibraryOffline
+from mediamind.store import unified_overview
+from mediamind.store.db import LibraryOffline, reads_unified
 from mediamind.api.routes.persons import render_face_thumb
 from mediamind.store.persons import get_face, latest_faces_scan, merge_persons
 from mediamind.store.people_layout import PeopleLayoutStore
@@ -309,7 +310,12 @@ def _same_person_elsewhere(registry, library_id: str, person_id: int, name: str 
         gp.close()
     if name:
         key = name_key(name)
-        for lib in registry.list():
+        one_index = reads_unified()
+        if one_index:
+            registered = {lib.id for lib in registry.list()}
+            found += [(lib_id, pid) for lib_id, pid in unified_overview.persons_by_folder(key, name_key)
+                      if lib_id != library_id and lib_id in registered]
+        for lib in [] if one_index else registry.list():
             if lib.id == library_id:
                 continue
             try:

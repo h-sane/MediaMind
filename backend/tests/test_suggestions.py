@@ -193,6 +193,7 @@ def test_suggestions_reads_every_folder_once_and_survives_one_that_fails(tmp_pat
             return real(lib)
 
         monkeypatch.setattr(suggestions, "_library_part", flaky)
+        monkeypatch.setattr(suggestions, "reads_unified", lambda: False)  # read both, waiting or not
         body = client.get("/v1/suggestions").json()
         assert body["unreachable"] == 1
         [q] = body["pending"]

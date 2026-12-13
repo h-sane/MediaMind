@@ -1,4 +1,4 @@
-"""Schema of the one app-wide index (docs/ONE_INDEX_BLUEPRINT.md). Nothing reads it yet."""
+"""Schema of the one app-wide index (docs/ONE_INDEX_BLUEPRINT.md)."""
 
 SCHEMA = """
 CREATE TABLE volumes (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, root TEXT NOT NULL);

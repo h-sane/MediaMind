@@ -5,6 +5,9 @@ which on a big setup (many libraries, offline vault folders) made each watched-f
 This keeps those examples (name, embedding, library) in global_people.sqlite3 instead, so an
 arrival batch reads one table.
 
+With the one index there is nothing to copy: the same examples are one query away (`_app_examples`),
+so the table is neither filled nor read. The rest of this module serves the folder indexes.
+
 The cache is refreshed per library by `Refresher`, which the app marks after anything that can
 change examples: any successful write request on a library, any finished job, and writes to the
 cross-library people routes (which mark every library). Refreshing reads the off-drive index
@@ -13,11 +16,13 @@ only, so an offline library is refreshed from what it last knew and never probed
 
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import threading
 import time
 from collections import defaultdict
+from contextlib import closing
 from typing import Callable
 
 import numpy as np
@@ -26,12 +31,16 @@ from mediamind.core.faces import teach
 from mediamind.store import fingerprints
 from mediamind.store import global_people as gp_store
 from mediamind.store import pool_writes
+from mediamind.store.db import reads_unified
+from mediamind.store.unified_overview import app_wide, folders_holding
 
 logger = logging.getLogger(__name__)
 
 
 def refresh_library(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Connection) -> int:
     """Replace this library's cached examples with what its database says now."""
+    if reads_unified():
+        return 0
     rows = []
     providers = [r["provider_id"] for r in conn.execute(
         "SELECT DISTINCT provider_id FROM face_assignments WHERE source = 'user'")]
@@ -45,11 +54,50 @@ def refresh_library(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Conne
     return len(rows)
 
 
+def _app_examples(provider_id: str | None = None):
+    """Every named example in the one index, each face once:
+    (ids of the folders holding its file, provider, name, embedding)."""
+    with closing(app_wide()) as conn:
+        holding = folders_holding(conn)
+        providers = [provider_id] if provider_id else [r["provider_id"] for r in conn.execute(
+            "SELECT DISTINCT provider_id FROM face_assignments WHERE source = 'user'")]
+        for provider in providers:
+            examples = teach.library_examples(conn, provider)
+            where = {r["id"]: (r["volume_id"], r["path_key"]) for r in conn.execute(
+                "SELECT f.id, fi.volume_id, fi.path_key FROM faces f JOIN files fi ON fi.id = f.file_id"
+                " WHERE f.id IN (SELECT value FROM json_each(?))", (json.dumps([e.face_id for e in examples]),))}
+            for e in examples:
+                if not e.name:
+                    continue
+                yield holding(*where[e.face_id]), provider, " ".join(e.name.split()), e.embedding
+
+
+def rows(gp: sqlite3.Connection, provider_id: str | None = None):
+    """(library_id, provider_id, name_key, name) for every named example and folder holding it."""
+    if reads_unified():
+        for folders, provider, name, _ in _app_examples(provider_id):
+            for library_id in folders:
+                yield library_id, provider, teach.name_key(name), name
+        return
+    for r in gp.execute("SELECT library_id, provider_id, name_key, name FROM example_cache"):
+        if provider_id is None or r["provider_id"] == provider_id:
+            yield r["library_id"], r["provider_id"], r["name_key"], r["name"]
+
+
 def foreign_examples(gp: sqlite3.Connection, provider_id: str, exclude_library: str,
                      library_ids: set[str]) -> tuple[dict[str, list[np.ndarray]], dict[str, str]]:
     """Named examples of every other registered library, in `teach.pool_foreign_examples`' shape."""
     pooled: dict[str, list[np.ndarray]] = defaultdict(list)
     display: dict[str, str] = {}
+    if reads_unified():
+        for folders, _, name, embedding in _app_examples(provider_id):
+            # Once per other folder holding the file, as the per-folder copies counted it: matching
+            # weighs repeats, so counting once would change who faces are sorted to.
+            for _ in library_ids.intersection(folders) - {exclude_library}:
+                key = teach.name_key(name)
+                pooled[key].append(embedding)
+                display.setdefault(key, name)
+        return dict(pooled), display
     for r in gp.execute("SELECT library_id, name_key, name, embedding FROM example_cache"
                         " WHERE provider_id = ? AND library_id != ?", (provider_id, exclude_library)):
         if r["library_id"] not in library_ids:
@@ -68,6 +116,8 @@ def _open_index(lib):
 
 def refresh(registry, library_ids: list[str] | None = None) -> None:
     """Refresh the given libraries (all registered ones when None)."""
+    if reads_unified():
+        return
     libs = registry.list() if library_ids is None else [l for l in map(registry.get, library_ids) if l]
     gp = gp_store.open_global_db()
     try:
@@ -100,6 +150,7 @@ class Refresher:
         self._lock = threading.Lock()
         self._on_startup = on_startup
         self._stopped = False
+        self._busy = False
         self.ready = threading.Event()  # set once the startup backfill has finished (or failed)
         self._thread = threading.Thread(target=self._run, name="example-cache", daemon=True)
         self._thread.start()
@@ -118,6 +169,11 @@ class Refresher:
             else:
                 self._pending.add(library_id)
         self._wake.set()
+
+    def current(self) -> bool:
+        """Whether the cache holds every change marked so far."""
+        with self._lock:
+            return self.ready.is_set() and not (self._pending or self._all or self._busy)
 
     def mark_path(self, path: str) -> None:
         """A successful write request: its library, or every library for the cross-library routes."""
@@ -144,8 +200,11 @@ class Refresher:
                 ids, everything = list(self._pending), self._all
                 self._pending.clear()
                 self._all = False
+                self._busy = True
             fingerprints.flush()
             try:
                 refresh(self._registry, None if everything else ids)
             except Exception:
                 logger.exception("example cache: refresh failed")
+            with self._lock:
+                self._busy = False

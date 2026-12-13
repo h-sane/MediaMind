@@ -368,12 +368,12 @@ def apply_teaching(
         "SELECT face_id, person_id FROM pending_matches WHERE decision = 'rejected'")}
     said_no = rejected_matches.load(conn, provider_id)  # the same Nos, surviving rescans
     face_writes.drop_open_questions_for_provider(conn, provider_id, only_file_ids)
-    for k in list(examples):  # resolve local ids for foreign-only names that already exist here
-        if isinstance(k, str) and k not in key_person:
-            for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL AND provider_id = ?", (provider_id,)):
-                if name_key(r["name"]) == k:
-                    key_person[k] = r["id"]
-                    break
+    here: dict[str, int] = {}
+    for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL AND provider_id = ?", (provider_id,)):
+        here.setdefault(name_key(r["name"]), r["id"])
+    for k in examples:  # resolve local ids for foreign-only names that already exist here
+        if k in here:
+            key_person.setdefault(k, here[k])
 
     def is_refused(r, target) -> bool:
         bbox = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
@@ -429,15 +429,28 @@ def apply_teaching(
 
 
 def apply_in_registry(registry, library_id: str, conn: sqlite3.Connection, provider_id: str,
-                      on_progress: Callable[[int, int, str, str], None] | None = None) -> dict:
+                      on_progress: Callable[[int, int, str, str], None] | None = None, refresher=None) -> dict:
     """apply_teaching with examples pooled from every other registered library.
+    They come from the app's cache (core/example_cache.py) when `refresher` says it is up to
+    date; otherwise every library is read, which takes seconds with many folders.
     `on_progress(done, total, phase, detail)`: "checking" per library read, then "sorting"."""
-    from mediamind.store.db import open_library_db
+    from mediamind.store.db import open_library_db, reads_unified
 
-    others = [lib for lib in registry.list() if lib.id != library_id]
-    openers = [(lambda p=lib.path: open_library_db(Path(p))) for lib in others]
-    step = (lambda i: on_progress(i, len(others), "checking", others[i].name)) if on_progress else None
-    foreign, display = pool_foreign_examples(openers, provider_id, step)
+    if reads_unified() or (refresher is not None and refresher.current()):
+        from mediamind.core import example_cache
+        from mediamind.store import global_people as gp_store
+
+        gp = gp_store.open_global_db()
+        try:
+            foreign, display = example_cache.foreign_examples(
+                gp, provider_id, library_id, {lib.id for lib in registry.list()})
+        finally:
+            gp.close()
+    else:
+        others = [lib for lib in registry.list() if lib.id != library_id]
+        openers = [(lambda p=lib.path: open_library_db(Path(p))) for lib in others]
+        step = (lambda i: on_progress(i, len(others), "checking", others[i].name)) if on_progress else None
+        foreign, display = pool_foreign_examples(openers, provider_id, step)
     if on_progress is not None:
         on_progress(0, 0, "sorting", "")
     from mediamind.core.folder_role import is_inbox

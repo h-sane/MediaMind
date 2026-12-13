@@ -145,6 +145,19 @@ Order of stage 2, riskiest first: A scan and teaching writes; B the shared peopl
 connections); C moves, organize, undo; D duplicates; E read-only routes and the CLI. One commit
 per group, the suite green and the app on the old files after each.
 
+## Reads of every folder (moved during the soak, 2026-12-13)
+
+The switch moved the data but left readers asking each folder in turn, which is as slow as before. These
+now ask the index once, and rollback is unaffected because the folder-index code paths are unchanged:
+
+- Named faces for matching and for "It's someone else" (`example_cache`): no copy table is built or read.
+- Suggestions: only folders with a flag or an open question about an arrival are opened.
+- A person's picture from another folder: one query for who has the name.
+- Startup no longer copies every folder's file hashes into `fingerprints`.
+
+Stage 4 is now deletion only. Still per folder, each limited to folders that hold the file or a link:
+corrections, moves, move suggestions.
+
 ## Known limits with nested folders (accepted at row 150)
 
 Two registered folders, one inside the other, share their files in one index. Left as they are until stage 4:

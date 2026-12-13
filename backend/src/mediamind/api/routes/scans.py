@@ -228,7 +228,8 @@ def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFA
             entry.id,
             eps=entry.cluster_eps,
             pending_for_named=True,
-            teach_after=lambda conn: apply_in_registry(app_state.registry, lib.id, conn, entry.id),
+            teach_after=lambda conn: apply_in_registry(app_state.registry, lib.id, conn, entry.id,
+                                                   refresher=getattr(app_state, "example_refresher", None)),
         )
         if with_duplicates:
             return _duplicates_then_faces(_make_dedupe_runner(Path(lib.path), near_threshold), faces)

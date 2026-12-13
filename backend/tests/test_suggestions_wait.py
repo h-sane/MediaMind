@@ -14,6 +14,7 @@ def test_slow_folder_is_waited_for_once(tmp_path, monkeypatch):
     monkeypatch.setattr(suggestions, "_library_part",
                         lambda lib: release.wait(30) and {"flags": [], "pending": []})
     monkeypatch.setattr(suggestions, "WAIT_SECONDS", 1.0)
+    monkeypatch.setattr(suggestions, "reads_unified", lambda: False)  # a folder is read, waiting or not
     try:
         with TestClient(create_app()) as client:
             client.post("/v1/libraries", json={"path": str(tmp_path)})
