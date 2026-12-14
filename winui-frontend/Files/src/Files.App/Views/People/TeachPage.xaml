@@ -1719,83 +1719,90 @@
 			BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
 			BorderThickness="0,1,0,0"
 			Visibility="{x:Bind ViewModel.SelectionBarVisibility, Mode=OneWay}">
-			<toolkit:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
-				<TextBlock
-					MinWidth="96"
-					VerticalAlignment="Center"
-					FontWeight="SemiBold"
-					Text="{x:Bind ViewModel.SelectedText, Mode=OneWay}" />
-				<DropDownButton
-					x:Name="NameAsButton"
-					AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachNameAs}"
-					Content="{helpers:ResourceString Name=MediaMind_TeachNameAs}"
-					IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
-					Style="{ThemeResource AccentButtonStyle}">
-					<DropDownButton.Flyout>
-						<Flyout x:Name="NameFlyout" Placement="TopEdgeAlignedLeft">
-							<StackPanel Width="280" Spacing="8">
-								<AutoSuggestBox
-									x:Name="NameBox"
-									AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
-									PlaceholderText="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
-									QueryIcon="Accept"
-									QuerySubmitted="NameBox_QuerySubmitted"
-									TextChanged="NameBox_TextChanged" />
-								<TextBlock
-									Opacity="0.7"
-									Style="{StaticResource CaptionTextBlockStyle}"
-									Text="{helpers:ResourceString Name=MediaMind_TeachNameHint}"
-									TextWrapping="Wrap" />
-								<ListView
-									x:Name="NameList"
-									MaxHeight="240"
-									IsItemClickEnabled="True"
-									ItemClick="NameList_ItemClick"
-									ItemsSource="{x:Bind ViewModel.PersonNames, Mode=OneWay}"
-									SelectionMode="None" />
-							</StackPanel>
-						</Flyout>
-					</DropDownButton.Flyout>
-				</DropDownButton>
-				<Button
-					x:Name="NotThemButton"
-					Click="NotThemButton_Click"
-					Content="{x:Bind ViewModel.NotThemText, Mode=OneWay}"
-					IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
-					Visibility="{x:Bind ViewModel.NotThemVisibility, Mode=OneWay}" />
-				<Button
-					x:Name="ViewButton"
-					AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachView}"
-					Click="ViewButton_Click"
-					IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}">
-					<StackPanel Orientation="Horizontal" Spacing="8">
-						<FontIcon FontSize="14" Glyph="&#xE740;" />
-						<TextBlock Text="{helpers:ResourceString Name=MediaMind_TeachView}" />
-					</StackPanel>
-				</Button>
-				<Button
-					x:Name="IgnoreFacesButton"
-					AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachIgnore}"
-					Click="IgnoreFacesButton_Click"
-					IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
-					ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_TeachIgnoreTip}"
-					Visibility="{x:Bind ViewModel.IgnoreVisibility, Mode=OneWay}">
-					<StackPanel Orientation="Horizontal" Spacing="8">
-						<FontIcon FontSize="14" Glyph="&#xED1A;" />
-						<TextBlock Text="{helpers:ResourceString Name=MediaMind_TeachIgnore}" />
-					</StackPanel>
-				</Button>
-				<Button
-					x:Name="RemoveExamplesButton"
-					Click="RemoveExamplesButton_Click"
-					Content="{helpers:ResourceString Name=MediaMind_TeachRemoveExamples}"
-					IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
-					Visibility="{x:Bind ViewModel.RemoveExamplesVisibility, Mode=OneWay}" />
-				<Button
-					x:Name="ClearSelectionButton"
-					Click="ClearSelectionButton_Click"
-					Content="{helpers:ResourceString Name=MediaMind_TeachClearSelection}" />
-			</toolkit:WrapPanel>
+			<!--  One line that scrolls sideways: wrapped onto three lines at a small window, the bar took the tile grid's height  -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Auto"
+				HorizontalScrollMode="Auto"
+				VerticalScrollBarVisibility="Disabled"
+				VerticalScrollMode="Disabled">
+				<StackPanel Orientation="Horizontal" Spacing="12">
+					<TextBlock
+						MinWidth="96"
+						VerticalAlignment="Center"
+						FontWeight="SemiBold"
+						Text="{x:Bind ViewModel.SelectedText, Mode=OneWay}" />
+					<DropDownButton
+						x:Name="NameAsButton"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachNameAs}"
+						Content="{helpers:ResourceString Name=MediaMind_TeachNameAs}"
+						IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
+						Style="{ThemeResource AccentButtonStyle}">
+						<DropDownButton.Flyout>
+							<Flyout x:Name="NameFlyout" Placement="TopEdgeAlignedLeft">
+								<StackPanel Width="280" Spacing="8">
+									<AutoSuggestBox
+										x:Name="NameBox"
+										AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
+										PlaceholderText="{helpers:ResourceString Name=MediaMind_TeachNamePlaceholder}"
+										QueryIcon="Accept"
+										QuerySubmitted="NameBox_QuerySubmitted"
+										TextChanged="NameBox_TextChanged" />
+									<TextBlock
+										Opacity="0.7"
+										Style="{StaticResource CaptionTextBlockStyle}"
+										Text="{helpers:ResourceString Name=MediaMind_TeachNameHint}"
+										TextWrapping="Wrap" />
+									<ListView
+										x:Name="NameList"
+										MaxHeight="240"
+										IsItemClickEnabled="True"
+										ItemClick="NameList_ItemClick"
+										ItemsSource="{x:Bind ViewModel.PersonNames, Mode=OneWay}"
+										SelectionMode="None" />
+								</StackPanel>
+							</Flyout>
+						</DropDownButton.Flyout>
+					</DropDownButton>
+					<Button
+						x:Name="NotThemButton"
+						Click="NotThemButton_Click"
+						Content="{x:Bind ViewModel.NotThemText, Mode=OneWay}"
+						IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
+						Visibility="{x:Bind ViewModel.NotThemVisibility, Mode=OneWay}" />
+					<Button
+						x:Name="ViewButton"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachView}"
+						Click="ViewButton_Click"
+						IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}">
+						<StackPanel Orientation="Horizontal" Spacing="8">
+							<FontIcon FontSize="14" Glyph="&#xE740;" />
+							<TextBlock Text="{helpers:ResourceString Name=MediaMind_TeachView}" />
+						</StackPanel>
+					</Button>
+					<Button
+						x:Name="IgnoreFacesButton"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachIgnore}"
+						Click="IgnoreFacesButton_Click"
+						IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
+						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_TeachIgnoreTip}"
+						Visibility="{x:Bind ViewModel.IgnoreVisibility, Mode=OneWay}">
+						<StackPanel Orientation="Horizontal" Spacing="8">
+							<FontIcon FontSize="14" Glyph="&#xED1A;" />
+							<TextBlock Text="{helpers:ResourceString Name=MediaMind_TeachIgnore}" />
+						</StackPanel>
+					</Button>
+					<Button
+						x:Name="RemoveExamplesButton"
+						Click="RemoveExamplesButton_Click"
+						Content="{helpers:ResourceString Name=MediaMind_TeachRemoveExamples}"
+						IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
+						Visibility="{x:Bind ViewModel.RemoveExamplesVisibility, Mode=OneWay}" />
+					<Button
+						x:Name="ClearSelectionButton"
+						Click="ClearSelectionButton_Click"
+						Content="{helpers:ResourceString Name=MediaMind_TeachClearSelection}" />
+				</StackPanel>
+			</ScrollViewer>
 		</Border>
 	</Grid>
 </Page>
