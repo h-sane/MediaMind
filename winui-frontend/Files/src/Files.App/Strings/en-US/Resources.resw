@@ -7985,4 +7985,13 @@
   <data name="MediaMindNotice_OpenDuplicatesHelp" xml:space="preserve">
     <value>Open Duplicates for {0} in a new tab</value>
   </data>
+  <data name="MediaMindNotice_Misplaced" xml:space="preserve">
+    <value>In {0}'s folder: {1} pictures of other people</value>
+  </data>
+  <data name="MediaMindNotice_OpenFolder" xml:space="preserve">
+    <value>Open folder</value>
+  </data>
+  <data name="MediaMindNotice_OpenFolderHelp" xml:space="preserve">
+    <value>Open {0}'s folder in a new tab</value>
+  </data>
 </root>

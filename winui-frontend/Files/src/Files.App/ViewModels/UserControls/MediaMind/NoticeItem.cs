@@ -24,6 +24,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public bool IsDuplicates => data.Kind == "duplicates";
 
+		// New pictures in one person's own folder that show only other people: opens that folder.
+		public bool IsMisplaced => data.Kind == "misplaced";
+
 		// What waits, in a line: "Kestrel: 12 files ready to move, 3 to check".
 		public string Title => data.Kind switch
 		{
@@ -31,6 +34,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			"review" => Format(Strings.MediaMindNotice_Review, data.Count),
 			"groups" => Format(Strings.MediaMindNotice_Groups, data.Count),
 			"duplicates" => Format(Strings.MediaMindNotice_Duplicates, data.Count),
+			"misplaced" => Utils.MediaMind.Counts.Format(Strings.MediaMindNotice_Misplaced.GetLocalizedResource(), data.Name ?? string.Empty, data.Count),
 			_ => string.Empty,
 		};
 
@@ -53,10 +57,13 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public string FolderPath => data.Path;
 
-		public string ButtonText => (IsDuplicates ? Strings.MediaMindNotice_OpenDuplicates : Strings.MediaMindNotice_OpenTeach).GetLocalizedResource();
+		public string ButtonText => (IsMisplaced ? Strings.MediaMindNotice_OpenFolder
+			: IsDuplicates ? Strings.MediaMindNotice_OpenDuplicates : Strings.MediaMindNotice_OpenTeach).GetLocalizedResource();
 
-		public string ButtonHelp => Utils.MediaMind.Counts.Format(
-			(IsDuplicates ? Strings.MediaMindNotice_OpenDuplicatesHelp : Strings.MediaMindNotice_OpenTeachHelp).GetLocalizedResource(), data.LibraryName);
+		public string ButtonHelp => IsMisplaced
+			? string.Format(Strings.MediaMindNotice_OpenFolderHelp.GetLocalizedResource(), data.Name ?? string.Empty)
+			: Utils.MediaMind.Counts.Format(
+				(IsDuplicates ? Strings.MediaMindNotice_OpenDuplicatesHelp : Strings.MediaMindNotice_OpenTeachHelp).GetLocalizedResource(), data.LibraryName);
 
 		// The first entry of each folder carries the folder's name above it.
 		private bool showFolderHeader;
