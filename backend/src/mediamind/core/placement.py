@@ -422,12 +422,19 @@ def inside(path: str, folder: str) -> bool:
 def homes_in(root: Path, primaries: dict[str, str]) -> list[str]:
     """People's own folders strictly inside the folder `root`, library-relative with "/". The
     page leaves out what is in them: those files are already home, in another place on disk."""
-    base = _real(str(root))
+    def resolved(folder: str) -> str:
+        # As on disk, not case-folded like _real: the names keep their own spelling.
+        try:
+            return os.path.normpath(str(Path(folder).resolve()))
+        except OSError:
+            return os.path.normpath(folder)
+
+    base = resolved(str(root))
     out = set()
     for p in primaries.values():
         if inside(p, str(root)):
-            out.add(os.path.relpath(_real(p), base).replace(os.sep, "/"))
-    return sorted(out)
+            out.add(os.path.relpath(resolved(p), base).replace(os.sep, "/"))
+    return sorted(out, key=str.casefold)
 
 
 def loose(files: list[NamedFile], primaries: dict[str, str], folder: str) -> list[NamedFile]:
