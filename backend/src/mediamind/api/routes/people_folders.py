@@ -1,6 +1,6 @@
 """People folders: counts, primary folders, moving a person's files, group pictures, auto-filing.
 
-  GET  /v1/libraries/{id}/teach/stats?under=                 {total, sorted, unsorted, no_faces}
+  GET  /v1/libraries/{id}/teach/stats?under=                 {total, sorted, unsorted, no_faces, here}
   GET  /v1/libraries/{id}/teach/no-faces?under=              the files behind no_faces
   POST /v1/libraries/{id}/teach/no-faces/answer              {paths, person?} keep them, or add them to them
   POST /v1/libraries/{id}/teach/no-faces/moved               {destinations} where moved ones landed
@@ -28,7 +28,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from mediamind.core import placement
+from mediamind.core import folder_role, placement
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.reachability import resolve_or_keep
 from mediamind.store import global_people as gp_store
@@ -52,7 +52,7 @@ class PlaceIn(BaseModel):
     person: str | None = None       # name, for "person"
     folder_name: str | None = None  # for "new"
     folder_path: str | None = None  # for "existing": a folder that is already there
-    remember: bool = True           # also for every picture of exactly these people
+    remember: bool = False          # also for every picture of exactly these people: only when ticked
 
 
 class NoFaceAnswerIn(BaseModel):
@@ -103,10 +103,17 @@ def _invalidate_people_cache() -> None:
 
 @router.get("/libraries/{library_id}/teach/stats")
 def stats(library_id: str, request: Request, under: str | None = Query(default=None)):
-    conn = open_library_db(Path(_library(request, library_id).path))
+    """The counts for the folder on screen (sub-folders included), and `here`: the files lying in
+    the folder itself and why each is still there (placement.here_breakdown)."""
+    lib = _library(request, library_id)
+    root = Path(lib.path)
+    conn = open_library_db(root)
+    gp = gp_store.open_global_db()
     try:
-        return placement.file_stats(conn, under)
+        return placement.file_stats(conn, under) | {"here": placement.here_breakdown(
+            gp, conn, library_id, root, under, inbox=lib.role == folder_role.INBOX)}
     finally:
+        gp.close()
         conn.close()
 
 

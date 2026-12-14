@@ -5946,6 +5946,42 @@
   <data name="MediaMind_TeachStats" xml:space="preserve">
     <value>{0} pictures and videos: {1} sorted, {2} with faces nobody is named on yet, {3} with no faces</value>
   </data>
+  <data name="MediaMind_TeachLoose" xml:space="preserve">
+    <value>Still lying in this folder itself: {0} pictures and videos ({1})</value>
+  </data>
+  <data name="MediaMind_TeachLooseReady" xml:space="preserve">
+    <value>{0} ready to move</value>
+  </data>
+  <data name="MediaMind_TeachLooseReadyElsewhere" xml:space="preserve">
+    <value>{0} of a person whose folder is outside this one (Move on their page takes them)</value>
+  </data>
+  <data name="MediaMind_TeachLooseCheck" xml:space="preserve">
+    <value>{0} with another face to check first</value>
+  </data>
+  <data name="MediaMind_TeachLooseNoFolder" xml:space="preserve">
+    <value>{0} of a person with no folder yet</value>
+  </data>
+  <data name="MediaMind_TeachLooseGroupsWaiting" xml:space="preserve">
+    <value>{0} group pictures waiting for your choice</value>
+  </data>
+  <data name="MediaMind_TeachLooseGroupsNoFolder" xml:space="preserve">
+    <value>{0} group pictures of people with no folder yet, so nothing asks about them</value>
+  </data>
+  <data name="MediaMind_TeachLooseGroupsKept" xml:space="preserve">
+    <value>{0} group pictures you said to leave here</value>
+  </data>
+  <data name="MediaMind_TeachLooseAddedNoMove" xml:space="preserve">
+    <value>{0} with no faces that you added to a person (adding doesn't move them)</value>
+  </data>
+  <data name="MediaMind_TeachLooseUnnamed" xml:space="preserve">
+    <value>{0} with faces nobody is named on yet</value>
+  </data>
+  <data name="MediaMind_TeachLooseNoFaces" xml:space="preserve">
+    <value>{0} with no faces</value>
+  </data>
+  <data name="MediaMind_TeachLooseKept" xml:space="preserve">
+    <value>{0} with no faces that you kept here</value>
+  </data>
   <data name="MediaMind_TeachNoFolderYet" xml:space="preserve">
     <value>No folder chosen yet</value>
   </data>

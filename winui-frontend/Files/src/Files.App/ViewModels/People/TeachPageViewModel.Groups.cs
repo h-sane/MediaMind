@@ -98,8 +98,15 @@ namespace Files.App.ViewModels.People
 
 		public Visibility GroupAnswerVisibility => CurrentGroup is null ? Visibility.Collapsed : Visibility.Visible;
 
-		// Do the same for every picture of exactly these people, here and in watched folders.
-		public bool GroupRemember { get; set; } = true;
+		// Do the same for every picture of exactly these people, here and in watched folders. Off
+		// until the user ticks it, and off again after each answer: one picture is one answer.
+		private bool groupRemember;
+
+		public bool GroupRemember
+		{
+			get => groupRemember;
+			set => SetProperty(ref groupRemember, value);
+		}
 
 		// --- the picture itself ---
 

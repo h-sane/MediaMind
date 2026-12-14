@@ -48,7 +48,7 @@ def test_people_folders_end_to_end(tmp_path, monkeypatch):
         conn.commit()
         conn.close()
 
-        assert client.get(f"/v1/libraries/{a_id}/teach/stats").json() == {"total": 6, "sorted": 4, "unsorted": 1, "no_faces": 1}
+        assert client.get(f"/v1/libraries/{a_id}/teach/stats").json().items() >= {"total": 6, "sorted": 4, "unsorted": 1, "no_faces": 1}.items()
         assert [f["path"] for f in client.get(f"/v1/libraries/{a_id}/teach/no-faces").json()] == ["landscape.jpg"]
 
         (prism / "KESTREL").mkdir(); (prism / "WILLOW").mkdir()
@@ -258,7 +258,7 @@ def test_no_faces_keep_or_add_to_the_person_whose_folder_it_is_in(tmp_path, monk
                            json={"paths": ["TANSY/edits/sky.jpg"], "person": "Nettle"}).status_code == 404
 
         assert [f["path"] for f in client.get(f"/v1/libraries/{lib_id}/teach/no-faces").json()] == ["TANSY/edits/sky.jpg"]
-        assert client.get(f"/v1/libraries/{lib_id}/teach/stats").json() == {"total": 4, "sorted": 2, "unsorted": 0, "no_faces": 2}
+        assert client.get(f"/v1/libraries/{lib_id}/teach/stats").json().items() >= {"total": 4, "sorted": 2, "unsorted": 0, "no_faces": 2}.items()
         media = client.get(f"/v1/libraries/{lib_id}/persons/{tansy}/media").json()
         assert sorted(m["path"] for m in media) == ["TANSY/back.mp4", "TANSY/face.jpg"]
 

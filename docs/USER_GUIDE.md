@@ -137,7 +137,12 @@ Things to know:
 - **The list on the left** has one row per person, plus rows for **No one
   named yet**, **Needs your check**, **Group pictures**, and **No faces
   found**. A count line at the top says how many files are sorted, how many
-  have faces nobody is named on yet, and how many have no faces.
+  have faces nobody is named on yet, and how many have no faces. Sorted only
+  means someone in the file is named, not that it is in its place, so a
+  second line says how many pictures and videos still lie in the folder
+  itself (not in a folder inside it) and why: ready to move, a person with no
+  folder yet, another face to check, a group picture waiting or left here,
+  and so on. It is hidden when nothing is left loose.
 - **Guests.** Someone who only turns up in a few pictures in this folder is
   listed under **Guests**, apart from the people the folder is about. Only
   people with files in the folder on screen are listed; names from other
@@ -593,7 +598,8 @@ A picture with more than one named person can only live in one place, so
 MediaMind asks. Under **Group pictures**, choose for each one: a person's
 folder, an existing or new **group folder**, or **Leave it where it is**.
 Tick **Do the same for every picture of exactly these people** and the
-answer is remembered, including for new pictures later.
+answer is remembered, including for new pictures later. The box starts
+unticked for every picture: without it, only that one picture is answered.
 
 **Delete** (or the Delete key) removes a picture you don't want at all. It
 asks first, and the file goes to the Recycle Bin where the drive has one.

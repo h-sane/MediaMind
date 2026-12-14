@@ -1,4 +1,4 @@
-"""`mediamind folder role` and `mediamind faces move-out`: inboxes on the command line (see
+"""`mediamind folder role|loose` and `mediamind faces move-out`: inboxes on the command line (see
 core/folder_role.py and api/routes/folder_inbox.py; the same code the app runs).
 `mediamind inbox list|copy`: the Suggestions page's copies (api/routes/inbox.py)."""
 
@@ -37,6 +37,29 @@ def cmd_role(args) -> int:
         logger.info("folder role: %s is now %s", lib.name, args.role)
     out = role_of(registry, lib)
     _emit({"folder": lib.name, **out, "kinds": "/".join(ROLES)}, args.json)
+    return 0
+
+
+def cmd_loose(args) -> int:
+    """What still lies in a folder itself (not in a folder below it), and why: the same counts as
+    the line under Who's who's totals (placement.here_breakdown)."""
+    from mediamind.cli import _emit
+    from mediamind.core import folder_role, placement
+    from mediamind.store import global_people as gp_store
+    from mediamind.store.db import open_library_db
+
+    registry = LibraryRegistry()
+    lib = _lib(registry, args.folder)
+    if lib is None:
+        return 2
+    conn = open_library_db(lib.root)
+    gp = gp_store.open_global_db()
+    try:
+        out = placement.here_breakdown(gp, conn, lib.id, lib.root, args.under, inbox=lib.role == folder_role.INBOX)
+    finally:
+        gp.close()
+        conn.close()
+    _emit({"folder": lib.name, "under": args.under or "", **out}, args.json)
     return 0
 
 
@@ -153,6 +176,10 @@ def add_parsers(sub, faces) -> list:
     r.add_argument("folder")
     r.add_argument("role", nargs="?", choices=("inbox", "people", "auto"), help="auto: let MediaMind guess")
     r.set_defaults(func=cmd_role)
+    lo = folder.add_parser("loose", help="what still lies in a folder itself, not in a folder below it, and why")
+    lo.add_argument("folder", help="a scanned folder")
+    lo.add_argument("--under", help="a folder inside it, relative to it (the one picked in Who's who)")
+    lo.set_defaults(func=cmd_loose)
     m = faces.add_parser("move-out", help="move an inbox's named pictures into their people's folders "
                                           "(dry run without --yes; undo in the app)")
     m.add_argument("folder")
@@ -173,4 +200,4 @@ def add_parsers(sub, faces) -> list:
     t = folder.add_parser("tidy", help="remove the old .mediamind folders inside your folders (dry run without --apply)")
     t.add_argument("--apply", action="store_true", help="copy old move records into app data, then remove the folders")
     t.set_defaults(func=cmd_tidy)
-    return [r, m, ls, cp, t]
+    return [r, lo, m, ls, cp, t]

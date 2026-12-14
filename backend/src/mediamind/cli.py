@@ -8,6 +8,7 @@
     mediamind faces scan  <folder> [--watch]    Scan for People; results show in the app
     mediamind faces move-out <inbox> [--person NAME] [--yes]   empty an inbox into people's folders
     mediamind folder role <folder> [inbox|people|auto]         what kind of folder it is
+    mediamind folder loose <folder> [--under SUB]              what still lies in it, and why
 
 The CLI and the app share one engine and one store: `scan` registers the
 folder the way the app's Check button does and runs the app's own duplicate

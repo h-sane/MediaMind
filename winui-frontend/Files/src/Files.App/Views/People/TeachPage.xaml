@@ -61,6 +61,13 @@
 					Text="{x:Bind ViewModel.StatsText, Mode=OneWay}"
 					TextTrimming="CharacterEllipsis"
 					ToolTipService.ToolTip="{x:Bind ViewModel.StatsText, Mode=OneWay}" />
+				<!--  What still lies in the folder itself, and why (placement.here_breakdown)  -->
+				<TextBlock
+					Margin="0,2,0,0"
+					Style="{StaticResource CaptionTextBlockStyle}"
+					Text="{x:Bind ViewModel.LooseText, Mode=OneWay}"
+					TextWrapping="Wrap"
+					Visibility="{x:Bind ViewModel.LooseVisibility, Mode=OneWay}" />
 			</StackPanel>
 			<!--  Beside the title, or under it when they would squeeze it (TeachPage.ApplyColumns)  -->
 			<StackPanel
