@@ -502,9 +502,17 @@ In Who's who, select a person. The bar under the folder row has:
 - **Choose folder…** sets the folder on disk where this person's pictures
   belong. It is the same for that name in every folder you scan. Nothing
   moves yet.
-- **Move files to this folder** moves every picture and video of that
-  person, from every scanned folder, into it. You see the counts first and
-  confirm.
+- **Move 12 to LARCH** moves that person's pictures and videos that are in
+  the folder you are looking at (and in the subfolder you picked in it) into
+  their folder. Files in other folders stay where they are: open that folder
+  to move them. A file already inside someone's own folder further down stays
+  there. You see the counts first and confirm.
+- **Move everyone ready** at the top does the same for everyone who has a
+  folder at once. It shows in any folder that holds ready files.
+- When some of a person's files hold another face, the person's page has the
+  tabs **Their files** (all of their files in this folder), **Check** and
+  **Other faces**, as in an inbox. Move takes only the files with no other
+  face to check.
 
 How the move behaves:
 

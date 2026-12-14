@@ -18,7 +18,7 @@ import sqlite3
 import threading
 import time
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -409,61 +409,30 @@ def classify(files: list[NamedFile], primaries: dict[str, str], rules: dict[str,
 Progress = Callable[[int, int, str], None]  # (done, total, what is being looked at)
 
 
-def _library_files(registry, name: str | None = None, on_progress: Progress | None = None) -> list[NamedFile]:
-    """Named files across every reachable library (only those with `name`, when given)."""
-    key = name_key(name) if name else None
-
-    def load(lib) -> list[NamedFile]:
-        try:
-            conn = open_library_db(Path(lib.path))
-        except Exception:  # offline drive, locked vault: skipped, never blocks
-            return []
-        try:
-            if key is not None:
-                names = [r["name"] for r in conn.execute("SELECT DISTINCT name FROM persons WHERE name IS NOT NULL")]
-                if not any(name_key(n) == key for n in names):
-                    return []
-            return _named_files(conn, lib.id, Path(lib.path))
-        except sqlite3.Error:
-            return []
-        finally:
-            conn.close()
-
-    libs = registry.list()
-    found: dict[int, list[NamedFile]] = {}
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = {pool.submit(load, lib): i for i, lib in enumerate(libs)}
-        for n, fut in enumerate(as_completed(futures), 1):
-            i = futures[fut]
-            found[i] = fut.result()
-            if on_progress is not None:
-                on_progress(n, len(libs), libs[i].name)
-    return [f for i in sorted(found) for f in found[i]]
+def scope(root: Path, under: str | None = None) -> str:
+    """The folder a move is asked from: the library, or one of its folders."""
+    return os.path.join(str(root), under.strip("/\\")) if under and under.strip("/\\") else str(root)
 
 
-def _dedupe_nested(files: list[NamedFile]) -> list[NamedFile]:
-    """A folder registered inside another (PRISM inside BANDS) indexes the same file twice;
-    keep one row per real path, the one from the deepest library."""
-    best: dict[str, NamedFile] = {}
-    for f in files:
-        k = os.path.normcase(str(f.abs_path))
-        if k not in best or len(str(f.library_root)) > len(str(best[k].library_root)):
-            best[k] = f
-    return list(best.values())
+def inside(path: str, folder: str) -> bool:
+    """`path` is strictly below `folder`."""
+    return _real(path).startswith(_real(folder).rstrip(os.sep) + os.sep)
 
 
-def person_plan(gp_conn: sqlite3.Connection, registry, name: str,
-                on_progress: Progress | None = None) -> tuple[list[Placement], list[GroupQuestion]]:
-    files = _dedupe_nested(_library_files(registry, name, on_progress))
-    return classify(files, primary_folders(gp_conn), group_rules(gp_conn), only_name=name_key(name),
-                    settled=settled_groups(gp_conn))
+def loose(files: list[NamedFile], primaries: dict[str, str], folder: str) -> list[NamedFile]:
+    """The files of `folder` that a move asked from it may take: those not already inside a
+    person's own folder further down. Someone's folder inside BANDS keeps what is in it."""
+    homes = [p for p in primaries.values() if inside(p, folder)]
+    return [f for f in files if _under(f, folder) and not any(_under(f, h) for h in homes)]
 
 
 def inbox_plan(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id: str, root: Path,
-               only_name: str | None = None) -> tuple[list[Placement], list[GroupQuestion]]:
-    """Where this folder's named files go, from this folder's index alone: emptying an inbox
-    (core/folder_role.py) never reads the other libraries. `only_name`: one person's files."""
-    return classify(_named_files(conn, library_id, root), primary_folders(gp_conn), group_rules(gp_conn),
+               only_name: str | None = None, under: str | None = None) -> tuple[list[Placement], list[GroupQuestion]]:
+    """Where the named files of the folder the user is in go, from its own index alone: a move
+    never takes files from anywhere else. `only_name`: one person's files."""
+    primaries = primary_folders(gp_conn)
+    files = loose(_named_files(conn, library_id, root), primaries, scope(root, under))
+    return classify(files, primaries, group_rules(gp_conn),
                     only_name=name_key(only_name) if only_name else None, settled=settled_groups(gp_conn))
 
 
@@ -690,8 +659,9 @@ def auto_file_moves(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, libra
     if not rels:
         return []
     ids = [r["id"] for r in file_rows_for(conn, rels)]
-    moves, _ = classify(_named_files(conn, library_id, root, ids), primary_folders(gp_conn), group_rules(gp_conn),
-                        settled=settled_groups(gp_conn))
+    primaries = primary_folders(gp_conn)
+    moves, _ = classify(loose(_named_files(conn, library_id, root, ids), primaries, str(root)), primaries,
+                        group_rules(gp_conn), settled=settled_groups(gp_conn))
     return already_there(moves)[0]
 
 

@@ -775,12 +775,12 @@ namespace Files.App.Services.MediaMind
 			public Task<FolderRoleInfo> SetRoleAsync(string libraryId, string? role, CancellationToken ct = default)
 				=> c.PutAsync($"/v1/libraries/{Q(libraryId)}/role", new FolderRoleBody(role), MediaMindJsonContext.Default.FolderRoleBody, MediaMindJsonContext.Default.FolderRoleInfo, ct);
 
-			public Task<InboxReady> InboxReadyAsync(string libraryId, CancellationToken ct = default)
-				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/inbox/ready", MediaMindJsonContext.Default.InboxReady, ct);
+			public Task<InboxReady> InboxReadyAsync(string libraryId, string? under, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/inbox/ready" + (string.IsNullOrEmpty(under) ? string.Empty : $"?under={Q(under)}"), MediaMindJsonContext.Default.InboxReady, ct);
 
 			// A job: moves what is ready and reports the files whose identical copy is already there.
-			public Task<JobSnapshot> InboxMoveAsync(string libraryId, string? person, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move", new InboxMoveBody(person), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+			public Task<JobSnapshot> InboxMoveAsync(string libraryId, string? person, string? under, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move", new InboxMoveBody(person, under), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 
 			public Task<OkResult> ResolveCopyAsync(string libraryId, ResolveCopyBody body, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/copies/resolve", body, MediaMindJsonContext.Default.ResolveCopyBody, MediaMindJsonContext.Default.OkResult, ct);

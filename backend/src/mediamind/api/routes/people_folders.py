@@ -255,8 +255,8 @@ def _question_out(q: placement.GroupQuestion) -> dict:
     }
 
 
-def _plan(registry, name: str, ctx=None) -> tuple[list[placement.Placement], dict]:
-    """Every picture and video of this person, in every folder, that isn't in their folder yet,
+def _plan(registry, lib, name: str, ctx=None) -> tuple[list[placement.Placement], dict]:
+    """Every picture and video of this person in this folder that isn't in their folder yet,
     minus those whose identical copy is already there. Group pictures without a rule are counted
     but not moved: they wait for a choice. With a job `ctx`, each step reports progress."""
     gp = gp_store.open_global_db()
@@ -264,8 +264,13 @@ def _plan(registry, name: str, ctx=None) -> tuple[list[placement.Placement], dic
         primary = placement.primary_folders(gp).get(placement.name_key(name))
         if not primary:
             raise ValueError("Choose this person's folder first.")
-        moves, questions = placement.person_plan(
-            gp, registry, name, (lambda d, t, what: ctx.report_progress(d, t, "checking", what)) if ctx else None)
+        conn = open_library_db(Path(lib.path))
+        try:
+            if ctx is not None:
+                ctx.report_progress(0, 0, "checking", lib.name)
+            moves, questions = placement.inbox_plan(gp, conn, lib.id, Path(lib.path), name)
+        finally:
+            conn.close()
     finally:
         gp.close()
     moves, there = placement.already_there(
@@ -283,7 +288,7 @@ def move_plan(library_id: str, person_id: int, request: Request):
     """What "Move files" would do (see _plan). Blocks; the app uses the job below."""
     name, _ = _person(request, library_id, person_id)
     try:
-        return _plan(request.app.state.registry, name)[1]
+        return _plan(request.app.state.registry, _library(request, library_id), name)[1]
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
@@ -295,8 +300,8 @@ def start_move_plan(library_id: str, person_id: int, request: Request):
     from mediamind.api.routes.organize import _snapshot
 
     name, _ = _person(request, library_id, person_id)
-    registry = request.app.state.registry
-    job = request.app.state.job_manager.start(library_id, "people-move-plan", lambda ctx: _plan(registry, name, ctx)[1])
+    registry, lib = request.app.state.registry, _library(request, library_id)
+    job = request.app.state.job_manager.start(library_id, "people-move-plan", lambda ctx: _plan(registry, lib, name, ctx)[1])
     return _snapshot(job)
 
 
@@ -306,12 +311,13 @@ def move_person_files(library_id: str, person_id: int, body: MoveIn, request: Re
 
     name, _ = _person(request, library_id, person_id)
     registry, jm = request.app.state.registry, request.app.state.job_manager
+    lib = _library(request, library_id)
     running = jm.blocking_for(library_id)
     if running:
         raise HTTPException(status_code=409, detail=f"A {running.type} job is still running here. Try again when it's done.")
 
     def runner(ctx) -> dict:
-        moves, summary = _plan(registry, name, ctx)
+        moves, summary = _plan(registry, lib, name, ctx)
         if placement.plan_hash(moves) != body.expected_plan_hash:
             raise ValueError("The files changed since you looked. Open Move files again.")
         copies = summary["already_there_files"]

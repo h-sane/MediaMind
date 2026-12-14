@@ -13,7 +13,8 @@ using Windows.System;
 
 namespace Files.App.Views.People
 {
-	// People folders: choosing a person's folder, moving their files there, and placing group pictures.
+	// People folders: choosing a person's folder, moving their files from this folder there, and
+	// placing group pictures.
 	public sealed partial class TeachPage
 	{
 		private void ChooseFolder_Click(object sender, RoutedEventArgs e)
@@ -22,43 +23,11 @@ namespace Files.App.Views.People
 				_ = ViewModel.SetPrimaryFolderAsync(folder);
 		}
 
+		// Moves only this person's ready files from the folder on screen, never from other folders.
 		private async void MoveFiles_Click(object sender, RoutedEventArgs e)
 		{
-			if (ViewModel.IsInbox)
-			{
-				if (ViewModel.SelectedPersonName is { } name)
-					await MoveInboxAsync(name);
-				return;
-			}
-			if (ViewModel.SelectedFilter?.PersonId is not long personId || await ViewModel.GetMovePlanAsync() is not { } plan)
-				return;
-
-			var lines = new List<string>
-			{
-				plan.Moves == 0
-					? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveNothing.GetLocalizedResource(), plan.Name)
-					: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveSummary.GetLocalizedResource(), plan.Moves, plan.PrimaryLocation),
-			};
-			if (plan.AlreadyThere > 0)
-				lines.Add(Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveAlreadyThere.GetLocalizedResource(), plan.AlreadyThere, plan.Name));
-			if (plan.ToGroupFolders > 0)
-				lines.Add(Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveToGroups.GetLocalizedResource(), plan.ToGroupFolders));
-			if (plan.GroupsWaiting > 0)
-				lines.Add(Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupsWaiting.GetLocalizedResource(), plan.GroupsWaiting));
-			if (plan.Moves > 0)
-				lines.Add(Strings.MediaMind_TeachMoveSafety.GetLocalizedResource());
-
-			var dialog = new ContentDialog
-			{
-				XamlRoot = XamlRoot,
-				Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveTitle.GetLocalizedResource(), plan.Name),
-				Content = new TextBlock { Text = string.Join("\n\n", lines), TextWrapping = TextWrapping.Wrap, MaxWidth = 480 },
-				PrimaryButtonText = plan.Moves > 0 ? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMoveConfirm.GetLocalizedResource(), plan.Moves) : string.Empty,
-				CloseButtonText = plan.Moves > 0 ? "Cancel".GetLocalizedResource() : Strings.MediaMind_TeachMoveOk.GetLocalizedResource(),
-				DefaultButton = plan.Moves > 0 ? ContentDialogButton.Primary : ContentDialogButton.Close,
-			};
-			if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-				await ViewModel.MoveFilesAsync(personId, plan);
+			if (ViewModel.SelectedPersonName is { } name)
+				await MoveInboxAsync(name);
 		}
 
 		private void GroupList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

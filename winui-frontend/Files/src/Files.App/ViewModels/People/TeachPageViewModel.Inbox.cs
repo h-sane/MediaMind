@@ -11,8 +11,10 @@ namespace Files.App.ViewModels.People
 {
 	// Inboxes (backend core/folder_role.py): folders pictures arrive in (Downloads, Telegram) and get
 	// sorted out of, into each person's own folder. Nobody belongs to an inbox, so there are no
-	// guests here; the list leads with who is ready to move, and Move takes only this folder's
-	// files. Backend: api/routes/folder_inbox.py.
+	// guests here; the list leads with who is ready to move.
+	// Move takes only the files in the folder on screen (and the subfolder picked in it), in an
+	// inbox and in a people folder alike; there is no move from every folder at once.
+	// Backend: api/routes/folder_inbox.py.
 	public sealed partial class TeachPageViewModel
 	{
 		private FolderRoleInfo? role;
@@ -23,6 +25,9 @@ namespace Files.App.ViewModels.People
 		public bool IsInbox => role is { Role: "inbox", Guessed: false };
 
 		public Visibility InboxVisibility => IsInbox ? Visibility.Visible : Visibility.Collapsed;
+
+		// "Move everyone ready": always in an inbox, and in a people folder once it holds someone's files.
+		public Visibility MoveAllVisibility => IsInbox || ReadyTotal > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		// Asked once, at the top, until the user says which kind of folder this is.
 		public Visibility RoleQuestionVisibility => role is { Guessed: true } && UnscannedFolder.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -75,18 +80,16 @@ namespace Files.App.ViewModels.People
 		public bool CanMoveAll => ReadyTotal > 0 && !LibraryQueue.IsPending(LibraryId, MoveKey(null));
 
 		private InboxPerson? SelectedInboxPerson
-			=> IsInbox && SelectedFilter is { Kind: TeachFilterKind.Person } f
+			=> SelectedFilter is { Kind: TeachFilterKind.Person } f
 				? inboxReady?.People.FirstOrDefault(p => string.Equals(p.Name, f.Name, StringComparison.CurrentCultureIgnoreCase))
 				: null;
 
-		// The person bar's button: in an inbox it says what it moves and where.
+		// The person bar's button says what it moves and where, in any folder.
 		public string MoveFilesText => LibraryQueue.IsPending(LibraryId, MoveKey(SelectedPersonName))
 			? Strings.MediaMind_MoveWaiting.GetLocalizedResource()
-			: IsInbox
-			? SelectedInboxPerson is { Ready: > 0, Folder: { } folder } p
+			: SelectedInboxPerson is { Ready: > 0, Folder: { } folder } p
 				? Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxMovePerson.GetLocalizedResource(), p.Ready, SystemIO.Path.GetFileName(folder.TrimEnd('\\')))
-				: Strings.MediaMind_InboxNothingToMove.GetLocalizedResource()
-			: Strings.MediaMind_TeachMoveFiles.GetLocalizedResource();
+				: Strings.MediaMind_InboxNothingToMove.GetLocalizedResource();
 
 		public Visibility MembershipSwitchVisibility => IsInbox ? Visibility.Collapsed : Visibility.Visible;
 
@@ -94,6 +97,7 @@ namespace Files.App.ViewModels.People
 		{
 			OnPropertyChanged(nameof(IsInbox));
 			OnPropertyChanged(nameof(InboxVisibility));
+			OnPropertyChanged(nameof(MoveAllVisibility));
 			OnPropertyChanged(nameof(RoleQuestionVisibility));
 			OnPropertyChanged(nameof(RoleChipVisibility));
 			OnPropertyChanged(nameof(RoleChipText));
@@ -120,7 +124,7 @@ namespace Files.App.ViewModels.People
 			{
 				watched = library?.Watched ?? false;
 				role = await api.Teach.RoleAsync(LibraryId);
-				inboxReady = IsInbox ? WithoutCopies(await api.Teach.InboxReadyAsync(LibraryId)) : null;
+				inboxReady = WithoutCopies(await api.Teach.InboxReadyAsync(LibraryId, SelectedFolder?.Path));
 				autoFile = IsInbox && watched && (await api.Teach.AutoFileAsync(LibraryId)).Enabled;
 			}
 			catch (Exception)
@@ -129,6 +133,34 @@ namespace Files.App.ViewModels.People
 				inboxReady = null;
 			}
 			return true;
+		}
+
+		// A subfolder was picked: what is ready to move is counted again, for it alone.
+		private async Task LoadReadyAsync()
+		{
+			if (await ApiAsync() is not { } api)
+				return;
+			var under = SelectedFolder?.Path;
+			InboxReady? ready;
+			try
+			{
+				ready = WithoutCopies(await api.Teach.InboxReadyAsync(LibraryId, under));
+			}
+			// Engine busy or gone: the next load of the page catches up.
+			catch (Exception)
+			{
+				return;
+			}
+			OnUi(() =>
+			{
+				// Another subfolder was picked meanwhile: its own count is on the way.
+				if (!string.Equals(under, SelectedFolder?.Path, StringComparison.OrdinalIgnoreCase))
+					return;
+				inboxReady = ready;
+				OnInboxChanged();
+				BuildFilters(lastPeople);
+				ApplyFilter(keepOrder: true);
+			});
 		}
 
 		// The engine counts by name; files a move already found as exact copies would not move.
@@ -218,7 +250,8 @@ namespace Files.App.ViewModels.People
 				? Strings.MediaMind_ActivityMovingAll.GetLocalizedResource()
 				: Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityMoving.GetLocalizedResource(), person), async api =>
 			{
-				var job = await FollowJobAsync(api, await StartWhenFreeAsync(() => api.Teach.InboxMoveAsync(LibraryId, person)), cancelable: true);
+				var under = SelectedFolder?.Path;
+				var job = await FollowJobAsync(api, await StartWhenFreeAsync(() => api.Teach.InboxMoveAsync(LibraryId, person, under)), cancelable: true);
 				if (job.State == "failed")
 					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
 				if (job.State == "cancelled")

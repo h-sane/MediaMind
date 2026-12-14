@@ -46,17 +46,13 @@ namespace Files.App.ViewModels.People
 
 		public double PrimaryFolderOpacity => SelectedPerson?.PrimaryLocation is null ? 0.7 : 1.0;
 
-		public bool CanMoveFiles => (IsInbox
-			? SelectedInboxPerson is { Ready: > 0, Folder: not null }
-			: SelectedPerson?.PrimaryLocation is not null)
+		// Only what is ready in the folder on screen moves; nothing comes from other folders.
+		public bool CanMoveFiles => SelectedInboxPerson is { Ready: > 0, Folder: not null }
 			&& !LibraryQueue.IsPending(LibraryId, MoveKey(SelectedPersonName));
 
 		// Null: everyone's.
 		private static string MoveKey(string? person)
 			=> "move:" + person?.ToLowerInvariant();
-
-		// People whose plan is being worked out; a second click on the same one is the only one ignored.
-		private readonly HashSet<long> planning = [];
 
 		private void OnPersonBarChanged()
 		{
@@ -78,65 +74,6 @@ namespace Files.App.ViewModels.People
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFolderSetMessage.GetLocalizedResource(), result.PrimaryLocation));
 			});
 		}
-
-		// What Move files would do, for the confirm dialog; null (with the reason shown) if it can't
-		// or the user cancelled. Reading every scanned folder can take a minute on a network drive,
-		// so it runs as a job and the card names the folder being read.
-		public async Task<PersonMovePlan?> GetMovePlanAsync()
-		{
-			if (SelectedPerson is not { PersonId: long id } person || await ApiAsync() is not { } api || !planning.Add(id))
-				return null;
-			Working(1);
-			BeginActivity(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityPlanning.GetLocalizedResource(), person.Name));
-			try
-			{
-				var job = await FollowJobAsync(api, await api.Teach.StartMovePlanAsync(LibraryId, id), cancelable: true);
-				if (job.State == "cancelled")
-					return null;
-				if (job.State != "succeeded" || ResultAs(job, MediaMindJsonContext.Default.PersonMovePlan) is not { } plan)
-					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
-				return plan;
-			}
-			catch (Exception ex)
-			{
-				ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachActionFailed.GetLocalizedResource(), ex.Message);
-				return null;
-			}
-			finally
-			{
-				planning.Remove(id);
-				Working(-1);
-				EndActivity();
-			}
-		}
-
-		// Starts the move and follows it to the end, so the result shows here and the page reloads.
-		public Task MoveFilesAsync(long personId, PersonMovePlan plan)
-			=> RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityMoving.GetLocalizedResource(), plan.Name), async api =>
-			{
-				// A cancelled move stops between two files; what moved so far stays moved (and undoable).
-				var job = await FollowJobAsync(api, await StartWhenFreeAsync(() => api.Teach.MoveAsync(LibraryId, personId, plan.PlanHash)), cancelable: true);
-				if (job.State == "failed")
-					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
-				if (job.State == "cancelled")
-				{
-					var back = job.Result is { } c && c.TryGetValue("rolled_back", out var b) && int.TryParse(b?.ToString(), out var nb) ? nb : 0;
-					ShowStatus(InfoBarSeverity.Informational, Strings.MediaMind_TeachMoveStoppedTitle.GetLocalizedResource(), back > 0
-						? Utils.MediaMind.Counts.Format(Strings.MediaMind_JobStoppedPutBack.GetLocalizedResource(), back)
-						: Strings.MediaMind_JobStoppedNothingMoved.GetLocalizedResource());
-					return;
-				}
-				var moved = job.Result is { } r && r.TryGetValue("moved", out var m) && int.TryParse(m?.ToString(), out var n) ? n : plan.Moves;
-				CopiesIn(job);
-				Utils.MediaMind.FolderPicker.Remember(plan.PrimaryLocation);
-				var waiting = plan.GroupsWaiting > 0
-					? " " + Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupsWaiting.GetLocalizedResource(), plan.GroupsWaiting)
-					: string.Empty;
-				ShowStatus(moved == plan.Moves ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
-					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMovedTitle.GetLocalizedResource(), moved, plan.Moves, plan.Name),
-					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMovedMessage.GetLocalizedResource(), plan.PrimaryLocation) + waiting);
-				_ = App.PeopleManager.RefreshAsync();
-			}, queue: MoveKey(plan.Name));
 
 		// --- group pictures ---
 
