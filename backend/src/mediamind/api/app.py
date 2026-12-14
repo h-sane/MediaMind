@@ -20,7 +20,7 @@ from mediamind.api.ws import ConnectionManager
 from mediamind.config import browse_index_db_path, discovery_db_path, folder_stats_db_path, journals_dir, models_dir
 from mediamind.logging_setup import attach_websocket_handler, detach_websocket_handler
 from mediamind.core.folder_stats import FolderStatsIndex
-from mediamind.api.routes import suggestions
+from mediamind.api.routes import notices, suggestions
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
 from mediamind.core import people_hub, placement
@@ -72,6 +72,7 @@ async def _lifespan(app: FastAPI):
             # what was read while it ran is dropped here.
             placement.forget_named_files()
             suggestions.forget_all()
+            notices.forget_all()
             if job.type != "people-export":  # an export only reads
                 people_hub.forget()  # a finished scan or move shows on People at the next read
         app.state.connection_manager.broadcast_job(job)
@@ -181,6 +182,15 @@ _PEOPLE_READS = frozenset({"/v1/people-view/files", "/v1/people-view/export", "/
                            "/v1/people-view/people-tags"})
 
 
+def _forget_notices(library_id: str | None, writes: bool) -> None:
+    """Suggestions reads a folder again after a write to it. A write outside a folder (naming
+    someone on People, a merge) can change what waits in every folder."""
+    if library_id:
+        notices.forget(library_id)
+    elif writes:
+        notices.forget_all()
+
+
 class _ExampleCacheMarker:
     """After a successful write request, mark the library it touched for an example-cache
     refresh (core/example_cache.py). Plain ASGI, so reads (thumbnails) pay nothing."""
@@ -205,6 +215,7 @@ class _ExampleCacheMarker:
             suggestions.forget(library_id)
             placement.forget_named_files(library_id)
         writes = scope["path"] not in _PEOPLE_READS
+        _forget_notices(library_id, writes)
         if writes:
             people_hub.forget()  # names, merges, moves: the People page reads afresh
         await self.app(scope, receive, send_status)
@@ -212,6 +223,7 @@ class _ExampleCacheMarker:
             people_hub.forget()  # and a read made during the write does not outlive it
         if library_id:
             placement.forget_named_files(library_id)  # a read during the write must not outlive it
+        _forget_notices(library_id, writes)
         refresher = getattr(scope["app"].state, "example_refresher", None)
         if status < 400 and refresher is not None:
             refresher.mark_path(scope["path"])
@@ -405,6 +417,7 @@ def create_app(
     app.include_router(inbox.router, prefix="/v1")
     app.include_router(misplaced.router, prefix="/v1")
     app.include_router(suggestions.router, prefix="/v1")
+    app.include_router(notices.router, prefix="/v1")
     app.include_router(studio.router, prefix="/v1")
     app.include_router(folder_inbox.router, prefix="/v1")
     app.include_router(index.router, prefix="/v1")

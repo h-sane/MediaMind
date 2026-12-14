@@ -16,9 +16,10 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 	// the file being processed, and — when one file takes long — that it is still alive.
 	public sealed partial class ScanActivityViewModel : ObservableObject
 	{
-		// A plain "done" line is read at a glance and goes (2026-10-12: a dozen 12-second cards piled up
-		// over half the window while the user worked quickly). Failures and found copies stay.
-		private static readonly TimeSpan FinishedLinger = TimeSpan.FromSeconds(3);
+		// A finished line is read at a glance and goes (2026-10-12: a dozen 12-second cards piled up
+		// over half the window while the user worked quickly). Found duplicates go too: they wait on
+		// the Suggestions page until reviewed (2026-12-14). Failures stay until closed.
+		private static readonly TimeSpan FinishedLinger = ArrivalsLineViewModel.Shown;
 
 		private readonly ConcurrentDictionary<string, string> libraryNames = new();
 		private readonly DispatcherQueueTimer? timer;
@@ -249,8 +250,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 					continue;
 				}
 				row.Tick();
-				// A finished scan that found duplicates stays until the user reviews or closes it.
-				if (row.IsFinished && !row.IsFailed && row.DuplicateGroups == 0 && DateTimeOffset.UtcNow - row.FinishedAt > FinishedLinger)
+				if (row.IsFinished && !row.IsFailed && DateTimeOffset.UtcNow - row.FinishedAt > FinishedLinger)
 					Dismiss(row);
 			}
 			NotifySummary();
@@ -777,7 +777,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 	// One line on the strip: the offer to watch a scanned folder, then what the answer did.
 	public sealed partial class WatchPromptViewModel : ObservableObject
 	{
-		private static readonly TimeSpan DoneLinger = TimeSpan.FromSeconds(8);
+		private static readonly TimeSpan DoneLinger = ArrivalsLineViewModel.Shown;
 		private static readonly TimeSpan OfferLinger = TimeSpan.FromSeconds(20);
 
 		public string Path { get; }

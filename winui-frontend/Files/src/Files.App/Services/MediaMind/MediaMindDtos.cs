@@ -1266,6 +1266,31 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("maybe_same")] IReadOnlyList<SuggestionMaybeSame>? MaybeSame = null,
 		[property: JsonPropertyName("to_do")] IReadOnlyList<SuggestionToDo>? ToDo = null);
 
+	// GET /v1/notices (api/routes/notices.py): the Suggestions page. One entry per thing that still
+	// waits in a folder, counted again on every read from what Who's who and Duplicates show, so it
+	// goes away by itself once that page has nothing left. kind: person (ready, check, other,
+	// confirm: Who's who's sections for that person), review ("Needs your check"), groups (Group
+	// pictures) or duplicates. sample_paths: a few of its files on disk, for pictures.
+	public sealed record Notice(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("library_name")] string LibraryName,
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("kind")] string Kind,
+		[property: JsonPropertyName("key")] string Key,
+		[property: JsonPropertyName("count")] int Count,
+		[property: JsonPropertyName("sample_paths")] IReadOnlyList<string> SamplePaths,
+		[property: JsonPropertyName("person_id")] long? PersonId = null,
+		[property: JsonPropertyName("name")] string? Name = null,
+		[property: JsonPropertyName("ready")] int Ready = 0,
+		[property: JsonPropertyName("check")] int Check = 0,
+		[property: JsonPropertyName("other")] int Other = 0,
+		[property: JsonPropertyName("confirm")] int Confirm = 0);
+
+	public sealed record NoticesData(
+		[property: JsonPropertyName("entries")] IReadOnlyList<Notice> Entries,
+		[property: JsonPropertyName("unreachable")] int Unreachable,
+		[property: JsonPropertyName("still_reading")] int StillReading);
+
 	// A folder that still has work in it (core/to_do.py): files Move takes, files waiting for an
 	// answer, and, on a registered folder's own line, duplicate sets still waiting. under: the
 	// folder inside the registered one ("" for itself); path: the folder on disk.

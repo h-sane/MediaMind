@@ -226,7 +226,7 @@ for every unnamed face at once. The file itself is not touched. Click any face:
 So a video with many people can be named from one card. A video is looked at
 in up to ten moments spread across it, so someone who appears only between
 them is not listed. The same row shows when you open a single face full size,
-in Group pictures, and when you open one picture in Suggestions.
+and in Group pictures.
 
 ### Putting a wrong name right
 
@@ -235,7 +235,7 @@ wrong. Any name can be changed, whoever gave it:
 
 - **In a row of people** (as above), click the wrong face. **Not (name)** takes
   the name off. To give the right one, use the names on that screen; in Group
-  pictures and Suggestions, type it in the box under the row.
+  pictures, type it in the box under the row.
 - **In a person's face grid**, select the wrong faces, then **Name as** for the
   right person, or **Not (name)** if you don't know who they are.
 - **On the People page**, open the person and click a photo that isn't them.
@@ -448,113 +448,31 @@ you can remove the originals if you no longer want them.
 ### Suggestions
 
 **Suggestions** (the button with the count on the toolbar) opens a page in its
-own tab with everything your watched folders picked up that needs a word from
-you. It is laid out like Who's who:
+own tab that lists what still waits for you in your folders. It is a list of
+reminders, not a place to work: each entry says what waits and has one
+button that opens the page where you deal with it.
 
-- **On the left, one row per folder or person.** All copies of pictures already
-  kept in one folder are one row ("KESTREL: 23 copies of pictures already in
-  BANDS\KESTREL"). Every "Is this Kestrel?" about Kestrel, in any folder, is one
-  row. Each new face is a row ("Someone new"); two new faces that look alike
-  are also a "Same person?" row with both sets of pictures, each tile marked
-  first or second new face. Pictures filed for you are a
-  row per folder they went to. A new picture that lands in one person's folder
-  but shows only other people is a row for that folder ("In Kestrel's folder").
-  Each person with pictures ready to move into their folder is a row too, counted
-  over every folder ("Kestrel: 12 pictures ready in 3 folders").
-  At the top, **Folders with work left** has a row for every folder that still
-  holds loose pictures or videos to move or to check, or duplicate sets still
-  waiting ("PRISM: 12 files to move, 3 files to check"). Files of a guest
-  (someone from another group) count as to check until you confirm them in
-  Who's who's **To confirm** tab, then as to move. It counts every
-  registered folder, watched or not, and keeps itself up to date as files
-  arrive and as you work. A row goes away by itself once nothing is left in
-  that folder; it stays while anything you skipped is still there.
-  Rows are in sections: Folders with work left, Copies, Is this…?, Ready to
-  move, In someone else's folder, Who is this?, Filed for you, Group pictures,
-  Home folders, Folder check.
-- **In the middle, every picture of the row.** A copy shows the new picture and
-  the one already there side by side. Click pictures to pick some; the answers
-  then apply only to those. **Select all** and **Clear selection** are above.
-- **On the right, the answers**, each saying how many pictures it is for:
-  - Copies: **Remove the new copies**, **Remove the ones already there**,
-    **Delete both**, **Keep both**, **Open the folder they're already in**. Each
-    tile is one pair on one card; its tick picks the pair, and these answers say
-    which side goes. Both files are checked again before one is removed; if
-    either has changed since it was found, nothing is removed and the page says why.
-    **Open 6 pictures in Studio** puts both pictures of each pair picked (else
-    of the row) side by side in the Studio, to compare them or save them as one
-    picture; videos stay out. **Back to Suggestions** there returns here.
-  - Looks like one already there (one row per folder): the same answers for each
-    pair: **Remove the new copies** keeps the ones already there, **Remove the
-    ones already there** keeps the new ones, **Delete both**, **Not duplicates**,
-    and **Open in Studio**.
-  - Is this Kestrel?: **Yes**, **No**, or **Someone else…** (type a name, or pick
-    one of the people from any of your folders). Under them, **Or it looks most
-    like** lists up to three other people the face is closest to (for the first
-    picture picked, else the first in the row); **It's Willow** answers in one
-    press for the same pictures as Yes and No.
-  - Same person?: **Same person: put them together** makes the two new faces one
-    "Someone new" row (their later pictures join it too); **Not the same person**
-    keeps both and doesn't ask about the two together again.
-  - Someone new: type or pick a name and press Enter; **Not this person** takes
-    the picked pictures out first, so only the right ones are named; **Not
-    someone to follow** stops asking about them.
-  - Filed for you: **Move back where they arrived** (all, or only the picked
-    ones), **Open folder**, **Looks right, done**.
-  - Folders with work left: **Open Who's who for PRISM in a new tab** opens
-    that folder's Who's who, where its ready files are moved and the rest are
-    checked with every control; **Open Duplicates for BANDS in a new tab** opens
-    the folder's duplicate sets; **Open folder** opens it. Suggestions stays
-    open in its own tab, and the row updates when you come back.
-  - Group pictures: **Choose folders** opens Who's who for that folder.
-  - Home folders: **Choose folder…** sets their folder, the same as in Who's
-    who: nothing moves now, and their next pictures can be filed there. **Not
-    now** stops asking about that name.
-  - Folder check: **Move out** or **Keep here**.
-  - In someone else's folder: **Move to WILLOW** sends each picture to the
-    folder of the person it shows (copied first, then the original leaves, like
-    every move), **They belong here** keeps them where they are and stops asking,
-    **Open folder** opens the person's folder. A picture whose people have no
-    one folder of their own stays where it is, and the row says so.
-  - Ready to move: the row lists how many pictures are ready in each folder.
-    **Move 12 pictures from all 3 folders to KESTREL** moves them all, one folder
-    after another (in one folder the button reads **Move 4 pictures to
-    KESTREL**). This is the one place that moves from every folder at once; Move
-    on a folder's own page still takes only that folder's pictures. Each folder's
-    move can be undone on its own, pictures already in the person's folder stay
-    where they are, and a folder that is busy or offline is left for later (the
-    row says how many). **Open Kestrel's folder** opens it.
-  - Every row with pictures has **View full screen** at the top: the picked
-    pictures (else the row) one at a time, full screen, with the same answers.
-  - Rows about people (Is this…?, Someone new, Same person?, Filed for you, In someone else's
-    folder, Folder check) also have **Delete 3 pictures**: the files themselves go
-    to the Recycle Bin after asking, for example when they show someone you don't
-    keep. Their questions leave every page with them; a file that could not be
-    deleted stays in the row and the row says how many.
-
-**See one picture full size**: double-click it, or press the button in its
-corner. The picture fills the height (zoom with Ctrl+scroll; a double-click opens
-the file in your player), a video plays with sound, and for a copy or a picture
-that looks like one already there both files are side by side, each with **Keep
-this one** (the other one goes to the Recycle Bin, after asking), **Delete
-file** and **Show in folder**, and under its label its size, date and width ×
-height in pixels to tell them apart.
-The answers for that one picture are on the right, including **Remove the one
-already there** (keeps the new copy instead) and **Open both in Studio**. For "Is this Kestrel?" they also
-have **Yes to all 8 pictures in this row** (each then counts as Kestrel and is
-ready to move) and the people this face looks most like, each as **It's
-Willow**; the row of faces under the picture still removes any face from the
-file. **Left** and **Right** go
-through the row, **F** is full screen, **Esc** goes back, **Delete** removes a
-copy (it asks first) and **Y** / **N** answer "Is this…?".
-
-Every removal asks first and goes to the Recycle Bin. On a drive without one
-(the vault) it says the files will be deleted for good and asks separately.
-Nothing is removed if a picture or its other copy changed or is gone since it
-was checked. A person is one set across all your folders: their face next to
-"Is this…?" comes from whichever folder has one. If a folder can't be read now
-(a locked vault), the page says how many and shows the rest; a picture that
-can't be read says so on its tile and appears once the folder is back.
+- **Entries are grouped by folder**, with the folder's name and place above
+  them. In each folder:
+  - **Duplicates**: "3 sets of duplicates to review", with **Open Duplicates**,
+    which opens that folder's Duplicates page in a new tab.
+  - **Needs your check**: "4 pictures need your check", with **Open Who's
+    who**, which opens that folder's Who's who on Needs your check.
+  - **Group pictures**: "2 group pictures wait for your choice", opening Who's
+    who on Group pictures.
+  - **One entry per person** with files left: "Kestrel: 12 files ready to
+    move, 3 files to check". **Open Who's who** opens that folder's Who's who
+    on Kestrel, on the first tab that has something (Ready to move, Check,
+    Other faces or To confirm).
+- **Up to four small pictures** show what the entry is about.
+- **An entry goes away by itself** once nothing of it is left: when you move,
+  answer, delete or keep the files on their page, or delete or move them in
+  Explorer. The page checks every folder again each time something changes,
+  when you come back to it, and every 20 seconds while it is open. It counts
+  every registered folder, watched or not. A folder that can't be read now
+  (a locked vault) is counted at the top and shows again once it is back.
+- Files where nobody is named, or with no faces at all, are not listed here;
+  Who's who shows them in **No one named yet** and **No faces found**.
 
 ---
 
@@ -684,7 +602,7 @@ the download pauses. One that stays incomplete for ten minutes is treated as
 damaged and checked as it is.
 
 Before a large video is removed as a copy, both files are read in full to make sure
-they are identical. On Suggestions this runs in the background, so you can carry on
+they are identical. This runs in the background, so you can carry on
 while a slow drive is read.
 Scanning a folder does not watch it; you choose which folders to watch.
 
@@ -692,12 +610,12 @@ Every watched folder is checked for **copies**. Looking for **faces** is a
 separate choice per folder, so you can catch duplicates everywhere and keep
 strangers' faces out of MediaMind:
 
-- **Copies only** (the start for a folder you watch from the toolbar,
-  Settings or the Suggestions panel, unless it is an inbox): new files are checked against every
+- **Copies only** (the start for a folder you watch from the toolbar
+  or Settings, unless it is an inbox): new files are checked against every
   picture you already have. No faces are found, nothing is sorted or filed,
   and nobody new is asked about.
 - **Copies and faces**: new pictures are also sorted against the people you
-  have named, faces you haven't named are asked about in Suggestions, and
+  have named, faces you haven't named wait in Who's who under No one named yet, and
   filing works if you turn it on. Watching from the prompt after Scan for
   People starts here.
 
@@ -712,8 +630,8 @@ Each watched folder in **Settings → Watched folders** has a **Kind of folder**
   page; nothing moves until you press Move (unless you ticked **File new
   pictures into people's folders**).
 - **Destination (people's folders)**, the folder that holds each person's own
-  folder: a new picture put into one person's folder that shows only someone
-  else is pointed out in Suggestions, under **In someone else's folder**.
+  folder: what is inside each person's folder stays there, and new pictures
+  are matched to the people you've named.
 
 Choosing either one turns **Look for faces** on for that folder. You can untick
 it again afterwards.
@@ -748,14 +666,16 @@ as soon as it appears.
 Tick **File new pictures into people's folders** on a watched folder that
 looks for faces to have
 confident matches moved into each person's folder by themselves. Group
-pictures still wait for your answer in Who's who (Suggestions → **Choose
-folders** opens it, even for a folder that was only watched, never scanned).
+pictures still wait for your answer in Who's who (the Group pictures entry
+on Suggestions opens it, even for a folder that was only watched, never scanned).
 A copy of a picture you already have is never filed; it waits under Copies.
 This is off until you turn it on for a folder.
 
-While the window is open, the corner cards keep one line per watched
+While the window is open, the corner cards show one line per watched
 folder for what it last picked up: "Downloads: 2 new — 1 filed to Kestrel, 1
-copy". **Open Suggestions** on it shows what waits for you.
+copy". **Open Suggestions** on it shows what waits for you. Like a
+notification, the line goes away by itself 5 seconds after the folder is done;
+whatever still waits stays on the Suggestions page until you deal with it.
 
 ### In the background
 
@@ -806,6 +726,11 @@ the sidebar and the page. It never covers what you are working on.
   reason in red), its name, its progress, what it is doing or what it found,
   and its buttons on the right. Click the line again to close the list. It
   opens only when you click it.
+- **Finished tasks leave by themselves** 5 seconds after they end, also a
+  duplicate check that found duplicates (they wait on the Suggestions page
+  until you review them). A running task stays while it runs, a task that
+  failed stays until you close it, and a question such as "Watch this
+  folder?" stays while it waits for your answer.
 - **A scan shows all its steps.** A face scan or a duplicate check has one
   bar for the whole job, with its percentage beside it, and the bar only
   moves forward. Under the task's name a line such as "Step 2 of 4: Find
@@ -904,7 +829,7 @@ whether a folder is an inbox or a people folder (and why); add `inbox`,
 would move into people's folders (a dry run); add `--person "Larch"` for one
 person and `--yes` to move. Undo it from the app.
 
-**Copies waiting on Suggestions, from the terminal.** `mediamind inbox list`
+**Copies that arrived in watched folders, from the terminal.** `mediamind inbox list`
 lists the copies that arrived (each with its number), filed batches and new
 faces waiting. `mediamind inbox copy 12 remove` shows what removing copy 12
 would do (a dry run); `remove` takes the new copy, `remove-other` the one that

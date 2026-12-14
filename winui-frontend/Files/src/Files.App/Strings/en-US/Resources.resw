@@ -7946,4 +7946,43 @@
   <data name="MediaMindSugg_ToDoOpenDuplicates" xml:space="preserve">
     <value>Open Duplicates for {0} in a new tab</value>
   </data>
+  <data name="MediaMindNotice_Intro" xml:space="preserve">
+    <value>What still waits in your folders. Each entry opens the page where you deal with it, and goes away by itself once nothing is left there.</value>
+  </data>
+  <data name="MediaMindNotice_Empty" xml:space="preserve">
+    <value>Nothing waits in your folders. When a new file needs you, it shows up here until it's dealt with.</value>
+  </data>
+  <data name="MediaMindNotice_Ready" xml:space="preserve">
+    <value>{0} files ready to move</value>
+  </data>
+  <data name="MediaMindNotice_Check" xml:space="preserve">
+    <value>{0} files to check</value>
+  </data>
+  <data name="MediaMindNotice_Other" xml:space="preserve">
+    <value>{0} files with other faces</value>
+  </data>
+  <data name="MediaMindNotice_Confirm" xml:space="preserve">
+    <value>{0} files to confirm</value>
+  </data>
+  <data name="MediaMindNotice_Review" xml:space="preserve">
+    <value>{0} pictures need your check</value>
+  </data>
+  <data name="MediaMindNotice_Groups" xml:space="preserve">
+    <value>{0} group pictures wait for your choice</value>
+  </data>
+  <data name="MediaMindNotice_Duplicates" xml:space="preserve">
+    <value>{0} sets of duplicates to review</value>
+  </data>
+  <data name="MediaMindNotice_OpenTeach" xml:space="preserve">
+    <value>Open Who's who</value>
+  </data>
+  <data name="MediaMindNotice_OpenDuplicates" xml:space="preserve">
+    <value>Open Duplicates</value>
+  </data>
+  <data name="MediaMindNotice_OpenTeachHelp" xml:space="preserve">
+    <value>Open Who's who for {0} in a new tab</value>
+  </data>
+  <data name="MediaMindNotice_OpenDuplicatesHelp" xml:space="preserve">
+    <value>Open Duplicates for {0} in a new tab</value>
+  </data>
 </root>

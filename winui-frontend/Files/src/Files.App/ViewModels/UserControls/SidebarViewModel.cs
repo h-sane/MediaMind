@@ -355,7 +355,6 @@ namespace Files.App.ViewModels.UserControls
 			MediaMindClearPrimaryFolderCommand = new AsyncRelayCommand<PersonItem>(Utils.MediaMind.PersonConsolidation.ClearPrimaryFolderAsync);
 			MediaMindConsolidateCommand = new AsyncRelayCommand<PersonItem>(Utils.MediaMind.PersonConsolidation.ConsolidateAsync);
 			MediaMindUndoConsolidationCommand = new AsyncRelayCommand<PersonItem>(Utils.MediaMind.PersonConsolidation.UndoAsync);
-			MediaMindCheckConsistencyCommand = new AsyncRelayCommand<PersonItem>(Utils.MediaMind.PersonConsistencyCheck.RunAsync);
 			MediaMindRenamePersonCommand = new AsyncRelayCommand<PersonItem>(Utils.MediaMind.PersonRename.RunAsync);
 		}
 
@@ -982,8 +981,6 @@ namespace Files.App.ViewModels.UserControls
 
 		private ICommand MediaMindUndoConsolidationCommand { get; }
 
-		private ICommand MediaMindCheckConsistencyCommand { get; }
-
 		private ICommand MediaMindRenamePersonCommand { get; }
 
 		private void PinItem()
@@ -1153,14 +1150,6 @@ namespace Files.App.ViewModels.UserControls
 					Text = Strings.MediaMind_UndoConsolidation.GetLocalizedResource(),
 					Glyph = "",
 					Command = MediaMindUndoConsolidationCommand,
-					CommandParameter = personItem,
-					ShowItem = personItem is not null
-				},
-				new ContextMenuFlyoutItemViewModel()
-				{
-					Text = Strings.MediaMind_CheckConsistency.GetLocalizedResource(),
-					Glyph = "",
-					Command = MediaMindCheckConsistencyCommand,
 					CommandParameter = personItem,
 					ShowItem = personItem is not null
 				},

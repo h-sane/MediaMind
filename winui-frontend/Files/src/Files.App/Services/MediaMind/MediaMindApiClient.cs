@@ -619,7 +619,11 @@ namespace Files.App.Services.MediaMind
 			public Task<Inbox> GetAsync(CancellationToken ct = default)
 				=> c.GetAsync("/v1/inbox", MediaMindJsonContext.Default.Inbox, ct);
 
-			// Everything the Suggestions page shows, in one read (every folder in parallel on the engine).
+			// The Suggestions page: what still waits in each folder, counted again on every read.
+			public Task<NoticesData> NoticesAsync(CancellationToken ct = default)
+				=> c.GetAsync("/v1/notices", MediaMindJsonContext.Default.NoticesData, ct);
+
+			// Everything the Suggestions page showed before the notices (every folder in parallel on the engine).
 			public Task<SuggestionsData> SuggestionsAsync(CancellationToken ct = default)
 				=> c.GetAsync("/v1/suggestions", MediaMindJsonContext.Default.SuggestionsData, ct);
 

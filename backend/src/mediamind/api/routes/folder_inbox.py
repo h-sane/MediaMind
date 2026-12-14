@@ -43,6 +43,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["folder-inbox"])
 
+READY_SAMPLE = 4
+
 
 class RoleIn(BaseModel):
     role: str | None = None
@@ -177,7 +179,12 @@ def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None,
 def ready(library_id: str, request: Request, under: str | None = None):
     """Per named person in this folder: their files here, how many are ready to move (pictures of
     them alone, or of a group with a rule), and their folder. Counts only: nothing on disk is read."""
-    lib = _library(request, library_id)
+    return ready_for(_library(request, library_id), under)
+
+
+def ready_for(lib, under: str | None = None) -> dict:
+    """GET /inbox/ready for this folder. Suggestions (api/routes/notices.py) reads the same answer,
+    so an entry there says exactly what Who's who shows."""
     conn = open_library_db(lib.root)
     gp = gp_store.open_global_db()
     try:
@@ -199,6 +206,12 @@ def ready(library_id: str, request: Request, under: str | None = None):
             here[k] += 1
             display.setdefault(k, n)
     ready_n: Counter = Counter(next(iter(m.file.names)) for m in moves if len(m.file.names) == 1)
+    ready_sample: dict[str, list[str]] = {}
+    for m in moves:
+        if len(m.file.names) == 1:
+            sample = ready_sample.setdefault(next(iter(m.file.names)), [])
+            if len(sample) < READY_SAMPLE:
+                sample.append(m.file.path)
     confirm: dict[str, list[str]] = {}
     for m in waiting:
         confirm.setdefault(next(iter(m.file.names)), []).append(m.file.path)
@@ -225,6 +238,7 @@ def ready(library_id: str, request: Request, under: str | None = None):
         (check if asked else other).setdefault(key, []).append(
             {"path": f.path, "face_id": pick.face_id, "suggestion": pick.suggestion or None})
     people = [{"person_id": ids.get(k), "name": display[k], "files_here": n, "ready": ready_n.get(k, 0),
+               "ready_sample": ready_sample.get(k, []),  # a few of them (library-relative), for pictures
                "folder": folders.get(k), "check": check.get(k, []), "other": other.get(k, []),
                # Waiting for the user to look at them before they leave this folder.
                "confirm": confirm.get(k, []),
