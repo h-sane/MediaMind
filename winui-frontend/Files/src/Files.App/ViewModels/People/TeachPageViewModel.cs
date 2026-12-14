@@ -341,24 +341,28 @@ namespace Files.App.ViewModels.People
 		}
 
 		// The folder picked above the grid scopes every tab: faces, counts and the review queue.
-		// A person's own folder further down is another place on disk: its files are already home,
-		// so they show only when that folder itself is picked (or opened), not from the one above.
+		// Subfolders count too: their new files get named and checked like any other.
 		private bool InFolder(string path)
+			=> Within(TeachFaceTileViewModel.FolderOf(path), SelectedFolder?.Path ?? string.Empty);
+
+		private static bool Within(string dir, string folder)
+			=> folder.Length == 0
+				|| dir.Equals(folder, StringComparison.OrdinalIgnoreCase)
+				|| dir.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+
+		// A person's page is where their files are moved from, so it lists only files still to sort:
+		// a file inside someone's own folder further down (BANDS\Ben) is already home and is left out.
+		// It shows there once that folder is picked above the grid; All and the other tabs keep it.
+		private bool AlreadyHome(string path)
 		{
 			var folder = SelectedFolder?.Path ?? string.Empty;
 			var dir = TeachFaceTileViewModel.FolderOf(path);
-			static bool Within(string d, string f)
-				=> f.Length == 0
-					|| d.Equals(f, StringComparison.OrdinalIgnoreCase)
-					|| d.StartsWith(f + "/", StringComparison.OrdinalIgnoreCase);
-			if (!Within(dir, folder))
-				return false;
 			foreach (var home in inboxReady?.Homes ?? [])
 			{
 				if (!home.Equals(folder, StringComparison.OrdinalIgnoreCase) && Within(home, folder) && Within(dir, home))
-					return false;
+					return true;
 			}
-			return true;
+			return false;
 		}
 
 		private List<long> PersonOrder()
@@ -626,7 +630,7 @@ namespace Files.App.ViewModels.People
 			rows.Add(TeachFilterItem.Others(here.Count(f => string.IsNullOrEmpty(f.Face.PersonName)) - noOne.Count));
 			rows.Add(TeachFilterItem.All(here.Count));
 			TeachFilterItem ForPerson(TeachPerson p) => TeachFilterItem.ForPerson(p, p.PersonId is long id
-				? here.Where(f => f.Face.PersonId == id).Select(f => f.Face.FileId).Distinct().Count()
+				? here.Where(f => f.Face.PersonId == id && !AlreadyHome(f.Face.Path)).Select(f => f.Face.FileId).Distinct().Count()
 				: 0);
 			if (IsInbox)
 				AddInboxPeople(rows, shown, people, ForPerson);

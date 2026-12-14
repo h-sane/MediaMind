@@ -75,7 +75,7 @@ namespace Files.App.ViewModels.People
 				f.Removable = false;
 				f.Hint = null;
 			}
-			var mine = inFolder.Where(f => f.Face.PersonId == filter.PersonId).ToList();
+			var mine = inFolder.Where(f => f.Face.PersonId == filter.PersonId && !AlreadyHome(f.Face.Path)).ToList();
 			if (SelectedInboxPerson is not { } person)
 				return OnePerFile(mine);
 
