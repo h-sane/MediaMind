@@ -351,7 +351,7 @@ def create_app(
     from mediamind.api.routes import inbox
     from mediamind.api.routes import suggestions
     from mediamind.api.routes import studio
-    from mediamind.api.routes import folder_inbox, index, misplaced
+    from mediamind.api.routes import folder_inbox, index, misplaced, ready_everywhere
 
     app.include_router(libraries.router, prefix="/v1")
     app.include_router(files.router, prefix="/v1")
@@ -368,6 +368,8 @@ def create_app(
     app.include_router(faces_prep.router, prefix="/v1")
     app.include_router(materialize.router, prefix="/v1")
     app.include_router(duplicate_flags.router, prefix="/v1")
+    # Before global_people: its GET /people/{id} would take /people/ready-everywhere.
+    app.include_router(ready_everywhere.router, prefix="/v1")
     app.include_router(global_people.router, prefix="/v1")
     app.include_router(people_view.router, prefix="/v1")
     app.include_router(unprocessed.router, prefix="/v1")

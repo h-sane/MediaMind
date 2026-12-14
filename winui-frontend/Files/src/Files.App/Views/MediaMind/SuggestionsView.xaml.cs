@@ -94,17 +94,21 @@ namespace Files.App.Views.MediaMind
 			HomeAnswers.Visibility = Show(kind == SuggestionKind.NeedsHome);
 			CheckAnswers.Visibility = Show(kind == SuggestionKind.Consistency);
 			WrongAnswers.Visibility = Show(kind == SuggestionKind.WrongFolder);
+			ReadyAnswers.Visibility = Show(kind == SuggestionKind.ReadyToMove);
 			OpenFiledFolderButton.Visibility = Show(group.Folder.Length > 0);
 			PutBackButton.Visibility = Show(group.CanUndo);
 
-			var hasPictures = kind is not (SuggestionKind.GroupPictures or SuggestionKind.NeedsHome);
+			var hasPictures = kind is not (SuggestionKind.GroupPictures or SuggestionKind.NeedsHome or SuggestionKind.ReadyToMove);
 			EntryGrid.Visibility = Show(hasPictures);
 			SelectionBar.Visibility = Show(hasPictures);
 			NoPicturesPanel.Visibility = Show(!hasPictures);
 			NoPicturesPerson.Visibility = Show(kind == SuggestionKind.NeedsHome);
-			NoPicturesText.Text = kind == SuggestionKind.GroupPictures
-				? F(Strings.MediaMindInbox_GroupText, group.Count, group.Folder)
-				: F(Strings.MediaMindInbox_HomeText, group.Count, group.PersonName);
+			NoPicturesText.Text = kind switch
+			{
+				SuggestionKind.GroupPictures => F(Strings.MediaMindInbox_GroupText, group.Count, group.Folder),
+				SuggestionKind.ReadyToMove => ReadyText(group),
+				_ => F(Strings.MediaMindInbox_HomeText, group.Count, group.PersonName),
+			};
 
 			AnswersPerson.Visibility = Show(kind == SuggestionKind.Question);
 			AnswersPerson.ProfilePicture = null;
@@ -195,6 +199,7 @@ namespace Files.App.Views.MediaMind
 				SuggestionKind.GroupPictures => T(Strings.MediaMindSugg_GroupQuestion),
 				SuggestionKind.NeedsHome => F(Strings.MediaMindInbox_HomeTitle, group.PersonName),
 				SuggestionKind.WrongFolder => F(Strings.MediaMindSugg_WrongQuestion, group.PersonName),
+				SuggestionKind.ReadyToMove => F(Strings.MediaMindSugg_ReadyQuestion, group.PersonName),
 				_ => F(Strings.MediaMindSugg_CheckQuestion, group.PersonName),
 			};
 			AnswersScope.Text = group.Entries.Count == 0 ? string.Empty
@@ -217,6 +222,25 @@ namespace Files.App.Views.MediaMind
 			KeepHereButton.Content = F(Strings.MediaMindSugg_KeepHereN, n);
 			MoveRightButton.Content = MoveRightLabel(Picked());
 			BelongsHereButton.Content = F(Strings.MediaMindSugg_WrongBelongsN, n);
+			MoveEverywhereButton.Content = group.ReadyFolders.Count > 1
+				? F(Strings.MediaMindSugg_ReadyMoveAll, group.Count, group.ReadyFolders.Count, WatchedFolders.FolderName(group.Folder))
+				: F(Strings.MediaMindSugg_ReadyMoveOne, group.Count, WatchedFolders.FolderName(group.Folder));
+			OpenReadyFolderButton.Content = F(Strings.MediaMindSugg_ReadyOpen, group.PersonName);
+			if (group.Kind == SuggestionKind.ReadyToMove)
+				NoPicturesText.Text = ReadyText(group);
+		}
+
+		// "12 pictures of Kestrel are ready to move into their folder:" and one line per folder.
+		private static string ReadyText(SuggestionGroup group)
+			=> F(Strings.MediaMindSugg_ReadyText, group.Count, group.PersonName, WatchedFolders.FolderName(group.Folder))
+				+ "\n" + string.Join("\n", group.ReadyFolders.Select(f => F(Strings.MediaMindSugg_ReadyFolderLine, f.LibraryName, f.Ready)));
+
+		// One click for every folder: the button says how many pictures and folders, so nothing
+		// moves by surprise; each folder's move can be undone like any other.
+		private void MoveEverywhere_Click(object sender, RoutedEventArgs e)
+		{
+			if (shownGroup is { Kind: SuggestionKind.ReadyToMove } group)
+				_ = ViewModel.MoveEverywhereAsync(group);
 		}
 
 		// "Move 3 to Willow's folder" when they all go to one folder, else "Move 3 to their people's folders".

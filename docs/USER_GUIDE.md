@@ -406,8 +406,10 @@ you. It is laid out like Who's who:
   row. Each new face is a row ("Someone new"), and pictures filed for you are a
   row per folder they went to. A new picture that lands in one person's folder
   but shows only other people is a row for that folder ("In Kestrel's folder").
-  Rows are in sections: Copies, Is this…?, In someone else's folder, Who is
-  this?, Filed for you, Group pictures, Home folders, Folder check.
+  Each person with pictures ready to move into their folder is a row too, counted
+  over every folder ("Kestrel: 12 pictures ready in 3 folders").
+  Rows are in sections: Copies, Is this…?, Ready to move, In someone else's
+  folder, Who is this?, Filed for you, Group pictures, Home folders, Folder check.
 - **In the middle, every picture of the row.** A copy shows the new picture and
   the one already there side by side. Click pictures to pick some; the answers
   then apply only to those. **Select all** and **Clear selection** are above.
@@ -434,6 +436,14 @@ you. It is laid out like Who's who:
     every move), **They belong here** keeps them where they are and stops asking,
     **Open folder** opens the person's folder. A picture whose people have no
     one folder of their own stays where it is, and the row says so.
+  - Ready to move: the row lists how many pictures are ready in each folder.
+    **Move 12 pictures from all 3 folders to KESTREL** moves them all, one folder
+    after another (in one folder the button reads **Move 4 pictures to
+    KESTREL**). This is the one place that moves from every folder at once; Move
+    on a folder's own page still takes only that folder's pictures. Each folder's
+    move can be undone on its own, pictures already in the person's folder stay
+    where they are, and a folder that is busy or offline is left for later (the
+    row says how many). **Open Kestrel's folder** opens it.
 
 **See one picture full size**: double-click it, or press the button in its
 corner. The picture fills the height (zoom with Ctrl+scroll; a double-click opens

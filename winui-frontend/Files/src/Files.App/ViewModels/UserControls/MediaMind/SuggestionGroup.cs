@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Services.MediaMind;
 using Microsoft.UI.Xaml;
 
 namespace Files.App.ViewModels.UserControls.MediaMind
@@ -16,6 +17,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		NeedsHome,
 		Consistency,
 		WrongFolder,
+		ReadyToMove,
 	}
 
 	// One row of the Suggestions list: everything of one kind about one folder or one person,
@@ -51,6 +53,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// Group pictures and home folders: how many, as the engine counts them (no pictures listed).
 		public int Count { get; set; }
 
+		// Ready to move: the folders the person's ready pictures are in, and how many in each.
+		public IReadOnlyList<ReadyFolder> ReadyFolders { get; set; } = [];
+
 		public DateTimeOffset At { get; set; }
 
 		public SuggestionGroup()
@@ -77,6 +82,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			SuggestionKind.GroupPictures => F(Strings.MediaMindSugg_GroupDetail, Total, Folder),
 			SuggestionKind.NeedsHome => F(Strings.MediaMindSugg_HomeDetail, Total),
 			SuggestionKind.WrongFolder => F(Strings.MediaMindSugg_WrongDetail, Total),
+			SuggestionKind.ReadyToMove => ReadyFolders.Count == 1
+				? F(Strings.MediaMindSugg_ReadyDetailOne, Total, ReadyFolders[0].LibraryName)
+				: F(Strings.MediaMindSugg_ReadyDetail, Total, ReadyFolders.Count),
 			_ => F(Strings.MediaMindSugg_CheckDetail, Total),
 		};
 
@@ -96,6 +104,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			SuggestionKind.GroupPictures => "",
 			SuggestionKind.NeedsHome => "",
 			SuggestionKind.WrongFolder => "\uE8DE",
+			SuggestionKind.ReadyToMove => "\uE8B5",
 			_ => "",
 		};
 
@@ -105,23 +114,25 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		{
 			SuggestionKind.Copy or SuggestionKind.Duplicate => 0,
 			SuggestionKind.Question => 1,
-			SuggestionKind.WrongFolder => 2,
-			SuggestionKind.Unknown => 3,
-			SuggestionKind.Filed => 4,
-			SuggestionKind.GroupPictures => 5,
-			SuggestionKind.NeedsHome => 6,
-			_ => 7,
+			SuggestionKind.ReadyToMove => 2,
+			SuggestionKind.WrongFolder => 3,
+			SuggestionKind.Unknown => 4,
+			SuggestionKind.Filed => 5,
+			SuggestionKind.GroupPictures => 6,
+			SuggestionKind.NeedsHome => 7,
+			_ => 8,
 		};
 
 		public string SectionTitle => SectionRank switch
 		{
 			0 => Strings.MediaMindInbox_SectionCopies.GetLocalizedResource(),
 			1 => Strings.MediaMindInbox_SectionQuestions.GetLocalizedResource(),
-			2 => Strings.MediaMindInbox_SectionWrongFolder.GetLocalizedResource(),
-			3 => Strings.MediaMindInbox_SectionUnknown.GetLocalizedResource(),
-			4 => Strings.MediaMindInbox_SectionFiled.GetLocalizedResource(),
-			5 => Strings.MediaMindInbox_SectionGroups.GetLocalizedResource(),
-			6 => Strings.MediaMindInbox_SectionHome.GetLocalizedResource(),
+			2 => Strings.MediaMindInbox_SectionReady.GetLocalizedResource(),
+			3 => Strings.MediaMindInbox_SectionWrongFolder.GetLocalizedResource(),
+			4 => Strings.MediaMindInbox_SectionUnknown.GetLocalizedResource(),
+			5 => Strings.MediaMindInbox_SectionFiled.GetLocalizedResource(),
+			6 => Strings.MediaMindInbox_SectionGroups.GetLocalizedResource(),
+			7 => Strings.MediaMindInbox_SectionHome.GetLocalizedResource(),
 			_ => Strings.MediaMindInbox_SectionFolderCheck.GetLocalizedResource(),
 		};
 

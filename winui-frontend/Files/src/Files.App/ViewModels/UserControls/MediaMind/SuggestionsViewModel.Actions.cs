@@ -309,6 +309,82 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			=> EachAsync(group, entries, T(Strings.MediaMindInbox_Working), F(Strings.MediaMindSugg_Kept, entries.Count),
 				(api, e) => api.Inbox.KeepMisplacedAsync(e.MisplacedId));
 
+		// ---- Ready to move ----
+
+		// "Move from all folders": the person's ready pictures from every folder on the row, into
+		// their folder, one folder after another (each one undoable on its own). A folder that is
+		// busy or offline is left for later and the row says so; the next read shows what is left.
+		public async Task MoveEverywhereAsync(SuggestionGroup group)
+		{
+			if (engine.Api is not { } api)
+			{
+				group.ShowError(T("MediaMind_EngineUnavailable"));
+				return;
+			}
+			group.ShowBusy(F(Strings.MediaMindSugg_ReadyMoving, group.Count, group.PersonName));
+			try
+			{
+				var started = await api.Inbox.MoveEverywhereAsync(group.PersonName, group.ReadyFolders.Select(f => f.LibraryId).ToList());
+				var job = await JobEndAsync(api, started.Id);
+				if (job.State != "succeeded")
+				{
+					await Ui(() => group.ShowError(F("MediaMindInbox_ActionFailed", job.State == "cancelled" ? T("MediaMindInbox_JobStopped") : job.Error)));
+					return;
+				}
+				var moved = ResultInt(job, "moved");
+				var copies = ResultCount(job, "already_there_files");
+				var skipped = SkippedFolders(job);
+				var errors = ResultCount(job, "errors");
+				var text = F(Strings.MediaMindSugg_ReadyMoved, moved, group.PersonName);
+				if (copies > 0)
+					text += " " + F(Strings.MediaMindSugg_ReadyCopies, copies);
+				if (skipped > 0)
+					text += " " + F(Strings.MediaMindSugg_ReadySkipped, skipped);
+				await Ui(() =>
+				{
+					if (errors > 0)
+						group.ShowError(text + " " + F(Strings.MediaMindSugg_ReadyErrors, errors));
+					else
+						group.ShowDone(text);
+				});
+				_ = RefreshAsync();
+			}
+			catch (Exception ex)
+			{
+				logger.LogWarning(ex, "Suggestions: moving {Person} from all folders failed.", group.PersonName);
+				await Ui(() => group.ShowError(F("MediaMindInbox_ActionFailed", Reason(ex))));
+			}
+		}
+
+		private static int ResultInt(JobSnapshot job, string key)
+			=> job.Result is not null && job.Result.TryGetValue(key, out var v) && v is System.Text.Json.JsonElement e
+				&& e.ValueKind == System.Text.Json.JsonValueKind.Number ? e.GetInt32() : 0;
+
+		private static int ResultCount(JobSnapshot job, string key)
+			=> job.Result is not null && job.Result.TryGetValue(key, out var v) && v is System.Text.Json.JsonElement e
+				&& e.ValueKind == System.Text.Json.JsonValueKind.Array ? e.GetArrayLength() : 0;
+
+		// Folders the move left alone because they were busy or offline.
+		private static int SkippedFolders(JobSnapshot job)
+		{
+			if (job.Result is null || !job.Result.TryGetValue("folders", out var v) || v is not System.Text.Json.JsonElement e
+				|| e.ValueKind != System.Text.Json.JsonValueKind.Array)
+				return 0;
+			return e.EnumerateArray().Count(f => f.TryGetProperty("skipped", out var s) && s.ValueKind == System.Text.Json.JsonValueKind.String);
+		}
+
+		// The job's last state, once it has ended.
+		private static async Task<JobSnapshot> JobEndAsync(MediaMindApiClient api, string jobId)
+		{
+			while (true)
+			{
+				var job = await api.Jobs.GetAsync(jobId);
+				if (job.State is "succeeded" or "failed" or "cancelled")
+					return job;
+				await Task.Delay(400);
+			}
+		}
+
 		// Waits for a job an answer started; a failed or stopped job fails the answer.
 		private static async Task WaitForJobAsync(MediaMindApiClient api, string jobId)
 		{
