@@ -16,7 +16,10 @@ So here:
     index, so working them out one after another reads it once;
   - a memo asked for with `warm=True` (every named example of the app, behind "Or is it one of
     them?") is worked out again in the background right after a write through the engine, while
-    the user looks at the next question, instead of when they ask for it.
+    the user looks at the next question, instead of when they ask for it;
+  - the answers asked for in the last ten minutes are worked out again in the background once
+    writes stop for a few seconds, so going back to the page after answering questions, naming
+    someone or a sort finds it ready.
 
 Only on the one index: with per-folder indexes there is no single number that says one changed,
 and each answer is worked out every time as before.
@@ -47,8 +50,12 @@ _warm_timer: threading.Timer | None = None
 _last: dict[tuple, Any] = {}  # memo name -> its newest value, kept past forget (see `memo`'s stale_ok)
 _making: set[tuple] = set()  # memos being worked out right now
 _memo_locks: dict[tuple, threading.Lock] = {}  # one memo worked out at a time, each on its own
+_asked: dict[tuple, tuple[Callable[[], Any], Callable[[Any], bytes], str, float, int]] = {}
+#   answer key -> (make, dump, media type, when last asked, folder list's file time then)
+_page_timer: threading.Timer | None = None
 WARM_DELAY_S = 0.2  # a write's two forgets (before and after) start one warm-up
 WARM_FOR_S = 600.0  # memos nobody asked for in this long are not warmed
+PAGE_QUIET_S = 3.0  # answers are worked out again once no write came for this long
 
 logger = logging.getLogger(__name__)
 
@@ -66,16 +73,58 @@ def forget() -> None:
             _warm_timer.cancel()
             _warm_timer = None
         if wanted and reads_unified():
-            _warm_timer = threading.Timer(WARM_DELAY_S, _warm_up)
+            _warm_timer = threading.Timer(WARM_DELAY_S, _warm_up, args=(str(app_data_dir()),))
             _warm_timer.daemon = True
             _warm_timer.start()
+    _schedule_answers()
 
 
-def _warm_up() -> None:
+def _schedule_answers() -> None:
+    """The page's answers asked for lately are worked out again once writes stop for
+    PAGE_QUIET_S: while the user answers question after question nothing competes with them, and
+    the page they go back to is ready instead of taking seconds."""
+    global _page_timer
+    with _lock:
+        cut = time.monotonic() - WARM_FOR_S
+        wanted = any(at >= cut for *_, at, _ in _asked.values())
+        if _page_timer is not None:
+            _page_timer.cancel()
+            _page_timer = None
+        if wanted and reads_unified():
+            _page_timer = threading.Timer(PAGE_QUIET_S, _warm_answers, args=(str(app_data_dir()),))
+            _page_timer.daemon = True
+            _page_timer.start()
+
+
+def _warm_answers(data: str) -> None:
+    with _lock:
+        epoch = _epoch
+        cut = time.monotonic() - WARM_FOR_S
+        recipes = [(key, r) for key, r in _asked.items() if r[3] >= cut]
+    folders = _mtime(app_data_dir() / REGISTRY_FILENAME)
+    for key, (make, dump, media_type, _, folders_then) in recipes:
+        with _lock:
+            if _epoch != epoch:  # another write: its own warm-up follows
+                return
+        if str(app_data_dir()) != data:  # another data folder since (tests switch between them)
+            return
+        if folders_then != folders:  # a folder added, moved or removed: asked again, made again
+            with _lock:
+                _asked.pop(key, None)
+            continue
+        try:
+            _work_out(key, make, dump, media_type)
+        except Exception:  # a folder removed, the index busy: the next ask works it out
+            logger.debug("warming %s failed", key, exc_info=True)
+
+
+def _warm_up(data: str) -> None:
     cut = time.monotonic() - WARM_FOR_S
     with _lock:
         recipes = [(name, make) for name, (make, at) in _warm.items() if at >= cut]
     for name, make in recipes:
+        if str(app_data_dir()) != data:  # another data folder since (tests switch between them)
+            return
         try:
             memo(name, make)
         except Exception:  # a folder removed, the index busy: the next ask works it out
@@ -170,28 +219,35 @@ def answer(library_id: str, key: tuple, make: Callable[[], Any], dump: Callable[
            media_type: str = "application/json") -> Response:
     """The answer to one of Who's who's questions: the kept one if the index hasn't changed since,
     else `make()` turned into bytes by `dump`, worked out one at a time and kept."""
+    full = (library_id, *key)
     with _lock:
         _opened[library_id] = time.monotonic()
-    full = (library_id, *key)
     now = stamp()
     if now is not None:
         with _lock:
+            _asked[full] = (make, dump, media_type, time.monotonic(), now[2])
             hit = _answers.get(full)
         if hit is not None and hit[0] == now:
             return Response(content=hit[1], media_type=hit[2])
+    body, media_type = _work_out(full, make, dump, media_type)
+    return Response(content=body, media_type=media_type)
+
+
+def _work_out(full: tuple, make: Callable[[], Any], dump: Callable[[Any], bytes],
+              media_type: str) -> tuple[bytes, str]:
     with _one_at_a_time:
-        # Another request may have worked it out while this one waited.
+        # Another request (or the warm-up) may have worked it out while this one waited.
         now = stamp()
         if now is not None:
             with _lock:
                 hit = _answers.get(full)
             if hit is not None and hit[0] == now:
-                return Response(content=hit[1], media_type=hit[2])
+                return hit[1], hit[2]
         body = dump(make())
         if now is not None:
             with _lock:
                 _answers[full] = (now, body, media_type)
-    return Response(content=body, media_type=media_type)
+    return body, media_type
 
 
 def recently_opened(within_s: float) -> list[str]:
@@ -210,10 +266,13 @@ def model_json(tp) -> Callable[[Any], bytes]:
 
 
 def plain_json(value: Any) -> bytes:
-    """Bytes as FastAPI sends a route's dict or list (JSONResponse)."""
+    """Bytes as FastAPI sends a route's dict or list (JSONResponse). FastAPI first walks every
+    value through `jsonable_encoder` (a second for the 300,000 values of Group pictures at 20,000
+    files); plain values come out of it as they went in, so only what `json` can't write (a
+    path, a date, a set) is handed to it."""
     import json
 
     from fastapi.encoders import jsonable_encoder
 
-    return json.dumps(jsonable_encoder(value), ensure_ascii=False, allow_nan=False,
-                      separators=(",", ":")).encode("utf-8")
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+                      default=jsonable_encoder).encode("utf-8")

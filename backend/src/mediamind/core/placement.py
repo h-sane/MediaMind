@@ -12,6 +12,7 @@ See docs/PEOPLE_FOLDERS_AUTOFILE_PLAN.md.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sqlite3
@@ -214,13 +215,20 @@ def forget_group_folders() -> None:
 def default_group_parent(primaries: list[str], file_abs: Path) -> Path:
     """Where a new group folder goes: beside the people's own folders (PRISM\\KESTREL and
     PRISM\\WILLOW give PRISM), else next to the picture."""
-    parents = [str(Path(p).parent) for p in primaries]
+    parents = [_parent(p) for p in primaries]
     if parents:
         try:
             return Path(os.path.commonpath(parents))
         except ValueError:  # different drives
             return Path(parents[0])
     return file_abs.parent
+
+
+@lru_cache(maxsize=4096)
+def _parent(folder: str) -> str:
+    """The folder holding a person's folder: a few hundred people, asked for by thousands of
+    group pictures (0.5 s of Group pictures at 20,000 files when worked out each time)."""
+    return str(Path(folder).parent)
 
 
 # --- who is in which file -------------------------------------------------------------------
@@ -253,33 +261,54 @@ class HeldFace:
 
 
 def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tuple[HeldFace, ...]]:
+    # The faces by key from the whole index's tables (main.): these files are this folder's, and
+    # the folder's views of faces and people would list its files and people again for every face
+    # (2.4 s for 17,000 named files at 20,000; docs/WHOS_WHO_SPEED.md). Names as the folder's view
+    # of people has them, read once.
+    names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM persons")}
     held: dict[int, list[HeldFace]] = {}
     for i in range(0, len(file_ids), 900):
         part = file_ids[i:i + 900]
+        marks = ",".join("?" * len(part))
         rows = conn.execute(
-            """SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, p.name, f.embedding,
-                      (SELECT COALESCE(pp.name, '') FROM pending_matches pm JOIN persons pp ON pp.id = pm.person_id
-                       WHERE pm.face_id = f.id AND pm.decision IS NULL ORDER BY pm.confidence DESC LIMIT 1) AS suggestion
-               FROM faces f LEFT JOIN persons p ON p.id = f.person_id
-               WHERE f.file_id IN (%s)""" % ",".join("?" * len(part)), part).fetchall()
+            f"""SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.person_id
+                FROM main.faces f WHERE f.file_id IN ({marks})""", part).fetchall()
+        # The likeliest open question about each face, named as the folder's people are.
+        suggestion: dict[int, tuple[float, str]] = {}
+        for q in conn.execute(
+                f"""SELECT pm.face_id, pm.person_id, pm.confidence FROM pending_matches pm
+                    JOIN main.faces f ON f.id = pm.face_id
+                    WHERE f.file_id IN ({marks}) AND pm.decision IS NULL""", part):
+            if q["person_id"] in names and (q["face_id"] not in suggestion
+                                            or q["confidence"] > suggestion[q["face_id"]][0]):
+                suggestion[q["face_id"]] = (q["confidence"], names[q["person_id"]] or "")
         frames: dict[tuple[int, int], list[float]] = {}
         for r in rows:
             frames.setdefault((r["file_id"], r["frame_no"]), []).append(r["w"])
         for ws in frames.values():
             ws.sort(reverse=True)
-        named: dict[int, list] = {}
+        named: dict[int, list[int]] = {}  # file -> its named faces
         for r in rows:
-            if r["name"] is not None:
-                named.setdefault(r["file_id"], []).append(_unit(r["embedding"]))
-        for r in rows:
-            if r["name"] is not None or is_background(r["w"], frames[(r["file_id"], r["frame_no"])]):
-                continue
+            if names.get(r["person_id"]) is not None:
+                named.setdefault(r["file_id"], []).append(r["id"])
+        unnamed = [r for r in rows if names.get(r["person_id"]) is None
+                   and not is_background(r["w"], frames[(r["file_id"], r["frame_no"])])]
+        # Embeddings only where a face is compared: an unnamed face and the named faces of its file.
+        wanted = sorted({r["id"] for r in unnamed if r["file_id"] in named}
+                        | {f for r in unnamed for f in named.get(r["file_id"], ())})
+        units = {r["id"]: _unit(r["embedding"]) for r in conn.execute(
+            "SELECT id, embedding FROM main.faces WHERE id IN (SELECT value FROM json_each(?))",
+            (json.dumps(wanted),))} if wanted else {}
+        for r in unnamed:
             # A face that looks like someone already named in this file is that person again
             # (another frame, another angle), not someone else.
-            look = _unit(r["embedding"])
-            if any(other.shape == look.shape and float(look @ other) >= SAME_FACE_SIM for other in named.get(r["file_id"], ())):
+            look = units.get(r["id"])
+            if look is not None and any(
+                    units[f].shape == look.shape and float(look @ units[f]) >= SAME_FACE_SIM
+                    for f in named.get(r["file_id"], ()) if f in units):
                 continue
-            held.setdefault(r["file_id"], []).append(HeldFace(r["id"], r["w"], r["suggestion"]))
+            held.setdefault(r["file_id"], []).append(
+                HeldFace(r["id"], r["w"], suggestion[r["id"]][1] if r["id"] in suggestion else None))
     return {k: tuple(v) for k, v in held.items()}
 
 
@@ -333,10 +362,18 @@ def _read_named_files(conn: sqlite3.Connection, library_id: str, root: Path, fil
         queries = [(sql + " AND fi.id IN (%s)" % ",".join("?" * len(part)), tuple(part))
                    for part in (file_ids[i:i + 900] for i in range(0, len(file_ids), 900))]
     by_file: dict[int, NamedFile] = {}
+    shown: dict[str, tuple[str, str]] = {}  # name as stored -> (name key, name as shown): a few hundred names, 40,000 rows
     for q, params in queries:
         for r in conn.execute(q, params):
-            nf = by_file.setdefault(r["id"], NamedFile(library_id, root, r["id"], r["path"], {}, r["size"] or 0, r["content_hash"], r["kind"]))
-            nf.names.setdefault(name_key(r["name"]), " ".join(r["name"].split()))
+            nf = by_file.get(r["id"])
+            if nf is None:
+                nf = by_file[r["id"]] = NamedFile(library_id, root, r["id"], r["path"], {}, r["size"] or 0,
+                                                  r["content_hash"], r["kind"])
+            name = r["name"]
+            if name not in shown:
+                shown[name] = (name_key(name), " ".join(name.split()))
+            key, display = shown[name]
+            nf.names.setdefault(key, display)
     held = _held_faces(conn, list(by_file))
     return [replace(nf, held=held[fid]) if fid in held else nf for fid, nf in by_file.items()]
 

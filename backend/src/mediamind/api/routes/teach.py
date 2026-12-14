@@ -16,6 +16,7 @@ See core/faces/teach.py.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
@@ -98,8 +99,9 @@ def _examples_elsewhere(request: Request, library_id: str, provider_id: str):
 def _tile(r, root: Path, *, is_example: bool, background: bool) -> TeachFaceOut:
     """A face row (id, file_id, frame_no, w, person_id, name, path, kind) as a tile."""
     path = r["path"].replace("\\", "/")
+    # str(root / path) without a Path per tile: a third of a second of a 20,000 tile page.
     return TeachFaceOut(
-        face_id=r["id"], file_id=r["file_id"], path=path, abs_path=str(root / path),
+        face_id=r["id"], file_id=r["file_id"], path=path, abs_path=os.path.join(str(root), path.replace("/", os.sep)),
         kind=r["kind"], frame_no=r["frame_no"], width=r["w"], person_id=r["person_id"],
         person_name=r["name"], is_example=is_example, background=background,
     )
@@ -127,6 +129,8 @@ _PEOPLE_JSON = ww.model_json(list[TeachPersonOut])
 
 
 def _faces(library_id: str, root: Path, under, person_id, unnamed, include_background, offset, limit) -> TeachFacesOut:
+    # This folder's files, their faces and people by key from the whole index's tables (main.):
+    # the folder's views of faces and people list its files and people again for each row.
     conn = open_library_db(root)
     try:
         provider_id = _provider(conn)
@@ -134,8 +138,8 @@ def _faces(library_id: str, root: Path, under, person_id, unnamed, include_backg
             """
             SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.person_id,
                    p.name, fi.path, fi.kind
-            FROM faces f JOIN files fi ON fi.id = f.file_id
-            LEFT JOIN persons p ON p.id = f.person_id
+            FROM files fi JOIN main.faces f ON f.file_id = fi.id
+            LEFT JOIN main.persons p ON p.id = f.person_id
             WHERE f.provider_id = ?
             ORDER BY f.id
             """,
