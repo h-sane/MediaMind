@@ -619,7 +619,21 @@ namespace Files.App.Services.MediaMind
 		// Files whose move out of this folder waits for the user to say they really are this person.
 		[property: JsonPropertyName("confirm")] IReadOnlyList<string>? Confirm = null,
 		// True when this person's own folder is outside this one: they are a guest here.
-		[property: JsonPropertyName("leaving")] bool Leaving = false);
+		[property: JsonPropertyName("leaving")] bool Leaving = false,
+		// Their pictures with other people named too (group pictures), by where each stands.
+		[property: JsonPropertyName("groups")] InboxPersonGroups? Groups = null);
+
+	// Library-relative paths of a person's group pictures in this folder that are not in anyone's
+	// own folder: a question in Group pictures, answered earlier (they stay where they are), moved
+	// by a rule the user saved, or of people none of whom has a folder yet.
+	public sealed record InboxPersonGroups(
+		[property: JsonPropertyName("waiting")] IReadOnlyList<string> Waiting,
+		[property: JsonPropertyName("answered")] IReadOnlyList<string> Answered,
+		[property: JsonPropertyName("rule")] IReadOnlyList<string> Rule,
+		[property: JsonPropertyName("no_folder")] IReadOnlyList<string> NoFolder)
+	{
+		public IEnumerable<string> All => Waiting.Concat(Answered).Concat(Rule).Concat(NoFolder);
+	}
 
 	// A file of this person that holds another face the user has to look at: Suggestion is who the
 	// sort doubts it is (empty when it asks about someone with no name), null when nobody asked.
@@ -661,6 +675,14 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record InboxConfirmResult(
 		[property: JsonPropertyName("confirmed")] int Confirmed);
+
+	// Group pictures answered earlier, to be asked about again in Group pictures. Nothing moves.
+	public sealed record GroupAskAgainBody(
+		[property: JsonPropertyName("paths")] IReadOnlyList<string> Paths);
+
+	public sealed record GroupAskAgainResult(
+		[property: JsonPropertyName("pictures")] int Pictures,
+		[property: JsonPropertyName("rules")] int Rules);
 
 	public sealed record ResolveCopyBody(
 		[property: JsonPropertyName("path")] string Path,

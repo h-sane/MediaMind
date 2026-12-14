@@ -1,7 +1,7 @@
 """Suggestions' to-do list: per watched folder, what is still left to do there (s138).
 
 Suggestions is the user's notice board. Besides its own rows it lists, for every folder that
-still has work in it, a line like "TWICE: 12 files to move, 3 to check" with a button that opens
+still has work in it, a line like "PRISM: 12 files to move, 3 to check" with a button that opens
 that folder's Who's who (or Duplicates) in a new tab, where every control already is. A line
 stays while anything is left and goes away by itself once the work there is done: it is worked
 out again from the index, never stored, so there is nothing to clear.

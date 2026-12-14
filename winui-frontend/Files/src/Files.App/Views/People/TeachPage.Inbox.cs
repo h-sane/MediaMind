@@ -39,6 +39,12 @@ namespace Files.App.Views.People
 		private async void ConfirmMoves_Click(object sender, RoutedEventArgs e)
 			=> await ViewModel.ConfirmMovesAsync();
 
+		private async void AskGroupsAgain_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.AskGroupsAgainAsync();
+
+		private void OpenGroups_Click(object sender, RoutedEventArgs e)
+			=> ViewModel.OpenGroupPictures();
+
 		private async void StatusUndo_Click(object sender, RoutedEventArgs e)
 		{
 			ViewModel.StatusOpen = false;

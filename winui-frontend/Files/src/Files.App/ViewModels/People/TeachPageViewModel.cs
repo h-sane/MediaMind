@@ -74,6 +74,7 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(ReviewVisibility));
 					OnPropertyChanged(nameof(FacesAreaVisibility));
 					OnPropertyChanged(nameof(GuestSplitVisibility));
+					OnGroupsLineChanged();
 					ResetSection();
 					ApplyFilter();
 				}
@@ -332,6 +333,7 @@ namespace Files.App.ViewModels.People
 				{
 					OnPropertyChanged(nameof(FacesAreaVisibility));
 					OnPropertyChanged(nameof(GuestSplitVisibility));
+					OnGroupsLineChanged();
 				}
 			};
 			Review.FileFaces.Corrected += c =>
@@ -587,7 +589,8 @@ namespace Files.App.ViewModels.People
 					lastPending = pending;
 					OnInboxChanged();
 					// After the faces: a group picture shows the faces of the people in it.
-					SetGroups(groups);
+					if (groups is not null)
+						SetGroups(groups);
 					if (firstLoad)
 						BuildFolders();
 					LoadReview(keepOrder: !regroupReview);
@@ -621,6 +624,15 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
+		// A person's count beside their name: the files their page lists (group pictures of a
+		// member are answered in Group pictures, not on their page).
+		private int FilesOfPerson(TeachPerson p, long id, IEnumerable<TeachFaceTileViewModel> here)
+		{
+			HashSet<string> groupPaths = p.Guest ? [] : GroupPathsOf(p.Name);
+			return here.Where(f => f.Face.PersonId == id && !AlreadyHome(f.Face.Path) && !groupPaths.Contains(Posix(f.Face.Path)))
+				.Select(f => f.Face.FileId).Distinct().Count();
+		}
+
 		private void BuildFilters(IReadOnlyList<TeachPerson> people)
 		{
 			var previous = SelectedFilter;
@@ -637,7 +649,7 @@ namespace Files.App.ViewModels.People
 			rows.Add(TeachFilterItem.Others(here.Count(f => string.IsNullOrEmpty(f.Face.PersonName)) - noOne.Count));
 			rows.Add(TeachFilterItem.All(here.Count));
 			int FilesOf(TeachPerson p) => p.PersonId is long id
-				? here.Where(f => f.Face.PersonId == id && !AlreadyHome(f.Face.Path)).Select(f => f.Face.FileId).Distinct().Count()
+				? FilesOfPerson(p, id, here)
 				: 0;
 			TeachFilterItem ForPerson(TeachPerson p) => TeachFilterItem.ForPerson(p, FilesOf(p));
 			if (IsInbox)
@@ -671,6 +683,7 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(ReviewVisibility));
 			OnPropertyChanged(nameof(FacesAreaVisibility));
 			OnPropertyChanged(nameof(GuestSplitVisibility));
+			OnGroupsLineChanged();
 			OnPropertyChanged(nameof(MembershipVisibility));
 			OnPropertyChanged(nameof(BelongsHere));
 			OnPropertyChanged(nameof(GroupsVisibility));

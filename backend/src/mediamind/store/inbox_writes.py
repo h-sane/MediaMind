@@ -33,6 +33,18 @@ def settle_groups(gp: sqlite3.Connection, hashes: list[str], when: float) -> Non
                    [(h, when) for h in hashes])
 
 
+def unsettle_groups(gp: sqlite3.Connection, hashes: list[str]) -> None:
+    """Group pictures to be asked about again: the answer they had no longer stands."""
+    gp.executemany("DELETE FROM main.group_settled WHERE content_hash = ?", [(h,) for h in hashes])
+
+
+def drop_group_rules(gp: sqlite3.Connection, keys: list[str]) -> int:
+    n = 0
+    for k in keys:
+        n += gp.execute("DELETE FROM main.group_rules WHERE key = ?", (k,)).rowcount
+    return n
+
+
 def confirm_moves(gp: sqlite3.Connection, pairs: list[tuple[str, str]], when: float) -> None:
     """(content_hash, name key) pairs the user said may move out to that person's folder."""
     gp.executemany("INSERT OR IGNORE INTO main.move_confirmed (content_hash, name_key, created_at) VALUES (?, ?, ?)",
