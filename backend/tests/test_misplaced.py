@@ -90,3 +90,35 @@ def test_a_marked_file_that_left_by_itself_leaves_suggestions(tmp_path, monkeypa
         _arrive(client, family, lib_id, [("KESTREL/w.png", [_near(WILLOW)])])
         (family / "KESTREL" / "w.png").rename(tmp_path / "elsewhere.png")
         assert client.get("/v1/suggestions").json()["misplaced"] == []
+
+
+def test_suggestions_lists_them_per_person_s_folder_until_they_leave(tmp_path, monkeypatch):
+    """The maintainer, 2026-12-14: bring "In someone else's folder" back on the new Suggestions
+    page, as an entry that opens that folder and clears by itself (GET /v1/notices)."""
+    from mediamind.api.routes import notices
+    from mediamind.core import placement
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        family, lib_id = _family(client, tmp_path)
+        _arrive(client, family, lib_id, [
+            ("KESTREL/w1.png", [_near(WILLOW)]),
+            ("KESTREL/w2.png", [_near(WILLOW)]),
+            ("KESTREL/kestrel-new.png", [_near(KESTREL)]),
+        ])
+        notices.forget_all()
+        got = {e["key"]: e for e in client.get("/v1/notices").json()["entries"]}
+        e = got[f"misplaced:{lib_id}:kestrel"]
+        assert (e["kind"], e["name"], e["folder"], e["path"], e["count"]) == (
+            "misplaced", "Kestrel", str(family / "KESTREL"), str(family), 2)
+        assert sorted(e["sample_paths"]) == [str(family / "KESTREL" / "w1.png"), str(family / "KESTREL" / "w2.png")]
+
+        # One moved out in Explorer: the entry counts one; the other answered "It belongs here": gone.
+        (family / "KESTREL" / "w1.png").rename(family / "WILLOW" / "w1.png")
+        placement.forget_named_files()
+        notices.forget_all()
+        got = {e["key"]: e for e in client.get("/v1/notices").json()["entries"]}
+        assert got[f"misplaced:{lib_id}:kestrel"]["count"] == 1
+        [item] = [i for i in client.get("/v1/suggestions").json()["misplaced"] if i["path"].endswith("w2.png")]
+        assert client.post(f"/v1/inbox/misplaced/{item['id']}/keep").json() == {"status": "ok"}
+        got = {e["key"]: e for e in client.get("/v1/notices").json()["entries"]}
+        assert f"misplaced:{lib_id}:kestrel" not in got

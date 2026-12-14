@@ -13,6 +13,10 @@ left to do there:
   review      Who's who "Needs your check": pending_matches(arrived=False).
   groups      Who's who "Group pictures": placement.library_questions.
   duplicates  The Duplicates page: the last check's sets with two or more files still on disk.
+  misplaced   New pictures that arrived in one person's own folder but name only other people
+              (core/misplaced.py, recorded on arrival), one entry per person's folder, opening that
+              folder. Counted again from the index on every read: a file moved or deleted, or one
+              that now names the folder's owner, leaves the entry; "It belongs here" answers stay.
 
 Before counting, files gone from disk are dropped from the index, as Who's who does when it
 opens (store/missing_files.forget_missing), so a file moved or deleted in Explorer stops counting.
@@ -36,7 +40,7 @@ from fastapi import APIRouter, Request
 
 from mediamind.api.routes import folder_inbox
 from mediamind.api.routes.pending import pending_matches
-from mediamind.core import placement
+from mediamind.core import misplaced, placement
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
@@ -124,6 +128,7 @@ def folder_part(lib) -> dict:
         gp = gp_store.open_global_db()
         try:
             questions = placement.library_questions(gp, conn, lib.id, root)
+            wrong_folder = _misplaced(gp, conn, lib, root)
         finally:
             gp.close()
     finally:
@@ -152,7 +157,30 @@ def folder_part(lib) -> dict:
     if duplicates:
         entries.append({**base, "kind": "duplicates", "key": f"duplicates:{lib.id}", "count": duplicates,
                         "sample_paths": _abs(root, duplicate_sample)})
+    for owner, (name, folder, paths) in wrong_folder.items():
+        entries.append({**base, "folder": folder, "kind": "misplaced", "key": f"misplaced:{lib.id}:{owner}",
+                        "name": name, "count": len(paths), "sample_paths": paths[:SAMPLE]})
     return {"entries": entries}
+
+
+def _misplaced(gp: sqlite3.Connection, conn: sqlite3.Connection, lib, root: Path) -> dict[str, tuple[str, str, list[str]]]:
+    """Owner name key -> (owner's name, owner's folder, absolute paths) for the pictures recorded as
+    arriving in that person's folder that, by the index now, still sit there naming only others."""
+    waiting = {r["path"].casefold() for r in gp.execute(
+        "SELECT path FROM misplaced_arrivals WHERE resolved IS NULL AND library_id = ?", (lib.id,))}
+    if not waiting:
+        return {}
+    primaries = placement.primary_folders(gp)
+    names = None
+    out: dict[str, tuple[str, str, list[str]]] = {}
+    for f, owner in misplaced.find(placement._named_files(conn, lib.id, root), primaries):
+        path = str(f.abs_path)
+        if path.casefold() not in waiting:
+            continue
+        if names is None:
+            names = misplaced._display_names(gp)
+        out.setdefault(owner, (names.get(owner, owner), primaries[owner], []))[2].append(path)
+    return out
 
 
 def _stamp(library_id: str) -> tuple[int, int]:
@@ -202,7 +230,7 @@ def get_notices(request: Request) -> dict:
             if last[1].get("unreachable"):
                 unreachable += 1
             entries += last[1]["entries"]
-    order = {"duplicates": 0, "review": 1, "groups": 2, "person": 3}
+    order = {"duplicates": 0, "misplaced": 1, "review": 2, "groups": 3, "person": 4}
     entries.sort(key=lambda e: (e["library_name"].casefold(), e["library_id"], order[e["kind"]], -e["count"]))
     logger.info("Notices read in %.2f s: %d folders, %d entries (%d unreachable, %d still being read)",
                 time.monotonic() - started, len(libraries), len(entries), unreachable, still_reading)

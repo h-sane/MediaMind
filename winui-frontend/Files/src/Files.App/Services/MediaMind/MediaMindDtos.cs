@@ -1284,7 +1284,8 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("ready")] int Ready = 0,
 		[property: JsonPropertyName("check")] int Check = 0,
 		[property: JsonPropertyName("other")] int Other = 0,
-		[property: JsonPropertyName("confirm")] int Confirm = 0);
+		[property: JsonPropertyName("confirm")] int Confirm = 0,
+		[property: JsonPropertyName("folder")] string? Folder = null);
 
 	public sealed record NoticesData(
 		[property: JsonPropertyName("entries")] IReadOnlyList<Notice> Entries,

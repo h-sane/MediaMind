@@ -275,6 +275,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			var lib = item.Data.LibraryId;
 			if (item.IsDuplicates)
 				return Utils.MediaMind.SuggestionsNavigation.OpenAsync($"duplicates:{lib}::");
+			if (item.IsMisplaced)
+				return Utils.MediaMind.SuggestionsNavigation.OpenAsync(item.Data.Folder ?? item.Data.Path);
 
 			var address = $"teach:{lib}:";
 			Utils.MediaMind.WhosWhoFocus.Set(address, new(item.FilterKey, item.Data.Name ?? string.Empty, item.Section));
