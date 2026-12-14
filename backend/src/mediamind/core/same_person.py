@@ -23,6 +23,9 @@ def pairs(entries: list, centroids: dict, examples: dict,
     """(entry id, entry id, similarity) for named people whose faces are very alike. Names
     sharing a word lead, then the likeliest."""
     by_provider: dict[str, list[tuple]] = {}
+    examples_of: dict[str, list[tuple[str, np.ndarray]]] = {}  # name key -> (provider, sum), read once
+    for (provider, key), total in examples.items():
+        examples_of.setdefault(key, []).append((provider, total))
     for e in entries:
         if not e.name:
             continue
@@ -32,8 +35,8 @@ def pairs(entries: list, centroids: dict, examples: dict,
             hit = centroids.get((m.library_id, m.local_person_id))
             if hit is not None:
                 found.setdefault(hit[0], {})[hit[1].tobytes()] = hit[1]
-        for (provider, key), total in examples.items():
-            if key == name_key(e.name) and np.linalg.norm(total):
+        for provider, total in examples_of.get(name_key(e.name), ()):
+            if np.linalg.norm(total):
                 found.setdefault(provider, {})["examples"] = total / np.linalg.norm(total)
         for provider, vectors in found.items():
             mean = np.sum(list(vectors.values()), axis=0)

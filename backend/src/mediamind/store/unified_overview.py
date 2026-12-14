@@ -58,7 +58,9 @@ def folder_people(libraries: list) -> dict[str, tuple[str, list[dict]]]:
             FROM temp.wanted w
             CROSS JOIN files fi ON fi.volume_id = w.volume_id AND fi.path_key >= w.lo AND fi.path_key < w.hi
             CROSS JOIN faces f ON f.file_id = fi.id
-            WHERE f.provider_id = w.provider_id AND f.person_id IS NOT NULL""")
+            WHERE +f.provider_id = w.provider_id AND +f.person_id IS NOT NULL""")
+        # The unary + keeps SQLite on idx_faces_file: an index never ANALYZEd otherwise walks every
+        # face of the provider for each file (seconds for a few thousand files, minutes for more).
         counts = {(r["folder_id"], r["person_id"]): (r["faces"], r["media"]) for r in conn.execute(
             "SELECT folder_id, person_id, COUNT(*) AS faces, COUNT(DISTINCT file_id) AS media "
             "FROM temp.seen GROUP BY folder_id, person_id")}
