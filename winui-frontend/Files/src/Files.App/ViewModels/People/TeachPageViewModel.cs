@@ -74,6 +74,7 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(IsReviewing));
 					OnPropertyChanged(nameof(ReviewVisibility));
 					OnPropertyChanged(nameof(FacesAreaVisibility));
+					OnSectionsShown();
 					OnPropertyChanged(nameof(GuestSplitVisibility));
 					OnGroupsLineChanged();
 					ResetSection();
@@ -334,6 +335,7 @@ namespace Files.App.ViewModels.People
 				if (e.PropertyName == nameof(TeachViewerViewModel.IsOpen))
 				{
 					OnPropertyChanged(nameof(FacesAreaVisibility));
+					OnSectionsShown();
 					OnPropertyChanged(nameof(GuestSplitVisibility));
 					OnGroupsLineChanged();
 				}
@@ -733,6 +735,7 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(IsReviewing));
 			OnPropertyChanged(nameof(ReviewVisibility));
 			OnPropertyChanged(nameof(FacesAreaVisibility));
+			OnSectionsShown();
 			OnPropertyChanged(nameof(GuestSplitVisibility));
 			OnGroupsLineChanged();
 			OnPropertyChanged(nameof(MembershipVisibility));

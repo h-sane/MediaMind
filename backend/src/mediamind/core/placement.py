@@ -24,10 +24,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
-from mediamind.config import global_moves_dir
+from mediamind.config import LIBRARY_DATA_DIRNAME, global_moves_dir
 from mediamind.core.faces.in_file import is_background
 from mediamind.core.faces.teach import name_key
+from mediamind.core.fsops import FsOpError, validate_leaf_name
 from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_hash
+from mediamind.core.oplog import append_op_log
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.safety import FileOp, is_junction, execute as safety_execute
 from mediamind.store import face_writes, fingerprints, inbox_writes
@@ -114,6 +116,29 @@ def primary_folders(gp_conn: sqlite3.Connection) -> dict[str, str]:
         if g.primary_location:
             out.setdefault(name_key(g.name), g.primary_location)
     return out
+
+
+def make_person_folder(path: Path) -> Path:
+    """Make a person's folder at `path` (the name the user typed, under a folder that exists).
+    A folder already there is used as it is; nothing else is created on the way."""
+    path = path.expanduser()
+    if not path.parent.is_dir():
+        raise ValueError(f"The folder to make it in can't be found: {path.parent}")
+    if LIBRARY_DATA_DIRNAME in path.parts:
+        raise ValueError("That folder is kept by MediaMind; pick another place.")
+    try:
+        validate_leaf_name(path.name)
+    except FsOpError as e:
+        raise ValueError(str(e)) from e
+    if path.is_dir():
+        logger.info("person folder %s already exists; using it", path)
+        return path
+    if path.exists():
+        raise ValueError(f'A file called "{path.name}" is already there.')
+    path.mkdir()
+    append_op_log({"kind": "new_folder", "path": str(path)})
+    logger.info("made person folder %s", path)
+    return path
 
 
 def set_primary_folder(gp_conn: sqlite3.Connection, library_id: str, local_person_id: int, name: str,

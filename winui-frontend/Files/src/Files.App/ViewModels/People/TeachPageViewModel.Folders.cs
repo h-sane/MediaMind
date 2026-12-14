@@ -90,8 +90,68 @@ namespace Files.App.ViewModels.People
 		private static string MoveKey(string? person)
 			=> "move:" + person?.ToLowerInvariant();
 
+		// No folder yet: one can be made here instead of picked.
+		public Visibility CreateFolderVisibility => SelectedPerson is { PrimaryLocation: null } ? Visibility.Visible : Visibility.Collapsed;
+
+		private string newFolderName = string.Empty;
+		public string NewFolderName
+		{
+			get => newFolderName;
+			set
+			{
+				if (SetProperty(ref newFolderName, value))
+					OnPropertyChanged(nameof(CanCreateFolder));
+			}
+		}
+
+		private string newFolderParent = string.Empty;
+		public string NewFolderParent
+		{
+			get => newFolderParent;
+			set
+			{
+				if (SetProperty(ref newFolderParent, value))
+					OnPropertyChanged(nameof(NewFolderWhereText));
+			}
+		}
+
+		public string NewFolderWhereText => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachNewFolderWhere.GetLocalizedResource(), newFolderParent);
+
+		public bool CanCreateFolder => newFolderName.Trim().Length > 0 && newFolderParent.Length > 0;
+
+		// The new folder is named after the person and goes beside other people's folders (the
+		// place most of them share), else into the folder on screen.
+		public void PrepareNewFolder()
+		{
+			if (SelectedPerson is not { } person)
+				return;
+			NewFolderName = person.Name;
+			NewFolderParent = lastPeople
+				.Select(p => p.PrimaryLocation is { Length: > 0 } l ? SystemIO.Path.GetDirectoryName(l.TrimEnd('\\')) : null)
+				.OfType<string>()
+				.GroupBy(p => p, StringComparer.OrdinalIgnoreCase)
+				.OrderByDescending(g => g.Count())
+				.Select(g => g.Key)
+				.FirstOrDefault() ?? WorkingFolder;
+		}
+
+		public Task CreatePrimaryFolderAsync()
+		{
+			if (SelectedPerson is not { PersonId: long id } person || !CanCreateFolder)
+				return Task.CompletedTask;
+			var path = SystemIO.Path.Combine(newFolderParent, newFolderName.Trim());
+			return RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityCreatingFolder.GetLocalizedResource(), person.Name), async api =>
+			{
+				var result = await api.Teach.SetPrimaryLocationAsync(LibraryId, id, path, create: true);
+				ShowStatus(InfoBarSeverity.Success,
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFolderCreatedTitle.GetLocalizedResource(), person.Name),
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFolderSetMessage.GetLocalizedResource(), result.PrimaryLocation));
+			});
+		}
+
 		private void OnPersonBarChanged()
 		{
+			OnPropertyChanged(nameof(CreateFolderVisibility));
 			OnPropertyChanged(nameof(PrimaryFolderText));
 			OnPropertyChanged(nameof(PrimaryFolderOpacity));
 			OnPropertyChanged(nameof(CanMoveFiles));

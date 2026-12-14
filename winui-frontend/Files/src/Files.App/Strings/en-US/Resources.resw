@@ -5997,6 +5997,30 @@
   <data name="MediaMind_TeachChooseFolderTip" xml:space="preserve">
     <value>The folder on disk where this person's pictures and videos belong. It's the same for this name in every folder you scan.</value>
   </data>
+  <data name="MediaMind_TeachCreateFolder" xml:space="preserve">
+    <value>Create folder</value>
+  </data>
+  <data name="MediaMind_TeachCreateFolderTip" xml:space="preserve">
+    <value>Make a new folder for this person and use it as their folder. Nothing moves until you choose Move files to this folder.</value>
+  </data>
+  <data name="MediaMind_TeachNewFolderName" xml:space="preserve">
+    <value>Folder name</value>
+  </data>
+  <data name="MediaMind_TeachNewFolderWhere" xml:space="preserve">
+    <value>It will be made in {0}</value>
+  </data>
+  <data name="MediaMind_TeachNewFolderChangePlace" xml:space="preserve">
+    <value>Change place</value>
+  </data>
+  <data name="MediaMind_TeachNewFolderCreate" xml:space="preserve">
+    <value>Create</value>
+  </data>
+  <data name="MediaMind_TeachFolderCreatedTitle" xml:space="preserve">
+    <value>Made a folder for {0}</value>
+  </data>
+  <data name="MediaMind_ActivityCreatingFolder" xml:space="preserve">
+    <value>Making a folder for {0}</value>
+  </data>
   <data name="MediaMind_TeachMoveFiles" xml:space="preserve">
     <value>Move files to this folder</value>
   </data>
