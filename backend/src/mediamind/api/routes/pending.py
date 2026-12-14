@@ -26,6 +26,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import PendingDecisionsIn, PendingMatchOut
+from mediamind.core import face_pictures
+from mediamind.core import whos_who_cache as ww
 from mediamind.core.faces import teach
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.store import face_assignments, face_writes, rejected_matches, route_writes
@@ -53,6 +55,20 @@ def _open_db(library_root: Path):
     return open_library_db(library_root)
 
 
+def _folded(library_root: Path) -> dict[int, list[int]]:
+    """`open_folded` of the folder, kept until the index changes and worked out again in the
+    background after each answer (whos_who_cache): it reads every open question's face, a third
+    of a second at 20,000 files, which the next list would otherwise wait for. Not to be changed."""
+    def make() -> dict[int, list[int]]:
+        conn = _open_db(library_root)
+        try:
+            return open_folded(conn)
+        finally:
+            conn.close()
+
+    return ww.memo(("folded", str(library_root)), make, warm=True)
+
+
 # Suggestions asks about what the watcher picked up in the last two weeks.
 ARRIVAL_WINDOW_SECONDS = 14 * 24 * 3600
 
@@ -62,7 +78,17 @@ def list_pending(library_id: str, request: Request, arrived: bool = False):
     """Return all pending matches that haven't been decided yet, highest confidence first.
     With `arrived`, only those in files the folder watcher picked up recently (Suggestions);
     a scan's questions are answered in Who's who."""
-    return pending_matches(_get_library_root(request, library_id), arrived)
+    root = _get_library_root(request, library_id)
+    def make() -> list[PendingMatchOut]:
+        out = pending_matches(root, arrived)
+        if not arrived:  # Who's who's review asks them in this order: its pictures are made ahead
+            face_pictures.remember_queue(library_id, [(m.face_id, m.person_id) for m in out])
+        return out
+
+    return ww.answer(library_id, ("pending", arrived), make, _PENDING_JSON)
+
+
+_PENDING_JSON = ww.model_json(list[PendingMatchOut])
 
 
 def pending_matches(library_root: Path, arrived: bool) -> list[PendingMatchOut]:
@@ -85,12 +111,12 @@ def pending_matches(library_root: Path, arrived: bool) -> list[PendingMatchOut]:
         # ADR-0010: a file inside a person's bound folder is confirmed by
         # placement, so drop any pending match for that folder's own person.
         suppressed = placement_confirmed_pending_ids(conn)
-        folded = open_folded(conn)
+        folded = _folded(library_root)
         face_of = {r["id"]: r["face_id"] for r in rows}
     finally:
         conn.close()
 
-    return [
+    out = [
         PendingMatchOut(
             id=r["id"],
             face_id=r["face_id"],
@@ -105,6 +131,7 @@ def pending_matches(library_root: Path, arrived: bool) -> list[PendingMatchOut]:
         for r in rows
         if r["id"] not in suppressed and r["id"] in folded
     ]
+    return out
 
 
 @router.post("/libraries/{library_id}/pending/decisions")
@@ -197,7 +224,8 @@ def _questions_answered(conn, item, folded: dict[int, list[int]]) -> list:
             return [face] if face is not None else []
     if q is None:
         return []  # already decided or doesn't exist
-    rest = [conn.execute(_QUESTION + "WHERE pm.id = ?", (pid,)).fetchone() for pid in folded.get(q["id"], [])]
+    rest = [conn.execute(_QUESTION + "WHERE pm.id = ? AND pm.decision IS NULL", (pid,)).fetchone()
+            for pid in folded.get(q["id"], [])]
     return [q, *(r for r in rest if r is not None)]
 
 

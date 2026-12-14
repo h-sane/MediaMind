@@ -119,16 +119,51 @@ def index_version() -> int:
     """PRAGMA data_version of the index, read on one connection kept for it: the number changes
     whenever another connection commits (a scan, a move, another program), so a cheap O(1) check
     tells a cache it is stale. -1 while there is no index."""
+    with _version_lock:
+        conn = _kept()
+        return -1 if conn is None else conn.execute("PRAGMA data_version").fetchone()[0]
+
+
+def _kept() -> sqlite3.Connection | None:
+    """The kept connection (`index_version`'s); call with _version_lock held."""
     global _version_conn
     index = app_data_dir() / "index.sqlite3"
     if not index.exists():
-        return -1
+        return None
+    if _version_conn is None or _version_conn[0] != index:
+        if _version_conn is not None:
+            _version_conn[1].close()
+        _version_conn = (index, sqlite3.connect(index, check_same_thread=False))
+    return _version_conn[1]
+
+
+def face_in_folder(folder_id: str, face_id: int) -> tuple | None:
+    """(file id, path inside the folder, kind, frame, bbox, person, confidence, [bbox of each face
+    of that frame]) of one face of the folder `folder_id`, read on the kept connection: a face
+    picture asks this, a dozen at once for one question's bubbles, and a folder's own connection
+    (its views made afresh) costs more than the picture. None when the folder or the face is not
+    in the index, or the face's file is not inside the folder (as its view would say)."""
     with _version_lock:
-        if _version_conn is None or _version_conn[0] != index:
-            if _version_conn is not None:
-                _version_conn[1].close()
-            _version_conn = (index, sqlite3.connect(index, check_same_thread=False))
-        return _version_conn[1].execute("PRAGMA data_version").fetchone()[0]
+        conn = _kept()
+        if conn is None:
+            return None
+        folder = conn.execute("SELECT volume_id, path FROM folders WHERE id = ?", (folder_id,)).fetchone()
+        if folder is None:
+            return None
+        row = conn.execute(
+            """SELECT f.file_id, fi.volume_id, fi.path, fi.path_key, fi.kind, f.frame_no,
+                      f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, f.person_id, f.confidence
+               FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""", (face_id,)).fetchone()
+        if row is None:
+            return None
+        volume, base = folder
+        prefix = f"{base.casefold()}/" if base else ""
+        if row[1] != volume or (prefix and not (prefix <= row[3] < prefix[:-1] + "0")):
+            return None
+        boxes = conn.execute("SELECT bbox_x1, bbox_y1, bbox_x2, bbox_y2 FROM faces WHERE file_id = ? AND frame_no = ?",
+                             (row[0], row[5])).fetchall()
+    rel = row[2][len(base) + 1:] if base else row[2]
+    return (row[0], rel, row[4], row[5], tuple(row[6:10]), row[10], row[11], [tuple(b) for b in boxes])
 
 
 def _add_folder(conn: sqlite3.Connection, library) -> sqlite3.Row:

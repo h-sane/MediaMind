@@ -30,6 +30,47 @@ class Named:
     group_library_id: str | None   # the folder they belong to; None when no registered folder has them
 
 
+class Scorer:
+    """`classify.person_scores` for one face at a time against a fixed pool, with the pool's work
+    (unit examples, centres) done once: one matrix product per face instead of one per person."""
+
+    def __init__(self, pool: dict[str, list[np.ndarray]], top_k: int = clf.TOP_K):
+        self.keys = [k for k, v in pool.items() if len(v)]
+        counts = np.asarray([len(pool[k]) for k in self.keys], dtype=np.int64)
+        self._index = {k: j for j, k in enumerate(self.keys)}
+        if not self.keys:
+            return
+        E = clf._unit(np.concatenate([np.asarray(pool[k], dtype=np.float32).reshape(len(pool[k]), -1)
+                                      for k in self.keys]))
+        starts = np.concatenate([[0], np.cumsum(counts)[:-1]])
+        self._E = E
+        self._seg = np.repeat(np.arange(len(self.keys)), counts)
+        self._starts = starts
+        self._take = np.minimum(counts, top_k).astype(np.float32)
+        self._top_k = top_k
+        self._centres = clf._unit(np.add.reduceat(E, starts, axis=0) / counts[:, None].astype(np.float32))
+
+    def scores(self, embedding: np.ndarray) -> np.ndarray:
+        """[n_people] scores, in `keys` order."""
+        f = clf._unit(np.asarray(embedding, dtype=np.float32).reshape(-1))
+        sims = self._E @ f
+        # Best first within each person; the first top_k of each are their nearest examples.
+        order = np.lexsort((-sims, self._seg))
+        rank = np.arange(len(order)) - self._starts[self._seg[order]]
+        kept = order[rank < self._top_k]
+        nearest = np.bincount(self._seg[kept], weights=sims[kept], minlength=len(self.keys)) / self._take
+        return ((1 - clf.CENTRE_WEIGHT) * nearest.astype(np.float32)
+                + clf.CENTRE_WEIGHT * (self._centres @ f)).astype(np.float32)
+
+    def closest(self, embedding: np.ndarray, exclude: set[str], limit: int) -> list[tuple[str, float]]:
+        keep = [j for j, k in enumerate(self.keys) if k not in exclude]
+        if not keep:
+            return []
+        scores = self.scores(embedding)[keep]
+        order = np.argsort(-scores, kind="stable")[:limit]
+        return [(self.keys[keep[j]], float(scores[j])) for j in order]
+
+
 def closest(embedding: np.ndarray, pool: dict[str, list[np.ndarray]], exclude: set[str],
             limit: int) -> list[tuple[str, float]]:
     """The `limit` name keys in `pool` (key -> example embeddings) the face looks most like,

@@ -46,22 +46,22 @@ def name_key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
-def _faces_with_hash(conn: sqlite3.Connection, provider_id: str, named_only: bool = False):
-    if named_only:
+def _faces_with_hash(conn: sqlite3.Connection, provider_id: str, hashes: Iterable[str] | None = None):
+    """The faces of this folder's files; with `hashes`, of its files with those contents only."""
+    if hashes is not None:
         # From the few files the user named someone in (idx_files_hash) to their faces
-        # (idx_faces_file): reading every face of the provider first took most of a second on a
-        # big index.
+        # (idx_faces_file, the whole index's table: the files are this folder's already). Their
+        # embeddings are read by `library_examples` for the faces that are examples only.
         return conn.execute(
             """
-            SELECT f.id, f.file_id, f.frame_no, f.person_id, f.embedding,
+            SELECT f.id, f.file_id, f.frame_no, f.person_id, NULL AS embedding,
                    f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash, fi.kind
-            FROM files fi CROSS JOIN faces f ON f.file_id = fi.id
-            WHERE fi.content_hash IN (SELECT content_hash FROM face_assignments
-                                      WHERE provider_id = ? AND source = 'user')
+            FROM files fi CROSS JOIN main.faces f ON f.file_id = fi.id
+            WHERE fi.content_hash IN (SELECT value FROM json_each(?))
               AND +f.provider_id = ?
             ORDER BY f.id
             """,
-            (provider_id, provider_id),
+            (json.dumps(sorted(h for h in hashes if h)), provider_id),
         ).fetchall()
     return conn.execute(
         """
@@ -107,7 +107,14 @@ def library_examples(conn: sqlite3.Connection, provider_id: str, rows=None) -> l
     if not by_hash:
         return []
     names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM persons")}
-    return _matched(by_hash, names, rows if rows is not None else _faces_with_hash(conn, provider_id, named_only=True))
+    if rows is not None:
+        return _matched(by_hash, names, rows)
+    # Matched first, embeddings read after for the faces that are examples: the files the user
+    # named someone in hold three times as many faces, and their embeddings were most of the read.
+    found = _matched(by_hash, names, _faces_with_hash(conn, provider_id, by_hash))
+    blobs = dict(conn.execute("SELECT id, embedding FROM main.faces WHERE id IN (SELECT value FROM json_each(?))",
+                              (json.dumps([e.face_id for e in found]),)).fetchall()) if found else {}
+    return [Example(e.face_id, e.person_id, e.name, np.frombuffer(blobs[e.face_id], dtype=np.float32)) for e in found]
 
 
 def examples_among(conn: sqlite3.Connection, provider_id: str, rows) -> list[Example]:
@@ -133,7 +140,7 @@ def _matched(by_hash, names, rows) -> list[Example]:
             cands, (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), r["frame_no"])
         if m is not None and m.person_id == r["person_id"]:
             out.append(Example(r["id"], m.person_id, names.get(m.person_id),
-                               np.frombuffer(r["embedding"], dtype=np.float32)))
+                               None if r["embedding"] is None else np.frombuffer(r["embedding"], dtype=np.float32)))
     return out
 
 
@@ -520,12 +527,18 @@ def apply_teaching(
         face_writes.set_person_centroid(conn, pid, (c / max(np.linalg.norm(c), 1e-12)).astype(np.float32).tobytes())
     conn.commit()
 
+    # One read for everyone's file counts: a read per person took over 50 ms each in the
+    # one-index layout (25 s of a 37 s sort at 500 people). The file list here is this
+    # folder's (a view in the one-index layout), the faces and names are read by key.
+    ids = json.dumps(sorted(set(key_person.values())) if only_file_ids is None else [])
+    files_of = dict(conn.execute(
+        "SELECT f.person_id, COUNT(DISTINCT f.file_id) FROM files fi JOIN main.faces f ON f.file_id = fi.id"
+        " WHERE f.person_id IN (SELECT value FROM json_each(?)) GROUP BY f.person_id", (ids,)).fetchall())
+    label = {r["id"]: r["name"] or r["auto_label"] for r in conn.execute(
+        "SELECT id, name, auto_label FROM main.persons WHERE id IN (SELECT value FROM json_each(?))", (ids,))}
     people = []
     for key, pid in key_person.items() if only_file_ids is None else ():  # an arrival batch counts nobody
-        r = conn.execute(
-            "SELECT p.name, p.auto_label, COUNT(DISTINCT f.file_id) AS n FROM persons p "
-            "LEFT JOIN faces f ON f.person_id = p.id WHERE p.id = ? GROUP BY p.id", (pid,)).fetchone()
-        people.append({"person_id": pid, "name": r["name"] or r["auto_label"], "files": r["n"],
+        people.append({"person_id": pid, "name": label.get(pid), "files": files_of.get(pid, 0),
                        "examples": len(examples[key])})
     people.sort(key=lambda p: -p["files"])
     return {"people": people, "attached": attached, "pending": pending, "detached": detached}

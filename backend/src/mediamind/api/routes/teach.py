@@ -16,6 +16,7 @@ See core/faces/teach.py.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
@@ -33,6 +34,7 @@ from mediamind.api.models import (
     TeachMembershipIn,
     TeachPersonOut,
 )
+from mediamind.core import whos_who_cache as ww
 from mediamind.core.faces import corrections, teach
 from mediamind.core.faces.in_file import is_background
 from mediamind.store import face_writes
@@ -97,8 +99,9 @@ def _examples_elsewhere(request: Request, library_id: str, provider_id: str):
 def _tile(r, root: Path, *, is_example: bool, background: bool) -> TeachFaceOut:
     """A face row (id, file_id, frame_no, w, person_id, name, path, kind) as a tile."""
     path = r["path"].replace("\\", "/")
+    # str(root / path) without a Path per tile: a third of a second of a 20,000 tile page.
     return TeachFaceOut(
-        face_id=r["id"], file_id=r["file_id"], path=path, abs_path=str(root / path),
+        face_id=r["id"], file_id=r["file_id"], path=path, abs_path=os.path.join(str(root), path.replace("/", os.sep)),
         kind=r["kind"], frame_no=r["frame_no"], width=r["w"], person_id=r["person_id"],
         person_name=r["name"], is_example=is_example, background=background,
     )
@@ -116,6 +119,18 @@ def teach_faces(
     limit: int = Query(default=300, ge=1, le=20000),
 ):
     root = _library_root(request, library_id)
+    return ww.answer(library_id, ("faces", under, person_id, unnamed, include_background, offset, limit),
+                     lambda: _faces(library_id, root, under, person_id, unnamed, include_background, offset, limit),
+                     _FACES_JSON)
+
+
+_FACES_JSON = ww.model_json(TeachFacesOut)
+_PEOPLE_JSON = ww.model_json(list[TeachPersonOut])
+
+
+def _faces(library_id: str, root: Path, under, person_id, unnamed, include_background, offset, limit) -> TeachFacesOut:
+    # This folder's files, their faces and people by key from the whole index's tables (main.):
+    # the folder's views of faces and people list its files and people again for each row.
     conn = open_library_db(root)
     try:
         provider_id = _provider(conn)
@@ -123,14 +138,14 @@ def teach_faces(
             """
             SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.person_id,
                    p.name, fi.path, fi.kind
-            FROM faces f JOIN files fi ON fi.id = f.file_id
-            LEFT JOIN persons p ON p.id = f.person_id
+            FROM files fi JOIN main.faces f ON f.file_id = fi.id
+            LEFT JOIN main.persons p ON p.id = f.person_id
             WHERE f.provider_id = ?
             ORDER BY f.id
             """,
             (provider_id,),
         ).fetchall()
-        example_ids = {e.face_id for e in teach.library_examples(conn, provider_id)}
+        example_ids = {e.face_id for e in ww.examples(conn, library_id, provider_id)}
     finally:
         conn.close()
 
@@ -164,11 +179,15 @@ def teach_faces(
 @router.get("/libraries/{library_id}/teach/people", response_model=list[TeachPersonOut])
 def teach_people(library_id: str, request: Request):
     root = _library_root(request, library_id)
+    return ww.answer(library_id, ("people",), lambda: _people(library_id, request, root), _PEOPLE_JSON)
+
+
+def _people(library_id: str, request: Request, root: Path) -> list[TeachPersonOut]:
     conn = open_library_db(root)
     try:
         provider_id = _provider(conn)
         here = defaultdict(int)
-        for e in teach.library_examples(conn, provider_id):
+        for e in ww.examples(conn, library_id, provider_id):
             here[e.person_id] += 1
         persons = conn.execute(
             """SELECT p.id, p.name, p.membership, COUNT(DISTINCT f.file_id) AS n FROM persons p
@@ -249,7 +268,8 @@ def examples_elsewhere(
     key = teach.name_key(name)
     if reads_unified():  # one pass over the index, not every example in it and then each holder
         out, reachable = [], {}
-        for holder_id, r in sorted(example_cache.examples_of(key), key=lambda x: (x[0], x[1]["id"])):
+        held = ww.memo(("examples-of", key), lambda: example_cache.examples_of(key))
+        for holder_id, r in sorted(held, key=lambda x: (x[0], x[1]["id"])):
             lib = request.app.state.registry.get(holder_id) if holder_id != library_id else None
             if lib is None:
                 continue
@@ -390,9 +410,8 @@ def face_frame(
     """The whole photo (or the sampled video frame) a face came from, with that face
     outlined — the yes/no review needs the real picture, not a small crop. Disk-cached
     beside the face crops, keyed like them, so it still shows while the drive is offline."""
-    from mediamind.api.routes.persons import _face_thumb_cache_key, _THUMB_CACHE_HEADERS
-    from mediamind.config import face_thumb_cache_dir
-    from mediamind.core.faces.engine import load_frame
+    from mediamind.api.routes.persons import _THUMB_CACHE_HEADERS
+    from mediamind.core import face_pictures
     from mediamind.store.persons import get_face
 
     root = _library_root(request, library_id)
@@ -404,32 +423,20 @@ def face_frame(
     if info is None:
         raise HTTPException(status_code=404, detail="Unknown face id")
 
-    cache_path = face_thumb_cache_dir() / library_id / (
-        "frame-" + _face_thumb_cache_key(info.path, info.frame_no, info.bbox, size) + ".jpg")
+    cache_path = face_pictures.frame_path(library_id, info.path, info.frame_no, info.bbox, size)
     if not cache_path.exists():
         abs_path = root / info.path
-        if not abs_path.exists():
-            raise HTTPException(status_code=409, detail="The file isn't reachable right now. Is its drive connected?")
-        frame = load_frame(abs_path, "image" if info.kind == "photo" else info.kind, info.frame_no)
-        if frame is None:
-            raise HTTPException(status_code=422, detail="This file couldn't be decoded.")
-        import cv2
-
-        h, w = frame.shape[:2]
-        scale = min(1.0, size / max(h, w))
-        if scale < 1.0:
-            frame = cv2.resize(frame, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
-        x1, y1, x2, y2 = (int(v * scale) for v in info.bbox)
-        thick = max(2, int(max(frame.shape[:2]) / 300))
-        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 0), thick + 2)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), (80, 220, 255), thick)
-        ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
-        if not ok:
-            raise HTTPException(status_code=422, detail="This file couldn't be decoded.")
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = cache_path.with_suffix(".tmp")
-        tmp.write_bytes(buf.tobytes())
-        tmp.replace(cache_path)
+        with face_pictures.file_lock(abs_path):  # one decode of a file at a time (core/face_pictures.py)
+            if not cache_path.exists():
+                if not abs_path.exists():
+                    raise HTTPException(status_code=409, detail="The file isn't reachable right now. Is its drive connected?")
+                frame = face_pictures.decode(abs_path, info.kind, info.frame_no)
+                if frame is None:
+                    raise HTTPException(status_code=422, detail="This file couldn't be decoded.")
+                data = face_pictures.frame_jpeg(frame, info.bbox, size)
+                if data is None:
+                    raise HTTPException(status_code=422, detail="This file couldn't be decoded.")
+                face_pictures.keep(cache_path, data)
     return FileResponse(cache_path, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
 
 

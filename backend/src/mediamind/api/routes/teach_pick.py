@@ -22,7 +22,8 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from mediamind.api.models import TeachNameOut
 from mediamind.api.routes.teach import _provider
-from mediamind.core import example_cache
+from mediamind.core import example_cache, face_pictures
+from mediamind.core import whos_who_cache as ww
 from mediamind.core.faces import pick, teach
 from mediamind.core.faces.in_file import faces_in_file, faces_of_path
 from mediamind.store import global_people as gp_store
@@ -40,6 +41,14 @@ def _local_ids(conn, provider_id: str) -> dict[str, int]:
                           (provider_id,)):
         out.setdefault(teach.name_key(r["name"]), r["id"])
     return out
+
+
+def _read_local_ids(path: str, provider_id: str) -> dict[str, int]:
+    conn = open_library_db(Path(path))
+    try:
+        return _local_ids(conn, provider_id)
+    finally:
+        conn.close()
 
 
 def names_for(registry, lib) -> list[TeachNameOut]:
@@ -66,41 +75,56 @@ def closest_for(registry, lib, face_id: int, limit: int) -> list[TeachNameOut] |
     started = time.monotonic()
     conn = open_library_db(Path(lib.path))
     try:
+        # main.: the whole index's tables, read by key. On the one index the folder's views would
+        # list the folder's files and people again for every question (docs/WHOS_WHO_SPEED.md);
+        # whether the file is in this folder is one look-up in its view of files.
         face = conn.execute(
             """SELECT f.provider_id, f.embedding, f.file_id, f.frame_no,
                       f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
-               FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""", (face_id,)).fetchone()
-        if face is None:
+               FROM main.faces f JOIN main.files fi ON fi.id = f.file_id WHERE f.id = ?""", (face_id,)).fetchone()
+        if face is None or conn.execute("SELECT 1 FROM files WHERE id = ?", (face["file_id"],)).fetchone() is None:
             return None
         provider_id = face["provider_id"]
-        local = _local_ids(conn, provider_id)
+        local = ww.memo(("local-ids", lib.id, provider_id), lambda: _read_local_ids(lib.path, provider_id), warm=True)
         by_id = {pid: key for key, pid in local.items()}
         # The open question and every earlier answer about this face.
         left_out = {r["person_id"] for r in conn.execute("SELECT person_id FROM pending_matches WHERE face_id = ?",
                                                          (face_id,))}
-        said_no = rejected_matches.load_for(conn, provider_id, [face["content_hash"]])
         bbox = (face["bbox_x1"], face["bbox_y1"], face["bbox_x2"], face["bbox_y2"])
+        said_no: dict = {}
+        if face["content_hash"]:
+            for r in conn.execute(
+                    "SELECT bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, frame_no FROM main.rejected_matches"
+                    " WHERE content_hash = ? AND provider_id = ?", (face["content_hash"], provider_id)):
+                if r["person_id"] in by_id:
+                    said_no.setdefault(face["content_hash"], []).append(
+                        ((r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), r["person_id"], r["frame_no"]))
         left_out |= {pid for pid in by_id if rejected_matches.is_rejected(
             said_no, face["content_hash"], bbox, pid, face["frame_no"])}
         left_out |= {r["person_id"] for r in conn.execute(
-            "SELECT person_id FROM faces WHERE file_id = ? AND frame_no = ? AND id != ? AND person_id IS NOT NULL",
+            "SELECT person_id FROM main.faces WHERE file_id = ? AND frame_no = ? AND id != ? AND person_id IS NOT NULL",
             (face["file_id"], face["frame_no"], face_id))}
     finally:
         conn.close()
 
+    registered = frozenset(l.id for l in registry.list())
+    scorer, display = ww.memo(("closest-scorer", provider_id, registered),
+                                lambda: _scorer(provider_id, registered), warm=True, stale_ok=True)
+    exclude = {by_id[pid] for pid in left_out if pid in by_id}
+    ranked = scorer.closest(np.frombuffer(face["embedding"], dtype=np.float32), exclude, limit)
+    logger.info("closest people for face %d: %d of %d named, %.0f ms",
+                face_id, len(ranked), len(scorer.keys), (time.monotonic() - started) * 1000)
+    return [TeachNameOut(person_id=local.get(key), name=display.get(key, key)) for key, _ in ranked]
+
+
+def _scorer(provider_id: str, registered: frozenset[str]) -> tuple[pick.Scorer, dict[str, str]]:
     gp = gp_store.open_global_db()
     try:
         # This folder's examples too: the cache holds every folder's, refreshed after each change.
-        # A hint: the people as of the last read, read again in the background after a change.
-        pool, display = example_cache.foreign_examples(gp, provider_id, "", {l.id for l in registry.list()},
-                                                        fresh=False)
+        pool, display = example_cache.foreign_examples(gp, provider_id, "", set(registered))
     finally:
         gp.close()
-    exclude = {by_id[pid] for pid in left_out if pid in by_id}
-    ranked = pick.closest(np.frombuffer(face["embedding"], dtype=np.float32), pool, exclude, limit)
-    logger.info("closest people for face %d: %d of %d named, %.0f ms",
-                face_id, len(ranked), len(pool), (time.monotonic() - started) * 1000)
-    return [TeachNameOut(person_id=local.get(key), name=display.get(key, key)) for key, _ in ranked]
+    return pick.Scorer(pool), display
 
 
 def _lib(request: Request, library_id: str):
@@ -112,7 +136,11 @@ def _lib(request: Request, library_id: str):
 
 @router.get("/libraries/{library_id}/teach/names", response_model=list[TeachNameOut])
 def names(library_id: str, request: Request) -> list[TeachNameOut]:
-    return names_for(request.app.state.registry, _lib(request, library_id))
+    registry, lib = request.app.state.registry, _lib(request, library_id)
+    return ww.answer(library_id, ("names",), lambda: names_for(registry, lib), _NAMES_JSON)
+
+
+_NAMES_JSON = ww.model_json(list[TeachNameOut])
 
 
 @router.get("/libraries/{library_id}/teach/closest", response_model=list[TeachNameOut])
@@ -136,11 +164,14 @@ def in_file_by_path(request: Request, path: str) -> dict:
 
 @router.get("/libraries/{library_id}/teach/faces/{face_id}/in-file")
 def in_file(library_id: str, face_id: int, request: Request) -> dict:
-    conn = open_library_db(Path(_lib(request, library_id).path))
+    root = Path(_lib(request, library_id).path)
+    conn = open_library_db(root)
     try:
         out = faces_in_file(conn, face_id)
     finally:
         conn.close()
     if out is None:
         raise HTTPException(status_code=404, detail="Unknown face")
+    # The review is on this question: the next ones' pictures are made while it is looked at.
+    face_pictures.prepare_after(library_id, root, face_id)
     return out

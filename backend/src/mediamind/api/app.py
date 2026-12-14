@@ -23,7 +23,7 @@ from mediamind.core.folder_stats import FolderStatsIndex
 from mediamind.api.routes import notices, suggestions
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
-from mediamind.core import people_hub, placement
+from mediamind.core import people_hub, placement, whos_who_cache
 from mediamind.core.media_index import MediaIndex
 from mediamind.core.quick_access import QuickAccessStore
 from mediamind.core.recent import RecentFilesStore
@@ -76,6 +76,7 @@ async def _lifespan(app: FastAPI):
             notices.forget_all()
             if job.type != "people-export":  # an export only reads
                 people_hub.forget()  # a finished scan or move shows on People at the next read
+                whos_who_cache.forget()
         app.state.connection_manager.broadcast_job(job)
 
     app.state.job_manager.set_broadcast(_broadcast_job)
@@ -217,11 +218,19 @@ class _ExampleCacheMarker:
             placement.forget_named_files(library_id)
         writes = scope["path"] not in _PEOPLE_READS
         _forget_notices(library_id, writes)
+        # Who's who's kept answers go with any write but the check Who's who makes as it opens,
+        # which changes the index only when a file is gone, and the index's number says so.
+        whos_who = writes and not scope["path"].endswith("/files/forget-missing")
         if writes:
             people_hub.forget()  # names, merges, moves: the People page reads afresh
+        # Who's who's answers stay until the write is done: each is kept for the moment of the
+        # index it read (whos_who_cache.stamp), which a commit moves on, so one read during the
+        # write is never kept past it, and the next question is answered from what is ready.
         await self.app(scope, receive, send_status)
         if writes:
             people_hub.forget()  # and a read made during the write does not outlive it
+        if whos_who:
+            whos_who_cache.forget()
         if library_id:
             placement.forget_named_files(library_id)  # a read during the write must not outlive it
         _forget_notices(library_id, writes)

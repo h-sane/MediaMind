@@ -58,20 +58,40 @@ def _unit(x: np.ndarray) -> np.ndarray:
     return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
 
 
+# Faces are scored per block: the block against everyone's examples in one product, which keeps
+# the table small (block x all examples) and reads each face once instead of once per person.
+_BLOCK = 2048
+
+
 def person_scores(faces: np.ndarray, examples: dict[Hashable, np.ndarray], top_k: int = TOP_K) -> tuple[list, np.ndarray]:
     """Score every face against every person: the mean of the top-k similarities to that
     person's examples, blended with the similarity to the centre of all of them (the centre
     alone is poor: a centre of stage and selfie shots looks like neither).
-    Returns (keys, [n_faces, n_people])."""
+    Returns (keys, [n_faces, n_people]).
+
+    One product per block of faces with everyone's examples side by side: one product per
+    person read all the faces again for each of 500 people (6.3 s at 47,000 faces and 11,000
+    examples, now about 4 s; most of what is left is picking each person's nearest few, see
+    docs/WHOS_WHO_SPEED.md)."""
     keys = [k for k, e in examples.items() if len(e)]
     F = _unit(faces)
     out = np.empty((len(F), len(keys)), dtype=np.float32)
-    for j, k in enumerate(keys):
-        E = _unit(examples[k])
-        sims = F @ E.T
-        cut = sims.shape[1] - min(top_k, sims.shape[1])
-        nearest = np.partition(sims, cut, axis=1)[:, cut:].mean(axis=1)
-        out[:, j] = (1 - CENTRE_WEIGHT) * nearest + CENTRE_WEIGHT * (F @ _unit(E.mean(axis=0)))
+    if not keys or not len(F):
+        return keys, out
+    units = [_unit(examples[k]) for k in keys]
+    E = np.concatenate(units)
+    centres = np.stack([_unit(e.mean(axis=0)) for e in units])
+    bounds = np.cumsum([0] + [len(e) for e in units])
+    for start in range(0, len(F), _BLOCK):
+        Fb = F[start:start + _BLOCK]
+        rows = slice(start, start + len(Fb))
+        sims = Fb @ E.T
+        centre = Fb @ centres.T
+        for j in range(len(keys)):
+            part = sims[:, bounds[j]:bounds[j + 1]]
+            cut = part.shape[1] - min(top_k, part.shape[1])
+            nearest = np.partition(part, cut, axis=1)[:, cut:].mean(axis=1)
+            out[rows, j] = (1 - CENTRE_WEIGHT) * nearest + CENTRE_WEIGHT * centre[:, j]
     return keys, out
 
 

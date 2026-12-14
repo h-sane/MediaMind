@@ -33,7 +33,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from mediamind.core import folder_role, placement
+from mediamind.core import folder_role, placement, whos_who_cache
 from mediamind.api.routes.inbox import VERIFY_BUDGET_S
 from mediamind.core.faces import teach
 from mediamind.store import fingerprints, global_people as gp_store
@@ -104,7 +104,7 @@ def role_of(registry, lib) -> dict:
     if conn is not None:
         try:
             for (provider_id,) in conn.execute("SELECT DISTINCT provider_id FROM faces").fetchall():
-                counts = Counter(e.person_id for e in teach.library_examples(conn, provider_id))
+                counts = Counter(e.person_id for e in whos_who_cache.examples(conn, lib.id, provider_id))
                 members += sum(1 for n in counts.values() if n >= teach.MEMBER_EXAMPLES)
         finally:
             conn.close()
@@ -114,7 +114,8 @@ def role_of(registry, lib) -> dict:
 
 @router.get("/libraries/{library_id}/role")
 def get_role(library_id: str, request: Request):
-    return role_of(request.app.state.registry, _library(request, library_id))
+    registry, lib = request.app.state.registry, _library(request, library_id)
+    return whos_who_cache.answer(library_id, ("role",), lambda: role_of(registry, lib), whos_who_cache.plain_json)
 
 
 @router.put("/libraries/{library_id}/role")
@@ -179,7 +180,8 @@ def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None,
 def ready(library_id: str, request: Request, under: str | None = None):
     """Per named person in this folder: their files here, how many are ready to move (pictures of
     them alone, or of a group with a rule), and their folder. Counts only: nothing on disk is read."""
-    return ready_for(_library(request, library_id), under)
+    lib = _library(request, library_id)
+    return whos_who_cache.answer(library_id, ("ready", under), lambda: ready_for(lib, under), whos_who_cache.plain_json)
 
 
 def ready_for(lib, under: str | None = None) -> dict:

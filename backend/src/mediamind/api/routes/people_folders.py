@@ -29,6 +29,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from mediamind.core import folder_role, placement
+from mediamind.core import whos_who_cache as ww
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.reachability import resolve_or_keep
 from mediamind.store import global_people as gp_store
@@ -107,6 +108,10 @@ def stats(library_id: str, request: Request, under: str | None = Query(default=N
     """The counts for the folder on screen (sub-folders included), and `here`: the files lying in
     the folder itself and why each is still there (placement.here_breakdown)."""
     lib = _library(request, library_id)
+    return ww.answer(library_id, ("stats", under), lambda: _stats(lib, library_id, under), ww.plain_json)
+
+
+def _stats(lib, library_id: str, under: str | None) -> dict:
     root = Path(lib.path)
     conn = open_library_db(root)
     gp = gp_store.open_global_db()
@@ -122,6 +127,10 @@ def stats(library_id: str, request: Request, under: str | None = Query(default=N
 def no_faces(library_id: str, request: Request, under: str | None = Query(default=None)):
     """The pictures and videos with no face found, to look at and keep, move or delete."""
     root = Path(_library(request, library_id).path)
+    return ww.answer(library_id, ("no-faces", under), lambda: _no_faces(root, under), ww.plain_json)
+
+
+def _no_faces(root: Path, under: str | None) -> list[dict]:
     conn = open_library_db(root)
     try:
         files = placement.no_face_files(conn, under)
@@ -195,12 +204,17 @@ def answer_no_face(library_id: str, body: NoFaceAnswerIn, request: Request):
 def no_faces_folders(library_id: str, request: Request):
     """The people's folders inside this library, so a file can go into one with one click."""
     root = Path(_library(request, library_id).path)
-    conn = open_library_db(root)
-    try:
-        local = _local_names(conn)
-    finally:
-        conn.close()
-    folders = [{"name": local[k][1], "path": p} for k, p in _folders_here(root, local).items() if os.path.isdir(p)]
+
+    def folders_here() -> list[dict]:
+        conn = open_library_db(root)
+        try:
+            local = _local_names(conn)
+        finally:
+            conn.close()
+        return [{"name": local[k][1], "path": p} for k, p in _folders_here(root, local).items()]
+
+    # Kept until the index changes; whether each folder is still on disk is asked every time.
+    folders = [f for f in ww.memo(("no-face-folders", library_id), folders_here) if os.path.isdir(f["path"])]
     return sorted(folders, key=lambda f: f["name"].casefold())
 
 
@@ -357,6 +371,10 @@ def move_person_files(library_id: str, person_id: int, body: MoveIn, request: Re
 @router.get("/libraries/{library_id}/teach/groups")
 def group_pictures(library_id: str, request: Request):
     lib = _library(request, library_id)
+    return ww.answer(library_id, ("groups",), lambda: _group_pictures(lib, library_id), ww.plain_json)
+
+
+def _group_pictures(lib, library_id: str) -> list[dict]:
     conn = open_library_db(Path(lib.path))
     gp = gp_store.open_global_db()
     try:
