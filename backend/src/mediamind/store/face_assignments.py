@@ -92,6 +92,8 @@ def record_assignment(
     if prior is not None:
         if prior.source == "user" and source != "user":
             return  # a machine's match never replaces the user's answer
+        if (prior.person_id, prior.source, tuple(prior.bbox), prior.frame_no) == (person_id, source, tuple(bbox), frame_no):
+            return  # already recorded: every re-sort used to rewrite each face's row under the write lock
         conn.execute("DELETE FROM main.face_assignments WHERE id = ?", (prior.id,))
     conn.execute(
         """

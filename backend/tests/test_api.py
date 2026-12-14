@@ -75,3 +75,19 @@ def test_a_drive_that_drops_mid_request_is_out_of_reach_not_a_crash(tmp_path: Pa
     with TestClient(app, raise_server_exceptions=False) as c:
         assert c.get("/v1/test-drive/1117").status_code == 409
         assert c.get("/v1/test-drive/5").status_code == 500   # access denied is still a bug to see
+
+
+def test_a_busy_index_is_a_wait_not_a_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import sqlite3
+
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path))
+    app = create_app()
+
+    @app.get("/v1/test-index/{what}")
+    def boom(what: str):
+        raise sqlite3.OperationalError("database is locked" if what == "locked" else "no such table: faces")
+
+    with TestClient(app, raise_server_exceptions=False) as c:
+        busy = c.get("/v1/test-index/locked")
+        assert busy.status_code == 409 and "Try again" in busy.json()["detail"]
+        assert c.get("/v1/test-index/other").status_code == 500   # a real bug still shows as one
