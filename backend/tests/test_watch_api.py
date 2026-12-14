@@ -98,3 +98,27 @@ def test_watching_an_inbox_looks_for_faces_too(client, tmp_path: Path):
 
     client.put("/v1/libraries/watch", json={"path": str(folder), "watched": True, "faces": False})
     assert _watch(client, folder)["faces"] is False  # already watched: his choice stays
+
+
+def test_watching_as_a_source_or_a_destination_saves_the_role_and_looks_for_faces(client, tmp_path: Path):
+    """The watch choice names the kind of folder (s165): a source (inbox) or a destination (people)."""
+    source, dest, plain = tmp_path / "Phone", tmp_path / "Family", tmp_path / "Plain"
+    for f in (source, dest, plain):
+        f.mkdir()
+    s = client.put("/v1/libraries/watch", json={"path": str(source), "watched": True, "role": "inbox"}).json()
+    d = client.put("/v1/libraries/watch", json={"path": str(dest), "watched": True, "role": "people"}).json()
+    p = _watch(client, plain)
+    assert (s["role"], s["faces"]) == ("inbox", True)
+    assert (d["role"], d["faces"]) == ("people", True)
+    assert (p["role"], p["faces"]) == (None, False)  # no role said: copies only, as before
+
+    # Saying the role again on a folder watched copies-only turns faces on; an explicit off stays off.
+    assert client.put("/v1/libraries/watch", json={"path": str(plain), "watched": True, "role": "people"}).json()["faces"] is True
+    off = client.put("/v1/libraries/watch", json={"path": str(plain), "watched": True, "role": "people", "faces": False}).json()
+    assert off["faces"] is False and off["role"] == "people"
+
+
+def test_watch_refuses_an_unknown_role(client, tmp_path: Path):
+    (tmp_path / "X").mkdir()
+    res = client.put("/v1/libraries/watch", json={"path": str(tmp_path / "X"), "watched": True, "role": "garage"})
+    assert res.status_code == 422

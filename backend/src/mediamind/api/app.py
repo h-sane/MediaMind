@@ -351,7 +351,7 @@ def create_app(
     from mediamind.api.routes import inbox
     from mediamind.api.routes import suggestions
     from mediamind.api.routes import studio
-    from mediamind.api.routes import folder_inbox, index
+    from mediamind.api.routes import folder_inbox, index, misplaced
 
     app.include_router(libraries.router, prefix="/v1")
     app.include_router(files.router, prefix="/v1")
@@ -375,6 +375,7 @@ def create_app(
     app.include_router(teach_pick.router, prefix="/v1")
     app.include_router(people_folders.router, prefix="/v1")
     app.include_router(inbox.router, prefix="/v1")
+    app.include_router(misplaced.router, prefix="/v1")
     app.include_router(suggestions.router, prefix="/v1")
     app.include_router(studio.router, prefix="/v1")
     app.include_router(folder_inbox.router, prefix="/v1")

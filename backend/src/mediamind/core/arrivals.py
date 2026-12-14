@@ -9,6 +9,8 @@
 5. Sure matches of a person who has a folder are filed there when the folder opted in (D6),
    copy-then-delete through placement.execute_moves (journaled, undoable from Suggestions).
 6. Named people with no folder yet are listed, so Suggestions can ask for one.
+7. A file that arrived inside one person's folder but shows only other people is recorded, so
+   Suggestions can say where it belongs (core/misplaced.py).
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from mediamind.core import example_cache, folder_role, home_prompts, placement, unknown_faces
+from mediamind.core import example_cache, folder_role, home_prompts, misplaced, placement, unknown_faces
 from mediamind.core.faces import teach
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import face_writes, fingerprints, inbox_writes
@@ -88,7 +90,8 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
     own switch). Files without it (a copies-only watched folder) get the copy check alone."""
     lib = registry.get(library_id)
     result = {"folder": lib.name if lib else "", "new": 0, "filed": 0, "filed_to": [], "questions": 0,
-              "copies": 0, "exact_copies": [], "unknown_groups": 0, "group_pictures": 0, "needs_home": []}
+              "copies": 0, "exact_copies": [], "unknown_groups": 0, "group_pictures": 0, "needs_home": [],
+              "misplaced": 0}
     if lib is None:
         return result
     step = on_progress or (lambda d, t, phase: None)
@@ -158,6 +161,8 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
             moves, questions = placement.classify(named, primaries, placement.group_rules(gp),
                                                   settled=placement.settled_groups(gp))
             result["group_pictures"] = len(questions)
+            # A destination folder: a new picture in Kestrel's folder that only shows Willow.
+            result["misplaced"] = misplaced.record(gp, library_id, named, primaries)
             homeless = home_prompts.without_home(named, primaries, home_prompts.dismissed(gp))
             result["needs_home"] = sorted((n for n, _ in homeless.values()), key=str.casefold)
         finally:

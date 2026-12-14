@@ -480,6 +480,31 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 					Count = home.Count,
 				});
 
+			// In one person's folder but showing someone else: one row per person's folder.
+			foreach (var item in data.Misplaced ?? [])
+			{
+				var key = $"wrong:{item.OwnerFolder.ToLowerInvariant()}";
+				var group = Get(key, () => new SuggestionGroup
+				{
+					Kind = SuggestionKind.WrongFolder,
+					Key = key,
+					Title = Utils.MediaMind.Counts.Format(Strings.MediaMindSugg_WrongTitle.GetLocalizedResource(), item.OwnerName),
+					PersonName = item.OwnerName,
+					Folder = item.OwnerFolder,
+					LibraryId = item.LibraryId,
+					At = At(item.At),
+				});
+				group.Entries.Add(new SuggestionEntry
+				{
+					Key = $"wrong:{item.Id}",
+					Path = item.Path,
+					MisplacedId = item.Id,
+					MoveTo = item.MoveTo ?? string.Empty,
+					LibraryId = item.LibraryId,
+					Note = Utils.MediaMind.Counts.Format(Strings.MediaMindSugg_WrongNote.GetLocalizedResource(), string.Join(", ", item.Names)),
+				});
+			}
+
 			foreach (var group in order.Where(g => g.Kind == SuggestionKind.Question))
 				group.Folder = string.Join(", ", questionFolders[group.Key]);
 

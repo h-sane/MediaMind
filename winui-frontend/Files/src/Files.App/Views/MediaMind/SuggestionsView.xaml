@@ -637,6 +637,28 @@
 							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
 					</StackPanel>
 
+					<!--  In the wrong person's folder  -->
+					<StackPanel x:Name="WrongAnswers" Spacing="8">
+						<Button
+							x:Name="MoveRightButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="MoveRight_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}"
+							Style="{ThemeResource AccentButtonStyle}" />
+						<Button
+							x:Name="BelongsHereButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="BelongsHere_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+						<Button
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="OpenFiledFolder_Click"
+							Content="{helpers:ResourceString Name=MediaMindInbox_OpenFolder}" />
+					</StackPanel>
+
 					<!--  What the last answer is doing: here, where it was given  -->
 					<Grid
 						Margin="0,8,0,0"
@@ -993,6 +1015,20 @@
 								HorizontalContentAlignment="Left"
 								Click="ViewerKeepHere_Click"
 								Content="{helpers:ResourceString Name=MediaMind_KeepHere}" />
+						</StackPanel>
+
+						<StackPanel x:Name="ViewerWrongAnswers" Spacing="8">
+							<Button
+								x:Name="ViewerMoveRightButton"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerMoveRight_Click"
+								Style="{ThemeResource AccentButtonStyle}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerBelongsHere_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_WrongBelongsOne}" />
 						</StackPanel>
 
 						<!--  Under the answers, so they never move when the faces arrive  -->

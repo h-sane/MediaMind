@@ -3,8 +3,9 @@
   GET /v1/suggestions
 
 The inbox (GET /v1/inbox, which the "Copy found" window still reads) with every picture's path,
-plus each folder's duplicate flags and its "is this X?" questions about pictures the watcher
-picked up. Before, the app asked each registered folder two or three times in a row (slow with
+plus each folder's duplicate flags, its "is this X?" questions about pictures the watcher
+picked up, and new files in one person's folder that show someone else (`misplaced`).
+Before, the app asked each registered folder two or three times in a row (slow with
 many folders); here the folders are read in parallel by a pool that outlives the request.
 With the one index only the folders that have something waiting are read at all.
 A folder still being read after WAIT_SECONDS (a vault over the network) is shown from its last
@@ -24,7 +25,7 @@ from fastapi import APIRouter, Request
 
 from mediamind.api.routes import inbox
 from mediamind.api.routes.pending import ARRIVAL_WINDOW_SECONDS, pending_matches
-from mediamind.core import unknown_faces
+from mediamind.core import misplaced, unknown_faces
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
 from mediamind.store import unified_overview
@@ -149,6 +150,7 @@ def get_suggestions(request: Request) -> dict:
         filed = inbox._filed(gp, MAX_PICTURES)
         copies = inbox._copies(gp)
         unknown = unknown_faces.open_groups(gp, max_faces=MAX_PICTURES)
+        wrong_folder = misplaced.open_items(gp, registry)
     finally:
         gp.close()
     _still_filed(filed)
@@ -188,8 +190,9 @@ def get_suggestions(request: Request) -> dict:
 
     elapsed = time.monotonic() - started
     logger.info("Suggestions read in %.2f s: %d folders (%d unreachable, %d still being read), %d copies, "
-                "%d questions, %d new faces, %d filed batches, %d duplicate flags", elapsed, len(libraries), unreachable,
-                still_reading, len(copies), len(pending), len(unknown), len(filed), len(flags))
+                "%d questions, %d new faces, %d filed batches, %d duplicate flags, %d in the wrong folder", elapsed,
+                len(libraries), unreachable, still_reading, len(copies), len(pending), len(unknown), len(filed), len(flags),
+                len(wrong_folder))
     return {
         "watching": {"count": len(watched), "names": [lib.name for lib in watched[:3]]},
         "filed": filed,
@@ -199,6 +202,7 @@ def get_suggestions(request: Request) -> dict:
         "needs_home": homes,
         "duplicate_flags": flags,
         "pending": pending,
+        "misplaced": wrong_folder,
         "unreachable": unreachable,
         "still_reading": still_reading,
     }

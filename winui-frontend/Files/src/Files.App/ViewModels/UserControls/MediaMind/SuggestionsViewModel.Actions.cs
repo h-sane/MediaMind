@@ -279,6 +279,50 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			group.ShowDone(F(Strings.MediaMindSugg_Kept, entries.Count));
 		}
 
+		// ---- In the wrong person's folder ----
+
+		// Each picture goes to the folder of the person it shows, one at a time (copy, then the
+		// original leaves; the move can be undone from the activity history like any other).
+		// A picture whose people have no single home folder stays, and the row says why.
+		public async Task MoveMisplacedAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries)
+		{
+			var movable = entries.Where(e => e.MoveTo.Length > 0).ToList();
+			var stuck = entries.Count - movable.Count;
+			if (movable.Count == 0)
+			{
+				group.ShowError(F(Strings.MediaMindSugg_WrongNoHome, stuck));
+				return;
+			}
+			await EachAsync(group, movable, T(Strings.MediaMindSugg_WrongMoving), F(Strings.MediaMindSugg_WrongMoved, movable.Count), async (api, e) =>
+			{
+				var result = await api.Inbox.MoveMisplacedAsync(e.MisplacedId);
+				if (string.IsNullOrEmpty(result.JobId))
+					throw new InvalidOperationException(result.Detail ?? result.Status);
+				await WaitForJobAsync(api, result.JobId);
+			});
+			if (stuck > 0)
+				await Ui(() => group.ShowError(F(Strings.MediaMindSugg_WrongNoHome, stuck)));
+		}
+
+		// "It belongs here": stays where it is and is not asked about again.
+		public Task KeepMisplacedAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries)
+			=> EachAsync(group, entries, T(Strings.MediaMindInbox_Working), F(Strings.MediaMindSugg_Kept, entries.Count),
+				(api, e) => api.Inbox.KeepMisplacedAsync(e.MisplacedId));
+
+		// Waits for a job an answer started; a failed or stopped job fails the answer.
+		private static async Task WaitForJobAsync(MediaMindApiClient api, string jobId)
+		{
+			while (true)
+			{
+				var job = await api.Jobs.GetAsync(jobId);
+				if (job.State == "succeeded")
+					return;
+				if (job.State is "failed" or "cancelled")
+					throw new InvalidOperationException(job.State == "cancelled" ? T("MediaMindInbox_JobStopped") : job.Error);
+				await Task.Delay(400);
+			}
+		}
+
 		// ---- Empty page: "Watch a folder…" ----
 
 		public async Task WatchFolderAsync()

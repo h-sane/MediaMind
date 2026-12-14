@@ -7463,4 +7463,55 @@
     <value>You're up to date: no names to check.</value>
     <comment>Shown when nothing needs confirming.</comment>
   </data>
+  <data name="MediaMindInbox_SectionWrongFolder" xml:space="preserve">
+    <value>In someone else's folder</value>
+  </data>
+  <data name="MediaMindSugg_WrongTitle" xml:space="preserve">
+    <value>In {0}'s folder</value>
+  </data>
+  <data name="MediaMindSugg_WrongDetail" xml:space="preserve">
+    <value>{0} pictures that show someone else</value>
+  </data>
+  <data name="MediaMindSugg_WrongNote" xml:space="preserve">
+    <value>Shows {0}</value>
+  </data>
+  <data name="MediaMindSugg_WrongQuestion" xml:space="preserve">
+    <value>These new pictures are in {0}'s folder, but {0} isn't in them. Where do they belong?</value>
+  </data>
+  <data name="MediaMindSugg_WrongMoveTo" xml:space="preserve">
+    <value>Move {0} pictures to {1}</value>
+  </data>
+  <data name="MediaMindSugg_WrongMoveMany" xml:space="preserve">
+    <value>Move {0} pictures to their people's folders</value>
+  </data>
+  <data name="MediaMindSugg_WrongBelongsN" xml:space="preserve">
+    <value>They belong here ({0})</value>
+  </data>
+  <data name="MediaMindSugg_WrongBelongsOne" xml:space="preserve">
+    <value>It belongs here</value>
+  </data>
+  <data name="MediaMindSugg_WrongMoving" xml:space="preserve">
+    <value>Moving…</value>
+  </data>
+  <data name="MediaMindSugg_WrongMoved" xml:space="preserve">
+    <value>Moved {0} pictures</value>
+  </data>
+  <data name="MediaMindSugg_WrongNoHome" xml:space="preserve">
+    <value>{0} pictures stay where they are: the people in them don't have one folder of their own yet.</value>
+  </data>
+  <data name="MediaMind_WatchedKind" xml:space="preserve">
+    <value>Kind of folder</value>
+  </data>
+  <data name="MediaMind_WatchedKindTip" xml:space="preserve">
+    <value>Source: new pictures arrive here and are matched to the people you've named, ready to move to their folders. Destination: people's folders are here, and a new picture in the wrong person's folder is pointed out in Suggestions. Either one turns on Look for faces.</value>
+  </data>
+  <data name="MediaMind_WatchedKindNone" xml:space="preserve">
+    <value>Not chosen</value>
+  </data>
+  <data name="MediaMind_WatchedKindSource" xml:space="preserve">
+    <value>Source (new pictures arrive here)</value>
+  </data>
+  <data name="MediaMind_WatchedKindDestination" xml:space="preserve">
+    <value>Destination (people's folders)</value>
+  </data>
 </root>

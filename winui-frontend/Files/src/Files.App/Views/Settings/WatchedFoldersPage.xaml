@@ -94,7 +94,16 @@
 												Text="{x:Bind Path}"
 												TextTrimming="CharacterEllipsis" />
 										</StackPanel>
-										<StackPanel Grid.Column="1" VerticalAlignment="Center">
+										<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+											<ComboBox
+												MinWidth="220"
+												AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_WatchedKind}"
+												SelectedIndex="{x:Bind KindIndex, Mode=TwoWay}"
+												ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_WatchedKindTip}">
+												<ComboBoxItem Content="{helpers:ResourceString Name=MediaMind_WatchedKindNone}" />
+												<ComboBoxItem Content="{helpers:ResourceString Name=MediaMind_WatchedKindSource}" />
+												<ComboBoxItem Content="{helpers:ResourceString Name=MediaMind_WatchedKindDestination}" />
+											</ComboBox>
 											<CheckBox
 												MinWidth="0"
 												Content="{helpers:ResourceString Name=MediaMind_WatchedFaces}"

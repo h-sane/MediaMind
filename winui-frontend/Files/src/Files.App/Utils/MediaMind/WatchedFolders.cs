@@ -14,13 +14,14 @@ namespace Files.App.Utils.MediaMind
 		public static event EventHandler? Changed;
 
 		// Faces: arrivals also get faces found and sorted, not only the copy check. Null keeps the
-		// folder's own choice; a folder never watched starts copies only.
-		public static async Task<WatchStatus> SetAsync(string path, bool watched, bool? faces = null)
+		// folder's own choice; a folder never watched starts copies only. Role: "inbox" (a source)
+		// or "people" (a destination) turns faces on too; null keeps the folder's role.
+		public static async Task<WatchStatus> SetAsync(string path, bool watched, bool? faces = null, string? role = null)
 		{
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 			if (!await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api == null)
 				throw new InvalidOperationException(Strings.MediaMind_EngineUnavailable.GetLocalizedResource());
-			var status = await engine.Api.Libraries.SetWatchAsync(path, watched, faces);
+			var status = await engine.Api.Libraries.SetWatchAsync(path, watched, faces, role);
 			Changed?.Invoke(null, EventArgs.Empty);
 			return status;
 		}
