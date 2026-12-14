@@ -413,8 +413,29 @@ you can remove the originals if you no longer want them.
   them back.
 - **Possible duplicates** flags two entries that may be one person. Answer
   **Same person** or **Different people**.
-- Open a person to see all their photos and videos. Click one that isn't them
-  to put it right (see *Putting a wrong name right*).
+- Each tile says how many files the person is in: the ones in their own
+  folder and every other picture or video their face was found in (a group
+  picture, a wedding folder).
+- **Search** finds people by name, by tag, or by a folder they live in. Typing
+  a group's folder name shows everyone in that group. Case and accents don't
+  matter. The row of **tags** under the toolbar lists the tags in use; click one
+  to search for it.
+- Open a person to see their files. Above the files, choose **All their
+  files**, **In their folder** or **Elsewhere (group pictures, events)**; each
+  shows its count. Click a file that isn't them to put it right (see *Putting
+  a wrong name right*); double-click to open it.
+- In the pop-up, type the person's **tags** with commas ("family, friends")
+  and press Enter. The folders they live in count as tags too and are listed
+  under the box. **Open their folder** opens it in a new tab.
+- **Export as zip** saves the files shown in one zip file in a folder you
+  pick, named after the person ("Nettle.zip"). It never writes over a file
+  that is already there. When it's done, **Show it** opens that folder. Files
+  that can't be read (a drive that's away) are left out and the line says how
+  many.
+- **Pick several** on the toolbar lets you click several people, then **Show
+  their files**: choose **Files with any of them**, or **Files with all of
+  them together** (only pictures where every picked person appears). Export
+  works there too.
 - People with the same name in different folders are one tile, with their
   faces and counts from every folder.
 

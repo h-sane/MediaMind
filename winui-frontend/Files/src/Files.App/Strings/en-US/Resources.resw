@@ -5037,7 +5037,7 @@
     <comment>Context menu item returning a person or folder to its automatic place.</comment>
   </data>
   <data name="MediaMind_PeopleSearch" xml:space="preserve">
-    <value>Search people</value>
+    <value>Search people, tags or groups</value>
     <comment>Placeholder of the People page search box.</comment>
   </data>
   <data name="MediaMind_PeopleNotNamed" xml:space="preserve">
@@ -5219,7 +5219,7 @@
     <comment>Title of the person chooser for a not-scanned file.</comment>
   </data>
   <data name="MediaMind_UnprocessedTagSearch" xml:space="preserve">
-    <value>Search people</value>
+    <value>Search people, tags or groups</value>
     <comment>Placeholder of the person chooser search box.</comment>
   </data>
   <data name="MediaMind_UnprocessedAttempts" xml:space="preserve">
@@ -7735,5 +7735,129 @@
   </data>
   <data name="MediaMind_InboxPlanGuestsApart" xml:space="preserve">
     <value>{0} files of guests go to folders outside this one: Move guests' files takes them.</value>
+  </data>
+  <data name="MediaMind_PersonFolderTags" xml:space="preserve">
+    <value>From their folders: {0}</value>
+    <comment>Under the tags box in the person pop-up: the folders the person lives in, which search also finds.</comment>
+  </data>
+  <data name="MediaMind_PeopleGroupTitle" xml:space="preserve">
+    <value>{0} and {1} more</value>
+    <comment>Title of the pop-up for several people picked together.</comment>
+  </data>
+  <data name="MediaMind_PeoplePartAny" xml:space="preserve">
+    <value>Files with any of them</value>
+    <comment>Choice in the pop-up for several people.</comment>
+  </data>
+  <data name="MediaMind_PeoplePartTogether" xml:space="preserve">
+    <value>Files with all of them together</value>
+    <comment>Choice in the pop-up for several people: only files where every picked person appears.</comment>
+  </data>
+  <data name="MediaMind_PeoplePartAll" xml:space="preserve">
+    <value>All their files</value>
+    <comment>Choice in the person pop-up: their folder and everywhere else.</comment>
+  </data>
+  <data name="MediaMind_PeoplePartHome" xml:space="preserve">
+    <value>In their folder</value>
+    <comment>Choice in the person pop-up.</comment>
+  </data>
+  <data name="MediaMind_PeoplePartElsewhere" xml:space="preserve">
+    <value>Elsewhere (group pictures, events)</value>
+    <comment>Choice in the person pop-up: files outside their folder where their face was found.</comment>
+  </data>
+  <data name="MediaMind_PeoplePartCount" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>A choice with its file count, e.g. In their folder (120).</comment>
+  </data>
+  <data name="MediaMind_PeopleZipMany" xml:space="preserve">
+    <value>{0} and {1} more</value>
+    <comment>Zip file name for many people.</comment>
+  </data>
+  <data name="MediaMind_PeopleZipTogether" xml:space="preserve">
+    <value>together</value>
+    <comment>Added to the zip file name for files with all picked people.</comment>
+  </data>
+  <data name="MediaMind_PeopleZipHome" xml:space="preserve">
+    <value>their folder</value>
+    <comment>Added to the zip file name.</comment>
+  </data>
+  <data name="MediaMind_PeopleZipElsewhere" xml:space="preserve">
+    <value>elsewhere</value>
+    <comment>Added to the zip file name.</comment>
+  </data>
+  <data name="MediaMind_PeopleExporting" xml:space="preserve">
+    <value>Making {0}…</value>
+    <comment>While the zip is being written.</comment>
+  </data>
+  <data name="MediaMind_PeopleExportProgress" xml:space="preserve">
+    <value>Zipping: {0} of {1} files</value>
+    <comment>Zip progress.</comment>
+  </data>
+  <data name="MediaMind_PeopleExportFailed" xml:space="preserve">
+    <value>Couldn't make the zip. Check that the folder can be written to, then try again.</value>
+    <comment>Zip failed.</comment>
+  </data>
+  <data name="MediaMind_PeopleExported" xml:space="preserve">
+    <value>Saved {0} files in {1}.</value>
+    <comment>Zip done.</comment>
+  </data>
+  <data name="MediaMind_PeopleExportedSkipped" xml:space="preserve">
+    <value>Saved {0} files in {1}. {2} files couldn't be read and were left out.</value>
+    <comment>Zip done with some files missing.</comment>
+  </data>
+  <data name="MediaMind_PeopleSelectedCount" xml:space="preserve">
+    <value>Picked: {0}</value>
+    <comment>How many people are picked.</comment>
+  </data>
+  <data name="MediaMind_PeopleShowSelected" xml:space="preserve">
+    <value>Show their files</value>
+    <comment>Opens the files of the picked people.</comment>
+  </data>
+  <data name="MediaMind_PeopleClearSelected" xml:space="preserve">
+    <value>Clear</value>
+    <comment>Unpicks everyone.</comment>
+  </data>
+  <data name="MediaMind_PeopleTileFiles" xml:space="preserve">
+    <value>{0} files</value>
+    <comment>Under a person's name: every file they are in.</comment>
+  </data>
+  <data name="MediaMind_PeopleSelect" xml:space="preserve">
+    <value>Pick several</value>
+    <comment>Toolbar toggle on the People page.</comment>
+  </data>
+  <data name="MediaMind_PeopleSelectTip" xml:space="preserve">
+    <value>Pick several people to see their files together</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="MediaMind_PersonTagsPlaceholder" xml:space="preserve">
+    <value>Tags, like family, friends</value>
+    <comment>Placeholder of the tags box in the person pop-up.</comment>
+  </data>
+  <data name="MediaMind_PersonTagsTip" xml:space="preserve">
+    <value>Separate tags with commas. Searching a tag shows everyone with it.</value>
+    <comment>Tooltip of the tags box.</comment>
+  </data>
+  <data name="MediaMind_PersonOpenHome" xml:space="preserve">
+    <value>Open their folder</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="MediaMind_PeopleExportTip" xml:space="preserve">
+    <value>Save the files shown in one zip file</value>
+    <comment>Tooltip of the Export button.</comment>
+  </data>
+  <data name="MediaMind_PeopleExport" xml:space="preserve">
+    <value>Export as zip</value>
+    <comment>Button in the person pop-up.</comment>
+  </data>
+  <data name="MediaMind_PeopleShowZip" xml:space="preserve">
+    <value>Show it</value>
+    <comment>Opens the folder the zip was saved in.</comment>
+  </data>
+  <data name="MediaMind_JobRunning_PeopleExport" xml:space="preserve">
+    <value>Making a zip of people's files</value>
+    <comment>Activity title of the zip job.</comment>
+  </data>
+  <data name="MediaMind_JobDoneExported" xml:space="preserve">
+    <value>Zipped {0} files</value>
+    <comment>Activity line when the zip is done.</comment>
   </data>
 </root>

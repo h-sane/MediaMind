@@ -71,6 +71,8 @@ async def _lifespan(app: FastAPI):
             # what was read while it ran is dropped here.
             placement.forget_named_files()
             suggestions.forget_all()
+            if job.type != "people-export":  # an export only reads
+                people_hub.forget()  # a finished scan or move shows on People at the next read
         app.state.connection_manager.broadcast_job(job)
 
     app.state.job_manager.set_broadcast(_broadcast_job)

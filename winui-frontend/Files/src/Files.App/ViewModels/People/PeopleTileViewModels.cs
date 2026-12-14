@@ -1,4 +1,4 @@
-// Copyright (c) Files Community
+﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
 using Files.App.Data.Contracts;
@@ -34,7 +34,16 @@ namespace Files.App.ViewModels.People
 
 		public string Text => Entry.Name ?? Entry.AutoLabel;
 
-		public int MediaCount => Entry.MediaCount;
+		public int MediaCount => Entry.Files ?? Entry.MediaCount;
+
+		// "212 files": every file they are in, their own folder and everywhere else.
+		public string FilesText => Utils.MediaMind.Counts.Format("MediaMind_PeopleTileFiles".GetLocalizedResource(), MediaCount);
+
+		// "family · friends": the person's own tags, quiet under the name.
+		public string TagsLine => string.Join(" · ", Entry.Tags ?? []);
+
+		// The line under the name: "212 files · family · friends".
+		public string CaptionText => TagsLine.Length > 0 ? FilesText + " · " + TagsLine : FilesText;
 
 		public bool IsUnnamed => Entry.Name is null;
 
@@ -114,6 +123,7 @@ namespace Files.App.ViewModels.People
 		public bool SameAs(PeopleTileViewModel other)
 			=> Entry.Name == other.Entry.Name && Entry.AutoLabel == other.Entry.AutoLabel
 				&& MediaCount == other.MediaCount && Entry.FaceCount == other.Entry.FaceCount
+				&& TagsLine == other.TagsLine
 				&& Entry.Members.SequenceEqual(other.Entry.Members)
 				&& IsPinned == other.IsPinned;
 

@@ -1077,7 +1077,39 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("folder_path")] string FolderPath,
 		[property: JsonPropertyName("pinned")] bool Pinned,
 		[property: JsonPropertyName("collection_id")] string? CollectionId,
-		[property: JsonPropertyName("duplicates")] IReadOnlyList<PeopleDuplicate> Duplicates);
+		[property: JsonPropertyName("duplicates")] IReadOnlyList<PeopleDuplicate> Duplicates,
+		// From the engine's People snapshot of the one index (docs/PEOPLE_TAB_V3_DESIGN.md); null before it.
+		[property: JsonPropertyName("files")] int? Files = null,
+		[property: JsonPropertyName("home_files")] int? HomeFiles = null,
+		[property: JsonPropertyName("elsewhere_files")] int? ElsewhereFiles = null,
+		[property: JsonPropertyName("home")] string? Home = null,
+		[property: JsonPropertyName("tags")] IReadOnlyList<string>? Tags = null,
+		[property: JsonPropertyName("folder_tags")] IReadOnlyList<string>? FolderTags = null);
+
+	// POST /people-view/files: one person (part all | home | elsewhere) or several (any, or together).
+	public sealed record PeopleFilesBody(
+		[property: JsonPropertyName("people")] IReadOnlyList<string> People,
+		[property: JsonPropertyName("part")] string Part,
+		[property: JsonPropertyName("together")] bool Together);
+
+	public sealed record PeopleExportBody(
+		[property: JsonPropertyName("people")] IReadOnlyList<string> People,
+		[property: JsonPropertyName("part")] string Part,
+		[property: JsonPropertyName("together")] bool Together,
+		[property: JsonPropertyName("to")] string To);
+
+	// Each folder once in Dirs; each file as [file id, folder index, name, kind, size, mtime], newest first.
+	public sealed record PeopleFilesResult(
+		[property: JsonPropertyName("ready")] bool Ready,
+		[property: JsonPropertyName("dirs")] IReadOnlyList<string>? Dirs = null,
+		[property: JsonPropertyName("files")] IReadOnlyList<IReadOnlyList<System.Text.Json.JsonElement>>? Files = null,
+		[property: JsonPropertyName("reason")] string? Reason = null);
+
+	public sealed record PeopleTagsBody([property: JsonPropertyName("tags")] IReadOnlyList<string> Tags);
+
+	public sealed record PeopleTagsResult(
+		[property: JsonPropertyName("ok")] bool Ok,
+		[property: JsonPropertyName("tags")] IReadOnlyList<string>? Tags = null);
 
 	public sealed record PeopleNode(
 		[property: JsonPropertyName("kind")] string Kind,

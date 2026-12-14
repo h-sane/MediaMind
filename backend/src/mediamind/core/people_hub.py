@@ -72,6 +72,8 @@ class Snapshot:
     took_s: float = 0.0
     timings: dict[str, float] = field(default_factory=dict)
     hub_json: bytes | None = None  # the hub answer, made once per snapshot
+    forest: list = field(default_factory=list)  # who-is-who's folder groups (the V2 Folders view)
+    overview_json: bytes | None = None  # the /overview answer, made once per snapshot
 
 
 class NotOneIndex(RuntimeError):
@@ -154,6 +156,7 @@ def retag(snap: Snapshot, person_id: str, tags: list[str]) -> None:
     with _lock:
         snap.people[person_id].tags = tags
         snap.hub_json = None
+        snap.overview_json = None
 
 
 def settle(timeout: float = 30.0) -> None:
@@ -179,7 +182,7 @@ def _build(registry: LibraryRegistry, layout: PeopleLayoutStore) -> Snapshot:
         # The files side reads on its own connection while who-is-who is worked out (SQLite lets
         # go of Python's lock while it reads, so the two overlap).
         files_side = pool.submit(_files_side)
-        entries, _, collections, pins, hidden = load_overview(registry, layout)
+        entries, forest, collections, pins, hidden = load_overview(registry, layout)
         lap("who is who", t)
         tree, roots, seen, kept_homes, side_timings = files_side.result()
     timings.update(side_timings)
@@ -221,7 +224,8 @@ def _build(registry: LibraryRegistry, layout: PeopleLayoutStore) -> Snapshot:
     logger.info("People snapshot: %d people, %d files, %d folders in %.2fs %s",
                 len(people), sum(len(d.files) for d in tree.dirs.values()), len(tree.dirs), took, timings)
     return Snapshot(built_at=time.monotonic(), stamp=stamp, people=people, pairs=pairs, hidden=hidden,
-                    pins=pins, collections=collections, tree=tree, roots=roots, took_s=took, timings=timings)
+                    pins=pins, collections=collections, tree=tree, roots=roots, took_s=took, timings=timings,
+                    forest=forest)
 
 
 def _files_side():
