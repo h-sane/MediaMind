@@ -9,11 +9,13 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 {
 	// One line on the activity strip per watched folder, for what it last picked up: "Downloads: checking 4 new
 	// files…" while it works, then "Downloads: 4 new — 2 filed to Kestrel, 1 needs an answer, 1 copy"
-	// (docs/WATCHDOG_PLAN.md §8). It names Suggestions when something waits there and closes itself
-	// after a while when nothing does; a failure stays until closed.
+	// (docs/WATCHDOG_PLAN.md §8). It names Suggestions when something waits there, and closes itself
+	// Shown seconds after the batch is done either way: what waits stays on the Suggestions page
+	// until it is dealt with (the maintainer, 2026-12-14: "they should disappear after 5 seconds, and
+	// they should persist in the suggestions"). A failure stays until closed.
 	public sealed partial class ArrivalsLineViewModel : ObservableObject
 	{
-		private static readonly TimeSpan NothingWaitsLinger = TimeSpan.FromSeconds(10);
+		public static readonly TimeSpan Shown = TimeSpan.FromSeconds(5);
 
 		// The folder's latest batch; a new batch from the same folder takes over its line.
 		public string JobId { get; set; }
@@ -161,7 +163,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			// Something waits in Suggestions when there is an answer, a copy, a new face, a group picture or a home folder to decide.
 			var waits = questions + copies + faces + groups + homeless.Count > 0;
 			WaitsForYou = waits;
-			CloseAt = waits ? DateTimeOffset.MaxValue : DateTimeOffset.UtcNow + NothingWaitsLinger;
+			CloseAt = DateTimeOffset.UtcNow + Shown;
 		}
 
 		// "Kestrel", "Kestrel and Xylo", "Kestrel, Xylo and Nimbus", "Kestrel, Xylo and 3 more".

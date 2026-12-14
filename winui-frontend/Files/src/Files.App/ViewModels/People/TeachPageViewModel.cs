@@ -324,6 +324,7 @@ namespace Files.App.ViewModels.People
 		{
 			LibraryId = libraryId;
 			initialUnder = under;
+			focus = libraryId.Length > 0 ? Utils.MediaMind.WhosWhoFocus.Take($"teach:{libraryId}:{under}") : null;
 			UnscannedFolder = unscannedFolder;
 			Review = new TeachReviewViewModel(libraryId, ExamplesOf, OnReviewDecided, OnFileDeleted, OnFaceIgnored, BeginWrite, EndWrite);
 			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync, NameFacesAsync, ExamplesOf, AskedAbout);
@@ -597,6 +598,8 @@ namespace Files.App.ViewModels.People
 					regroupReview = false;
 					BuildFilters(people);
 					ApplyFilter(keepOrder: !firstLoad);
+					if (firstLoad)
+						ApplyFocus();
 					OnPropertyChanged(nameof(CanSort));
 				});
 				if (firstLoad)
@@ -631,6 +634,25 @@ namespace Files.App.ViewModels.People
 			HashSet<string> groupPaths = p.Guest ? [] : GroupPathsOf(p.Name);
 			return here.Where(f => f.Face.PersonId == id && !AlreadyHome(f.Face.Path) && !groupPaths.Contains(Posix(f.Face.Path)))
 				.Select(f => f.Face.FileId).Distinct().Count();
+		}
+
+		// Opened from a Suggestions entry: show what it was about (Utils/MediaMind/WhosWhoFocus.cs).
+		private Utils.MediaMind.WhosWhoFocus.Focus? focus;
+
+		private void ApplyFocus()
+		{
+			if (focus is not { } f)
+				return;
+			focus = null;
+			var row = Filters.FirstOrDefault(r => !r.IsHeader && r.Key == f.FilterKey)
+				?? (f.Name.Length > 0
+					? Filters.FirstOrDefault(r => r.Kind == TeachFilterKind.Person && string.Equals(r.Name, f.Name, StringComparison.CurrentCultureIgnoreCase))
+					: null);
+			if (row is null)
+				return;
+			SelectedFilter = row;
+			if (f.Section > 0)
+				Section = f.Section;
 		}
 
 		private void BuildFilters(IReadOnlyList<TeachPerson> people)
