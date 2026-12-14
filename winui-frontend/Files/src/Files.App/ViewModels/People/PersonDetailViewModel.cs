@@ -426,7 +426,7 @@ namespace Files.App.ViewModels.People
 					throw new InvalidOperationException();
 				var job = await engine.Api.PeopleView.ExportAsync(Ids, Part, Together, zip);
 				exportJob = job.Id;
-				if (job.State is "done" or "failed" or "cancelled")
+				if (job.State is "succeeded" or "failed" or "cancelled")
 					Finished(job);
 			}
 			catch (Exception)
@@ -441,7 +441,7 @@ namespace Files.App.ViewModels.People
 		{
 			if (exportJob is null || job.Id != exportJob)
 				return;
-			if (job.State is "done" or "failed" or "cancelled")
+			if (job.State is "succeeded" or "failed" or "cancelled")
 				_ = OnUiAsync(() => Finished(job));
 			else if (job.Total > 0)
 				_ = OnUiAsync(() => ExportText = Utils.MediaMind.Counts.Format("MediaMind_PeopleExportProgress".GetLocalizedResource(), job.Done, job.Total));
@@ -453,7 +453,7 @@ namespace Files.App.ViewModels.People
 				return;
 			exportJob = null;
 			CanExport = Items.Count > 0;
-			if (job.State != "done")
+			if (job.State != "succeeded")
 			{
 				ExportText = "MediaMind_PeopleExportFailed".GetLocalizedResource();
 				return;
