@@ -13,7 +13,8 @@ namespace Files.App.ViewModels.People
 	// their own folder and the ones anywhere else their face was found (group pictures, a wedding
 	// folder). Several people picked together: the files with any of them, or with all of them in
 	// the same picture. An Export button zips what is shown. Opening it never navigates, so the
-	// People page underneath (scroll, mode, filters) stays exactly as it was.
+	// People page underneath (scroll, mode, filters) stays exactly as it was. The Folders view
+	// opens it for a folder too: the files right in it, or everything below it.
 	public sealed partial class PersonDetailViewModel : ObservableObject, IDisposable
 	{
 		private static readonly string[] SingleParts = ["all", "home", "elsewhere"];
@@ -22,16 +23,24 @@ namespace Files.App.ViewModels.People
 		private string? exportJob;
 		private IReadOnlyList<string> savedTags;
 
-		public PeopleTileViewModel Tile { get; }
+		// The person of a one-person pop-up; null for several people or a folder.
+		public PeopleTileViewModel? Tile { get; }
 
-		// Everyone shown; one for a person's own pop-up.
+		// Everyone shown; one for a person's own pop-up, none for a folder.
 		public IReadOnlyList<PeopleTileViewModel> People { get; }
 
-		public bool IsGroup => People.Count > 1;
+		// The folder shown, when the Folders view opened it.
+		public string? Folder { get; }
 
-		public Visibility SingleVisibility => IsGroup ? Visibility.Collapsed : Visibility.Visible;
+		public bool IsFolder => Folder is not null;
 
-		public Visibility GroupVisibility => IsGroup ? Visibility.Visible : Visibility.Collapsed;
+		public bool IsGroup => !IsFolder && People.Count > 1;
+
+		private bool IsSingle => Tile is not null;
+
+		public Visibility SingleVisibility => IsSingle ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility GroupVisibility => IsSingle ? Visibility.Collapsed : Visibility.Visible;
 
 		private ObservableCollection<PersonMediaThumbViewModel> items = [];
 		public ObservableCollection<PersonMediaThumbViewModel> Items
@@ -40,7 +49,7 @@ namespace Files.App.ViewModels.People
 			private set => SetProperty(ref items, value);
 		}
 
-		public string Path => Tile.Path;
+		public string Path => Tile?.Path ?? Folder ?? string.Empty;
 
 		// Everyone in the picked photo.
 		public FileFacesViewModel FileFaces { get; } = new();
@@ -64,9 +73,12 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
-		private string Part => IsGroup ? "all" : SingleParts[Math.Clamp(PartIndex, 0, SingleParts.Length - 1)];
+		private string Part => IsSingle ? SingleParts[Math.Clamp(PartIndex, 0, SingleParts.Length - 1)] : "all";
 
 		private bool Together => IsGroup && PartIndex == 1;
+
+		// A folder: everything below it (the second choice), or only the files right in it.
+		private bool Below => IsFolder && PartIndex == 1;
 
 		private IReadOnlyList<string> Ids => People.Select(p => p.Entry.Id).ToList();
 
@@ -117,9 +129,9 @@ namespace Files.App.ViewModels.People
 		// Tags the folders give, shown beside the person's own: "From folders: orbit, bands".
 		public string FolderTagsText { get; }
 
-		public Visibility FolderTagsVisibility => !IsGroup && FolderTagsText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+		public Visibility FolderTagsVisibility => IsSingle && FolderTagsText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public string? Home => IsGroup ? null : Tile.Entry.Home;
+		public string? Home => Tile?.Entry.Home ?? Folder;
 
 		public Visibility HomeVisibility => Home is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -189,11 +201,11 @@ namespace Files.App.ViewModels.People
 		public PersonDetailViewModel(IReadOnlyList<PeopleTileViewModel> people)
 		{
 			People = people;
-			Tile = people[0];
-			name = Tile.Entry.Name ?? string.Empty;
-			savedTags = Tile.Entry.Tags ?? [];
+			Tile = people.Count == 1 ? people[0] : null;
+			name = Tile?.Entry.Name ?? string.Empty;
+			savedTags = Tile?.Entry.Tags ?? [];
 			tagsText = string.Join(", ", savedTags);
-			FolderTagsText = Tile.Entry.FolderTags is { Count: > 0 } folderTags
+			FolderTagsText = Tile?.Entry.FolderTags is { Count: > 0 } folderTags
 				? Utils.MediaMind.Counts.Format("MediaMind_PersonFolderTags".GetLocalizedResource(), string.Join(", ", folderTags))
 				: string.Empty;
 
@@ -202,20 +214,43 @@ namespace Files.App.ViewModels.People
 				? string.Join(", ", names)
 				: Utils.MediaMind.Counts.Format("MediaMind_PeopleGroupTitle".GetLocalizedResource(), string.Join(", ", names.Take(3)), names.Count - 3);
 
-			var entry = Tile.Entry;
-			PartChoices = IsGroup
+			PartChoices = Tile?.Entry is { } entry
 				? new[]
-				{
-					"MediaMind_PeoplePartAny".GetLocalizedResource(),
-					"MediaMind_PeoplePartTogether".GetLocalizedResource(),
-				}
-				: new[]
 				{
 					PartLabel("MediaMind_PeoplePartAll", entry.Files ?? entry.MediaCount),
 					PartLabel("MediaMind_PeoplePartHome", entry.HomeFiles),
 					PartLabel("MediaMind_PeoplePartElsewhere", entry.ElsewhereFiles),
+				}
+				: new[]
+				{
+					"MediaMind_PeoplePartAny".GetLocalizedResource(),
+					"MediaMind_PeoplePartTogether".GetLocalizedResource(),
 				};
 
+			Start();
+		}
+
+		// A folder from the Folders view: below true opens on everything below it.
+		public PersonDetailViewModel(string folder, string folderName, bool below)
+		{
+			People = [];
+			Folder = folder;
+			name = folderName;
+			savedTags = [];
+			tagsText = string.Empty;
+			FolderTagsText = string.Empty;
+			GroupTitle = folderName;
+			PartChoices = new[]
+			{
+				"MediaMind_FolderPartHere".GetLocalizedResource(),
+				"MediaMind_FolderPartBelow".GetLocalizedResource(),
+			};
+			partIndex = below ? 1 : 0;
+			Start();
+		}
+
+		private void Start()
+		{
 			FileFaces.Corrected += AfterCorrection;
 			Ioc.Default.GetRequiredService<IMediaMindEngineService>().JobUpdated += Engine_JobUpdated;
 			_ = LoadAsync();
@@ -241,11 +276,13 @@ namespace Files.App.ViewModels.People
 				}
 
 				List<PersonMediaThumbViewModel> thumbs;
-				var result = await engine.Api.PeopleView.FilesAsync(Ids, Part, Together);
+				var result = Folder is { } folder
+					? await engine.Api.PeopleView.FolderFilesAsync(folder, Below)
+					: await engine.Api.PeopleView.FilesAsync(Ids, Part, Together);
 				if (result.Ready)
 					thumbs = FromRows(result);
-				else if (!IsGroup)
-					thumbs = await FromLibrariesAsync(engine.Api); // not on the one index yet: the old per-library list
+				else if (Tile is { } tile)
+					thumbs = await FromLibrariesAsync(engine.Api, tile); // not on the one index yet: the old per-library list
 				else
 				{
 					Fail();
@@ -305,11 +342,11 @@ namespace Files.App.ViewModels.People
 		}
 
 		// A linked identity spans libraries; show every member's photos, once each.
-		private async Task<List<PersonMediaThumbViewModel>> FromLibrariesAsync(MediaMindApiClient api)
+		private static async Task<List<PersonMediaThumbViewModel>> FromLibrariesAsync(MediaMindApiClient api, PeopleTileViewModel tile)
 		{
 			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			var thumbs = new List<PersonMediaThumbViewModel>();
-			foreach (var member in Tile.Entry.Members)
+			foreach (var member in tile.Entry.Members)
 			{
 				var media = await api.Persons.MediaAsync(member.LibraryId, member.LocalPersonId);
 				foreach (var item in media)
@@ -334,7 +371,7 @@ namespace Files.App.ViewModels.People
 		public async Task<bool> RenameAsync(string newName)
 		{
 			newName = newName.Trim();
-			if (IsGroup || string.IsNullOrEmpty(newName) || newName == (Tile.Entry.Name ?? string.Empty))
+			if (Tile is not { } tile || string.IsNullOrEmpty(newName) || newName == (tile.Entry.Name ?? string.Empty))
 				return false;
 
 			ErrorText = null;
@@ -347,7 +384,7 @@ namespace Files.App.ViewModels.People
 					return false;
 				}
 
-				foreach (var member in Tile.Entry.Members)
+				foreach (var member in tile.Entry.Members)
 					await engine.Api.Persons.RenameAsync(member.LibraryId, member.LocalPersonId, newName);
 
 				Name = newName;
@@ -367,7 +404,7 @@ namespace Files.App.ViewModels.People
 			var tags = text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
 				.Distinct(StringComparer.CurrentCultureIgnoreCase)
 				.ToList();
-			if (IsGroup || tags.SequenceEqual(savedTags, StringComparer.CurrentCulture))
+			if (Tile is not { } tile || tags.SequenceEqual(savedTags, StringComparer.CurrentCulture))
 				return false;
 
 			ErrorText = null;
@@ -380,7 +417,7 @@ namespace Files.App.ViewModels.People
 					return false;
 				}
 
-				var saved = await engine.Api.PeopleView.SetTagsAsync(Tile.Entry.Id, tags);
+				var saved = await engine.Api.PeopleView.SetTagsAsync(tile.Entry.Id, tags);
 				savedTags = saved.Tags ?? tags;
 				TagsText = string.Join(", ", savedTags);
 				return true;
@@ -395,10 +432,11 @@ namespace Files.App.ViewModels.People
 		// "Nettle.zip", "Nettle + Jasper (together).zip": never over a file that is already there.
 		public string ZipPathIn(string folder)
 		{
-			var names = string.Join(" + ", People.Select(p => p.Text));
-			if (names.Length > 60)
+			var names = Folder is not null ? Name : string.Join(" + ", People.Select(p => p.Text));
+			if (Folder is null && names.Length > 60)
 				names = Utils.MediaMind.Counts.Format("MediaMind_PeopleZipMany".GetLocalizedResource(), People[0].Text, People.Count - 1);
-			var suffix = Together ? " (" + "MediaMind_PeopleZipTogether".GetLocalizedResource() + ")"
+			var suffix = Below ? " (" + "MediaMind_FolderZipBelow".GetLocalizedResource() + ")"
+				: Together ? " (" + "MediaMind_PeopleZipTogether".GetLocalizedResource() + ")"
 				: Part == "home" ? " (" + "MediaMind_PeopleZipHome".GetLocalizedResource() + ")"
 				: Part == "elsewhere" ? " (" + "MediaMind_PeopleZipElsewhere".GetLocalizedResource() + ")"
 				: string.Empty;
@@ -424,7 +462,9 @@ namespace Files.App.ViewModels.People
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 				if (!await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api is null)
 					throw new InvalidOperationException();
-				var job = await engine.Api.PeopleView.ExportAsync(Ids, Part, Together, zip);
+				var job = Folder is { } exportFolder
+					? await engine.Api.PeopleView.ExportFolderAsync(exportFolder, Below, zip)
+					: await engine.Api.PeopleView.ExportAsync(Ids, Part, Together, zip);
 				exportJob = job.Id;
 				if (job.State is "succeeded" or "failed" or "cancelled")
 					Finished(job);

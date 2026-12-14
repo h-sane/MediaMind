@@ -207,6 +207,27 @@ namespace Files.App.ViewModels.People
 
 		public Visibility CollectionChipsVisibility => Collections.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+		// ---- the folder being browsed (Folders mode) ------------------------------
+
+		// A real folder on the drive, not a collection: its files can be listed by name.
+		private PeopleNode? CurrentFolder
+			=> IsFoldersMode && navStack.Count > 0 && nodesById.TryGetValue(navStack[^1], out var node)
+				&& node.Kind == "group" && !string.IsNullOrEmpty(node.Path) ? node : null;
+
+		public Visibility FolderFilesVisibility => CurrentFolder is null ? Visibility.Collapsed : Visibility.Visible;
+
+		public string FolderFilesBelowText
+			=> CurrentFolder?.Files is int files
+				? Utils.MediaMind.Counts.Format("MediaMind_PeopleFolderFilesBelow".GetLocalizedResource(), files)
+				: "MediaMind_FolderPartBelow".GetLocalizedResource();
+
+		// Opens the folder's files in the same pop-up a person uses: right here, or everything inside.
+		public void OpenFolderFiles(bool below)
+		{
+			if (CurrentFolder is { } node)
+				ShowDetail(new PersonDetailViewModel(node.Path, node.Name, below));
+		}
+
 		public IReadOnlyList<CollectionChipViewModel> CollectionList => Collections;
 
 		// True while browsing inside a collection, where a folder card can be sent back to its automatic place.
@@ -536,6 +557,8 @@ namespace Files.App.ViewModels.People
 			RaiseQuestion();
 			OnPropertyChanged(nameof(FolderCardsVisibility));
 			OnPropertyChanged(nameof(CollectionChipsVisibility));
+			OnPropertyChanged(nameof(FolderFilesVisibility));
+			OnPropertyChanged(nameof(FolderFilesBelowText));
 		}
 
 		// ---- actions (each ends in a refresh so the page shows the result) ------

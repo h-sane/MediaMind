@@ -115,7 +115,7 @@ The two halves (who is who, and folders + faces) are read in parallel on two con
 | `GET /people-view/hub` | everyone (id, name, counts, tags, folder tags, their folder, face for the tile, pinned), tag chips with counts, Same person? pairs, hidden, collections | O(P) once per snapshot, then the same bytes: O(1) |
 | `POST /people-view/files` `{people, part, together}` | one person (part `all`, `home` = their own folder, `elsewhere` = the rest), or several (any of them, or `together` = files with all of them) | O(k log N) to fetch k rows by id; set work O(Σkᵢ) for any, O(min kᵢ · n) for together |
 | `GET /people-view/folders?path=` | one level of the Folders view: crumbs, folder tiles with file and people counts, the person a folder belongs to, up to 4 faces per tile | O(children + people below shown) from the tree |
-| `GET /people-view/folder-files?path=` | every file in and below a folder, newest first | O(k log N) |
+| `GET /people-view/folder-files?path=&below=` | every file in and below a folder (or, with `below=false`, only the ones right in it), newest first | O(k log N) |
 | `PUT /people-view/people-tags?person=` `{tags}` | set a person's tags | O(1) layout write + O(P) to redo the chips |
 | `POST /people-view/export` `{people, part, together, to}` | zip those files into `to` as a job (`people-export`) | O(bytes), files stored, not compressed |
 | `GET /people-view/persons/{folder}/{n}/thumbnail` | a person's face (existing route, disk cache) | O(1) after the first time |
@@ -152,8 +152,13 @@ skipped and counted. Clashing names inside the zip get " (2)".
    tests, benchmark. The V2 `/overview` keeps working until stage 3 switches the page.
 2. **The page**: People grid, Same person?, search and tag chips, person page with All / In their
    folder / Elsewhere, export, tags editor, Select → several people.
-3. **Folders view** on the new engine read, collections carried over, sidebar People entries
-   opening the new person page; the V2 page code removed.
+3. **Folders view**: the V2 Folders view stays (its tree already follows the folders: top folder,
+   group, member folders, with collections and pins), and gains what was missing. Each folder
+   card says "N people · M files" (`files` on each folder node of `/overview`, the subtree total
+   summed once per snapshot, so O(1) a card). Inside a folder, **Files here** and **Everything
+   inside** open the person pop-up on that folder (`/folder-files?below=`, O(files in it) or
+   O(files and folders below)), with the same zip export (`/export` with `folder` and `below`).
+   The sidebar's People group pages are unchanged.
 
 ## Decisions
 

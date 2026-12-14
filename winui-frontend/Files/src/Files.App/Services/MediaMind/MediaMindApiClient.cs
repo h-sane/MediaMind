@@ -917,6 +917,13 @@ namespace Files.App.Services.MediaMind
 			public Task<PeopleFilesResult> FilesAsync(IReadOnlyList<string> people, string part, bool together, CancellationToken ct = default)
 				=> c.PostAsync("/v1/people-view/files", new PeopleFilesBody(people, part, together), MediaMindJsonContext.Default.PeopleFilesBody, MediaMindJsonContext.Default.PeopleFilesResult, ct);
 
+			// A folder's files: only those right in it, or everything below it.
+			public Task<PeopleFilesResult> FolderFilesAsync(string path, bool below, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/people-view/folder-files?path={Q(path)}&below={(below ? "true" : "false")}", MediaMindJsonContext.Default.PeopleFilesResult, ct);
+
+			public Task<JobSnapshot> ExportFolderAsync(string folder, bool below, string to, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/export", new PeopleExportBody([], "all", false, to, folder, below), MediaMindJsonContext.Default.PeopleExportBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+
 			public Task<PeopleTagsResult> SetTagsAsync(string personId, IReadOnlyList<string> tags, CancellationToken ct = default)
 				=> c.PutAsync($"/v1/people-view/people-tags?person={Q(personId)}", new PeopleTagsBody(tags), MediaMindJsonContext.Default.PeopleTagsBody, MediaMindJsonContext.Default.PeopleTagsResult, ct);
 

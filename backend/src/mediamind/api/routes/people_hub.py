@@ -32,7 +32,10 @@ class PeopleTagsIn(BaseModel):
 
 
 class PeopleExportIn(PeopleFilesIn):
+    people: list[str] = []
     to: str  # the zip to write
+    folder: str | None = None  # instead of people: a folder of the Folders view
+    below: bool = False  # with folder: everything below it, not only the files right in it
 
 
 def _snap(request: Request):
@@ -91,15 +94,20 @@ def folders(request: Request, path: str = Query(default="")):
 
 
 @router.get("/folder-files")
-def folder_files(request: Request, path: str = Query(...)):
-    """Every file in a folder and below it, for Show everyone's files."""
+def folder_files(request: Request, path: str = Query(...), below: bool = Query(default=True)):
+    """The files of a folder: everything below it (Show everyone's files), or with below=false
+    only the files right in it."""
     snap = _snap(request)
     if snap is None:
         return NOT_ONE_INDEX
+    return JSONResponse({"ready": True, **_rows(snap, _folder_ids(snap, path, below))})
+
+
+def _folder_ids(snap, path: str, below: bool) -> list[int]:
     key = snap.tree.locate(path)
     if key is None:
         raise HTTPException(status_code=404, detail="That folder is not in MediaMind's index.")
-    return JSONResponse({"ready": True, **_rows(snap, snap.tree.under(key))})
+    return list(snap.tree.under(key)) if below else list(snap.tree.dirs[key].files)
 
 
 @router.put("/people-tags")
@@ -124,9 +132,12 @@ def export(body: PeopleExportIn, request: Request):
     snap = _snap(request)
     if snap is None:
         raise HTTPException(status_code=409, detail=NOT_ONE_INDEX["reason"])
-    if not body.people:
+    if body.folder:
+        ids = _folder_ids(snap, body.folder, body.below)
+    elif body.people:
+        ids = _files(snap, body)
+    else:
         raise HTTPException(status_code=422, detail="Pick at least one person.")
-    ids = _files(snap, body)
     if not ids:
         raise HTTPException(status_code=422, detail="There are no files to export.")
     try:
@@ -135,6 +146,6 @@ def export(body: PeopleExportIn, request: Request):
         raise HTTPException(status_code=422, detail=str(e)) from None
     with closing(unified_overview.app_wide()) as conn:
         paths = people_files.paths(conn, ids)
-    logger.info("Export of %d files for %d people asked", len(paths), len(body.people))
+    logger.info("Export of %d files asked (%d people, folder: %s)", len(paths), len(body.people), bool(body.folder))
     job = request.app.state.job_manager.start("", "people-export", lambda ctx: people_export.write_zip(paths, dest, ctx))
     return _snapshot(job)

@@ -848,6 +848,7 @@ class PeopleNodeOut(BaseModel):
     subgroups: list["PeopleNodeOut"]
     total_persons: int
     pinned: bool
+    files: int | None = None  # every file at or below the folder (groups only)
 
 
 class PeoplePinOut(BaseModel):

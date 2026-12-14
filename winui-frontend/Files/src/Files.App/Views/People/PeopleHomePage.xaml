@@ -650,6 +650,28 @@
 									</ItemsPanelTemplate>
 								</ItemsControl.ItemsPanel>
 							</ItemsControl>
+							<!--  The folder you are in: its files by name, right here or everything inside  -->
+							<StackPanel
+								Orientation="Horizontal"
+								Spacing="8"
+								Visibility="{x:Bind ViewModel.FolderFilesVisibility, Mode=OneWay}">
+								<Button
+									Click="FolderFilesHere_Click"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeopleFolderFilesHereTip}">
+									<StackPanel Orientation="Horizontal" Spacing="8">
+										<FontIcon FontSize="14" Glyph="&#xE8B7;" />
+										<TextBlock Text="{helpers:ResourceString Name=MediaMind_PeopleFolderFilesHere}" />
+									</StackPanel>
+								</Button>
+								<Button
+									Click="FolderFilesBelow_Click"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeopleFolderFilesBelowTip}">
+									<StackPanel Orientation="Horizontal" Spacing="8">
+										<FontIcon FontSize="14" Glyph="&#xE8D5;" />
+										<TextBlock Text="{x:Bind ViewModel.FolderFilesBelowText, Mode=OneWay}" />
+									</StackPanel>
+								</Button>
+							</StackPanel>
 							<GridView
 								IsItemClickEnabled="False"
 								ItemTemplate="{StaticResource FolderCardTemplate}"
