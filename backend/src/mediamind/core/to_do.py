@@ -50,6 +50,7 @@ def duplicate_sets(conn: sqlite3.Connection) -> int:
         """SELECT COUNT(*) FROM duplicate_groups g
            WHERE g.scan_id = ? AND g.ignored_at IS NULL
              AND (SELECT COUNT(*) FROM duplicate_members m
-                  WHERE m.group_id = g.id AND (m.resolution IS NULL OR m.resolution != 'trashed')) >= 2""",
+                  WHERE m.group_id = g.id AND (m.resolution IS NULL OR m.resolution != 'trashed')
+                    AND NOT EXISTS (SELECT 1 FROM ignored_files ig WHERE ig.content_hash = m.content_hash)) >= 2""",
         (scan["id"],)).fetchone()
     return int(row[0]) if row else 0

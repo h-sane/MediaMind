@@ -17,6 +17,8 @@ Routes:
 
 from __future__ import annotations
 
+import json
+import logging
 import time
 
 from pathlib import Path
@@ -32,6 +34,8 @@ from mediamind.store import face_assignments, face_writes, rejected_matches, rou
 from mediamind.store.bindings import placement_confirmed_pending_ids
 from mediamind.store.db import open_library_db
 from mediamind.store.pending_repeats import open_folded
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["pending"])
 
@@ -51,12 +55,10 @@ def _open_db(library_root: Path):
     return open_library_db(library_root)
 
 
-def _folded(library_root: Path, stale_ok: bool = False) -> dict[int, list[int]]:
+def _folded(library_root: Path) -> dict[int, list[int]]:
     """`open_folded` of the folder, kept until the index changes and worked out again in the
     background after each answer (whos_who_cache): it reads every open question's face, a third
-    of a second at 20,000 files, which each answer would otherwise wait for. Not to be changed.
-    `stale_ok`: as it was a moment ago will do (an answer settles the frames folded with the
-    question when it was asked; `_questions_answered` skips any decided since)."""
+    of a second at 20,000 files, which the next list would otherwise wait for. Not to be changed."""
     def make() -> dict[int, list[int]]:
         conn = _open_db(library_root)
         try:
@@ -64,7 +66,7 @@ def _folded(library_root: Path, stale_ok: bool = False) -> dict[int, list[int]]:
         finally:
             conn.close()
 
-    return ww.memo(("folded", str(library_root)), make, warm=True, stale_ok=stale_ok)
+    return ww.memo(("folded", str(library_root)), make, warm=True)
 
 
 # Suggestions asks about what the watcher picked up in the last two weeks.
@@ -153,13 +155,23 @@ def decide_pending(library_id: str, body: PendingDecisionsIn, request: Request):
             )
 
     library_root = _get_library_root(request, library_id)
-    folded = _folded(library_root, stale_ok=True)  # the questions as the user saw them
     conn = _open_db(library_root)
     try:
         updated = 0
+        # Folding never looks across people, so only the asked people's questions are needed.
+        people = {item.person_id for item in body.decisions if item.person_id is not None}
+        people |= {r["person_id"] for r in conn.execute(
+            "SELECT person_id FROM pending_matches WHERE id IN (SELECT value FROM json_each(?))",
+            (json.dumps([item.pending_id for item in body.decisions]),))}
+        folded = open_folded(conn, people)
         confirmed: dict[str, set[int]] = {}  # provider -> faces given a Yes
         for item in body.decisions:
-            for q in _questions_answered(conn, item, folded):
+            questions = _questions_answered(conn, item, folded)
+            if not questions:
+                # The app shows "not saved" for this (updated 0); the log says which one.
+                logger.warning("answer settled nothing: question %s (face %s, person %s) is gone",
+                               item.pending_id, item.face_id, item.person_id)
+            for q in questions:
                 if item.decision == "confirmed":
                     confirmed.setdefault(q["provider_id"], set()).add(q["face_id"])
                 target = item.reassign_to_person_id

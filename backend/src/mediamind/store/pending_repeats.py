@@ -29,12 +29,14 @@ people score <= 0.44, so 0.45 folds frames of one person without folding lookali
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections import defaultdict
 
 import numpy as np
 
 from mediamind.store.face_assignments import ASSIGNMENT_IOU_THRESHOLD, same_frame
+from mediamind.store.scoped import folder_of
 from mediamind.store.rejected_faces import _iou
 
 SAME_FACE_SIM = 0.45
@@ -89,16 +91,46 @@ def fold(rows: list[sqlite3.Row]) -> dict[int, list[int]]:
     return folded
 
 
+def _units(blobs: list[bytes]) -> np.ndarray:
+    """Many embeddings as one matrix of unit rows (one numpy pass, not one per face)."""
+    if not blobs:
+        return np.zeros((0, 0), dtype=np.float32)
+    m = np.frombuffer(b"".join(blobs), dtype=np.float32).reshape(len(blobs), -1)
+    n = np.linalg.norm(m, axis=1, keepdims=True)
+    n[n == 0] = 1.0
+    return m / n
+
+
 def _answered(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> set[int]:
-    """Pending ids the user has in effect already answered (see the module docstring)."""
+    """Pending ids the user has in effect already answered (see the module docstring).
+
+    Reads only what the open questions touch: their files' user answers, their people's No
+    answers and their people's faces. Reading every answer and every face of the folder, and
+    normalizing each face one by one, made each Yes and each refresh of the queue take more
+    than a second in a large folder (2026-12-14). The base tables are read directly: in the
+    one index the folder views would filter every row through the folder's people first.
+    """
+    if not rows:
+        return set()
+    hashes = sorted({r["content_hash"] for r in rows if r["content_hash"]})
+    people = sorted({r["person_id"] for r in rows})
+    a_table = "main.face_assignments" if folder_of(conn) else "face_assignments"
+    r_table = "main.rejected_matches" if folder_of(conn) else "rejected_matches"
+
     user: dict[str, list] = defaultdict(list)
     for a in conn.execute(
         "SELECT content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, frame_no"
-        " FROM face_assignments WHERE source = 'user'"
+        f" FROM {a_table} WHERE source = 'user'"
+        " AND content_hash IN (SELECT value FROM json_each(?))",
+        (json.dumps(hashes),),
     ):
         user[a["content_hash"]].append(
             ((a["bbox_x1"], a["bbox_y1"], a["bbox_x2"], a["bbox_y2"]), a["person_id"], a["frame_no"]))
-    said_no = {(a["content_hash"], a["person_id"]) for a in conn.execute("SELECT content_hash, person_id FROM rejected_matches")}
+    said_no = {(a["content_hash"], a["person_id"]) for a in conn.execute(
+        f"SELECT content_hash, person_id FROM {r_table}"
+        " WHERE person_id IN (SELECT value FROM json_each(?))",
+        (json.dumps(people),),
+    )}
 
     done: set[int] = set()
     for r in rows:
@@ -112,51 +144,65 @@ def _answered(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> set[int]:
             done.add(r["id"])
 
     # Files settled for a person: one of their faces is in it, or the user said No to them in it.
-    people = {r["person_id"] for r in rows}
-    no_people: dict[str, list[int]] = defaultdict(list)  # content hash -> people said No to in it
+    no_hashes: dict[int, set[str]] = defaultdict(set)
     for ch, pid in said_no:
-        if pid in people:
-            no_people[ch].append(pid)
+        no_hashes[pid].add(ch)
+    all_no = sorted({ch for chs in no_hashes.values() for ch in chs})
     settled_files: set[tuple[str, int]] = set()
-    settled_faces: dict[int, list[bytes]] = defaultdict(list)
+    owners: list[tuple[int | None, str | None]] = []
+    blobs: list[bytes] = []
     for f in conn.execute(
         "SELECT f.person_id, f.embedding, COALESCE(fi.content_hash, 'file:' || fi.id) AS file_key, fi.content_hash"
         " FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.embedding IS NOT NULL"
+        " AND (f.person_id IN (SELECT value FROM json_each(?))"
+        "      OR fi.content_hash IN (SELECT value FROM json_each(?)))",
+        (json.dumps(people), json.dumps(all_no)),
     ):
-        # Each face goes to its own person and to the people said No to in its file: the same
-        # as asking every person in the queue about every face (50,000 faces x 500 people took
-        # 3.5 s), without the asking.
-        pid = f["person_id"]
-        if pid in people:
-            settled_files.add((f["file_key"], pid))
-            settled_faces[pid].append(f["embedding"])
-        for other in no_people.get(f["content_hash"], ()):
-            if other != pid:
-                settled_faces[other].append(f["embedding"])
-    copies = {pid: _units(v) for pid, v in settled_faces.items()}
-    for r in rows:
-        if r["id"] in done:
-            continue
+        if f["person_id"] is not None:
+            settled_files.add((f["file_key"], f["person_id"]))
+        owners.append((f["person_id"], f["content_hash"]))
+        blobs.append(f["embedding"])
+    of_person: dict[int, list[int]] = defaultdict(list)
+    of_hash: dict[str, list[int]] = defaultdict(list)
+    for i, (owner, ch) in enumerate(owners):
+        if owner is not None:
+            of_person[owner].append(i)
+        if ch:
+            of_hash[ch].append(i)
+    copies: dict[int, np.ndarray] = {}
+    for pid in people:
+        pick = set(of_person.get(pid, ()))
+        for ch in no_hashes.get(pid, ()):
+            pick.update(of_hash.get(ch, ()))
+        if pick:
+            copies[pid] = _units([blobs[i] for i in sorted(pick)])
+    todo = [r for r in rows if r["id"] not in done]
+    for r in todo:
         if (r["file_key"], r["person_id"]) in settled_files:
             done.add(r["id"])
-            continue
-        m = copies.get(r["person_id"])
-        if m is not None and float((m @ _unit(r["embedding"])).max()) >= SAME_FRAME_SIM:
-            done.add(r["id"])
+    by_person: dict[int, list[sqlite3.Row]] = defaultdict(list)
+    for r in todo:
+        if r["id"] not in done and r["person_id"] in copies:
+            by_person[r["person_id"]].append(r)
+    for pid, rs in by_person.items():
+        sims = _units([r["embedding"] for r in rs]) @ copies[pid].T
+        for r, best in zip(rs, sims.max(axis=1)):
+            if float(best) >= SAME_FRAME_SIM:
+                done.add(r["id"])
     return done
 
 
-def _units(blobs: list[bytes]) -> np.ndarray:
-    """`_unit` of each embedding, stacked into one matrix (one numpy call, not one per face)."""
-    if len({len(b) for b in blobs}) != 1:
-        return np.stack([_unit(b) for b in blobs])
-    m = np.frombuffer(b"".join(blobs), dtype=np.float32).reshape(len(blobs), -1)
-    n = np.linalg.norm(m, axis=1, keepdims=True)
-    return m / np.where(n == 0, 1, n)
+def open_folded(conn: sqlite3.Connection, people: set[int] | None = None) -> dict[int, list[int]]:
+    """The questions to ask now, over every undecided pending match.
 
-
-def open_folded(conn: sqlite3.Connection) -> dict[int, list[int]]:
-    """The questions to ask now, over every undecided pending match."""
-    rows = conn.execute(_ROWS).fetchall()
+    With `people`, only the questions about those people: folding and the checks above never
+    look across people, so this is exactly that part of the whole answer, made from a fraction
+    of the rows (an answer needs only its own person's questions).
+    """
+    if people is None:
+        rows = conn.execute(_ROWS).fetchall()
+    else:
+        rows = conn.execute(_ROWS + " AND pm.person_id IN (SELECT value FROM json_each(?))",
+                            (json.dumps(sorted(people)),)).fetchall()
     done = _answered(conn, rows)
     return fold([r for r in rows if r["id"] not in done])

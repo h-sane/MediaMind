@@ -16,6 +16,7 @@ See docs/PEOPLE_TEACHING_DESIGN.md.
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
@@ -29,6 +30,8 @@ from mediamind.core.faces import same_file
 from mediamind.store import face_assignments, face_writes, rejected_matches
 from mediamind.store import frame_backfill
 from mediamind.store.persons import next_auto_label
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -73,46 +76,38 @@ def _faces_with_hash(conn: sqlite3.Connection, provider_id: str, named_only: boo
 
 def library_examples(conn: sqlite3.Connection, provider_id: str, rows=None) -> list[Example]:
     """Faces in this library that carry a user assignment to their current person."""
-    return _examples(conn, provider_id, rows, conn.execute(
+    by_hash: dict[str, list[face_assignments.Assignment]] = defaultdict(list)
+    for a in conn.execute(
         """SELECT id, content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, frame_no
            FROM face_assignments WHERE provider_id = ? AND source = 'user'""",
         (provider_id,),
-    ))
-
-
-def examples_among(conn: sqlite3.Connection, provider_id: str, rows) -> list[Example]:
-    """`library_examples` of these face rows only (one file's faces): their files' answers alone are
-    read (idx_face_assignments_key), not every answer in the library."""
-    hashes = sorted({r["content_hash"] for r in rows if r["content_hash"]})
-    if not hashes:
-        return []
-    # main.: the whole index's answers and people, by key. An answer counts only for the person
-    # on its face (below), who is one of this folder's people, so nothing of another folder slips
-    # in; the folder's views would list its people again for each of the two reads.
-    ids = sorted({r["person_id"] for r in rows if r["person_id"] is not None})
-    names = {r["id"]: r["name"] for r in conn.execute(
-        "SELECT id, name FROM main.persons WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))}
-    return _examples(conn, provider_id, rows, conn.execute(
-        """SELECT id, content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, frame_no
-           FROM main.face_assignments WHERE provider_id = ? AND source = 'user'
-             AND content_hash IN (SELECT value FROM json_each(?))""",
-        (provider_id, json.dumps(hashes)),
-    ), names)
-
-
-def _examples(conn: sqlite3.Connection, provider_id: str, rows, answers, names: dict | None = None) -> list[Example]:
-    by_hash: dict[str, list[face_assignments.Assignment]] = defaultdict(list)
-    for a in answers:
+    ):
         by_hash[a["content_hash"]].append(face_assignments.Assignment(
             id=a["id"], person_id=a["person_id"], source=a["source"], frame_no=a["frame_no"],
             bbox=(a["bbox_x1"], a["bbox_y1"], a["bbox_x2"], a["bbox_y2"]),
         ))
     if not by_hash:
         return []
-    if names is None:
-        names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM persons")}
+    names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM persons")}
+    return _matched(by_hash, names, rows if rows is not None else _faces_with_hash(conn, provider_id, named_only=True))
+
+
+def examples_among(conn: sqlite3.Connection, provider_id: str, rows) -> list[Example]:
+    """`library_examples` for the faces of a few files (one answer's): it reads only their
+    contents' answers, where `library_examples` reads every answer the folder holds."""
+    rows = list(rows)
+    by_hash = face_assignments.user_assignments_in(conn, provider_id, {r["content_hash"] for r in rows})
+    if not by_hash:
+        return []
+    ids = sorted({a.person_id for cands in by_hash.values() for a in cands})
+    names = {r["id"]: r["name"] for r in conn.execute(
+        "SELECT id, name FROM main.persons WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))}
+    return _matched(by_hash, names, rows)
+
+
+def _matched(by_hash, names, rows) -> list[Example]:
     out = []
-    for r in rows if rows is not None else _faces_with_hash(conn, provider_id, named_only=True):
+    for r in rows:
         cands = by_hash.get(r["content_hash"])
         if not cands:
             continue
@@ -171,16 +166,18 @@ def _ensure_person(conn: sqlite3.Connection, provider_id: str, name: str) -> int
 
 
 def _face_row(conn: sqlite3.Connection, face_id: int):
+    # The name from the people table itself: in the app-wide index the folder's view of people
+    # reads every face of the folder on each query (30 ms and more a face on a big folder).
     return conn.execute(
         """SELECT f.id, f.file_id, f.provider_id, f.person_id, f.frame_no, f.embedding, p.name,
                   f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
-           FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
+           FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN main.persons p ON p.id = f.person_id
            WHERE f.id = ?""", (face_id,)).fetchone()
 
 
 def _say_no(conn: sqlite3.Connection, f, person_id: int) -> None:
     bbox = (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"])
-    loaded = rejected_matches.load(conn, f["provider_id"])
+    loaded = rejected_matches.load_for(conn, f["provider_id"], [f["content_hash"]])
     if not rejected_matches.is_rejected(loaded, f["content_hash"], bbox, person_id, f["frame_no"]):
         rejected_matches.record(conn, f["content_hash"], f["provider_id"], bbox, person_id, f["frame_no"])
 
@@ -317,10 +314,10 @@ def link_files(conn: sqlite3.Connection, provider_id: str, file_ids: set[int]) -
     rows = conn.execute(
         f"""SELECT f.id, f.file_id, f.frame_no, f.person_id, f.embedding, p.name,
                    f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
-            FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
+            FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN main.persons p ON p.id = f.person_id
             WHERE f.provider_id = ? AND f.file_id IN ({marks})""", (provider_id, *file_ids)).fetchall()
-    # Only these files' answers and Nos are read: the people they could join are the ones on these
-    # faces, all of this folder (docs/WHOS_WHO_SPEED.md).
+    # Only these files' answers and Nos: reading the whole folder's took most of a second per
+    # answer on a big index.
     answered = {e.face_id for e in examples_among(conn, provider_id, rows)}
     said_no = rejected_matches.load_for(conn, provider_id, {r["content_hash"] for r in rows})
     rejected = {(r["face_id"], r["person_id"]) for r in conn.execute(
@@ -350,6 +347,21 @@ def link_files(conn: sqlite3.Connection, provider_id: str, file_ids: set[int]) -
         face_writes.drop_open_questions_on_face(conn, r["id"], pid)
         filed.append(r["id"])
     return filed
+
+
+def _answered_meanwhile(conn: sqlite3.Connection, provider_id: str, rows) -> set[int]:
+    """Faces among `rows` (read earlier) that the user has answered since: their person changed or
+    they became an example. Read under the write lock. A No changes neither: it is in the Nos,
+    which the sort reads again under the lock."""
+    if not rows:
+        return set()
+    ids = json.dumps([r["id"] for r in rows])
+    now = {r["id"]: r["person_id"] for r in conn.execute(
+        "SELECT id, person_id FROM main.faces WHERE id IN (SELECT value FROM json_each(?))", (ids,))}
+    out = {r["id"] for r in rows if r["id"] not in now or now[r["id"]] != r["person_id"]}
+    fresh = [{**dict(r), "person_id": now[r["id"]]} for r in rows if r["id"] in now and r["id"] not in out]
+    out |= {e.face_id for e in examples_among(conn, provider_id, fresh)}
+    return out
 
 
 def apply_teaching(
@@ -436,6 +448,23 @@ def apply_teaching(
     linked = _same_file_links(scope, known, example_ids, refused_by_key)
     verdicts = [clf.Verdict(linked[r["id"]], v.score, v.runner_up, clf.AUTO) if r["id"] in linked else v
                 for r, v in zip(todo, verdicts)]
+
+    # The writes start here. Take the write lock first, then look again at the faces the matching
+    # was about: the user may have answered some of them while it ran (a Yes, a No, a name), and
+    # those answers are newer than what was read above. Writing from the old reading gave a
+    # face answered Yes to someone else, or asked about it again (2026-12-14: the same faces
+    # came back to "Is this that person?" after each sort, with no message).
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    changed = _answered_meanwhile(conn, provider_id, todo)
+    if changed:
+        logger.warning("sort: %d faces were answered while the sort ran; their answers are kept", len(changed))
+        keep = [i for i, r in enumerate(todo) if r["id"] not in changed]
+        todo = [todo[i] for i in keep]
+        verdicts = [verdicts[i] for i in keep]
+    rejected = {(r["face_id"], r["person_id"]) for r in conn.execute(
+        "SELECT face_id, person_id FROM pending_matches WHERE decision = 'rejected'")}
+    said_no = rejected_matches.load(conn, provider_id)
 
     face_writes.drop_open_questions_for_provider(conn, provider_id, only_file_ids)
     taught_ids = set(key_person.values())

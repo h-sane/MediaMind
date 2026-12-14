@@ -83,14 +83,14 @@ def closest(embedding: np.ndarray, pool: dict[str, list[np.ndarray]], exclude: s
     return [(keys[j], float(scores[0, j])) for j in order]
 
 
-def everyone(gp: sqlite3.Connection, registered: set[str], inboxes: set[str]) -> list[Named]:
+def everyone(gp: sqlite3.Connection, registered: set[str], inboxes: set[str], fresh: bool = True) -> list[Named]:
     """Every named person once (by name key), sorted by name. Their folder is the registered one
     holding most of their examples, else one the People view links them to; an inbox only when
     no other folder has them, since pictures only pass through an inbox."""
     held: dict[str, Counter] = defaultdict(Counter)
     linked: dict[str, set[str]] = defaultdict(set)
     names: dict[str, str] = {}
-    for library_id, _, key, name in example_cache.rows(gp):
+    for library_id, _, key, name in example_cache.rows(gp, fresh=fresh):
         if library_id in registered:
             held[key][library_id] += 1
             names.setdefault(key, name)

@@ -39,8 +39,16 @@ def _iou(a: BBox, b: BBox) -> float:
     return inter / union if union > 0 else 0.0
 
 
+# Stands for every face of a file the user ignored whole (store/ignored_files.py).
+WHOLE_FILE: tuple[BBox, int | None] = ((0.0, 0.0, 0.0, 0.0), -1)
+
+
 def regions_for(conn: sqlite3.Connection, content_hash: str, provider_id: str) -> list[tuple[BBox, int | None]]:
     """All rejected regions for one file's content, for one provider."""
+    from mediamind.store.ignored_files import is_ignored
+
+    if is_ignored(conn, content_hash):
+        return [WHOLE_FILE]
     rows = conn.execute(
         """
         SELECT bbox_x1, bbox_y1, bbox_x2, bbox_y2, frame_no
@@ -52,6 +60,8 @@ def regions_for(conn: sqlite3.Connection, content_hash: str, provider_id: str) -
 
 
 def is_rejected(regions: list[tuple[BBox, int | None]], bbox: BBox, frame_no: int | None = None) -> bool:
+    if WHOLE_FILE in regions:
+        return True
     return any(_iou(r, bbox) >= IOU_REJECT_THRESHOLD and (f is None or frame_no is None or f == frame_no)
                for r, f in regions)
 

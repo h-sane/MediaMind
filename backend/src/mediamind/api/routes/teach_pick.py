@@ -61,7 +61,8 @@ def names_for(registry, lib) -> list[TeachNameOut]:
     inboxes = {i for i, l in libs.items() if getattr(l, "role", None) == "inbox"}
     gp = gp_store.open_global_db()
     try:
-        people = pick.everyone(gp, set(libs), inboxes)
+        # A list to pick from: one naming behind is fine, waiting for it on every click is not.
+        people = pick.everyone(gp, set(libs), inboxes, fresh=False)
     finally:
         gp.close()
     return [TeachNameOut(person_id=local.get(p.key), name=p.name,

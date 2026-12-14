@@ -66,7 +66,7 @@ def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
                   f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
            FROM main.faces f JOIN main.files fi ON fi.id = f.file_id LEFT JOIN main.persons p ON p.id = f.person_id
            WHERE f.file_id = ? AND f.provider_id = ?""", (asked["file_id"], asked["provider_id"])).fetchall()
-    # This file's faces the user named (their examples): only this file's answers are read.
+    # This file's answers only: every answer of the folder took a quarter of a second on a big index.
     confirmed = {e.face_id for e in examples_among(conn, asked["provider_id"], rows)}
     widths: dict[int, list[float]] = defaultdict(list)
     for r in rows:

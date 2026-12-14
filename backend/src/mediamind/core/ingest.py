@@ -466,6 +466,10 @@ def ingest_file(
                     faces = []
                 else:
                     faces = _detect_and_cache(conn, scanned, rel, cache.content_hash, provider, provider_id)
+            elif faces:
+                # Faces ignored before (one by one, or the whole file) stay ignored, as on a scan.
+                regions = regions_for(conn, cache.content_hash, provider_id)
+                faces = [cf for cf in faces if not is_rejected(regions, cf.bbox, cf.frame_no)]
             if faces:
                 new_faces, pending_faces = _match_faces_to_existing_persons(
                     conn, cache.file_id, cache.content_hash, faces, provider_id

@@ -60,6 +60,9 @@ namespace Files.App.Views.People
 					e.Handled = true;
 				return;
 			}
+			// Ignored files has no keys of its own; the faces' keys must not act on a hidden grid.
+			if (ViewModel.IsShowingIgnored)
+				return;
 			if (ViewModel.IsPlacingGroups)
 			{
 				// The list moves its own selection with the arrows when it has focus.

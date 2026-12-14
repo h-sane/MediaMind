@@ -28,7 +28,9 @@ def forget(conn: sqlite3.Connection, content_hash: str, provider_id: str, bbox: 
            frame_no: int | None = None) -> None:
     """The user now says it IS this person: take back an earlier No."""
     for r in conn.execute(
-        "SELECT id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, frame_no FROM rejected_matches"
+        # The table itself: in the app-wide index the folder's view lists the folder's people on
+        # every query, and this asks about one person already.
+        "SELECT id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, frame_no FROM main.rejected_matches"
         " WHERE content_hash = ? AND provider_id = ? AND person_id = ?",
         (content_hash, provider_id, person_id),
     ).fetchall():
@@ -49,10 +51,13 @@ def load(conn: sqlite3.Connection, provider_id: str) -> dict[str, list[tuple[BBo
     return out
 
 
-def load_for(conn: sqlite3.Connection, provider_id: str, hashes) -> dict[str, list[tuple[BBox, int, int | None]]]:
-    """`load`, for these content hashes only (idx_rejected_matches_key). From the whole index on
-    the one index: callers ask `is_rejected` about this folder's people only."""
-    hashes = sorted(h for h in hashes if h)
+def load_for(conn: sqlite3.Connection, provider_id: str,
+             content_hashes) -> dict[str, list[tuple[BBox, int, int | None]]]:
+    """`load` for these contents only: what one answer needs. Reading every No of the app took
+    most of a second per answer on a big index. From the table itself, as `forget` does: a No
+    is about one person, so the folder's view (which lists the folder's people again on every
+    query) gives the same answers for anyone who can be in these files."""
+    hashes = sorted({h for h in content_hashes if h})
     out: dict[str, list[tuple[BBox, int, int | None]]] = {}
     if not hashes:
         return out

@@ -193,6 +193,12 @@ messages appear over the bottom of the page, so nothing moves under your
 mouse. The list keeps its order while you work through it: answered
 questions leave and new ones join at the end.
 
+Answers stick. An answer you give while a sort is running is kept: the sort
+leaves that face as you said and does not ask about it again. If an answer
+can't be saved (for example the question was already settled elsewhere), a
+red **Not saved** message appears at the top of the page and the list is read
+again, so nothing fails silently.
+
 A file is asked about once per person. Answering one frame of a video (Yes,
 No, Ignore, or another name) settles that video for that person. A file that
 already shows someone (another frame was matched to them) is not asked about
@@ -464,6 +470,11 @@ button that opens the page where you deal with it.
     move, 3 files to check". **Open Who's who** opens that folder's Who's who
     on Kestrel, on the first tab that has something (Ready to move, Check,
     Other faces or To confirm).
+  - **In someone else's folder**: "In Kestrel's folder: 2 pictures of other
+    people", for new pictures that arrived in one person's own folder but show
+    only other people. **Open folder** opens Kestrel's folder in a new tab. The
+    entry goes once those pictures are moved or deleted, or once they name
+    Kestrel too.
 - **Up to four small pictures** show what the entry is about.
 - **An entry goes away by itself** once nothing of it is left: when you move,
   answer, delete or keep the files on their page, or delete or move them in
@@ -630,8 +641,8 @@ Each watched folder in **Settings → Watched folders** has a **Kind of folder**
   page; nothing moves until you press Move (unless you ticked **File new
   pictures into people's folders**).
 - **Destination (people's folders)**, the folder that holds each person's own
-  folder: what is inside each person's folder stays there, and new pictures
-  are matched to the people you've named.
+  folder: a new picture put into one person's folder that shows only someone
+  else is pointed out in Suggestions, under **In someone else's folder**.
 
 Choosing either one turns **Look for faces** on for that folder. You can untick
 it again afterwards.

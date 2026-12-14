@@ -64,6 +64,7 @@ CREATE TABLE rejected_face_regions (
     bbox_x1 REAL NOT NULL, bbox_y1 REAL NOT NULL, bbox_x2 REAL NOT NULL, bbox_y2 REAL NOT NULL,
     frame_no INTEGER, created_at REAL NOT NULL
 );
+CREATE TABLE ignored_files (content_hash TEXT PRIMARY KEY, ignored_at REAL NOT NULL);
 CREATE TABLE rejected_person_files (
     content_hash TEXT NOT NULL, provider_id TEXT NOT NULL,
     person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,

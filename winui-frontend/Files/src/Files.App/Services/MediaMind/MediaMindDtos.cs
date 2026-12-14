@@ -581,6 +581,21 @@ namespace Files.App.Services.MediaMind
 	public sealed record NoFaceMovedBody(
 		[property: JsonPropertyName("destinations")] List<string> Destinations);
 
+	// A file the user chose to ignore: none of its faces count anywhere until they stop ignoring it.
+	public sealed record IgnoredFile(
+		[property: JsonPropertyName("file_id")] long FileId,
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("abs_path")] string AbsPath,
+		[property: JsonPropertyName("kind")] string Kind,
+		[property: JsonPropertyName("size")] long Size);
+
+	public sealed record IgnoredFilesBody(
+		[property: JsonPropertyName("paths")] List<string> Paths);
+
+	public sealed record IgnoredFilesResult(
+		[property: JsonPropertyName("ignored")] List<string>? Ignored = null,
+		[property: JsonPropertyName("restored")] List<string>? Restored = null);
+
 	public sealed record GroupPlaceBody(
 		[property: JsonPropertyName("file_id")] long FileId,
 		[property: JsonPropertyName("choice")] string Choice,
@@ -1284,7 +1299,8 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("ready")] int Ready = 0,
 		[property: JsonPropertyName("check")] int Check = 0,
 		[property: JsonPropertyName("other")] int Other = 0,
-		[property: JsonPropertyName("confirm")] int Confirm = 0);
+		[property: JsonPropertyName("confirm")] int Confirm = 0,
+		[property: JsonPropertyName("folder")] string? Folder = null);
 
 	public sealed record NoticesData(
 		[property: JsonPropertyName("entries")] IReadOnlyList<Notice> Entries,

@@ -9,6 +9,7 @@ equality, since re-detection rarely reproduces byte-identical coordinates)
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from dataclasses import dataclass
@@ -57,6 +58,27 @@ def assignments_for(conn: sqlite3.Connection, content_hash: str, provider_id: st
         )
         for r in rows
     ]
+
+
+def user_assignments_in(conn: sqlite3.Connection, provider_id: str, content_hashes) -> dict[str, list[Assignment]]:
+    """The user's answers recorded for these contents, by content hash: what one answer needs
+    (teach.examples_among). From the table itself: the folder's view of the app-wide index lists
+    the folder's people again on every query, and the caller matches each answer to a face of
+    these files, whose person is in the folder anyway."""
+    hashes = sorted({h for h in content_hashes if h})
+    out: dict[str, list[Assignment]] = {}
+    if not hashes:
+        return out
+    for r in conn.execute(
+        "SELECT id, person_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, source, frame_no, content_hash"
+        " FROM main.face_assignments WHERE provider_id = ? AND source = 'user'"
+        " AND content_hash IN (SELECT value FROM json_each(?))",
+        (provider_id, json.dumps(hashes)),
+    ):
+        out.setdefault(r["content_hash"], []).append(Assignment(
+            id=r["id"], person_id=r["person_id"], source=r["source"], frame_no=r["frame_no"],
+            bbox=(r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])))
+    return out
 
 
 def find_assignment(assignments: list[Assignment], bbox: BBox, frame_no: int | None = None) -> Assignment | None:

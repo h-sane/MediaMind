@@ -630,6 +630,52 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
+		// "Ignore this file": the whole file stops counting, every face in it and for everyone, also
+		// after rescans; it waits under Ignored files until the user moves it or stops ignoring it.
+		// Every card from those files goes at once and the server call follows; on failure they come back.
+		public async Task IgnoreFilesAsync(Action<IReadOnlyList<string>> ignored)
+		{
+			var targets = selection.Count > 0 ? selection.ToList() : Current is null ? [] : [Current];
+			var paths = targets.Select(t => t.Match.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+			if (paths.Count == 0)
+				return;
+			ErrorText = string.Empty;
+			var gone = Items.Where(i => paths.Contains(i.Match.Path, StringComparer.OrdinalIgnoreCase)).ToList();
+			if (gone.Count == 0)
+				return;
+			var positions = gone.Select(Items.IndexOf).ToList();
+			var next = Items.Skip(positions.Max() + 1).FirstOrDefault(i => !gone.Contains(i))
+				?? Items.FirstOrDefault(i => !gone.Contains(i));
+			onWriting();
+			try
+			{
+				foreach (var g in gone)
+					Items.Remove(g);
+				OnPropertyChanged(nameof(CountText));
+				Select(next is null ? [] : [next]);
+				try
+				{
+					var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+					if (engine.Api is null)
+						throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
+					await engine.Api.Teach.IgnoreFilesAsync(libraryId, paths);
+					ignored(gone.Select(g => g.Match.AbsPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+				}
+				catch (Exception ex)
+				{
+					for (var i = 0; i < gone.Count; i++)
+						if (!Items.Contains(gone[i]))
+							Items.Insert(Math.Min(positions[i], Items.Count), gone[i]);
+					OnPropertyChanged(nameof(CountText));
+					ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewIgnoreFileFailed.GetLocalizedResource(), ex.Message);
+				}
+			}
+			finally
+			{
+				onWritten();
+			}
+		}
+
 		public void Skip()
 		{
 			if (Current is null || Items.Count < 2)
@@ -676,8 +722,14 @@ namespace Files.App.ViewModels.People
 				if (send is not null)
 					reassignTo = await send(engine.Api, targets);
 				else
-					await engine.Api.Pending.DecideAsync(libraryId,
+				{
+					var result = await engine.Api.Pending.DecideAsync(libraryId,
 						targets.Select(t => new PendingDecisionItem(t.Match.Id, decision, reassignTo, t.Match.FaceId, t.Match.PersonId)).ToList());
+					// Nothing settled: the card was gone from the engine. Say so instead of
+					// letting the card vanish as if answered (2026-12-14: answers that never landed).
+					if (result.Updated == 0)
+						throw new InvalidOperationException(Strings.MediaMind_ReviewNothingAnswered.GetLocalizedResource());
+				}
 
 				// The server decided the folded frames too; mirror them in the face grid.
 				foreach (var t in targets)

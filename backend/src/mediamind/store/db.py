@@ -22,7 +22,7 @@ from mediamind.config import LIBRARY_DATA_DIRNAME, app_data_dir, library_index_d
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import legacy_scrub, unified_views
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 BUSY_TIMEOUT_MS = 30000  # the tests lower it, so a connection that blocks itself fails fast
 
 # Two connections racing to create/migrate the SAME brand-new database file
@@ -508,6 +508,22 @@ BEGIN UPDATE video_signatures SET tails = NULL WHERE path = NEW.path; END;
     conn.commit()
 
 
+def _v21_migration(conn: sqlite3.Connection) -> None:
+    """Schema v21: files the user ignored whole ("Ignore this file" in Who's who). Keyed by content
+    hash, like the face answers: a rescan, a rename or a move keeps the file ignored."""
+    conn.executescript(IGNORED_FILES_DDL.format(schema=""))
+    conn.commit()
+
+
+# Also run on the one index, which has no migrations (store/unified_views.py).
+IGNORED_FILES_DDL = """
+CREATE TABLE IF NOT EXISTS {schema}ignored_files (
+    content_hash TEXT PRIMARY KEY,
+    ignored_at REAL NOT NULL
+);
+"""
+
+
 _MIGRATIONS: list[tuple[int, str | Callable[[sqlite3.Connection], None]]] = [
     (2, _V2_ADDITIONS),
     (3, _v3_migration),
@@ -528,6 +544,7 @@ _MIGRATIONS: list[tuple[int, str | Callable[[sqlite3.Connection], None]]] = [
     (18, _v18_migration),
     (19, _V19),
     (20, _v20_migration),
+    (21, _v21_migration),
 ]
 
 

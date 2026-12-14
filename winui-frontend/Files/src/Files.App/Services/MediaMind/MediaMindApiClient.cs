@@ -775,6 +775,18 @@ namespace Files.App.Services.MediaMind
 			public Task<OkResult> NoFacesMovedAsync(string libraryId, NoFaceMovedBody body, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/no-faces/moved", body, MediaMindJsonContext.Default.NoFaceMovedBody, MediaMindJsonContext.Default.OkResult, ct);
 
+			// "Ignore this file": every face in these files stops counting (people, sorting, Suggestions,
+			// questions), also after rescans. Nothing on disk changes.
+			public Task<IgnoredFilesResult> IgnoreFilesAsync(string libraryId, List<string> paths, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/ignored", new IgnoredFilesBody(paths), MediaMindJsonContext.Default.IgnoredFilesBody, MediaMindJsonContext.Default.IgnoredFilesResult, ct);
+
+			public Task<List<IgnoredFile>> IgnoredAsync(string libraryId, string? under = null, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/ignored" + (string.IsNullOrEmpty(under) ? string.Empty : $"?under={Q(under)}"), MediaMindJsonContext.Default.ListIgnoredFile, ct);
+
+			// Stop ignoring: the files' faces come back with the names they had.
+			public Task<IgnoredFilesResult> RestoreIgnoredAsync(string libraryId, List<string> paths, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/ignored/restore", new IgnoredFilesBody(paths), MediaMindJsonContext.Default.IgnoredFilesBody, MediaMindJsonContext.Default.IgnoredFilesResult, ct);
+
 			public Task<List<GroupFolderOption>> NoFaceFoldersAsync(string libraryId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/no-faces/folders", MediaMindJsonContext.Default.ListGroupFolderOption, ct);
 
