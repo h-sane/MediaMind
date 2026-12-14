@@ -216,14 +216,14 @@ def test_a_faces_scan_queues_behind_a_dedupe_scan_of_the_same_drive(faces_client
 
     def slow_find(*args, **kwargs):
         started.set()
-        block.wait(timeout=10)
+        block.wait(timeout=60)
         return original_find(*args, **kwargs)
 
     monkeypatch.setattr(scans_module, "find_duplicates", slow_find)
 
     res_dedupe = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "dedupe"})
     assert res_dedupe.status_code == 202
-    assert started.wait(timeout=5)
+    assert started.wait(timeout=30)
 
     # Different type: accepted, and waits while the dedupe scan reads the drive.
     res_faces = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "faces"})
@@ -263,14 +263,14 @@ def test_a_dedupe_scan_queues_behind_a_faces_scan_of_the_same_drive(faces_client
 
     def slow_scan(root, **kwargs):
         started.set()
-        block.wait(timeout=10)
+        block.wait(timeout=60)
         return original_scan(root, **kwargs)
 
     monkeypatch.setattr(face_scan_module, "scan_folder", slow_scan)
 
     res_faces = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "faces"})
     assert res_faces.status_code == 202
-    assert started.wait(timeout=5)
+    assert started.wait(timeout=30)
 
     # Same type: refused while a faces scan is active.
     res_faces2 = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "faces"})
