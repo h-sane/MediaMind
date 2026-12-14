@@ -195,6 +195,7 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(Inbox))]
 	[JsonSerializable(typeof(SuggestionsData))]
 	[JsonSerializable(typeof(SuggestionMaybeSame))]
+	[JsonSerializable(typeof(SuggestionToDo))]
 	[JsonSerializable(typeof(InboxMergeGroupsBody))]
 	[JsonSerializable(typeof(InboxApartBody))]
 	[JsonSerializable(typeof(ReadyEverywhere))]

@@ -1230,7 +1230,21 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("unreachable")] int Unreachable,
 		[property: JsonPropertyName("still_reading")] int StillReading = 0,
 		[property: JsonPropertyName("misplaced")] IReadOnlyList<SuggestionMisplaced>? Misplaced = null,
-		[property: JsonPropertyName("maybe_same")] IReadOnlyList<SuggestionMaybeSame>? MaybeSame = null);
+		[property: JsonPropertyName("maybe_same")] IReadOnlyList<SuggestionMaybeSame>? MaybeSame = null,
+		[property: JsonPropertyName("to_do")] IReadOnlyList<SuggestionToDo>? ToDo = null);
+
+	// A folder that still has work in it (core/to_do.py): files Move takes, files waiting for an
+	// answer, and, on a registered folder's own line, duplicate sets still waiting. under: the
+	// folder inside the registered one ("" for itself); path: the folder on disk.
+	public sealed record SuggestionToDo(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("library_name")] string LibraryName,
+		[property: JsonPropertyName("under")] string Under,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("to_move")] int ToMove,
+		[property: JsonPropertyName("to_check")] int ToCheck,
+		[property: JsonPropertyName("duplicates")] int Duplicates);
 
 	// Two "Someone new" groups whose faces look alike: maybe one person (core/unknown_faces.maybe_same).
 	public sealed record SuggestionMaybeSame(

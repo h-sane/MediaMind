@@ -96,11 +96,13 @@ namespace Files.App.Views.MediaMind
 			CheckAnswers.Visibility = Show(kind == SuggestionKind.Consistency);
 			WrongAnswers.Visibility = Show(kind == SuggestionKind.WrongFolder);
 			ReadyAnswers.Visibility = Show(kind == SuggestionKind.ReadyToMove);
+			ToDoAnswers.Visibility = Show(kind == SuggestionKind.FolderToDo);
 			DeletePicturesButton.Visibility = Show(CanDeletePictures(kind));
 			OpenFiledFolderButton.Visibility = Show(group.Folder.Length > 0);
 			PutBackButton.Visibility = Show(group.CanUndo);
 
-			var hasPictures = kind is not (SuggestionKind.GroupPictures or SuggestionKind.NeedsHome or SuggestionKind.ReadyToMove);
+			var hasPictures = kind is not (SuggestionKind.GroupPictures or SuggestionKind.NeedsHome or SuggestionKind.ReadyToMove
+				or SuggestionKind.FolderToDo);
 			EntryGrid.Visibility = Show(hasPictures);
 			SelectionBar.Visibility = Show(hasPictures);
 			NoPicturesPanel.Visibility = Show(!hasPictures);
@@ -110,6 +112,7 @@ namespace Files.App.Views.MediaMind
 			{
 				SuggestionKind.GroupPictures => F(Strings.MediaMindInbox_GroupText, group.Count, group.Folder),
 				SuggestionKind.ReadyToMove => ReadyText(group),
+				SuggestionKind.FolderToDo => ToDoText(group),
 				_ => F(Strings.MediaMindInbox_HomeText, group.Count, group.PersonName),
 			};
 
@@ -210,6 +213,7 @@ namespace Files.App.Views.MediaMind
 				SuggestionKind.NeedsHome => F(Strings.MediaMindInbox_HomeTitle, group.PersonName),
 				SuggestionKind.WrongFolder => F(Strings.MediaMindSugg_WrongQuestion, group.PersonName),
 				SuggestionKind.ReadyToMove => F(Strings.MediaMindSugg_ReadyQuestion, group.PersonName),
+				SuggestionKind.FolderToDo => F(Strings.MediaMindSugg_ToDoQuestion, group.Title),
 				_ => F(Strings.MediaMindSugg_CheckQuestion, group.PersonName),
 			};
 			AnswersScope.Text = group.Entries.Count == 0 ? string.Empty
@@ -244,6 +248,32 @@ namespace Files.App.Views.MediaMind
 			LabelClosest();
 			if (group.Kind == SuggestionKind.ReadyToMove)
 				NoPicturesText.Text = ReadyText(group);
+			if (group.Kind == SuggestionKind.FolderToDo)
+			{
+				NoPicturesText.Text = ToDoText(group);
+				OpenToDoTeachButton.Content = F(Strings.MediaMindSugg_ToDoOpenTeach, group.Title);
+				OpenToDoTeachButton.Visibility = Show(group.ToMove + group.ToCheck > 0);
+				OpenToDoDuplicatesButton.Content = F(Strings.MediaMindSugg_ToDoOpenDuplicates, group.Title);
+				OpenToDoDuplicatesButton.Visibility = Show(group.Duplicates > 0);
+			}
+		}
+
+		// "Still waiting in PRISM: 12 files to move, 3 files to check." and how the row ends.
+		private static string ToDoText(SuggestionGroup group)
+			=> F(Strings.MediaMindSugg_ToDoText, group.Title, group.ToDoSummary);
+
+		// Each opens the folder's own page in a new tab, where every control already is; the row
+		// stays here until the engine finds nothing left in the folder.
+		private void OpenToDoTeach_Click(object sender, RoutedEventArgs e)
+		{
+			if (shownGroup is { Kind: SuggestionKind.FolderToDo } group)
+				_ = SuggestionsNavigation.OpenAsync($"teach:{group.LibraryId}:{group.Under}");
+		}
+
+		private void OpenToDoDuplicates_Click(object sender, RoutedEventArgs e)
+		{
+			if (shownGroup is { Kind: SuggestionKind.FolderToDo } group)
+				_ = SuggestionsNavigation.OpenAsync($"duplicates:{group.LibraryId}::{group.Under}");
 		}
 
 		// "12 pictures of Kestrel are ready to move into their folder:" and one line per folder.

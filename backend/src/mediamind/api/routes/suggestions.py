@@ -25,7 +25,7 @@ from fastapi import APIRouter, Request
 
 from mediamind.api.routes import inbox
 from mediamind.api.routes.pending import ARRIVAL_WINDOW_SECONDS, pending_matches
-from mediamind.core import misplaced, unknown_faces
+from mediamind.core import folder_role, misplaced, to_do, unknown_faces
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
 from mediamind.store import unified_overview
@@ -45,17 +45,24 @@ _lock = threading.Lock()
 _running: dict[str, Future] = {}
 _started: dict[str, float] = {}  # library id -> when that read began
 _last: dict[str, dict] = {}  # library id -> its last finished read
+# The to-do list (core/to_do.py) reads every registered folder, so it is read apart from the rest
+# and shown from its last read for up to TODO_FRESH seconds; any change in a folder drops it.
+TODO_FRESH = 60
+_todo_running: dict[str, Future] = {}
+_todo_last: dict[str, tuple[float, list[dict]]] = {}  # library id -> (when read, its entries)
 
 
 def forget_all() -> None:
     with _lock:
         _last.clear()
+        _todo_last.clear()
 
 
 def forget(library_id: str) -> None:
     """Something was changed in this folder: its last read must not be shown again."""
     with _lock:
         _last.pop(library_id, None)
+        _todo_last.pop(library_id, None)
 
 
 def _read(lib) -> dict:
@@ -92,6 +99,63 @@ def _library_part(lib) -> dict:
         "pending": [{"library_id": lib.id, "library_name": lib.name, **p.model_dump()}
                     for p in pending_matches(root, arrived=True)],
     }
+
+
+def _todo_read(lib) -> list[dict]:
+    """This folder's lines of the to-do list (core/to_do.py); none when it can't be read now."""
+    root = Path(lib.root)
+    entries: list[dict] = []
+    if is_root_reachable(root):
+        conn = open_library_db(root)
+        gp = gp_store.open_global_db()
+        try:
+            found = to_do.folder_entries(gp, conn, lib.id, root, inbox=lib.role == folder_role.INBOX)
+            duplicates = to_do.duplicate_sets(conn)
+        finally:
+            gp.close()
+            conn.close()
+        if duplicates:
+            top = next((e for e in found if e["under"] == ""), None)
+            if top is None:
+                found.append({"under": "", "to_move": 0, "to_check": 0})
+                top = found[-1]
+            top["duplicates"] = duplicates
+        for e in found:
+            under = e["under"]
+            entries.append({"library_id": lib.id, "library_name": lib.name, "under": under,
+                            "name": under.rpartition("/")[2] if under else lib.name,
+                            "path": str(root / under) if under else str(root),
+                            "to_move": e["to_move"], "to_check": e["to_check"],
+                            "duplicates": e.get("duplicates", 0)})
+    with _lock:
+        _todo_last[lib.id] = (time.monotonic(), entries)
+    return entries
+
+
+def _todo(libraries) -> list[dict]:
+    """Every folder's lines, a fresh read where the last one is stale (never two at once)."""
+    waiting: list[Future] = []
+    with _lock:
+        for lib in libraries:
+            last = _todo_last.get(lib.id)
+            if last is not None and time.monotonic() - last[0] < TODO_FRESH:
+                continue
+            fut = _todo_running.get(lib.id)
+            if fut is None or fut.done():
+                fut = _pool.submit(_todo_read, lib)
+                _todo_running[lib.id] = fut
+            if last is None:
+                waiting.append(fut)
+    if waiting:
+        # A folder never read yet gets a moment; a slow one shows up on a later visit.
+        wait(waiting, timeout=WAIT_SECONDS)
+    out: list[dict] = []
+    with _lock:
+        for lib in libraries:
+            if lib.id in _todo_last:
+                out += _todo_last[lib.id][1]
+    out.sort(key=lambda e: (-(e["to_move"] + e["to_check"] + e["duplicates"]), e["name"].casefold()))
+    return out
 
 
 def _face_paths(registry, groups: list[dict]) -> None:
@@ -156,6 +220,11 @@ def get_suggestions(request: Request) -> dict:
         gp.close()
     _still_filed(filed)
     _face_paths(registry, unknown)
+    try:
+        todo = _todo(libraries)
+    except Exception:
+        logger.exception("Suggestions: could not read the to-do list")
+        todo = []
 
     done, slow = wait(futures, timeout=QUICK_SECONDS)
     with _lock:
@@ -205,6 +274,7 @@ def get_suggestions(request: Request) -> dict:
         "duplicate_flags": flags,
         "pending": pending,
         "misplaced": wrong_folder,
+        "to_do": todo,
         "unreachable": unreachable,
         "still_reading": still_reading,
     }

@@ -735,6 +735,26 @@
 							Click="OpenFiledFolder_Click" />
 					</StackPanel>
 
+					<!--  A folder with work left: its own page, in a new tab, where every control is  -->
+					<StackPanel x:Name="ToDoAnswers" Spacing="8">
+						<Button
+							x:Name="OpenToDoTeachButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="OpenToDoTeach_Click"
+							Style="{ThemeResource AccentButtonStyle}" />
+						<Button
+							x:Name="OpenToDoDuplicatesButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="OpenToDoDuplicates_Click" />
+						<Button
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="OpenFiledFolder_Click"
+							Content="{helpers:ResourceString Name=MediaMindInbox_OpenFolder}" />
+					</StackPanel>
+
 					<!--  The files themselves, for rows about people: to the Recycle Bin, asked first  -->
 					<Button
 						x:Name="DeletePicturesButton"
