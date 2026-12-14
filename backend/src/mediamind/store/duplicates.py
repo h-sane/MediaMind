@@ -139,7 +139,9 @@ def load_scan(conn: sqlite3.Connection) -> StoredScan | None:
     for gr in group_rows:
         member_rows = conn.execute(
             """SELECT id, path, size, mtime, kind, width, height, suggested_keep, resolution, content_hash
-               FROM duplicate_members WHERE group_id = ? ORDER BY suggested_keep DESC, id""",
+               FROM duplicate_members m WHERE group_id = ?
+                 AND NOT EXISTS (SELECT 1 FROM ignored_files ig WHERE ig.content_hash = m.content_hash)
+               ORDER BY suggested_keep DESC, id""",
             (gr["id"],),
         ).fetchall()
         members = [
@@ -157,6 +159,8 @@ def load_scan(conn: sqlite3.Connection) -> StoredScan | None:
             )
             for m in member_rows
         ]
+        if len(members) < 2:
+            continue  # the rest were ignored ("Ignore this file"): nothing left to compare
         groups.append(StoredGroup(id=gr["id"], match=gr["match"], files=members))
 
     return StoredScan(id=scan_id, scanned_at=row["started_at"], summary=summary, groups=groups)
