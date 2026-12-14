@@ -12,6 +12,8 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from mediamind.core.shared_open import open_shared
+
 _CHUNK = 1 << 20  # 1 MiB
 
 
@@ -22,7 +24,7 @@ def hash_bytes(data: bytes) -> str:
 
 def hash_file(path: Path) -> str:
     h = hashlib.blake2b(digest_size=32)
-    with open(path, "rb") as fh:
+    with open_shared(path) as fh:
         while chunk := fh.read(_CHUNK):
             h.update(chunk)
     return h.hexdigest()
@@ -44,7 +46,7 @@ def sampled_hash(path: Path, size: int) -> str:
     h = hashlib.blake2b(digest_size=32)
     h.update(size.to_bytes(8, "little"))
     offsets = [int(size * f) for f in _SLICE_POSITIONS] + [max(0, size - _SLICE)]
-    with open(path, "rb") as fh:
+    with open_shared(path) as fh:
         for off in offsets:
             fh.seek(off)
             h.update(fh.read(_SLICE))
@@ -68,7 +70,7 @@ def same_bytes(a: Path, b: Path, deadline: float | None = None) -> bool:
     """Both files read through and compared, stopping at the first difference. Equal sampled
     hashes are not proof, so nothing is removed without this. TimeoutError past `deadline`
     (time.monotonic): a request must not go on to delete after the app has given up on it."""
-    with open(a, "rb") as first, open(b, "rb") as second:
+    with open_shared(a) as first, open_shared(b) as second:
         while True:
             if deadline is not None and time.monotonic() > deadline:
                 raise TimeoutError

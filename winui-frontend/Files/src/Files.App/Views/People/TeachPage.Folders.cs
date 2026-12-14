@@ -23,6 +23,47 @@ namespace Files.App.Views.People
 				_ = ViewModel.SetPrimaryFolderAsync(folder);
 		}
 
+		// Create folder: named after the person, placed beside other people's folders; both can be changed.
+		private bool reopeningNewFolder;
+
+		private void CreateFolderFlyout_Opening(object sender, object e)
+		{
+			if (reopeningNewFolder)
+				reopeningNewFolder = false;
+			else
+				ViewModel.PrepareNewFolder();
+		}
+
+		private void CreateFolderFlyout_Opened(object sender, object e)
+		{
+			NewFolderNameBox.Focus(FocusState.Programmatic);
+			NewFolderNameBox.SelectAll();
+		}
+
+		// The folder picker is a window of its own and closes the flyout: it opens again on the new place.
+		private void NewFolderPlace_Click(object sender, RoutedEventArgs e)
+		{
+			if (Utils.MediaMind.FolderPicker.Pick(out var parent, ViewModel.NewFolderParent))
+				ViewModel.NewFolderParent = parent;
+			reopeningNewFolder = true;
+			CreateFolderFlyout.ShowAt(CreateFolderButton);
+		}
+
+		private async void CreateFolder_Click(object sender, RoutedEventArgs e)
+		{
+			CreateFolderFlyout.Hide();
+			await ViewModel.CreatePrimaryFolderAsync();
+		}
+
+		private async void NewFolderNameBox_KeyDown(object sender, KeyRoutedEventArgs e)
+		{
+			if (e.Key != VirtualKey.Enter || !ViewModel.CanCreateFolder)
+				return;
+			e.Handled = true;
+			CreateFolderFlyout.Hide();
+			await ViewModel.CreatePrimaryFolderAsync();
+		}
+
 		// Moves only this person's ready files from the folder on screen, never from other folders.
 		private async void MoveFiles_Click(object sender, RoutedEventArgs e)
 		{

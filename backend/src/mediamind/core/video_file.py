@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from mediamind.core.shared_open import open_shared
+
 _BOXED = {".mp4", ".mov", ".m4v", ".3gp"}
 _FIRST_BOXES = {b"ftyp", b"moov", b"mdat", b"free", b"skip", b"wide", b"pnot"}
 
@@ -18,7 +20,7 @@ def is_truncated(path: Path | str) -> bool:
     try:
         size = os.stat(path).st_size
         offset = 0
-        with open(path, "rb", buffering=0) as f:
+        with open_shared(path, buffering=0) as f:
             while offset < size:
                 f.seek(offset)
                 head = f.read(16)

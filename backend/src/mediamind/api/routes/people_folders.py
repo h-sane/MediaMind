@@ -5,7 +5,7 @@
   POST /v1/libraries/{id}/teach/no-faces/answer              {paths, person?} keep them, or add them to them
   POST /v1/libraries/{id}/teach/no-faces/moved               {destinations} where moved ones landed
   GET  /v1/libraries/{id}/teach/no-faces/folders            {name, path} people's folders inside it
-  PUT  /v1/libraries/{id}/teach/people/{pid}/primary-location  {path | null}
+  PUT  /v1/libraries/{id}/teach/people/{pid}/primary-location  {path | null, create?}
   GET  /v1/libraries/{id}/teach/people/{pid}/move-plan       what "Move files" would do
   POST /v1/libraries/{id}/teach/people/{pid}/move-plan       the same, as a job with progress
   POST /v1/libraries/{id}/teach/people/{pid}/move            {expected_plan_hash} -> job
@@ -40,6 +40,7 @@ router = APIRouter(tags=["people-folders"])
 
 class PrimaryLocationIn(BaseModel):
     path: str | None = None
+    create: bool = False  # make the folder first (its parent must exist); an existing one is used as it is
 
 
 class MoveIn(BaseModel):
@@ -238,6 +239,13 @@ def no_faces_moved(library_id: str, body: NoFaceMovedIn, request: Request):
 def set_primary_location(library_id: str, person_id: int, body: PrimaryLocationIn, request: Request):
     """The person's physical folder, for everyone of that name in every folder. Moves nothing."""
     name, provider_id = _person(request, library_id, person_id)
+    if body.create:
+        if not body.path:
+            raise HTTPException(status_code=422, detail="Say where to make the folder.")
+        try:
+            placement.make_person_folder(Path(body.path))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
     gp = gp_store.open_global_db()
     try:
         path = placement.set_primary_folder(gp, library_id, person_id, name, provider_id, body.path)

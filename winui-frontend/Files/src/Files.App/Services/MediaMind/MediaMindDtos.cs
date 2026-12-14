@@ -533,7 +533,9 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("confirm")] int Confirm = 0);
 
 	public sealed record PrimaryLocationBody(
-		[property: JsonPropertyName("path")] string? Path);
+		[property: JsonPropertyName("path")] string? Path,
+		// Make the folder first (its parent must exist); one already there is used as it is.
+		[property: JsonPropertyName("create")] bool Create = false);
 
 	public sealed record PersonMovePlan(
 		[property: JsonPropertyName("name")] string Name,

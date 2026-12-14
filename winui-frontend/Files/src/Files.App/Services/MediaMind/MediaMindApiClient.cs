@@ -752,8 +752,8 @@ namespace Files.App.Services.MediaMind
 			public Task<TeachStats> StatsAsync(string libraryId, string? under, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/stats" + (string.IsNullOrEmpty(under) ? string.Empty : $"?under={Q(under)}"), MediaMindJsonContext.Default.TeachStats, ct);
 
-			public Task<PrimaryLocationResult> SetPrimaryLocationAsync(string libraryId, long personId, string? path, CancellationToken ct = default)
-				=> c.PutAsync($"/v1/libraries/{Q(libraryId)}/teach/people/{personId}/primary-location", new PrimaryLocationBody(path), MediaMindJsonContext.Default.PrimaryLocationBody, MediaMindJsonContext.Default.PrimaryLocationResult, ct);
+			public Task<PrimaryLocationResult> SetPrimaryLocationAsync(string libraryId, long personId, string? path, bool create = false, CancellationToken ct = default)
+				=> c.PutAsync($"/v1/libraries/{Q(libraryId)}/teach/people/{personId}/primary-location", new PrimaryLocationBody(path, create), MediaMindJsonContext.Default.PrimaryLocationBody, MediaMindJsonContext.Default.PrimaryLocationResult, ct);
 
 			public Task<PersonMovePlan> MovePlanAsync(string libraryId, long personId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/people/{personId}/move-plan", MediaMindJsonContext.Default.PersonMovePlan, ct);

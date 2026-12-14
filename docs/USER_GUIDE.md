@@ -541,6 +541,12 @@ In Who's who, select a person. The bar under the folder row has:
 - **Choose folder…** sets the folder on disk where this person's pictures
   belong. It is the same for that name in every folder you scan. Nothing
   moves yet.
+- **Create folder** (shown while the person has no folder) makes a new
+  folder for them and sets it as their folder in one step. It is named after
+  the person and goes beside other people's folders (or into the folder you
+  are looking at); you can change the name, and **Change place** picks where
+  it goes. A folder of that name already there is used as it is. Nothing
+  moves yet.
 - **Move 12 to LARCH** moves that person's pictures and videos that are in
   the folder you are looking at (and in the subfolder you picked in it) into
   their folder. Files in other folders stay where they are: open that folder
@@ -922,6 +928,15 @@ rename, delete, refresh). The MediaMind ones:
    missing, Undo says so and still restores the rest and the moves before it.
 5. **Your folders are the truth.** MediaMind's own records can always be
    rebuilt by scanning again.
+6. **Your folders stay yours while MediaMind works.** Making new folders is
+   never blocked by MediaMind. A file MediaMind is reading (to fingerprint it
+   or check that a download finished) can still be renamed, moved or deleted
+   in Explorer. Windows itself never lets a folder be renamed or moved while a
+   file in it is open, so a folder whose video is playing on screen or being
+   read for faces at that moment waits until that ends. If Explorer says a
+   folder is open in another program, Resource Monitor (Start, type `resmon`,
+   CPU tab, Associated Handles, search for the folder's name) shows which
+   program has it.
 
 ---
 

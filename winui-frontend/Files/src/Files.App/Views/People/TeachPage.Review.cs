@@ -327,7 +327,7 @@ namespace Files.App.Views.People
 				return;
 			// The grid keeps its three column gaps even around a hidden switch.
 			var row = (MembershipSwitch.Visibility == Visibility.Visible ? MembershipSwitch.ActualWidth : 0)
-				+ ChooseFolderButton.ActualWidth + MoveFilesButton.ActualWidth + 3 * gap;
+				+ FolderButtons.ActualWidth + MoveFilesButton.ActualWidth + 3 * gap;
 			var mode = row + folderRoom <= available ? 0 : row <= available ? 1 : 2;
 			void Place(FrameworkElement e, int row, int column, int span)
 			{
@@ -338,7 +338,7 @@ namespace Files.App.Views.People
 			}
 			Place(MembershipSwitch, 0, 0, mode == 2 ? 4 : 1);
 			Place(PersonFolderPanel, mode == 0 ? 0 : mode == 1 ? 1 : 3, mode == 0 ? 1 : 0, mode == 0 ? 1 : 4);
-			Place(ChooseFolderButton, mode == 2 ? 2 : 0, mode == 2 ? 0 : 2, mode == 2 ? 4 : 1);
+			Place(FolderButtons, mode == 2 ? 2 : 0, mode == 2 ? 0 : 2, mode == 2 ? 4 : 1);
 			Place(MoveFilesButton, mode == 2 ? 1 : 0, mode == 2 ? 0 : 3, mode == 2 ? 4 : 1);
 		}
 
