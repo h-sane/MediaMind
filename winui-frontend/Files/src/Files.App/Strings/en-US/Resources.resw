@@ -5423,7 +5423,7 @@
     <value>Someone new…</value>
   </data>
   <data name="MediaMind_ViewerKeysHint" xml:space="preserve">
-    <value>Keys: 1 to 5 picks a closest face, I ignores this face, Delete deletes the file (asks first), Left and Right move between files, F full screen, Esc goes back. Double-click the picture to open it in your player; pinch or Ctrl+scroll zooms, 0 fits it again.</value>
+    <value>Keys: Y says yes to the suggested name, 1 to 5 picks a closest face, I ignores this face, Delete deletes the file (asks first), Left and Right move between files, F full screen, Esc goes back. Double-click the picture to open it in your player; pinch or Ctrl+scroll zooms, 0 fits it again.</value>
   </data>
   <data name="MediaMind_ScanPhase_sorting" xml:space="preserve">
     <value>Sorting faces into people…</value>
@@ -7513,5 +7513,29 @@
   </data>
   <data name="MediaMind_WatchedKindDestination" xml:space="preserve">
     <value>Destination (people's folders)</value>
+  </data>
+  <data name="MediaMind_ViewerYesSuggested" xml:space="preserve">
+    <value>Yes, this is {0} (Y)</value>
+  </data>
+  <data name="MediaMind_TeachGuestPartsLabel" xml:space="preserve">
+    <value>Which of this guest's files to show</value>
+  </data>
+  <data name="MediaMind_TeachGuestWithMembers" xml:space="preserve">
+    <value>With this folder's people ({0})</value>
+  </data>
+  <data name="MediaMind_TeachGuestWithMembersTip" xml:space="preserve">
+    <value>Files where someone who belongs to this folder is named too. A wrong name on the guest here loses no picture: the file is already someone's here.</value>
+  </data>
+  <data name="MediaMind_TeachGuestOnly" xml:space="preserve">
+    <value>Guest only ({0})</value>
+  </data>
+  <data name="MediaMind_TeachGuestOnlyTip" xml:space="preserve">
+    <value>Files where nobody who belongs to this folder is named, only this guest. Check these closely.</value>
+  </data>
+  <data name="MediaMind_TeachEmptyGuestWith" xml:space="preserve">
+    <value>No file of {0} here has someone from this folder named too.</value>
+  </data>
+  <data name="MediaMind_TeachEmptyGuestOnly" xml:space="preserve">
+    <value>Every file of {0} here also has someone from this folder named.</value>
   </data>
 </root>

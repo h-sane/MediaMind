@@ -46,6 +46,67 @@ namespace Files.App.ViewModels.People
 		{
 			section = 0;
 			OnPropertyChanged(nameof(Section));
+			guestPart = 0;
+			OnPropertyChanged(nameof(GuestPart));
+		}
+
+		// A guest's files in two groups: files where someone who belongs to this folder is named
+		// too (a wrong name on the guest there loses no picture, the file is already someone's
+		// here), and files where the guest is the only one named here (the ones to check closely).
+		private int guestPart;
+		private int guestWithCount;
+		private int guestOnlyCount;
+		private bool guestSplitShown;
+
+		public int GuestPart
+		{
+			get => guestPart;
+			set
+			{
+				if (SetProperty(ref guestPart, value))
+					ApplyFilter();
+			}
+		}
+
+		public Visibility GuestSplitVisibility => guestSplitShown && FacesAreaVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+
+		public string GuestWithLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGuestWithMembers.GetLocalizedResource(), guestWithCount);
+
+		public string GuestOnlyLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGuestOnly.GetLocalizedResource(), guestOnlyCount);
+
+		private bool GuestSplitApplies(TeachFilterItem filter)
+			=> !IsInbox && filter is { Kind: TeachFilterKind.Person, IsGuest: true, PersonId: not null } && (!SectionsActive || section == 0);
+
+		// Called on every new list: the tabs show on a guest's own files only.
+		private void UpdateGuestSplit(TeachFilterItem filter)
+		{
+			var shown = GuestSplitApplies(filter);
+			if (shown == guestSplitShown)
+				return;
+			guestSplitShown = shown;
+			OnPropertyChanged(nameof(GuestSplitVisibility));
+		}
+
+		// Files (by id) in which a person who belongs to this folder is named.
+		private HashSet<long> FilesWithMembers()
+		{
+			var members = lastPeople.Where(p => !p.Guest && p.PersonId is not null).Select(p => p.PersonId!.Value).ToHashSet();
+			return allFaces.Where(f => f.Face.PersonId is long id && members.Contains(id)).Select(f => f.Face.FileId).ToHashSet();
+		}
+
+		// The guest's files for the tab picked; the tabs show only on a guest's page.
+		private List<TeachFaceTileViewModel> SplitGuestFiles(TeachFilterItem filter, List<TeachFaceTileViewModel> files)
+		{
+			if (!GuestSplitApplies(filter))
+				return files;
+			var withMembers = FilesWithMembers();
+			var shared = files.Where(f => withMembers.Contains(f.Face.FileId)).ToList();
+			var alone = files.Where(f => !withMembers.Contains(f.Face.FileId)).ToList();
+			guestWithCount = shared.Count;
+			guestOnlyCount = alone.Count;
+			OnPropertyChanged(nameof(GuestWithLabel));
+			OnPropertyChanged(nameof(GuestOnlyLabel));
+			return guestPart == 1 ? alone : shared;
 		}
 
 		// A person's tile stands for the file, so an answer about them goes to every face of theirs in it.
@@ -74,10 +135,11 @@ namespace Files.App.ViewModels.People
 			{
 				f.Removable = false;
 				f.Hint = null;
+				f.Suggestion = null;
 			}
 			var mine = inFolder.Where(f => f.Face.PersonId == filter.PersonId && !AlreadyHome(f.Face.Path)).ToList();
 			if (SelectedInboxPerson is not { } person)
-				return OnePerFile(mine);
+				return SplitGuestFiles(filter, OnePerFile(mine).ToList());
 
 			var byFace = allFaces.ToDictionary(f => f.Face.FaceId);
 			List<TeachFaceTileViewModel> Held(IReadOnlyList<InboxHeldFile> held)
@@ -88,6 +150,7 @@ namespace Files.App.ViewModels.People
 					if (!byFace.TryGetValue(h.FaceId, out var tile) || !string.IsNullOrEmpty(tile.Face.PersonName) || !InFolder(tile.Face.Path))
 						continue;
 					tile.Removable = true;
+					tile.Suggestion = string.IsNullOrEmpty(h.Suggestion) ? null : h.Suggestion;
 					tile.Hint = h.Suggestion is null ? null
 						: h.Suggestion.Length == 0 ? Strings.MediaMind_TeachNotSureWho.GetLocalizedResource()
 						: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachMaybe.GetLocalizedResource(), h.Suggestion);
@@ -114,7 +177,7 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(CheckLabel));
 			OnPropertyChanged(nameof(OtherLabel));
 			OnPropertyChanged(nameof(SectionsVisibility));
-			return section switch { 1 => check, 2 => other, _ => ready };
+			return section switch { 1 => check, 2 => other, _ => SplitGuestFiles(filter, ready) };
 		}
 	}
 }

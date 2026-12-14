@@ -404,6 +404,23 @@
 					<SelectorBarItem x:Name="CheckSectionItem" Text="{x:Bind ViewModel.CheckLabel, Mode=OneWay}" />
 					<SelectorBarItem x:Name="OtherSectionItem" Text="{x:Bind ViewModel.OtherLabel, Mode=OneWay}" />
 				</SelectorBar>
+
+				<!--  A guest's files in two groups: someone who belongs here is named in the file too, or only the guest is  -->
+				<SelectorBar
+					x:Name="GuestPartBar"
+					AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachGuestPartsLabel}"
+					SelectionChanged="GuestPartBar_SelectionChanged"
+					Visibility="{x:Bind ViewModel.GuestSplitVisibility, Mode=OneWay}">
+					<SelectorBarItem
+						x:Name="GuestWithItem"
+						IsSelected="True"
+						Text="{x:Bind ViewModel.GuestWithLabel, Mode=OneWay}"
+						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_TeachGuestWithMembersTip}" />
+					<SelectorBarItem
+						x:Name="GuestOnlyItem"
+						Text="{x:Bind ViewModel.GuestOnlyLabel, Mode=OneWay}"
+						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_TeachGuestOnlyTip}" />
+				</SelectorBar>
 				</StackPanel>
 
 				<Grid Grid.Row="1" Visibility="{x:Bind ViewModel.FacesAreaVisibility, Mode=OneWay}">
@@ -665,6 +682,14 @@
 							Text="{x:Bind ViewModel.Viewer.WhoText, Mode=OneWay}"
 							TextTrimming="CharacterEllipsis"
 							TextWrapping="Wrap" />
+						<!--  The person the sort asks about ("Maybe X"): the closest names below leave them out  -->
+						<Button
+							x:Name="ViewerYesSuggestedButton"
+							HorizontalAlignment="Stretch"
+							Click="ViewerYesSuggested_Click"
+							Content="{x:Bind ViewModel.Viewer.YesSuggestedText, Mode=OneWay}"
+							Style="{StaticResource AccentButtonStyle}"
+							Visibility="{x:Bind ViewModel.Viewer.YesSuggestedVisibility, Mode=OneWay}" />
 						<Button
 							x:Name="ViewerNotThemButton"
 							HorizontalAlignment="Stretch"

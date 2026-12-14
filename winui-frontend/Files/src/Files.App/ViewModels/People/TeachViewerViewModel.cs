@@ -15,13 +15,15 @@ namespace Files.App.ViewModels.People
 		private readonly string libraryId;
 		private readonly Func<TeachFaceTileViewModel, string, Task<bool>> name;
 		private readonly Func<IReadOnlyList<long>, string, Task<bool>> nameFaces;
+		private readonly Func<long, string?> askedAbout;
 		private IReadOnlyList<TeachFaceTileViewModel> faces = [];
 		private long previewFaceId;
 		private bool videoFailed;
 
 		public TeachViewerViewModel(string libraryId, Func<TeachFaceTileViewModel, string, Task<bool>> name, Func<IReadOnlyList<long>, string, Task<bool>> nameFaces,
-			Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf)
+			Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf, Func<long, string?> askedAbout)
 		{
+			this.askedAbout = askedAbout;
 			Finder = new ClosestPeople(libraryId, examplesOf);
 			this.libraryId = libraryId;
 			this.name = name;
@@ -45,6 +47,23 @@ namespace Files.App.ViewModels.People
 
 		public Visibility NotThemVisibility => string.IsNullOrEmpty(FaceName) ? Visibility.Collapsed : Visibility.Visible;
 
+		// The person the sort asks about for this unnamed face ("Maybe X"). The closest names leave
+		// them out, so they get their own button: one press says yes, it is them.
+		public string? Suggested => string.IsNullOrEmpty(FaceName) && (picked?.Face.FaceId ?? Current?.Face.FaceId) is long id
+			? askedAbout(id) : null;
+
+		public string YesSuggestedText => Suggested is { } who
+			? Utils.MediaMind.Counts.Format(Strings.MediaMind_ViewerYesSuggested.GetLocalizedResource(), who)
+			: string.Empty;
+
+		public Visibility YesSuggestedVisibility => Suggested is null ? Visibility.Collapsed : Visibility.Visible;
+
+		public async Task YesSuggestedAsync()
+		{
+			if (Suggested is { } who)
+				await NameAsync(who);
+		}
+
 		// The faces the answers are about.
 		public IReadOnlyList<long> FaceIds => picked?.Face.FaceIds ?? (Current is { } tile ? [tile.Face.FaceId] : []);
 
@@ -55,6 +74,9 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(WhoText));
 			OnPropertyChanged(nameof(NotThemText));
 			OnPropertyChanged(nameof(NotThemVisibility));
+			OnPropertyChanged(nameof(Suggested));
+			OnPropertyChanged(nameof(YesSuggestedText));
+			OnPropertyChanged(nameof(YesSuggestedVisibility));
 			_ = Finder.LoadAsync(picked?.Face.FaceId ?? Current?.Face.FaceId, FaceName);
 		}
 
