@@ -545,6 +545,16 @@
 								</Flyout>
 							</DropDownButton.Flyout>
 						</DropDownButton>
+						<!--  Who it looks most like, besides the person asked about  -->
+						<TextBlock
+							x:Name="ClosestTitle"
+							Margin="0,8,0,0"
+							Opacity="0.7"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{helpers:ResourceString Name=MediaMindSugg_ClosestTitle}"
+							TextWrapping="Wrap"
+							Visibility="Collapsed" />
+						<StackPanel x:Name="ClosestPanel" Spacing="8" />
 					</StackPanel>
 
 					<!--  Someone new  -->
@@ -674,6 +684,14 @@
 							HorizontalContentAlignment="Left"
 							Click="OpenFiledFolder_Click" />
 					</StackPanel>
+
+					<!--  The files themselves, for rows about people: to the Recycle Bin, asked first  -->
+					<Button
+						x:Name="DeletePicturesButton"
+						HorizontalAlignment="Stretch"
+						HorizontalContentAlignment="Left"
+						Click="DeletePictures_Click"
+						IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
 
 					<!--  What the last answer is doing: here, where it was given  -->
 					<Grid
@@ -980,6 +998,11 @@
 								Click="ViewerYes_Click"
 								Style="{ThemeResource AccentButtonStyle}" />
 							<Button
+								x:Name="ViewerYesAllButton"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerYesAll_Click" />
+							<Button
 								x:Name="ViewerNoButton"
 								HorizontalAlignment="Stretch"
 								HorizontalContentAlignment="Left"
@@ -1001,6 +1024,16 @@
 									</Flyout>
 								</DropDownButton.Flyout>
 							</DropDownButton>
+							<!--  Who it looks most like, besides the person asked about  -->
+							<TextBlock
+								x:Name="ViewerClosestTitle"
+								Margin="0,8,0,0"
+								Opacity="0.7"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{helpers:ResourceString Name=MediaMindSugg_ClosestTitle}"
+								TextWrapping="Wrap"
+								Visibility="Collapsed" />
+							<StackPanel x:Name="ViewerClosestPanel" Spacing="8" />
 						</StackPanel>
 
 						<StackPanel x:Name="ViewerUnknownAnswers" Spacing="8">

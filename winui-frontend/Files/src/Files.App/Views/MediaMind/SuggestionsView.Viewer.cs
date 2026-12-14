@@ -110,6 +110,8 @@ namespace Files.App.Views.MediaMind
 			ViewerFacts.Text = Facts(entry);
 			ViewerMoveRightButton.Content = MoveRightLabel([entry]);
 			ViewerMoveRightButton.IsEnabled = entry.MoveTo.Length > 0;
+			ViewerYesAllButton.Content = F(Strings.MediaMindSugg_YesAllRow, group.Entries.Count, group.PersonName);
+			ViewerYesAllButton.Visibility = Show(group.Kind == SuggestionKind.Question && group.Entries.Count > 1);
 
 			ViewerOtherColumn.Width = entry.IsPair ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
 			ViewerOtherFrame.Visibility = Show(entry.IsPair);
@@ -121,6 +123,7 @@ namespace Files.App.Views.MediaMind
 			if (entry.IsPair)
 				ShowMedia(ViewerOtherMedia, ViewerOtherError, entry.OtherPath, entry);
 			ShowFileFaces(group.Kind, entry);
+			_ = ShowClosestAsync(ViewerClosestPanel, ViewerClosestTitle, group.Kind == SuggestionKind.Question ? entry : null, viewer: true);
 		}
 
 		// ---- The people in the file ----
@@ -142,7 +145,8 @@ namespace Files.App.Views.MediaMind
 		{
 			pickedFace = face;
 			fileFaces.Select(face);
-			ViewerYesButton.IsEnabled = ViewerNoButton.IsEnabled = ViewerElseButton.IsEnabled = face is null;
+			ViewerYesButton.IsEnabled = ViewerYesAllButton.IsEnabled = ViewerNoButton.IsEnabled = ViewerElseButton.IsEnabled = face is null;
+			EnableViewerClosest(face is null);
 		}
 
 		// A face was renamed or un-named from the strip: the lists follow, the answers come back.

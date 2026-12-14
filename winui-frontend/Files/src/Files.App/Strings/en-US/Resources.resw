@@ -6641,6 +6641,30 @@
   <data name="MediaMindSugg_NoOne" xml:space="preserve">
     <value>No, not {0}</value>
   </data>
+  <data name="MediaMindSugg_YesAllRow" xml:space="preserve">
+    <value>Yes to all {0} pictures in this row: {1}</value>
+  </data>
+  <data name="MediaMindSugg_ClosestTitle" xml:space="preserve">
+    <value>Or it looks most like</value>
+  </data>
+  <data name="MediaMindSugg_ClosestN" xml:space="preserve">
+    <value>It's {1} ({0})</value>
+  </data>
+  <data name="MediaMindSugg_ClosestOne" xml:space="preserve">
+    <value>It's {0}</value>
+  </data>
+  <data name="MediaMindSugg_DeletePicturesN" xml:space="preserve">
+    <value>Delete {0} pictures</value>
+  </data>
+  <data name="MediaMindSugg_DeletingPictures" xml:space="preserve">
+    <value>Deleting {0} pictures…</value>
+  </data>
+  <data name="MediaMindSugg_DeletedPictures" xml:space="preserve">
+    <value>Deleted {0} pictures</value>
+  </data>
+  <data name="MediaMindSugg_DeleteSomeFailed" xml:space="preserve">
+    <value>Deleted {0} pictures. {1} pictures could not be deleted and are still here.</value>
+  </data>
   <data name="MediaMindSugg_NotPerson" xml:space="preserve">
     <value>Not {0}, move it back</value>
   </data>
