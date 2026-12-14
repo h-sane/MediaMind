@@ -459,6 +459,17 @@
 						Height="72"
 						HorizontalAlignment="Left"
 						Visibility="Collapsed" />
+					<!--  The picked pictures (or the row) one by one, full screen  -->
+					<Button
+						x:Name="FullScreenButton"
+						HorizontalAlignment="Stretch"
+						HorizontalContentAlignment="Left"
+						Click="FullScreen_Click">
+						<StackPanel Orientation="Horizontal" Spacing="8">
+							<FontIcon FontSize="14" Glyph="&#xE740;" />
+							<TextBlock Text="{helpers:ResourceString Name=MediaMindSugg_ViewFullScreen}" />
+						</StackPanel>
+					</Button>
 
 					<!--  Copies  -->
 					<StackPanel x:Name="CopyAnswers" Spacing="8">
@@ -493,10 +504,27 @@
 							HorizontalContentAlignment="Left"
 							Click="OpenThere_Click"
 							Content="{helpers:ResourceString Name=MediaMindSugg_OpenThereFolder}" />
+						<Button
+							x:Name="CopyStudioButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="Studio_Click" />
 					</StackPanel>
 
 					<!--  Duplicate flags  -->
 					<StackPanel x:Name="DupAnswers" Spacing="8">
+						<Button
+							x:Name="DupRemoveNewButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="RemoveNew_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+						<Button
+							x:Name="DupRemoveThereButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="RemoveThere_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
 						<Button
 							x:Name="DeleteBothFlagsButton"
 							HorizontalAlignment="Stretch"
@@ -509,6 +537,11 @@
 							HorizontalContentAlignment="Left"
 							Click="NotDuplicates_Click"
 							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+						<Button
+							x:Name="DupStudioButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="Studio_Click" />
 					</StackPanel>
 
 					<!--  Is this Kestrel?  -->
@@ -867,7 +900,13 @@
 							VerticalAlignment="Top"
 							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
 							CornerRadius="4">
-							<TextBlock x:Name="ViewerNewLabelText" Style="{StaticResource CaptionTextBlockStyle}" />
+							<StackPanel>
+								<TextBlock x:Name="ViewerNewLabelText" Style="{StaticResource CaptionTextBlockStyle}" />
+								<TextBlock
+									x:Name="ViewerNewFacts"
+									Opacity="0.8"
+									Style="{StaticResource CaptionTextBlockStyle}" />
+							</StackPanel>
 						</Border>
 						<Border
 							Margin="16"
@@ -879,6 +918,18 @@
 							BorderThickness="1"
 							CornerRadius="{StaticResource OverlayCornerRadius}">
 							<StackPanel Orientation="Horizontal" Spacing="6">
+								<!--  Copies and duplicates: keep this side, the other one goes  -->
+								<Button
+									x:Name="ViewerKeepNewButton"
+									AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_KeepThisOneTip}"
+									Click="ViewerKeepSide_Click"
+									Tag="new"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindSugg_KeepThisOneTip}">
+									<StackPanel Orientation="Horizontal" Spacing="6">
+										<FontIcon FontSize="14" Glyph="&#xE73E;" />
+										<TextBlock Text="{helpers:ResourceString Name=MediaMindSugg_KeepThisOne}" />
+									</StackPanel>
+								</Button>
 								<people:DeleteFileButton Click="ViewerDelete_Click" Tag="new" />
 								<Button
 									AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_ShowInFolder}"
@@ -915,7 +966,13 @@
 							VerticalAlignment="Top"
 							Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
 							CornerRadius="4">
-							<TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{helpers:ResourceString Name=MediaMindSugg_AlreadyThere}" />
+							<StackPanel>
+								<TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{helpers:ResourceString Name=MediaMindSugg_AlreadyThere}" />
+								<TextBlock
+									x:Name="ViewerOtherFacts"
+									Opacity="0.8"
+									Style="{StaticResource CaptionTextBlockStyle}" />
+							</StackPanel>
 						</Border>
 						<Border
 							Margin="16"
@@ -927,6 +984,18 @@
 							BorderThickness="1"
 							CornerRadius="{StaticResource OverlayCornerRadius}">
 							<StackPanel Orientation="Horizontal" Spacing="6">
+								<!--  Copies and duplicates: keep this side, the other one goes  -->
+								<Button
+									x:Name="ViewerKeepOtherButton"
+									AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_KeepThisOneTip}"
+									Click="ViewerKeepSide_Click"
+									Tag="other"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMindSugg_KeepThisOneTip}">
+									<StackPanel Orientation="Horizontal" Spacing="6">
+										<FontIcon FontSize="14" Glyph="&#xE73E;" />
+										<TextBlock Text="{helpers:ResourceString Name=MediaMindSugg_KeepThisOne}" />
+									</StackPanel>
+								</Button>
 								<people:DeleteFileButton Click="ViewerDelete_Click" Tag="other" />
 								<Button
 									AutomationProperties.Name="{helpers:ResourceString Name=MediaMindSugg_ShowInFolder}"
@@ -987,6 +1056,11 @@
 								HorizontalContentAlignment="Left"
 								Click="ViewerKeepBoth_Click"
 								Content="{helpers:ResourceString Name=MediaMindInbox_CopyKeep}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerStudio_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_OpenInStudio}" />
 						</StackPanel>
 
 						<StackPanel x:Name="ViewerDupAnswers" Spacing="8">
@@ -998,6 +1072,11 @@
 							<Button
 								HorizontalAlignment="Stretch"
 								HorizontalContentAlignment="Left"
+								Click="ViewerRemoveOther_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_RemoveThereOne}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
 								Click="ViewerDeleteBoth_Click"
 								Content="{helpers:ResourceString Name=MediaMindSugg_DeleteBothOne}" />
 							<Button
@@ -1005,6 +1084,11 @@
 								HorizontalContentAlignment="Left"
 								Click="ViewerNotDuplicate_Click"
 								Content="{helpers:ResourceString Name=MediaMind_NotADuplicate}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="ViewerStudio_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_OpenInStudio}" />
 						</StackPanel>
 
 						<StackPanel x:Name="ViewerQuestionAnswers" Spacing="8">

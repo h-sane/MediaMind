@@ -5736,6 +5736,12 @@
   <data name="MediaMind_StudioTitleFor" xml:space="preserve">
     <value>Studio in {0}</value>
   </data>
+  <data name="MediaMind_StudioBackToSuggestions" xml:space="preserve">
+    <value>Back to Suggestions</value>
+  </data>
+  <data name="MediaMind_StudioFilesGone" xml:space="preserve">
+    <value>These pictures are no longer there. Go back to Suggestions.</value>
+  </data>
   <data name="MediaMind_StudioButton" xml:space="preserve">
     <value>Studio</value>
   </data>
@@ -6724,6 +6730,24 @@
   </data>
   <data name="MediaMindSugg_SameApart" xml:space="preserve">
     <value>Kept apart</value>
+  </data>
+  <data name="MediaMindSugg_KeepThisOne" xml:space="preserve">
+    <value>Keep this one</value>
+  </data>
+  <data name="MediaMindSugg_KeepThisOneTip" xml:space="preserve">
+    <value>Keep this one and send the other one to the Recycle Bin</value>
+  </data>
+  <data name="MediaMindSugg_SideFacts" xml:space="preserve">
+    <value>{0}, {1} × {2} pixels</value>
+  </data>
+  <data name="MediaMindSugg_OpenInStudio" xml:space="preserve">
+    <value>Open both in Studio</value>
+  </data>
+  <data name="MediaMindSugg_OpenInStudioN" xml:space="preserve">
+    <value>Open {0} pictures in Studio</value>
+  </data>
+  <data name="MediaMindSugg_ViewFullScreen" xml:space="preserve">
+    <value>View full screen</value>
   </data>
   <data name="MediaMindSugg_DeleteSomeFailed" xml:space="preserve">
     <value>Deleted {0} pictures. {1} pictures could not be deleted and are still here.</value>

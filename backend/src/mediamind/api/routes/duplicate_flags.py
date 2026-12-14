@@ -74,9 +74,14 @@ def dismiss_duplicate_flag(library_id: str, flag_id: int, request: Request):
 
 @router.post("/libraries/{library_id}/duplicate-flags/{flag_id}/remove")
 def remove_duplicate_flag(library_id: str, flag_id: int, request: Request, both: bool = False,
-                          permanent: bool = False):
-    """Send the flagged file (and with `both`, the one it matched) to the Recycle Bin, only while
-    the two are still what the check saw; otherwise nothing is removed (409)."""
+                          permanent: bool = False, side: str | None = None):
+    """Send one file of the pair to the Recycle Bin and keep the other, or both, only while the two
+    are still what the check saw; otherwise nothing is removed (409). `side`: "new" the flagged
+    file, "there" the one it matched, "both" the two of them. Without it, `both` decides (the
+    app's older call)."""
+    side = side or ("both" if both else "new")
+    if side not in ("new", "there", "both"):
+        raise HTTPException(status_code=422, detail="side must be new, there or both")
     library_root = _get_library_root(request, library_id)
     conn = _open_library_db(library_root)
     try:
@@ -86,11 +91,11 @@ def remove_duplicate_flag(library_id: str, flag_id: int, request: Request, both:
         path, other = library_root / flag.path, library_root / flag.match_path
         row = {"path": str(path), "other_path": str(other), "content_hash": flag.content_hash,
                "size": None, "kind": flag.match_type}
-        problem = _why_not_removable(row, "both" if both else "new")
+        problem = _why_not_removable(row, side)
         if problem:
             logger.warning("duplicate flag %s not removed: %s", flag_id, problem)
             raise HTTPException(status_code=409, detail=f"{problem} Nothing was removed.")
-        targets = [path, other] if both else [path]
+        targets = {"new": [path], "there": [other], "both": [path, other]}[side]
         if not permanent and not all(safety.recycle_bin_supported(t) for t in targets):
             raise HTTPException(status_code=409, detail="This drive has no Recycle Bin. Nothing was removed.")
         report = safety.trash(targets, permanent=permanent,

@@ -179,7 +179,11 @@ namespace Files.App.ViewModels.People
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 				if (engine.Api is null)
 					return;
-				var bitmap = await (await engine.Api.Duplicates.ThumbnailAsync(libraryId, File.Id, size)).ToBitmapAsync();
+				// A picture sent from Suggestions has no Duplicates record: its thumbnail comes by path.
+				var bytes = libraryId.Length == 0
+					? await engine.Api.Fs.ThumbnailAsync(AbsPath, size)
+					: await engine.Api.Duplicates.ThumbnailAsync(libraryId, File.Id, size);
+				var bitmap = await bytes.ToBitmapAsync();
 				if (bitmap is not null)
 					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() => Thumbnail = bitmap);
 			}

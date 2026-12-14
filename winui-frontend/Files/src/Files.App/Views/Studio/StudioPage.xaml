@@ -152,7 +152,7 @@
 							Orientation="Horizontal"
 							Spacing="8">
 							<Button Click="ShowInFolder_Click" Content="{helpers:ResourceString Name=MediaMind_StudioShowInFolder}" />
-							<Button Click="Back_Click" Content="{helpers:ResourceString Name=MediaMind_StudioBack}" />
+							<Button Click="Back_Click" Content="{x:Bind ViewModel.BackText, Mode=OneWay}" />
 						</StackPanel>
 					</InfoBar.Content>
 				</InfoBar>
@@ -180,7 +180,7 @@
 					Click="Back_Click">
 					<StackPanel Orientation="Horizontal" Spacing="10">
 						<FontIcon FontSize="14" Glyph="&#xE72B;" />
-						<TextBlock Text="{helpers:ResourceString Name=MediaMind_StudioBack}" />
+						<TextBlock Text="{x:Bind ViewModel.BackText, Mode=OneWay}" />
 					</StackPanel>
 				</Button>
 				<TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{helpers:ResourceString Name=MediaMind_StudioCollage}" />
