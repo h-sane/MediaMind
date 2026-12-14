@@ -27,3 +27,8 @@ jobs:
       - name: Tests (no ML models required)
         run: pytest -m "not integration"
 
+      - name: Tests on the one index (his mode since Dec 11)
+        if: matrix.os == 'windows-latest'
+        env:
+          MEDIAMIND_INDEX: unified
+        run: pytest -m "not integration"
