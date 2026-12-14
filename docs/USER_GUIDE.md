@@ -139,9 +139,16 @@ Things to know:
   found**. A count line at the top says how many files are sorted, how many
   have faces nobody is named on yet, and how many have no faces.
 - **Guests.** Someone who only turns up in a few pictures in this folder is
-  listed under **Guests**, apart from the people the folder is about. Use the
+  listed under **Guests**, apart from the people the folder is about. Only
+  people with files in the folder on screen are listed; names from other
+  folders are still recognised and can be typed, but are not listed here. Use the
   **Belongs to this folder** switch to move a person either way. An inbox
   (below) has no guests.
+- **A guest's files in two tabs.** **With this folder's people** holds the
+  files where someone who belongs to the folder is named too: a wrong name on
+  the guest there loses no picture, as the file is already someone's here.
+  **Guest only** holds the files where only the guest is named: check these
+  closely.
 - **Two faces in one picture are two people.** If two faces in the same
   picture both look like the same person, only the closer match is sorted to
   them; the other waits in Needs your check.
@@ -153,10 +160,12 @@ Things to know:
 - **View full size.** Open any face to see the whole picture or video. The
   column on the right shows who the circled face is, the closest-matching
   people, and **Someone else** to search every name; it also has **Not them**
-  and **Ignore this face**. **Delete file** is on the picture itself, as on
+  and **Ignore this face**. When the sort suggests someone for an unnamed face
+  ("Maybe …", as in a person's Check tab), **Yes, this is …** (Y) names it as
+  that person in one press; the closest matches leave that person out. **Delete file** is on the picture itself, as on
   every full-size screen, and always asks first. Double-click the picture or
   video to open it in your player. Left and Right move between faces, 1 to 5
-  pick a match, I ignores, Delete deletes the file, Ctrl+scroll zooms, 0 fits
+  pick a match, Y says yes to the suggested name, I ignores, Delete deletes the file, Ctrl+scroll zooms, 0 fits
   the picture again, Esc goes back.
 
 ### Needs your check
@@ -836,6 +845,7 @@ rename, delete, refresh). The MediaMind ones:
 |---|---|---|
 | `Ctrl+M` | Any folder | Show all files / photos and videos only |
 | `1`–`9` | Who's who viewer | Name the face as that person |
+| `Y` | Who's who viewer | Yes, the face is the suggested person |
 | `Left` / `Right` | Viewers | Previous / next |
 | `Y` `N` `I` `S` `D` | Needs your check | Yes, No, Ignore, Skip, Delete file |
 | `K` `N` `S` | Duplicates | Keep and remove others, Not duplicates, Skip |

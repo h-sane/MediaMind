@@ -48,6 +48,9 @@ namespace Files.App.Views.People
 		private async void ViewerElse_NewName(object? sender, string name)
 			=> await ViewModel.Viewer.NameAsync(name);
 
+		private async void ViewerYesSuggested_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.Viewer.YesSuggestedAsync();
+
 		private async void ViewerNotThem_Click(object sender, RoutedEventArgs e)
 		{
 			if (ViewModel.Viewer.FaceName is not null)
@@ -99,7 +102,7 @@ namespace Files.App.Views.People
 		private void ViewerFullScreen_Click(object sender, RoutedEventArgs e)
 			=> SetFocusMode(!focusMode);
 
-		// Left/Right walk, 1-9 name as the person with that number, F = full screen,
+		// Left/Right walk, 1-9 name as the person with that number, Y = yes to the suggested name, F = full screen,
 		// Esc leaves full screen first, then goes back to the faces.
 		private bool ViewerKey(VirtualKey key)
 		{
@@ -126,6 +129,9 @@ namespace Files.App.Views.People
 					return true;
 				case VirtualKey.I:
 					ViewerIgnore_Click(this, new RoutedEventArgs());
+					return true;
+				case VirtualKey.Y when viewer.Suggested is not null:
+					_ = viewer.YesSuggestedAsync();
 					return true;
 				case VirtualKey.Number0 or VirtualKey.NumberPad0:
 					ViewerMedia.ResetZoom(false);

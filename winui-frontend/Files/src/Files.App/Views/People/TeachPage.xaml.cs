@@ -96,6 +96,13 @@ namespace Files.App.Views.People
 				ViewModel.Section = at;
 		}
 
+		private void GuestPartBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+		{
+			var at = sender.Items.IndexOf(sender.SelectedItem);
+			if (at >= 0)
+				ViewModel.GuestPart = at;
+		}
+
 		private async void TileRemove_Click(object sender, RoutedEventArgs e)
 		{
 			if (sender is FrameworkElement { DataContext: TeachFaceTileViewModel tile })
@@ -185,6 +192,11 @@ namespace Files.App.Views.People
 			if (e.PropertyName == nameof(TeachPageViewModel.Section) && SectionBar.Items.Count > ViewModel.Section)
 			{
 				SectionBar.SelectedItem = SectionBar.Items[ViewModel.Section];
+				return;
+			}
+			if (e.PropertyName == nameof(TeachPageViewModel.GuestPart) && GuestPartBar.Items.Count > ViewModel.GuestPart)
+			{
+				GuestPartBar.SelectedItem = GuestPartBar.Items[ViewModel.GuestPart];
 				return;
 			}
 			if (e.PropertyName == nameof(TeachPageViewModel.CurrentNoFace))

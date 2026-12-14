@@ -73,6 +73,7 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(IsReviewing));
 					OnPropertyChanged(nameof(ReviewVisibility));
 					OnPropertyChanged(nameof(FacesAreaVisibility));
+					OnPropertyChanged(nameof(GuestSplitVisibility));
 					ResetSection();
 					ApplyFilter();
 				}
@@ -321,11 +322,14 @@ namespace Files.App.ViewModels.People
 			initialUnder = under;
 			UnscannedFolder = unscannedFolder;
 			Review = new TeachReviewViewModel(libraryId, ExamplesOf, OnReviewDecided, OnFileDeleted, OnFaceIgnored, BeginWrite, EndWrite);
-			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync, NameFacesAsync, ExamplesOf);
+			Viewer = new TeachViewerViewModel(libraryId, NameTileAsync, NameFacesAsync, ExamplesOf, AskedAbout);
 			Viewer.PropertyChanged += (_, e) =>
 			{
 				if (e.PropertyName == nameof(TeachViewerViewModel.IsOpen))
+				{
 					OnPropertyChanged(nameof(FacesAreaVisibility));
+					OnPropertyChanged(nameof(GuestSplitVisibility));
+				}
 			};
 			Review.FileFaces.Corrected += c =>
 			{
@@ -629,18 +633,23 @@ namespace Files.App.ViewModels.People
 			rows.Add(TeachFilterItem.NoOneNamed(noOne.Select(f => f.Face.FileId).Distinct().Count()));
 			rows.Add(TeachFilterItem.Others(here.Count(f => string.IsNullOrEmpty(f.Face.PersonName)) - noOne.Count));
 			rows.Add(TeachFilterItem.All(here.Count));
-			TeachFilterItem ForPerson(TeachPerson p) => TeachFilterItem.ForPerson(p, p.PersonId is long id
+			int FilesOf(TeachPerson p) => p.PersonId is long id
 				? here.Where(f => f.Face.PersonId == id && !AlreadyHome(f.Face.Path)).Select(f => f.Face.FileId).Distinct().Count()
-				: 0);
+				: 0;
+			TeachFilterItem ForPerson(TeachPerson p) => TeachFilterItem.ForPerson(p, FilesOf(p));
 			if (IsInbox)
 				AddInboxPeople(rows, shown, people, ForPerson);
 			else
 				foreach (var p in people.Where(p => !p.Guest))
 					rows.Add(ForPerson(p));
-			if (!IsInbox && people.Any(p => p.Guest))
+			// Guests are only the people with files in the folder on screen. Names from other folders
+			// still come from the engine (names to type, faces to match against), but a name with no
+			// file here is not a guest of this folder and is not listed.
+			List<TeachPerson> guests = IsInbox ? [] : people.Where(p => p.Guest && FilesOf(p) > 0).ToList();
+			if (guests.Count > 0)
 			{
 				rows.Add(TeachFilterItem.GuestsHeader());
-				foreach (var p in people.Where(p => p.Guest))
+				foreach (var p in guests)
 					rows.Add(ForPerson(p));
 			}
 
@@ -658,6 +667,7 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(IsReviewing));
 			OnPropertyChanged(nameof(ReviewVisibility));
 			OnPropertyChanged(nameof(FacesAreaVisibility));
+			OnPropertyChanged(nameof(GuestSplitVisibility));
 			OnPropertyChanged(nameof(MembershipVisibility));
 			OnPropertyChanged(nameof(BelongsHere));
 			OnPropertyChanged(nameof(GroupsVisibility));
@@ -675,6 +685,19 @@ namespace Files.App.ViewModels.People
 
 		// Set by a finished sort: the next load regroups Needs your check by person.
 		private bool regroupReview;
+
+		// Who the sort asks about for this face ("Maybe X" in a person's Check list, or its card in
+		// Needs your check). The closest names leave that person out, so the viewer offers them as
+		// its own Yes button.
+		private string? AskedAbout(long faceId)
+		{
+			var tile = allFaces.FirstOrDefault(f => f.Face.FaceId == faceId);
+			if (tile is not null && !string.IsNullOrEmpty(tile.Face.PersonName))
+				return null;
+			if (tile is { Suggestion: { Length: > 0 } suggested })
+				return suggested;
+			return Review.Items.FirstOrDefault(i => i.FaceIds.Contains(faceId))?.Match.PersonName is { Length: > 0 } name ? name : null;
+		}
 
 		private IEnumerable<TeachFaceTileViewModel> ExamplesOf(long? personId)
 			=> allFaces.Where(f => f.Face.PersonId == personId && f.IsExample).OrderByDescending(f => f.Face.Width);
@@ -748,6 +771,7 @@ namespace Files.App.ViewModels.People
 			var sorted = filter.Kind is TeachFilterKind.NoOneNamed or TeachFilterKind.Others ? SortedFiles() : [];
 			if (filter.Kind == TeachFilterKind.Person)
 				q = PersonFiles(filter, q);
+			UpdateGuestSplit(filter);
 			q = filter.Kind switch
 			{
 				TeachFilterKind.NoOneNamed => q.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && !sorted.Contains(f.Face.FileId)),
@@ -782,6 +806,10 @@ namespace Files.App.ViewModels.People
 					=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyElsewhere.GetLocalizedResource(), filter.Name),
 				TeachFilterKind.Person when SectionsActive && section == 1 => Strings.MediaMind_TeachEmptyCheck.GetLocalizedResource(),
 				TeachFilterKind.Person when SectionsActive && section == 2 => Strings.MediaMind_TeachEmptyOtherFaces.GetLocalizedResource(),
+				TeachFilterKind.Person when guestSplitShown && guestPart == 0
+					=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyGuestWith.GetLocalizedResource(), filter.Name),
+				TeachFilterKind.Person when guestSplitShown
+					=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyGuestOnly.GetLocalizedResource(), filter.Name),
 				TeachFilterKind.Person when SectionsActive
 					=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyReady.GetLocalizedResource(), filter.Name),
 				TeachFilterKind.Person => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyPerson.GetLocalizedResource(), filter.Name),
@@ -1222,6 +1250,9 @@ namespace Files.App.ViewModels.People
 
 		// Who the sort doubts this unnamed face is, shown under it in a person's Check list.
 		public string? Hint { get; set; }
+
+		// That person's name alone (Hint is the "Maybe X" text); null when nobody is suggested.
+		public string? Suggestion { get; set; }
 
 		public bool Removable { get; set; }
 
