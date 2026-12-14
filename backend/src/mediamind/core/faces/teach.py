@@ -381,7 +381,6 @@ def apply_teaching(
     rejected = {(r["face_id"], r["person_id"]) for r in conn.execute(
         "SELECT face_id, person_id FROM pending_matches WHERE decision = 'rejected'")}
     said_no = rejected_matches.load(conn, provider_id)  # the same Nos, surviving rescans
-    face_writes.drop_open_questions_for_provider(conn, provider_id, only_file_ids)
     here: dict[str, int] = {}
     for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL AND provider_id = ?", (provider_id,)):
         here.setdefault(name_key(r["name"]), r["id"])
@@ -396,12 +395,20 @@ def apply_teaching(
 
     # Faces too unlike a person's examples on their own join them through the same file.
     known = {e.face_id: name_key(e.name) if e.name else ("pid", e.person_id) for e in local}
+    # Everything up to here only reads. A person not made yet has no Nos, so the checks below
+    # make nobody: the write lock is taken only for the writes that follow, so a click elsewhere
+    # (ignoring a face, a move) does not wait out the whole sort and fail with "database is locked".
+    def refused_by_key(r, key) -> bool:
+        return key in key_person and is_refused(r, key_person[key])
+
     for r, v in zip(todo, verdicts):
-        if v.decision == clf.AUTO and not is_refused(r, person_for(v.person)):
+        if v.decision == clf.AUTO and not refused_by_key(r, v.person):
             known[r["id"]] = v.person
-    linked = _same_file_links(scope, known, example_ids, lambda r, key: is_refused(r, person_for(key)))
+    linked = _same_file_links(scope, known, example_ids, refused_by_key)
     verdicts = [clf.Verdict(linked[r["id"]], v.score, v.runner_up, clf.AUTO) if r["id"] in linked else v
                 for r, v in zip(todo, verdicts)]
+
+    face_writes.drop_open_questions_for_provider(conn, provider_id, only_file_ids)
     taught_ids = set(key_person.values())
 
     attached = pending = detached = 0

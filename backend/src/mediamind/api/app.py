@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import sqlite3
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -312,6 +313,16 @@ def create_app(
             return await unhandled_exception_handler(request, exc)
         logger.warning("Drive out of reach on %s %s (WinError %s)", request.method, request.url.path, exc.winerror)
         return JSONResponse(status_code=409, content={"detail": "The drive is out of reach. Check that it is connected."})
+
+    # Another job held the index's write lock past the busy timeout (a long sort or a move's
+    # index update): busy for now, not a bug. The app shows the reason instead of "internal server error".
+    @app.exception_handler(sqlite3.OperationalError)
+    async def index_busy_handler(request: Request, exc: sqlite3.OperationalError) -> JSONResponse:
+        if "locked" not in str(exc) and "busy" not in str(exc):
+            return await unhandled_exception_handler(request, exc)
+        logger.warning("Index busy on %s %s: %s", request.method, request.url.path, exc)
+        return JSONResponse(status_code=409, content={
+            "detail": "MediaMind is busy saving another change. Try again in a moment."})
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
