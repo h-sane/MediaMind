@@ -507,6 +507,10 @@ In Who's who, select a person. The bar under the folder row has:
   their folder. Files in other folders stay where they are: open that folder
   to move them. A file already inside someone's own folder further down stays
   there. You see the counts first and confirm.
+- The page shows only the files that lie in this folder itself. Files already
+  in someone's own folder inside it (like BANDS\Ben) are not listed here; pick
+  that folder above the grid to see them. So after a move, the person's files
+  leave the page.
 - **Move everyone ready** at the top does the same for everyone who has a
   folder at once. It shows in any folder that holds ready files.
 - When some of a person's files hold another face, the person's page has the

@@ -596,7 +596,9 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("people")] IReadOnlyList<InboxPerson> People,
 		[property: JsonPropertyName("ready_total")] int ReadyTotal,
 		[property: JsonPropertyName("groups_waiting")] int GroupsWaiting,
-		[property: JsonPropertyName("no_folder_files")] int NoFolderFiles);
+		[property: JsonPropertyName("no_folder_files")] int NoFolderFiles,
+		// People's own folders inside this one (library-relative, "/"): their files are already home.
+		[property: JsonPropertyName("homes")] IReadOnlyList<string>? Homes = null);
 
 	// A file still waiting and the identical one already in the person's folder, to compare.
 	public sealed record CopyPair(

@@ -419,6 +419,17 @@ def inside(path: str, folder: str) -> bool:
     return _real(path).startswith(_real(folder).rstrip(os.sep) + os.sep)
 
 
+def homes_in(root: Path, primaries: dict[str, str]) -> list[str]:
+    """People's own folders strictly inside the folder `root`, library-relative with "/". The
+    page leaves out what is in them: those files are already home, in another place on disk."""
+    base = _real(str(root))
+    out = set()
+    for p in primaries.values():
+        if inside(p, str(root)):
+            out.add(os.path.relpath(_real(p), base).replace(os.sep, "/"))
+    return sorted(out)
+
+
 def loose(files: list[NamedFile], primaries: dict[str, str], folder: str) -> list[NamedFile]:
     """The files of `folder` that a move asked from it may take: those not already inside a
     person's own folder further down. Someone's folder inside BANDS keeps what is in it."""

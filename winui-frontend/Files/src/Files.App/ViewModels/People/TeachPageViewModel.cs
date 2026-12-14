@@ -341,14 +341,24 @@ namespace Files.App.ViewModels.People
 		}
 
 		// The folder picked above the grid scopes every tab: faces, counts and the review queue.
+		// A person's own folder further down is another place on disk: its files are already home,
+		// so they show only when that folder itself is picked (or opened), not from the one above.
 		private bool InFolder(string path)
 		{
 			var folder = SelectedFolder?.Path ?? string.Empty;
-			if (folder.Length == 0)
-				return true;
 			var dir = TeachFaceTileViewModel.FolderOf(path);
-			return dir.Equals(folder, StringComparison.OrdinalIgnoreCase)
-				|| dir.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+			static bool Within(string d, string f)
+				=> f.Length == 0
+					|| d.Equals(f, StringComparison.OrdinalIgnoreCase)
+					|| d.StartsWith(f + "/", StringComparison.OrdinalIgnoreCase);
+			if (!Within(dir, folder))
+				return false;
+			foreach (var home in inboxReady?.Homes ?? [])
+			{
+				if (!home.Equals(folder, StringComparison.OrdinalIgnoreCase) && Within(home, folder) && Within(dir, home))
+					return false;
+			}
+			return true;
 		}
 
 		private List<long> PersonOrder()

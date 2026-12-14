@@ -49,6 +49,9 @@ def test_move_takes_only_this_folders_files(tmp_path, monkeypatch):
         ready = client.get(f"/v1/libraries/{ids['BANDS']}/inbox/ready").json()
         assert ready["ready_total"] == 1
         assert {p["name"]: p["ready"] for p in ready["people"]} == {"Ben": 1, "Ana": 1}
+        # The members' own folders inside BANDS, which the page leaves out; Ana's is elsewhere.
+        assert ready["homes"] == ["Ben", "Cy"]
+        assert client.get(f"/v1/libraries/{ids['Wedding']}/inbox/ready").json()["homes"] == []
         assert _plan(client, ids["BANDS"])["moves"] == 1
         # Narrowed to a subfolder: only what is under it.
         assert _plan(client, ids["BANDS"], person="Ben", under="Mixed")["moves"] == 0

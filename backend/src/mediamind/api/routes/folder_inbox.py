@@ -2,7 +2,8 @@
 
   GET  /v1/libraries/{id}/role                  {role, guessed, reason}
   PUT  /v1/libraries/{id}/role                  {role: inbox | people | null}
-  GET  /v1/libraries/{id}/inbox/ready           per person: files here, ready to move, their folder
+  GET  /v1/libraries/{id}/inbox/ready           per person: files here, ready to move, their folder;
+                                                homes: people's own folders inside this one
   POST /v1/libraries/{id}/inbox/move-plan       {person?, under?} -> job; result: what Move would do
   POST /v1/libraries/{id}/inbox/move            {person?, under?, expected_plan_hash} -> job
   POST /v1/libraries/{id}/inbox/remove-copies   {person?, paths} files already in their folder -> Recycle Bin
@@ -186,7 +187,10 @@ def ready(library_id: str, request: Request, under: str | None = None):
                "folder": folders.get(k), "check": check.get(k, []), "other": other.get(k, [])} for k, n in here.items()]
     people.sort(key=lambda p: (p["folder"] is None, -p["files_here"], p["name"].casefold()))
     return {"people": people, "ready_total": len(_everyone(lib, moves, under)), "groups_waiting": len(questions),
-            "no_folder_files": sum(1 for f in files if len(f.names) == 1 and next(iter(f.names)) not in folders)}
+            "no_folder_files": sum(1 for f in files if len(f.names) == 1 and next(iter(f.names)) not in folders),
+            # People's own folders inside this one (library-relative): the page shows only the
+            # files that lie in this folder itself, not those already in someone's folder below.
+            "homes": placement.homes_in(lib.root, folders)}
 
 
 @router.post("/libraries/{library_id}/inbox/move-plan", status_code=202)
