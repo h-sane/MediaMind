@@ -144,6 +144,28 @@ def folders_with_arrivals(arrived_since: float) -> set[str]:
             "SELECT DISTINCT folder_id FROM watch_arrivals WHERE arrived_at > ?", (arrived_since,))}
 
 
+def folders_with_nobody_named(libraries: list) -> set[str]:
+    """Of these folders, those the index knows that hold no file with a named person in it: Move
+    can take nothing from them, so they need not be opened to count what is ready. A folder the
+    index does not know by its id is never in the answer."""
+    _adopt(libraries)
+    wanted = {library.id for library in libraries}
+    out: set[str] = set()
+    with closing(open_index()) as conn:
+        for r in conn.execute("SELECT id, volume_id, path FROM folders").fetchall():
+            if r["id"] not in wanted:
+                continue
+            # The same range the folder's own view reads; "0" follows "/".
+            prefix = f"{r['path'].casefold()}/" if r["path"] else ""
+            if not conn.execute(
+                    """SELECT 1 FROM files fi JOIN faces f ON f.file_id = fi.id JOIN persons p ON p.id = f.person_id
+                       WHERE fi.volume_id = ? AND fi.path_key >= ? AND fi.path_key < ? AND p.name IS NOT NULL
+                       LIMIT 1""",
+                    (r["volume_id"], prefix, prefix[:-1] + "0" if prefix else "\U0010ffff")).fetchone():
+                out.add(r["id"])
+    return out
+
+
 def persons_by_folder(wanted: str, key_of) -> list[tuple[str, int]]:
     """(folder id, person id) for every folder that has a person whose name has the key `wanted`:
     one it keeps a record of, or has a face of."""

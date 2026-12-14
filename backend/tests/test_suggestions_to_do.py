@@ -16,6 +16,7 @@ from mediamind.api.routes import suggestions
 from mediamind.core import placement, to_do
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
+from conftest import insert
 from test_loose_here import _setup
 
 
@@ -54,8 +55,8 @@ def test_a_folder_with_work_left_gets_a_line_and_loses_it_when_done(tmp_path, mo
         gone = [r["id"] for r in conn.execute(
             "SELECT id FROM files WHERE path IN ('PRISM/kestrel.jpg', 'PRISM/willow.jpg', "
             "'PRISM/kestrel_and_stranger.jpg', 'PRISM/kestrel_yucca.jpg')")]
-        conn.executemany("DELETE FROM faces WHERE file_id = ?", [(i,) for i in gone])
-        conn.executemany("DELETE FROM files WHERE id = ?", [(i,) for i in gone])
+        conn.executemany("DELETE FROM main.faces WHERE file_id = ?", [(i,) for i in gone])
+        conn.executemany("DELETE FROM main.files WHERE id = ?", [(i,) for i in gone])
         conn.commit()
         conn.close()
         placement.forget_named_files()
@@ -67,17 +68,17 @@ def test_waiting_duplicate_sets_put_the_folder_on_the_list(tmp_path, monkeypatch
     with TestClient(create_app()) as client:
         lib, bands = _setup(tmp_path, monkeypatch, client)
         conn = open_library_db(bands)
-        conn.execute("INSERT INTO scans (id, type, state, started_at) VALUES ('s1', 'dedupe', 'succeeded', ?)",
-                     (time.time(),))
+        insert(conn, "INSERT INTO scans (id, type, state, started_at) VALUES ('s1', 'dedupe', 'succeeded', ?)",
+               (time.time(),))
         for gid, members in ((1, (None, None)), (2, (None, "trashed")), (3, (None, "keep", None))):
-            conn.execute("INSERT INTO duplicate_groups (id, scan_id, match) VALUES (?, 's1', 'exact')", (gid,))
+            insert(conn, "INSERT INTO duplicate_groups (id, scan_id, match) VALUES (?, 's1', 'exact')", (gid,))
             for n, res in enumerate(members):
-                conn.execute("INSERT INTO duplicate_members (group_id, path, resolution) VALUES (?, ?, ?)",
-                             (gid, f"d{gid}_{n}.jpg", res))
+                insert(conn, "INSERT INTO duplicate_members (group_id, path, resolution) VALUES (?, ?, ?)",
+                       (gid, f"d{gid}_{n}.jpg", res))
         conn.commit()
         # Set 2 is down to one file; sets 1 and 3 still wait.
         assert to_do.duplicate_sets(conn) == 2
-        conn.execute("UPDATE duplicate_groups SET ignored_at = ? WHERE id = 3", (time.time(),))
+        conn.execute("UPDATE main.duplicate_groups SET ignored_at = ? WHERE id = 3", (time.time(),))
         conn.commit()
         assert to_do.duplicate_sets(conn) == 1
         conn.close()

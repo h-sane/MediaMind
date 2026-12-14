@@ -176,7 +176,7 @@ verbatim):
 | FS ops (safe) | `routes/fs_ops.py` | `/fs/{new-folder,rename,delete,move,copy,undo,redo,create-shortcut}` |
 | Scans / jobs | `routes/scans.py` | `POST /libraries/{id}/scans` (`type=dedupe\|faces`), job get/cancel |
 | Duplicates | `routes/duplicates.py`, `routes/duplicate_flags.py` | `/libraries/{id}/duplicates`, `/duplicates/execute-job`, `/duplicate-flags` |
-| People / faces | `routes/persons.py` | `/libraries/{id}/persons`, `/people-tree`, `/recurring-unnamed`, `/persons/{id}/media`, `/persons/merge`, `/faces/{id}/{reject,person,thumbnail}`, `/persons/{id}/primary-folder` |
+| People / faces | `routes/persons.py` | `/libraries/{id}/persons`, `/people-tree`, `/people-trees` (every folder at once), `/recurring-unnamed`, `/persons/{id}/media`, `/persons/merge`, `/faces/{id}/{reject,person,thumbnail}`, `/persons/{id}/primary-folder` |
 | Review queues | `routes/pending.py`, `routes/multi_person.py` | `/pending`, `/pending/decisions`, `/multi-person`, `/route-choices` |
 | Folder bindings / consistency | `routes/bindings.py` | `/bindings/refresh`, `/bindings/suggestions`, `/bindings/{id}/outliers`, `/bindings/suggestions/{id}/merge` |
 | Consolidation (moves) | `routes/organize.py`, `routes/materialize.py` | `/organize/{preview,execute-job,undo,audit,duplicate-locations}`, `/persons/{id}/materialize` |

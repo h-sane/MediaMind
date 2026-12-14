@@ -437,6 +437,11 @@ def _probe_person(request: Request, library_id: str, person_id: int, size: int, 
         return "unknown", None
 
     _layout(request).mark_unusable(f"p:{library_id}:{person_id}")
+    # A thumbnail is a read, so nothing else drops the People page's snapshot: without this the
+    # person stays on the page until a background rebuild lands.
+    from mediamind.core import people_hub
+
+    people_hub.forget()
     return "unusable", None
 
 
