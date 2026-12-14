@@ -64,6 +64,33 @@ namespace Files.App.ViewModels.People
 			OnIgnoredCountChanged();
 		}
 
+		// "Ignore this file" from a tab that shows one whole file (the viewer, Group pictures, No faces
+		// found). `leave` takes it off that tab; its faces leave every grid here at once, and the page
+		// reads again afterwards, so it shows under Ignored files (or comes back if the engine said no).
+		public Task<bool> IgnoreFileAsync(string path, string absPath, Action leave)
+			=> RunAsync(Strings.MediaMind_ActivityLoading.GetLocalizedResource(), async api =>
+			{
+				await api.Teach.IgnoreFilesAsync(LibraryId, [path]);
+				ShowStatus(InfoBarSeverity.Success,
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_IgnoredFileTitle.GetLocalizedResource(), SystemIO.Path.GetFileName(path)), string.Empty);
+			}, optimistic: () =>
+			{
+				leave();
+				allFaces.RemoveAll(f => string.Equals(f.Face.AbsPath, absPath, StringComparison.OrdinalIgnoreCase));
+				reviewFilter?.SetCount(Review.Items.Count);
+				ApplyFilter(keepOrder: true);
+			});
+
+		public Task<bool> IgnoreCurrentNoFaceAsync()
+			=> CurrentNoFace is { } item
+				? IgnoreFileAsync(item.File.Path, item.File.AbsPath, () => DropNoFaces([item]))
+				: Task.FromResult(false);
+
+		public Task<bool> IgnoreCurrentGroupAsync()
+			=> CurrentGroup is { } item
+				? IgnoreFileAsync(item.Question.Path, item.Question.AbsPath, () => DropGroup(item))
+				: Task.FromResult(false);
+
 		// Stop ignoring: the files' faces come back, so the whole page reads again afterwards.
 		public async Task RestoreIgnoredAsync(IReadOnlyList<TeachIgnoredItem> items)
 		{

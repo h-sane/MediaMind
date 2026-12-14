@@ -17,6 +17,28 @@ namespace Files.App.Views.People
 			FocusQueue();
 		}
 
+		// A playing file is stopped first, as for a move or a delete.
+		private async void ViewerIgnoreFile_Click(object sender, RoutedEventArgs e)
+		{
+			if (ViewModel.Viewer.Current is not { } tile)
+				return;
+			StopViewerVideo();
+			if (!await ViewModel.IgnoreFileAsync(tile.Face.Path, tile.Face.AbsPath, () => { }))
+				PlayViewerVideo();
+		}
+
+		private async void GroupIgnoreFile_Click(object sender, RoutedEventArgs e)
+		{
+			StopGroupVideo();
+			await ViewModel.IgnoreCurrentGroupAsync();
+		}
+
+		private async void NoFaceIgnoreFile_Click(object sender, RoutedEventArgs e)
+		{
+			StopNoFaceVideo();
+			await ViewModel.IgnoreCurrentNoFaceAsync();
+		}
+
 		private void IgnoredList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
 		{
 			if (!args.InRecycleQueue && args.Item is TeachIgnoredItem item)

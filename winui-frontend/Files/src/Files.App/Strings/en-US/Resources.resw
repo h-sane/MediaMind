@@ -6336,10 +6336,13 @@
     <value>Ignore this file</value>
   </data>
   <data name="MediaMind_ReviewIgnoreFileTip" xml:space="preserve">
-    <value>Ignore the whole photo or video: none of its faces count for anyone, also after a rescan. It moves to Ignored files, where you can move it to another folder or bring it back.</value>
+    <value>Ignore the whole photo or video: none of its faces count for anyone, also after a rescan. It is listed under Ignored files, where you can move it to another folder or bring it back.</value>
   </data>
   <data name="MediaMind_ReviewIgnoreFileFailed" xml:space="preserve">
     <value>Couldn't ignore that file, so it is back in the list: {0}</value>
+  </data>
+  <data name="MediaMind_IgnoredFileTitle" xml:space="preserve">
+    <value>Ignored {0}</value>
   </data>
   <data name="MediaMind_IgnoredTab" xml:space="preserve">
     <value>Ignored files</value>
