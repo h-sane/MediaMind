@@ -12,7 +12,8 @@ left to do there:
               to confirm. People with no folder of their own are not listed (nothing to do).
   review      Who's who "Needs your check": pending_matches(arrived=False).
   groups      Who's who "Group pictures": placement.library_questions.
-  duplicates  The Duplicates page: the last check's sets with two or more files still on disk.
+  duplicates  The Duplicates page: its copies still on disk, one of each set left out (a watched
+              folder adds new ones to it as they land, core/arrivals.py).
   misplaced   New pictures that arrived in one person's own folder but name only other people
               (core/misplaced.py, recorded on arrival), one entry per person's folder, opening that
               folder. Counted again from the index on every read: a file moved or deleted, or one
@@ -98,8 +99,9 @@ def _abs(root: Path, paths) -> list[str]:
 
 
 def _duplicates(root: Path, conn: sqlite3.Connection) -> tuple[int, list[str]]:
-    """Sets the Duplicates page still shows: two or more files not sent to the Recycle Bin, not set
-    aside, and still on disk (a copy deleted in Explorer ends its set)."""
+    """Duplicates the Duplicates page still shows: in each set of two or more files not sent to the
+    Recycle Bin, not set aside and still on disk, every file but one (a copy deleted in Explorer
+    ends its set). Five pairs are 5; a third copy of one makes 6."""
     scan = load_scan(conn)
     if scan is None:
         return 0, []
@@ -108,7 +110,21 @@ def _duplicates(root: Path, conn: sqlite3.Connection) -> tuple[int, list[str]]:
     there = _present(root, [p for s in sets for p in s])
     sets = [[p for p in s if p in there] for s in sets]
     sets = [s for s in sets if len(s) >= 2]
-    return len(sets), [s[0] for s in sets[:SAMPLE]]
+    return sum(len(s) - 1 for s in sets), [s[0] for s in sets[:SAMPLE]]
+
+
+def _copies_elsewhere(gp: sqlite3.Connection, library_id: str, root: Path) -> list[str]:
+    """New files that arrived in this folder and copy a file in another folder, still undecided and
+    both still on disk: they count toward this folder's duplicates (where the new file landed, so
+    one copy is counted once), and its Duplicates page lists them above its own sets."""
+    out = []
+    for r in gp.execute("SELECT path, other_path FROM arrival_copies WHERE resolved IS NULL AND library_id = ?"
+                        " ORDER BY at DESC, id DESC", (library_id,)):
+        if placement.within(r["other_path"], str(root)):
+            continue  # on the Duplicates page's own sets
+        if os.path.isfile(r["path"]) and os.path.isfile(r["other_path"]):
+            out.append(r["path"])
+    return out
 
 
 def folder_part(lib) -> dict:
@@ -127,6 +143,7 @@ def folder_part(lib) -> dict:
         duplicates, duplicate_sample = _duplicates(root, conn)
         gp = gp_store.open_global_db()
         try:
+            elsewhere = _copies_elsewhere(gp, lib.id, root)
             questions = placement.library_questions(gp, conn, lib.id, root)
             wrong_folder = _misplaced(gp, conn, lib, root)
         finally:
@@ -154,9 +171,9 @@ def folder_part(lib) -> dict:
     if questions:
         entries.append({**base, "kind": "groups", "key": f"groups:{lib.id}", "count": len(questions),
                         "sample_paths": _abs(root, [q.file.path for q in questions[:SAMPLE]])})
-    if duplicates:
-        entries.append({**base, "kind": "duplicates", "key": f"duplicates:{lib.id}", "count": duplicates,
-                        "sample_paths": _abs(root, duplicate_sample)})
+    if duplicates or elsewhere:
+        entries.append({**base, "kind": "duplicates", "key": f"duplicates:{lib.id}", "count": duplicates + len(elsewhere),
+                        "elsewhere": len(elsewhere), "sample_paths": (_abs(root, duplicate_sample) + elsewhere)[:SAMPLE]})
     for owner, (name, folder, paths) in wrong_folder.items():
         entries.append({**base, "folder": folder, "kind": "misplaced", "key": f"misplaced:{lib.id}:{owner}",
                         "name": name, "count": len(paths), "sample_paths": paths[:SAMPLE]})

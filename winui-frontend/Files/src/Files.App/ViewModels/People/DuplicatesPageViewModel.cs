@@ -5,6 +5,7 @@ using Files.App.Services.MediaMind;
 using Files.App.ViewModels.UserControls.MediaMind;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Files.App.ViewModels.People
@@ -50,6 +51,45 @@ namespace Files.App.ViewModels.People
 		public string ExactLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupModeExact.GetLocalizedResource(), allGroups.Count(g => g.IsExact));
 
 		public string LookAlikeLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupModeLookAlike.GetLocalizedResource(), allGroups.Count(g => !g.IsExact));
+
+		// New files that arrived here (a watched folder) and copy a file in another folder. This page
+		// lists one folder's sets, so each opens the copy window, which shows both sides.
+		private IReadOnlyList<InboxCopy> elsewhere = [];
+		public IReadOnlyList<InboxCopy> Elsewhere
+		{
+			get => elsewhere;
+			private set
+			{
+				if (SetProperty(ref elsewhere, value))
+				{
+					OnPropertyChanged(nameof(ElsewhereText));
+					OnPropertyChanged(nameof(ElsewhereVisibility));
+				}
+			}
+		}
+
+		public string ElsewhereText => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupElsewhere.GetLocalizedResource(), Elsewhere.Count);
+
+		public Visibility ElsewhereVisibility => Elsewhere.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		public async Task LoadElsewhereAsync()
+		{
+			if (LibraryId.Length == 0 || libraryRoot.Length == 0)
+				return;
+			try
+			{
+				if (await ApiAsync() is not { } api)
+					return;
+				var inbox = await api.Inbox.GetAsync();
+				Elsewhere = inbox.Copies
+					.Where(c => c.LibraryId == LibraryId && !Utils.MediaMind.MediaMindPaths.IsUnder(c.OtherPath, libraryRoot))
+					.ToList();
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: the copies of files in other folders could not be read");
+			}
+		}
 
 		// Exact copies can be cleared in bulk: identical files, nothing to judge.
 		public Visibility SelectAllVisibility => ShowExact && Groups.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -405,6 +445,7 @@ namespace Files.App.ViewModels.People
 				if (library is not null)
 				{
 					libraryRoot = library.Path;
+					_ = LoadElsewhereAsync();
 					// Opened from a subfolder: the page shows that folder's sets, so it is named after it.
 					Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupTitleFor.GetLocalizedResource(), under.Length > 0 ? under.Split('/')[^1] : library.Name);
 				}

@@ -6,8 +6,10 @@ import json
 from mediamind.store import scoped
 import sqlite3
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 
 @dataclass
@@ -270,3 +272,67 @@ def unignore_all_groups(conn: sqlite3.Connection) -> int:
     cur = conn.execute("UPDATE main.duplicate_groups SET ignored_at = NULL WHERE ignored_at IS NOT NULL AND id IN (SELECT id FROM duplicate_groups)")
     conn.commit()
     return cur.rowcount
+
+
+_MEMBER_FIELDS = ("path", "size", "mtime", "kind", "width", "height", "content_hash")
+
+
+def add_found(conn: sqlite3.Connection, found: list[tuple[dict, dict, str]],
+              keeper: Callable[[dict], tuple], now: float | None = None) -> int:
+    """New duplicates a watched folder found by itself, added to the folder's latest duplicate
+    check, so its Duplicates page and Suggestions show them without a new check.
+
+    `found`: (the new file, the file it copies, "exact" | "near"), each a dict of _MEMBER_FIELDS
+    (path library-relative, forward slashes). The new file joins the group the other one is in,
+    or starts one with it. A group the user set aside ("not duplicates") stays set aside: the two
+    start a new one. With no check yet, one is started for them. `keeper(member)`: higher is the
+    copy to keep, picked again in a group nobody has answered yet. Returns how many files were
+    added."""
+    if not found:
+        return 0
+    now = time.time() if now is None else now
+    row = conn.execute("SELECT id FROM scans WHERE type = 'dedupe' ORDER BY started_at DESC LIMIT 1").fetchone()
+    if row is None:
+        scan_id = f"watch-{uuid.uuid4().hex}"
+        scoped.insert(conn, "scans", {
+            "id": scan_id, "type": "dedupe", "state": "succeeded", "params": json.dumps({"type": "dedupe", "from": "watch"}),
+            "started_at": now, "finished_at": now, "summary": json.dumps({"from": "watch"})})
+    else:
+        scan_id = row["id"]
+
+    def group_of(path: str) -> int | None:
+        r = conn.execute(
+            """SELECT m.group_id FROM duplicate_members m JOIN duplicate_groups g ON g.id = m.group_id
+               WHERE g.scan_id = ? AND g.ignored_at IS NULL AND m.path = ?
+                 AND (m.resolution IS NULL OR m.resolution != 'trashed') LIMIT 1""", (scan_id, path)).fetchone()
+        return None if r is None else int(r["group_id"])
+
+    def add(group_id: int, member: dict) -> None:
+        scoped.insert(conn, "duplicate_members", {"group_id": group_id, "suggested_keep": 0,
+                                                  **{k: member.get(k) for k in _MEMBER_FIELDS}})
+
+    added = 0
+    touched: set[int] = set()
+    for new, other, match in found:
+        if new["path"] == other["path"] or group_of(new["path"]) is not None:
+            continue  # already shown
+        group_id = group_of(other["path"])
+        if group_id is None:
+            group_id = scoped.insert(conn, "duplicate_groups", {"scan_id": scan_id, "match": match}).lastrowid
+            add(group_id, other)
+        elif match == "near":
+            conn.execute("UPDATE main.duplicate_groups SET match = 'near' WHERE id = ? AND match = 'exact'", (group_id,))
+        add(group_id, new)
+        touched.add(group_id)
+        added += 1
+
+    for group_id in touched:
+        members = [dict(r) for r in conn.execute(
+            "SELECT id, path, size, mtime, kind, width, height, resolution FROM duplicate_members WHERE group_id = ?",
+            (group_id,))]
+        if any(m["resolution"] for m in members):
+            continue  # the user already chose in this group
+        best = max(members, key=keeper)["id"]
+        conn.execute("UPDATE main.duplicate_members SET suggested_keep = (id = ?) WHERE group_id = ?", (best, group_id))
+    conn.commit()
+    return added

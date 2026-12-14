@@ -25,7 +25,8 @@ from conftest import insert
 
 P = "fake"
 RESULT_KEYS = {"folder", "new", "filed", "filed_to", "questions", "copies", "exact_copies", "unknown_groups",
-               "group_pictures", "needs_home", "misplaced"}
+               "group_pictures", "needs_home", "misplaced", "duplicates", "copies_elsewhere", "ready", "ready_for",
+               "no_faces"}
 
 
 @pytest.fixture(autouse=True)
