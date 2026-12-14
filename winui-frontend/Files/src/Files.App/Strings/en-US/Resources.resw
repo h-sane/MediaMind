@@ -5605,7 +5605,7 @@
     <value>{0}, the same face in {1} frames of this video</value>
   </data>
   <data name="MediaMind_ReviewIgnore" xml:space="preserve">
-    <value>Ignore (I)</value>
+    <value>Ignore face (I)</value>
   </data>
   <data name="MediaMind_ReviewIgnoreTip" xml:space="preserve">
     <value>Ignore only this face in this photo or video, for example someone in the background. This file won't be linked to that person, even after a rescan. Their other photos and videos aren't affected, and the file stays as it is.</value>
@@ -6325,6 +6325,42 @@
   </data>
   <data name="MediaMind_PendingMatchCountIn" xml:space="preserve">
     <value>{0} new photos or videos in {1} to check</value>
+  </data>
+  <data name="MediaMind_ReviewIgnoreFile" xml:space="preserve">
+    <value>Ignore this file</value>
+  </data>
+  <data name="MediaMind_ReviewIgnoreFileTip" xml:space="preserve">
+    <value>Ignore the whole photo or video: none of its faces count for anyone, also after a rescan. It moves to Ignored files, where you can move it to another folder or bring it back.</value>
+  </data>
+  <data name="MediaMind_ReviewIgnoreFileFailed" xml:space="preserve">
+    <value>Couldn't ignore that file, so it is back in the list: {0}</value>
+  </data>
+  <data name="MediaMind_IgnoredTab" xml:space="preserve">
+    <value>Ignored files</value>
+  </data>
+  <data name="MediaMind_IgnoredIntro" xml:space="preserve">
+    <value>Photos and videos you chose to ignore. None of their faces count for anyone. Click one to open it.</value>
+  </data>
+  <data name="MediaMind_IgnoredMoveAll" xml:space="preserve">
+    <value>Move all {0} to a folder…</value>
+  </data>
+  <data name="MediaMind_IgnoredMoving" xml:space="preserve">
+    <value>Moving {0} ignored files</value>
+  </data>
+  <data name="MediaMind_IgnoredMovedTitle" xml:space="preserve">
+    <value>Moved {0} ignored files</value>
+  </data>
+  <data name="MediaMind_IgnoredRestore" xml:space="preserve">
+    <value>Stop ignoring</value>
+  </data>
+  <data name="MediaMind_IgnoredRestoreTip" xml:space="preserve">
+    <value>Its faces count again, with the names they had.</value>
+  </data>
+  <data name="MediaMind_IgnoredRestoredOne" xml:space="preserve">
+    <value>{0} is no longer ignored</value>
+  </data>
+  <data name="MediaMind_IgnoredRestoredMany" xml:space="preserve">
+    <value>{0} files are no longer ignored</value>
   </data>
   <data name="MediaMind_NoFacesTab" xml:space="preserve">
     <value>No faces found</value>

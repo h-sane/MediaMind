@@ -69,6 +69,7 @@ namespace Files.App.ViewModels.People
 					OnPersonBarChanged();
 					OnPropertyChanged(nameof(GroupsVisibility));
 					OnPropertyChanged(nameof(NoFacesVisibility));
+					OnPropertyChanged(nameof(IgnoredVisibility));
 					Viewer.Close();
 					OnPropertyChanged(nameof(IsReviewing));
 					OnPropertyChanged(nameof(ReviewVisibility));
@@ -290,7 +291,7 @@ namespace Files.App.ViewModels.People
 
 		public Visibility ReviewVisibility => IsReviewing ? Visibility.Visible : Visibility.Collapsed;
 
-		public Visibility FacesAreaVisibility => IsReviewing || IsPlacingGroups || IsShowingNoFaces || Viewer.IsOpen ? Visibility.Collapsed : Visibility.Visible;
+		public Visibility FacesAreaVisibility => IsReviewing || IsPlacingGroups || IsShowingNoFaces || IsShowingIgnored || Viewer.IsOpen ? Visibility.Collapsed : Visibility.Visible;
 
 		private IReadOnlyList<TeachName> allNames = [];
 
@@ -532,6 +533,7 @@ namespace Files.App.ViewModels.People
 				var duplicatesTask = Observed(Part(api.Duplicates.ListAsync(LibraryId), Strings.MediaMind_ActivityPartCopies.GetLocalizedResource()));
 				var namesTask = Observed(api.Teach.NamesAsync(LibraryId));
 				var noFacesTask = Observed(Part(LoadNoFacesAsync(api), Strings.MediaMind_ActivityPartNoFaces.GetLocalizedResource()));
+				var ignoredTask = LoadIgnoredAsync(api);
 				var groupsTask = Observed(Part(LoadGroupsAsync(api), Strings.MediaMind_ActivityPartGroups.GetLocalizedResource()));
 				var inboxTask = LoadInboxAsync(api, library);
 				_ = LoadStatsAsync();
@@ -565,6 +567,7 @@ namespace Files.App.ViewModels.People
 
 				var groups = await groupsTask;
 				var noFaces = await noFacesTask;
+				var ignored = await ignoredTask;
 				await inboxTask;
 				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
 				{
@@ -575,6 +578,7 @@ namespace Files.App.ViewModels.People
 						return;
 					}
 					SetNoFaces(noFaces);
+					SetIgnored(ignored);
 					if (library is not null)
 					{
 						Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachTitleFor.GetLocalizedResource(), library.Name);
@@ -664,6 +668,8 @@ namespace Files.App.ViewModels.People
 				rows.Add(TeachFilterItem.ForGroups(Groups.Count));
 			if (NoFaceFiles.Count > 0)
 				rows.Add(TeachFilterItem.ForNoFaces(NoFaceFiles.Count));
+			if (IgnoredFiles.Count > 0)
+				rows.Add(TeachFilterItem.ForIgnored(IgnoredFiles.Count));
 			var sorted = SortedFiles();
 			var here = allFaces.Where(f => InFolder(f.Face.Path)).ToList();
 			var noOne = here.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && !sorted.Contains(f.Face.FileId)).ToList();
@@ -710,6 +716,7 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(BelongsHere));
 			OnPropertyChanged(nameof(GroupsVisibility));
 			OnPropertyChanged(nameof(NoFacesVisibility));
+			OnPropertyChanged(nameof(IgnoredVisibility));
 			OnPersonBarChanged();
 		}
 
@@ -760,6 +767,18 @@ namespace Files.App.ViewModels.People
 			allFaces.RemoveAll(f => f.Face.FaceId == faceId);
 			reviewFilter?.SetCount(Review.Items.Count);
 			ApplyFilter(keepOrder: true);
+		}
+
+		// After "Ignore this file": its faces leave every list here, and the Ignored files tab shows it.
+		public Task IgnoreReviewFilesAsync() => Review.IgnoreFilesAsync(OnFilesIgnored);
+
+		private void OnFilesIgnored(IReadOnlyList<string> absPaths)
+		{
+			var gone = absPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+			allFaces.RemoveAll(f => gone.Contains(f.Face.AbsPath));
+			reviewFilter?.SetCount(Review.Items.Count);
+			ApplyFilter(keepOrder: true);
+			_ = RefreshAsync();
 		}
 
 		public void OnFileDeleted(string absPath)
@@ -814,7 +833,7 @@ namespace Files.App.ViewModels.People
 			{
 				TeachFilterKind.NoOneNamed => q.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && !sorted.Contains(f.Face.FileId)),
 				TeachFilterKind.Others => q.Where(f => string.IsNullOrEmpty(f.Face.PersonName) && sorted.Contains(f.Face.FileId)),
-				TeachFilterKind.Review or TeachFilterKind.Groups => [],
+				TeachFilterKind.Review or TeachFilterKind.Groups or TeachFilterKind.Ignored => [],
 				_ => q,
 			};
 			// Examples first, then the largest (clearest) faces: the best picks sit on top.
@@ -1101,7 +1120,7 @@ namespace Files.App.ViewModels.People
 		}
 	}
 
-	public enum TeachFilterKind { Review, Groups, NoFaces, NoOneNamed, Others, All, Person, GuestsHeader }
+	public enum TeachFilterKind { Review, Groups, NoFaces, NoOneNamed, Others, All, Person, GuestsHeader, Ignored }
 
 	// One row of the left pane: "Faces without a name", "All faces", or a person.
 	public sealed partial class TeachFilterItem : ObservableObject
@@ -1138,6 +1157,16 @@ namespace Files.App.ViewModels.People
 			Name = Strings.MediaMind_NoFacesTab.GetLocalizedResource(),
 			Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFacesDetail.GetLocalizedResource(), count),
 			Glyph = "\uE91B",
+		};
+
+		// Files the user chose to ignore: none of their faces count, and they can all be moved at once.
+		public static TeachFilterItem ForIgnored(int count) => new()
+		{
+			Kind = TeachFilterKind.Ignored,
+			Key = "ignored",
+			Name = Strings.MediaMind_IgnoredTab.GetLocalizedResource(),
+			Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFacesDetail.GetLocalizedResource(), count),
+			Glyph = "\uED1A",
 		};
 
 		public static TeachFilterItem ForGroups(int count) => new()
