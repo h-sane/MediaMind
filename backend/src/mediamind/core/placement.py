@@ -55,6 +55,7 @@ def file_stats(conn: sqlite3.Connection, under: str | None = None) -> dict:
                OR EXISTS(SELECT 1 FROM manual_tags t WHERE t.path = fi.path) AS named,
                EXISTS(SELECT 1 FROM faces f WHERE f.file_id = fi.id) AS has_faces
         FROM files fi WHERE fi.kind IN ('image', 'video')
+          AND NOT EXISTS (SELECT 1 FROM ignored_files ig WHERE ig.content_hash = fi.content_hash)
         """
     ).fetchall()
     total = sorted_ = unsorted = 0
@@ -79,6 +80,7 @@ def no_face_files(conn: sqlite3.Connection, under: str | None = None) -> list[di
         WHERE fi.kind IN ('image', 'video') AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.file_id = fi.id)
           AND NOT EXISTS (SELECT 1 FROM no_face_kept k WHERE k.path = fi.path)
           AND NOT EXISTS (SELECT 1 FROM manual_tags t WHERE t.path = fi.path)
+          AND NOT EXISTS (SELECT 1 FROM ignored_files ig WHERE ig.content_hash = fi.content_hash)
         ORDER BY fi.path COLLATE NOCASE
         """
     ).fetchall()

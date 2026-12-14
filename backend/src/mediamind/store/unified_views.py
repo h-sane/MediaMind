@@ -29,6 +29,8 @@ OF_A_FOLDER = ("embeddings", "scans", "duplicate_groups", "duplicate_members", "
                "watch_arrivals", "video_signatures", "pending_matches", "route_choices",
                "folder_bindings", "folder_binding_members", "binding_suggestions")
 FROM_TEMPLATE = ("meta",)
+# One list for every folder: an ignored file is ignored wherever it turns up (keyed by content).
+SHARED = ("ignored_files",)
 
 
 def _quote(text: str) -> str:
@@ -177,6 +179,7 @@ def open_unified(root: Path, factory: type[sqlite3.Connection], busy_ms: int) ->
         folder = conn.execute("SELECT volume_id, path FROM main.folders WHERE id = ?", (library.id,)).fetchone()
         if folder is None:
             folder = _add_folder(conn, library)
+        _add_new_tables(conn, index)
         conn.folder_id, conn.folder_path = library.id, folder["path"]
         conn.volume_id = folder["volume_id"]
         conn.key_prefix = f"{folder['path'].casefold()}/" if folder["path"] else ""
@@ -185,6 +188,21 @@ def open_unified(root: Path, factory: type[sqlite3.Connection], busy_ms: int) ->
         conn.close()
         raise
     return conn
+
+
+_tables_added: set[str] = set()
+
+
+def _add_new_tables(conn: sqlite3.Connection, index: Path) -> None:
+    """Tables added after an index was built: it has no migrations, so they are created here, once
+    per process (a read finds them; only the first open after an update writes)."""
+    from mediamind.store.db import IGNORED_FILES_DDL  # db imports this module
+
+    if str(index) in _tables_added:
+        return
+    if conn.execute("SELECT 1 FROM main.sqlite_master WHERE name = 'ignored_files'").fetchone() is None:
+        conn.executescript(IGNORED_FILES_DDL.format(schema="main."))
+    _tables_added.add(str(index))
 
 
 _column_names: dict[str, list[str]] = {}  # the template's schema is the code's: it never changes while running
@@ -226,6 +244,7 @@ def _create_views(conn: sqlite3.Connection, library_id: str, folder_path: str) -
          "UNION SELECT person_id FROM temp.faces)",
          membership="pf.membership", primary_folder_path="pf.primary_folder_path")
     view("rejected_face_regions", "main.rejected_face_regions t")
+    view("ignored_files", "main.ignored_files t")
     for table in ("face_assignments", "rejected_matches"):
         view(table, f"main.{table} t WHERE t.person_id IN (SELECT id FROM temp.persons)")
     view("rejected_person_files", "main.rejected_person_files t WHERE t.person_id IN (SELECT id FROM temp.persons)",

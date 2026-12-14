@@ -417,6 +417,9 @@ class _Build:
             added = self.db.execute("INSERT OR IGNORE INTO no_face_kept VALUES (?, ?, ?, ?)",
                                     (volume_id, *place(r["path"]), r["kept_at"])).rowcount
             (self.carried if added else self.folded)["kept_without_face"] += 1
+        # Ignored files are keyed by content, so one list serves every folder as it is.
+        for r in old.execute("SELECT * FROM ignored_files"):
+            self.db.execute("INSERT OR IGNORE INTO ignored_files VALUES (?, ?)", (r["content_hash"], r["ignored_at"]))
 
     # ------------------------------------------------------------------ a folder's own records
 

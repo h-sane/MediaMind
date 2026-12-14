@@ -167,7 +167,8 @@ def test_every_folder_table_has_a_treatment_and_keeps_its_columns(tmp_path, monk
     tables = [r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
     expected = {t: columns(old, t) for t in tables}
     old.close()
-    assert set(tables) == {*unified_views.NARROWED, *unified_views.OF_A_FOLDER, *unified_views.FROM_TEMPLATE}
+    assert set(tables) == {*unified_views.NARROWED, *unified_views.OF_A_FOLDER, *unified_views.FROM_TEMPLATE,
+                           *unified_views.SHARED}
 
     migrate(LibraryRegistry(), apply=True)
     monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
