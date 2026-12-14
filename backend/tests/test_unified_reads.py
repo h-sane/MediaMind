@@ -304,3 +304,35 @@ def test_a_name_s_pictures_elsewhere_come_from_one_pass(tmp_path, monkeypatch):
         after = ask(client)
     assert after == before
     assert [n for n, *_ in before] == ["comet", "comet", "nova"]
+
+
+def test_the_sidebar_gets_every_folder_s_people_in_one_request(tmp_path, monkeypatch):
+    """/people-trees answers what /people-tree answers for each folder, in one request; with the one
+    index from one pass over it. A folder with no face scan is left out."""
+    one, two, empty = tmp_path / "one", tmp_path / "two", tmp_path / "empty"
+    _register(one, two, empty)
+    _seed(one, "a")
+    _seed(two, "b")
+
+    def ask(client) -> tuple[dict, dict]:
+        each = {}
+        for library in client.get("/v1/libraries").json():
+            reply = client.get(f"/v1/libraries/{library['id']}/people-tree")
+            if reply.status_code == 200:
+                each[library["id"]] = reply.json()
+        batch = client.get("/v1/people-trees").json()
+        return each, {t.pop("library_id"): t for t in batch}
+
+    with TestClient(create_app()) as client:
+        each, batch = ask(client)
+        assert batch == each and len(batch) == 2
+        migrate(LibraryRegistry(), apply=True)
+        monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
+        each_after, batch_after = ask(client)
+    assert batch_after == each_after
+
+    def names(trees) -> dict:  # migration numbers people and faces afresh
+        def walk(group):
+            return sorted([p["name"] or "" for p in group["persons"]] + [n for g in group["subgroups"] for n in walk(g)])
+        return {lib: walk(t["root"]) for lib, t in trees.items()}
+    assert names(batch_after) == names(batch)

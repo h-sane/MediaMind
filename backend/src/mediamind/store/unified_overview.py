@@ -123,6 +123,19 @@ def folders_waiting(arrived_since: float) -> set[str]:
             (arrived_since,))}
 
 
+def latest_face_scans(libraries: list) -> dict[str, tuple[str, float | None]]:
+    """folder id -> (id, finished_at) of its latest face scan, as each folder's own view answers it."""
+    _adopt(libraries)
+    wanted = {library.id for library in libraries}
+    out: dict[str, tuple[str, float | None]] = {}
+    with closing(open_index()) as conn:
+        for r in conn.execute("SELECT id, folder_id, finished_at FROM scans WHERE type = 'faces'"
+                              " ORDER BY finished_at DESC"):
+            if r["folder_id"] in wanted:
+                out.setdefault(r["folder_id"], (r["id"], r["finished_at"]))
+    return out
+
+
 def folders_with_arrivals(arrived_since: float) -> set[str]:
     """Folders that took in a file since `arrived_since`: the only ones that can have a question
     about a recent arrival, so the others need not be opened to find out."""

@@ -426,6 +426,13 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("scanned_at")] double? ScannedAt,
 		[property: JsonPropertyName("root")] PeopleGroup Root);
 
+	// Every folder's people tree in one request (GET /v1/people-trees), for the sidebar.
+	public sealed record FolderPeopleTreeOut(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("scan_id")] string ScanId,
+		[property: JsonPropertyName("scanned_at")] double? ScannedAt,
+		[property: JsonPropertyName("root")] PeopleGroup Root);
+
 	public sealed record PersonMediaItem(
 		[property: JsonPropertyName("file_id")] long FileId,
 		[property: JsonPropertyName("path")] string Path,

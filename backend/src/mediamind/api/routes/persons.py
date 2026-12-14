@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -16,6 +17,7 @@ from mediamind.api.models import (
     MergeSuggestionOut,
     PersonMediaItemOut,
     PersonMergeIn,
+    FolderPeopleTreeOut,
     GroupOut,
     PeopleTreeOut,
     PersonOut,
@@ -30,12 +32,14 @@ from mediamind.core.faces.engine import load_frame
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.organize_plan import safe_dest_folder_rel
 from mediamind.store.bindings import placement_confirmed_pending_ids
-from mediamind.store.db import open_library_db
+from mediamind.store import unified_overview
+from mediamind.store.db import open_library_db, reads_unified
 from mediamind.store.people_tree import GroupNode, build_people_tree
 from mediamind.store.persons import (
     dismiss_merge_suggestion,
     get_face,
     RECURRENCE_FLOOR,
+    PersonSummary,
     list_person_summaries,
     list_recurring_unnamed,
     merge_persons,
@@ -50,6 +54,7 @@ from mediamind.store.pending_repeats import open_folded
 from mediamind.store.rejected_faces import reject_face
 from mediamind.store.unprocessed import manual_tagged_paths
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["persons"])
 
 
@@ -180,6 +185,39 @@ def people_tree(library_id: str, request: Request):
         scanned_at=scan["finished_at"],
         root=_group_to_out(root),
     )
+
+
+@router.get("/people-trees", response_model=list[FolderPeopleTreeOut])
+def people_trees(request: Request):
+    """Every folder's people tree in one request, for the People sidebar, which asked each folder
+    in turn. With the one index the folders' people come from one pass (`folder_people`); with the
+    folder indexes each is read as `people_tree` reads it. Folders with no face scan are left out."""
+    libraries = request.app.state.registry.list()
+    out: list[FolderPeopleTreeOut] = []
+    if reads_unified():
+        scans = unified_overview.latest_face_scans(libraries)
+        people = unified_overview.folder_people(libraries)
+        for lib in libraries:
+            if lib.id not in scans or lib.id not in people:
+                continue
+            summaries = [PersonSummary(
+                id=p["id"], auto_label=p["auto_label"], name=p["name"], face_count=p["faces"],
+                media_count=p["media"], sample_face_ids=p["samples"], primary_folder_path=p["primary_folder_path"])
+                for p in people[lib.id][1]]
+            scan_id, finished_at = scans[lib.id]
+            out.append(FolderPeopleTreeOut(library_id=lib.id, scan_id=scan_id, scanned_at=finished_at,
+                                           root=_group_to_out(build_people_tree(summaries))))
+        return out
+    for lib in libraries:
+        try:
+            tree = people_tree(lib.id, request)
+        except HTTPException:  # no face scan yet
+            continue
+        except Exception:  # offline or unreadable: the sidebar keeps the other folders
+            logger.info("people tree of a folder left out: it cannot be read", exc_info=True)
+            continue
+        out.append(FolderPeopleTreeOut(library_id=lib.id, **tree.model_dump()))
+    return out
 
 
 @router.get(

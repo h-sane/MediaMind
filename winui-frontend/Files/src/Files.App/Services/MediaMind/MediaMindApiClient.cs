@@ -562,6 +562,10 @@ namespace Files.App.Services.MediaMind
 			public Task<PeopleTreeOut> TreeAsync(string libraryId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/people-tree", MediaMindJsonContext.Default.PeopleTreeOut, ct);
 
+			// Every folder's tree in one request; folders with no face scan are left out.
+			public Task<List<FolderPeopleTreeOut>> TreesAsync(CancellationToken ct = default)
+				=> c.GetAsync("/v1/people-trees", MediaMindJsonContext.Default.ListFolderPeopleTreeOut, ct);
+
 			public Task<RecurringUnnamed> RecurringUnnamedAsync(string libraryId, int? minAppearances = null, CancellationToken ct = default)
 				=> c.GetAsync(
 					$"/v1/libraries/{Q(libraryId)}/recurring-unnamed" + (minAppearances is not null ? $"?min_appearances={minAppearances}" : string.Empty),

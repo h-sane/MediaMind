@@ -102,7 +102,31 @@ namespace Files.App.Utils.MediaMind
 				var libraries = await api.Libraries.ListAsync();
 				built = new List<PeopleGroupItem>(libraries.Count);
 
-				foreach (var library in libraries)
+				// One request for every folder's tree (the engine answers it from the one
+				// index in a single pass). An older engine without the route falls back to
+				// asking each folder in turn.
+				List<FolderPeopleTreeOut>? trees = null;
+				try
+				{
+					trees = await api.Persons.TreesAsync();
+				}
+				catch (Exception ex)
+				{
+					logger.LogDebug(ex, "People trees in one request unavailable; asking each folder.");
+				}
+
+				if (trees is not null)
+				{
+					var byId = new Dictionary<string, FolderPeopleTreeOut>(trees.Count);
+					foreach (var t in trees)
+						byId[t.LibraryId] = t;
+
+					// Keep the folder order the library list gives.
+					foreach (var library in libraries)
+						if (byId.TryGetValue(library.Id, out var tree))
+							built.Add(new PeopleGroupItem(library.Id, tree.Root, displayNameOverride: library.Name));
+				}
+				else foreach (var library in libraries)
 				{
 					try
 					{
