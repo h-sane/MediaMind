@@ -22,13 +22,13 @@ The maintainer's ask (2026-09-27):
 
 ## Phases (all in s100)
 1. Backend `core/placement.py` + routes in `api/routes/teach.py`:
-   - `GET teach/stats?under=` returns `{total, sorted, unsorted, no_faces}`. Unsorted means the file has faces but nobody named; no_faces means no face was found.
+   - `GET teach/stats?under=` returns `{total, sorted, unsorted, no_faces, here}`. Unsorted means the file has faces but nobody named; no_faces means no face was found. `here` (2026-12-14, `placement.here_breakdown`, CLI `mediamind folder loose`) counts the files lying in the folder itself and why each is still there; its reasons add up to `here.files`.
    - `teach/people` adds `primary_location`.
    - `PUT teach/people/{id}/primary-location {path}` links to or creates the global person by name and sets it.
    - `GET teach/people/{id}/move-plan` returns `{moves:[…], groups:[…], primary_location}` across every library the name is in.
    - `POST teach/people/{id}/move {expected_count, expected_plan_hash}` runs as a job.
    - `GET teach/groups` lists this library's group pictures waiting for a choice.
-   - `POST teach/groups/place {file_id, choice: person|new|stay, person, folder_name, remember}`.
+   - `POST teach/groups/place {file_id, choice: person|new|stay, person, folder_name, remember}`. `remember` defaults to false (2026-12-14): a rule is kept only when the user ticks the box, and the app unticks it after every answer.
 2. Watchdog: `auto_file(...)` after the ingest sort for opted-in libraries. Also `GET/PUT /libraries/{id}/auto-file`.
 3. Frontend Who's who:
    - a counts line under the title;
