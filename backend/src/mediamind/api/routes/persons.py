@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import logging
@@ -26,17 +25,17 @@ from mediamind.api.models import (
     PersonsOut,
     RecurringUnnamedOut,
 )
-from mediamind.config import face_thumb_cache_dir
+from mediamind.core import face_pictures
 from mediamind.core.faces import corrections
-from mediamind.core.faces.engine import load_frame
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.organize_plan import safe_dest_folder_rel
 from mediamind.store.bindings import placement_confirmed_pending_ids
-from mediamind.store import unified_overview
+from mediamind.store import unified_overview, unified_views
 from mediamind.store.db import open_library_db, reads_unified
 from mediamind.store.people_tree import GroupNode, build_people_tree
 from mediamind.store.persons import (
     dismiss_merge_suggestion,
+    FaceInfo,
     get_face,
     RECURRENCE_FLOOR,
     PersonSummary,
@@ -446,14 +445,8 @@ _THUMB_CACHE_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
 
 
 def _face_thumb_cache_key(path: str, frame_no: int, bbox: tuple[float, float, float, float], size: int) -> str:
-    """Keyed by the face's actual crop inputs (file path, frame, bbox, size),
-    not `faces.id` — a rescan deletes and reinserts `faces` rows, so the same
-    id can be reused for an entirely different face after a rescan. Keying by
-    id would risk serving a stale cached crop for the wrong face forever;
-    keying by what actually determines the pixels means a same-face id churn
-    across rescans still hits the same cache entry (a feature, not a bug)."""
-    raw = f"{path}|{frame_no}|{bbox[0]:.2f},{bbox[1]:.2f},{bbox[2]:.2f},{bbox[3]:.2f}|{size}"
-    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+    """See face_pictures.cache_key."""
+    return face_pictures.cache_key(path, frame_no, bbox, size)
 
 
 @router.get("/libraries/{library_id}/faces/{face_id}/thumbnail")
@@ -476,16 +469,31 @@ def face_thumbnail(
     inputs, see `_face_thumb_cache_key`.
     """
     _, library_root = _get_library_and_root(request, library_id)
+    fast = unified_views.face_in_folder(library_id, face_id) if reads_unified() else None
+    if fast is not None:
+        file_id, path, kind, frame_no, bbox, person_id, confidence, boxes = fast
+        info = FaceInfo(face_id, file_id, path, kind, frame_no, bbox, person_id, confidence)
+        status, response = render_face_thumb(library_id, library_root, info, size, boxes)
+        if response is not None:
+            return response
+        # Missing or undecodable: the folder's own read below says so as it always did.
     conn = _open_library_db(library_root)
     try:
         info = get_face(conn, face_id)
+        # The other faces of its frame: one decode makes their crops too (the bubbles of a file
+        # are asked for together). Not needed when this one's crop is kept already.
+        siblings = [] if info is None or face_pictures.thumb_path(
+            library_id, info.path, info.frame_no, info.bbox, size).exists() else [
+            (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]) for r in conn.execute(
+                "SELECT bbox_x1, bbox_y1, bbox_x2, bbox_y2 FROM main.faces WHERE file_id = ? AND frame_no = ?",
+                (info.file_id, info.frame_no))]
     finally:
         conn.close()
 
     if info is None:
         raise HTTPException(status_code=404, detail="Unknown face id")
 
-    status, response = render_face_thumb(library_id, library_root, info, size)
+    status, response = render_face_thumb(library_id, library_root, info, size, siblings)
     if response is None:
         if status == "missing":
             raise HTTPException(status_code=404, detail="The file is missing or its drive is out of reach")
@@ -494,70 +502,37 @@ def face_thumbnail(
     return response
 
 
-def render_face_thumb(library_id: str, library_root: Path, info, size: int):
+def render_face_thumb(library_id: str, library_root: Path, info, size: int, siblings=()):
     """Crop one face to a JPEG response. Returns (status, response): "ok" with a
     response, or "missing" (source file gone), "undecodable" (file present but the
     frame cannot be decoded) or "crop_failed" (bad bbox) with None. Callers that
-    can fall back to another face (the People card thumbnail) key off the status."""
-    cache_dir = face_thumb_cache_dir() / library_id
-    cache_key = _face_thumb_cache_key(info.path, info.frame_no, info.bbox, size)
-    cache_path = cache_dir / f"{cache_key}.jpg"
+    can fall back to another face (the People card thumbnail) key off the status.
+    `siblings`: other faces' boxes in the same frame, cropped from the same decode and kept
+    (core/face_pictures.py)."""
+    cache_path = face_pictures.thumb_path(library_id, info.path, info.frame_no, info.bbox, size)
     if cache_path.exists():
         return "ok", FileResponse(cache_path, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
 
     abs_path = library_root / info.path
-    # Some older rows label a still image "photo"; the decoder only knows "image".
-    kind = "image" if info.kind == "photo" else info.kind
-    try:
-        if not abs_path.exists():
+    with face_pictures.file_lock(abs_path):
+        # Another request may have made it while this one waited.
+        if cache_path.exists():
+            return "ok", FileResponse(cache_path, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
+        try:
+            if not abs_path.exists():
+                return "missing", None
+            frame = face_pictures.decode(abs_path, info.kind, info.frame_no)
+        # A network drive that drops mid-read (WinError 1117): out of reach for now, like a missing file.
+        except OSError:
             return "missing", None
-        frame = load_frame(abs_path, kind, info.frame_no)
-    # A network drive that drops mid-read (WinError 1117): out of reach for now, like a missing file.
-    except OSError:
-        return "missing", None
-    if frame is None:
-        return "undecodable", None
+        if frame is None:
+            return "undecodable", None
 
-    try:
-        import cv2
-
-        h, w = frame.shape[:2]
-        x1, y1, x2, y2 = info.bbox
-
-        # Expand bbox 25% each side for context
-        fw = x2 - x1
-        fh = y2 - y1
-        pad_w = fw * 0.25
-        pad_h = fh * 0.25
-        x1 = max(0.0, x1 - pad_w)
-        y1 = max(0.0, y1 - pad_h)
-        x2 = min(float(w), x2 + pad_w)
-        y2 = min(float(h), y2 + pad_h)
-
-        crop = frame[int(y1):int(y2), int(x1):int(x2)]
-        if crop.size == 0:
-            raise ValueError("Empty crop")
-
-        # Resize so the longest edge is `size`
-        ch, cw = crop.shape[:2]
-        scale = size / max(ch, cw)
-        new_w = max(1, int(cw * scale))
-        new_h = max(1, int(ch * scale))
-        crop = cv2.resize(crop, (new_w, new_h), interpolation=cv2.INTER_AREA)
-
-        ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
-        if not ok:
-            raise ValueError("JPEG encode failed")
-        jpeg_bytes = bytes(buf)
-    except Exception:
-        return "crop_failed", None
-
-    try:
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        tmp_path = cache_path.with_suffix(".tmp")
-        tmp_path.write_bytes(jpeg_bytes)
-        tmp_path.replace(cache_path)  # atomic — a concurrent request never sees a half-written file
-    except OSError:
-        pass  # cache is an optimization, not a correctness requirement — serve the thumbnail regardless
+        jpeg_bytes = face_pictures.crop_jpeg(frame, info.bbox, size)
+        if jpeg_bytes is None:
+            return "crop_failed", None
+        face_pictures.keep(cache_path, jpeg_bytes)
+        face_pictures.crops_of_frame(library_id, info.path, info.frame_no, frame,
+                                     [b for b in siblings if tuple(b) != tuple(info.bbox)], size)
 
     return "ok", StreamingResponse(io.BytesIO(jpeg_bytes), media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)

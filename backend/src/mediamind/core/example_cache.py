@@ -100,7 +100,8 @@ def examples_of(key: str) -> list[tuple[str, dict]]:
                    FROM faces f JOIN files fi ON fi.id = f.file_id JOIN persons p ON p.id = f.person_id
                    WHERE f.provider_id = ? AND f.person_id IN ({",".join("?" * len(ids))})""",
                 (provider, *ids)).fetchall()
-            examples = {e.face_id for e in teach.library_examples(conn, provider, rows)}
+            # Only these faces' answers: the one index holds every folder's.
+            examples = {e.face_id for e in teach.examples_among(conn, provider, rows)}
             for r in rows:
                 if r["id"] not in examples:
                     continue

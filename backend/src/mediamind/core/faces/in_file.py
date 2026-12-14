@@ -53,15 +53,18 @@ def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
     unnamed, then the named. A face joins the entry with its name that it looks like, so a
     wrongly named face stands apart and can be corrected; one the sort named never shares an
     entry with one the user named, so correcting it cannot undo their answer. Two faces of one frame are never the same entry. None for an unknown face."""
+    # main.: the whole index's tables, read by key, once the file is known to be in this folder
+    # (its view of files, one look-up). The folder's views of faces and people would list the
+    # folder's files and people again for each read (docs/WHOS_WHO_SPEED.md).
     asked = conn.execute(
-        "SELECT f.file_id, f.provider_id, fi.kind FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?",
-        (face_id,)).fetchone()
-    if asked is None:
+        "SELECT f.file_id, f.provider_id, fi.kind FROM main.faces f JOIN main.files fi ON fi.id = f.file_id"
+        " WHERE f.id = ?", (face_id,)).fetchone()
+    if asked is None or conn.execute("SELECT 1 FROM files WHERE id = ?", (asked["file_id"],)).fetchone() is None:
         return None
     rows = conn.execute(
         """SELECT f.id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.embedding, f.person_id, p.name,
                   f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
-           FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
+           FROM main.faces f JOIN main.files fi ON fi.id = f.file_id LEFT JOIN main.persons p ON p.id = f.person_id
            WHERE f.file_id = ? AND f.provider_id = ?""", (asked["file_id"], asked["provider_id"])).fetchall()
     # This file's faces the user named (their examples): only this file's answers are read.
     confirmed = {e.face_id for e in examples_among(conn, asked["provider_id"], rows)}

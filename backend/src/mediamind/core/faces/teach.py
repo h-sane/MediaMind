@@ -86,15 +86,21 @@ def examples_among(conn: sqlite3.Connection, provider_id: str, rows) -> list[Exa
     hashes = sorted({r["content_hash"] for r in rows if r["content_hash"]})
     if not hashes:
         return []
+    # main.: the whole index's answers and people, by key. An answer counts only for the person
+    # on its face (below), who is one of this folder's people, so nothing of another folder slips
+    # in; the folder's views would list its people again for each of the two reads.
+    ids = sorted({r["person_id"] for r in rows if r["person_id"] is not None})
+    names = {r["id"]: r["name"] for r in conn.execute(
+        "SELECT id, name FROM main.persons WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))}
     return _examples(conn, provider_id, rows, conn.execute(
         """SELECT id, content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, frame_no
-           FROM face_assignments WHERE provider_id = ? AND source = 'user'
+           FROM main.face_assignments WHERE provider_id = ? AND source = 'user'
              AND content_hash IN (SELECT value FROM json_each(?))""",
         (provider_id, json.dumps(hashes)),
-    ))
+    ), names)
 
 
-def _examples(conn: sqlite3.Connection, provider_id: str, rows, answers) -> list[Example]:
+def _examples(conn: sqlite3.Connection, provider_id: str, rows, answers, names: dict | None = None) -> list[Example]:
     by_hash: dict[str, list[face_assignments.Assignment]] = defaultdict(list)
     for a in answers:
         by_hash[a["content_hash"]].append(face_assignments.Assignment(
@@ -103,7 +109,8 @@ def _examples(conn: sqlite3.Connection, provider_id: str, rows, answers) -> list
         ))
     if not by_hash:
         return []
-    names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM persons")}
+    if names is None:
+        names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM persons")}
     out = []
     for r in rows if rows is not None else _faces_with_hash(conn, provider_id, named_only=True):
         cands = by_hash.get(r["content_hash"])
@@ -312,10 +319,13 @@ def link_files(conn: sqlite3.Connection, provider_id: str, file_ids: set[int]) -
                    f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
             FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
             WHERE f.provider_id = ? AND f.file_id IN ({marks})""", (provider_id, *file_ids)).fetchall()
-    answered = {e.face_id for e in library_examples(conn, provider_id, rows)}
-    said_no = rejected_matches.load(conn, provider_id)
+    # Only these files' answers and Nos are read: the people they could join are the ones on these
+    # faces, all of this folder (docs/WHOS_WHO_SPEED.md).
+    answered = {e.face_id for e in examples_among(conn, provider_id, rows)}
+    said_no = rejected_matches.load_for(conn, provider_id, {r["content_hash"] for r in rows})
     rejected = {(r["face_id"], r["person_id"]) for r in conn.execute(
-        "SELECT face_id, person_id FROM pending_matches WHERE decision = 'rejected'")}
+        "SELECT face_id, person_id FROM pending_matches WHERE decision = 'rejected'"
+        " AND face_id IN (SELECT value FROM json_each(?))", (json.dumps([r["id"] for r in rows]),))}
 
     def refused(r, pid) -> bool:
         bbox = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])

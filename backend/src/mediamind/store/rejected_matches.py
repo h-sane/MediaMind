@@ -6,6 +6,7 @@ rescan recreates every faces row and a decision stored against a faces.id is los
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 
@@ -43,6 +44,22 @@ def load(conn: sqlite3.Connection, provider_id: str) -> dict[str, list[tuple[BBo
         "SELECT content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, frame_no FROM rejected_matches"
         " WHERE provider_id = ?",
         (provider_id,),
+    ):
+        out.setdefault(r["content_hash"], []).append(((r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), r["person_id"], r["frame_no"]))
+    return out
+
+
+def load_for(conn: sqlite3.Connection, provider_id: str, hashes) -> dict[str, list[tuple[BBox, int, int | None]]]:
+    """`load`, for these content hashes only (idx_rejected_matches_key). From the whole index on
+    the one index: callers ask `is_rejected` about this folder's people only."""
+    hashes = sorted(h for h in hashes if h)
+    out: dict[str, list[tuple[BBox, int, int | None]]] = {}
+    if not hashes:
+        return out
+    for r in conn.execute(
+        "SELECT content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, frame_no FROM main.rejected_matches"
+        " WHERE provider_id = ? AND content_hash IN (SELECT value FROM json_each(?))",
+        (provider_id, json.dumps(hashes)),
     ):
         out.setdefault(r["content_hash"], []).append(((r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), r["person_id"], r["frame_no"]))
     return out

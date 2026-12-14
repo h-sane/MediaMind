@@ -704,12 +704,14 @@ def dismiss_merge_suggestion(conn: sqlite3.Connection, person_a_id: int, person_
 
 
 def get_face(conn: sqlite3.Connection, face_id: int) -> FaceInfo | None:
+    # main.faces by its key, then this folder's view of files: the view of faces lists the
+    # folder's files again on every read (10 ms a face at 20,000 files; docs/WHOS_WHO_SPEED.md).
     row = conn.execute(
         """
         SELECT f.id, f.file_id, fi.path, fi.kind,
                f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2,
                f.person_id, f.confidence
-        FROM faces f JOIN files fi ON fi.id = f.file_id
+        FROM main.faces f JOIN files fi ON fi.id = f.file_id
         WHERE f.id = ?
         """,
         (face_id,),

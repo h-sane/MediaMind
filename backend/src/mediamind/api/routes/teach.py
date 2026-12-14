@@ -264,7 +264,8 @@ def examples_elsewhere(
     key = teach.name_key(name)
     if reads_unified():  # one pass over the index, not every example in it and then each holder
         out, reachable = [], {}
-        for holder_id, r in sorted(example_cache.examples_of(key), key=lambda x: (x[0], x[1]["id"])):
+        held = ww.memo(("examples-of", key), lambda: example_cache.examples_of(key))
+        for holder_id, r in sorted(held, key=lambda x: (x[0], x[1]["id"])):
             lib = request.app.state.registry.get(holder_id) if holder_id != library_id else None
             if lib is None:
                 continue
@@ -405,9 +406,8 @@ def face_frame(
     """The whole photo (or the sampled video frame) a face came from, with that face
     outlined — the yes/no review needs the real picture, not a small crop. Disk-cached
     beside the face crops, keyed like them, so it still shows while the drive is offline."""
-    from mediamind.api.routes.persons import _face_thumb_cache_key, _THUMB_CACHE_HEADERS
-    from mediamind.config import face_thumb_cache_dir
-    from mediamind.core.faces.engine import load_frame
+    from mediamind.api.routes.persons import _THUMB_CACHE_HEADERS
+    from mediamind.core import face_pictures
     from mediamind.store.persons import get_face
 
     root = _library_root(request, library_id)
@@ -419,32 +419,20 @@ def face_frame(
     if info is None:
         raise HTTPException(status_code=404, detail="Unknown face id")
 
-    cache_path = face_thumb_cache_dir() / library_id / (
-        "frame-" + _face_thumb_cache_key(info.path, info.frame_no, info.bbox, size) + ".jpg")
+    cache_path = face_pictures.frame_path(library_id, info.path, info.frame_no, info.bbox, size)
     if not cache_path.exists():
         abs_path = root / info.path
-        if not abs_path.exists():
-            raise HTTPException(status_code=409, detail="The file isn't reachable right now. Is its drive connected?")
-        frame = load_frame(abs_path, "image" if info.kind == "photo" else info.kind, info.frame_no)
-        if frame is None:
-            raise HTTPException(status_code=422, detail="This file couldn't be decoded.")
-        import cv2
-
-        h, w = frame.shape[:2]
-        scale = min(1.0, size / max(h, w))
-        if scale < 1.0:
-            frame = cv2.resize(frame, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
-        x1, y1, x2, y2 = (int(v * scale) for v in info.bbox)
-        thick = max(2, int(max(frame.shape[:2]) / 300))
-        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 0), thick + 2)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), (80, 220, 255), thick)
-        ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
-        if not ok:
-            raise HTTPException(status_code=422, detail="This file couldn't be decoded.")
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = cache_path.with_suffix(".tmp")
-        tmp.write_bytes(buf.tobytes())
-        tmp.replace(cache_path)
+        with face_pictures.file_lock(abs_path):  # one decode of a file at a time (core/face_pictures.py)
+            if not cache_path.exists():
+                if not abs_path.exists():
+                    raise HTTPException(status_code=409, detail="The file isn't reachable right now. Is its drive connected?")
+                frame = face_pictures.decode(abs_path, info.kind, info.frame_no)
+                if frame is None:
+                    raise HTTPException(status_code=422, detail="This file couldn't be decoded.")
+                data = face_pictures.frame_jpeg(frame, info.bbox, size)
+                if data is None:
+                    raise HTTPException(status_code=422, detail="This file couldn't be decoded.")
+                face_pictures.keep(cache_path, data)
     return FileResponse(cache_path, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
 
 

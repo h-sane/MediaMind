@@ -13,7 +13,10 @@ So here:
     scan, a sort, the watcher or another program; the folder list (role, kind) by its file time;
     and any write request through the engine drops them all at once (`forget`, api/app.py);
   - `memo` keeps what several answers read (examples, named files) for the same moment of the
-    index, so working them out one after another reads it once.
+    index, so working them out one after another reads it once;
+  - a memo asked for with `warm=True` (every named example of the app, behind "Or is it one of
+    them?") is worked out again in the background right after a write through the engine, while
+    the user looks at the next question, instead of when they ask for it.
 
 Only on the one index: with per-folder indexes there is no single number that says one changed,
 and each answer is worked out every time as before.
@@ -21,6 +24,7 @@ and each answer is worked out every time as before.
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from typing import Any, Callable
@@ -38,15 +42,44 @@ _answers: dict[tuple, tuple[tuple, bytes, str]] = {}  # key -> (stamp, body, med
 _memos: dict[tuple, tuple[tuple, Any]] = {}
 _epoch = 0
 _opened: dict[str, float] = {}  # library id -> when Who's who last asked about it
+_warm: dict[tuple, tuple[Callable[[], Any], float]] = {}  # memo name -> (make, when last asked)
+_warm_timer: threading.Timer | None = None
+_last: dict[tuple, Any] = {}  # memo name -> its newest value, kept past forget (see `memo`'s stale_ok)
+_making: set[tuple] = set()  # memos being worked out right now
+_memo_locks: dict[tuple, threading.Lock] = {}  # one memo worked out at a time, each on its own
+WARM_DELAY_S = 0.2  # a write's two forgets (before and after) start one warm-up
+WARM_FOR_S = 600.0  # memos nobody asked for in this long are not warmed
+
+logger = logging.getLogger(__name__)
 
 
 def forget() -> None:
     """Something was written through the engine: every answer is worked out afresh."""
-    global _epoch
+    global _epoch, _warm_timer
     with _lock:
         _epoch += 1
         _answers.clear()
         _memos.clear()
+        cut = time.monotonic() - WARM_FOR_S
+        wanted = any(at >= cut for _, at in _warm.values())
+        if _warm_timer is not None:
+            _warm_timer.cancel()
+            _warm_timer = None
+        if wanted and reads_unified():
+            _warm_timer = threading.Timer(WARM_DELAY_S, _warm_up)
+            _warm_timer.daemon = True
+            _warm_timer.start()
+
+
+def _warm_up() -> None:
+    cut = time.monotonic() - WARM_FOR_S
+    with _lock:
+        recipes = [(name, make) for name, (make, at) in _warm.items() if at >= cut]
+    for name, make in recipes:
+        try:
+            memo(name, make)
+        except Exception:  # a folder removed, the index busy: the next ask works it out
+            logger.debug("warming %s failed", name, exc_info=True)
 
 
 def _mtime(path) -> int:
@@ -66,26 +99,63 @@ def stamp() -> tuple | None:
     return (str(data), unified_views.index_version(), _mtime(data / REGISTRY_FILENAME), epoch)
 
 
-def memo(name: tuple, make: Callable[[], Any]) -> Any:
+def memo(name: tuple, make: Callable[[], Any], warm: bool = False, stale_ok: bool = False) -> Any:
     """What `make` returns, kept for this moment of the index. Only for reads made on a fresh
     connection (a route's), never inside a write: the number changes only once a write is
-    committed, so a connection in the middle of one would get what it read before."""
+    committed, so a connection in the middle of one would get what it read before. `warm`: `make`
+    opens its own connections, and is worked out again in the background after a write.
+    `stale_ok`: the value before the last change is good enough, so a change never makes the
+    caller wait: it gets that value and the new one is worked out in the background (one or two
+    answers behind at most; what "Or is it one of them?" used to see anyway, as the client asks
+    about the next face while the answer to this one is still being written)."""
     now = stamp()
     if now is None:
         return make()
+    if warm:
+        with _lock:
+            _warm[name] = (make, time.monotonic())
     with _lock:
         hit = _memos.get(name)
-    if hit is not None and hit[0] == now:
+        fresh = hit is not None and hit[0] == now
+        stale = None if fresh or not stale_ok or name not in _last else _last[name]
+        start = stale is not None and name not in _making
+        if start:
+            _making.add(name)  # so only one worker starts
+    if fresh:
         return hit[1]
-    with _one_at_a_time:
+    if stale is not None:
+        if start:
+            threading.Thread(target=_remake, args=(name, make), daemon=True).start()
+        return stale
+    with _lock:
+        own = _memo_locks.setdefault(name, threading.Lock())
+    # Its own lock, not the answers' one: a memo warming in the background must not hold up
+    # another question (the next face's closest people) behind it.
+    with own:
         with _lock:
             hit = _memos.get(name)
         if hit is not None and hit[0] == stamp():
             return hit[1]
-        value = make()
+        with _lock:
+            _making.add(name)
+        try:
+            value = make()
+        finally:
+            with _lock:
+                _making.discard(name)
         with _lock:
             _memos[name] = (now, value)
+            _last[name] = value
         return value
+
+
+def _remake(name: tuple, make: Callable[[], Any]) -> None:
+    with _lock:
+        _making.discard(name)
+    try:
+        memo(name, make)
+    except Exception:
+        logger.debug("working out %s failed", name, exc_info=True)
 
 
 def examples(conn, library_id: str, provider_id: str) -> list:

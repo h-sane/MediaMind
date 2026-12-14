@@ -24,6 +24,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import PendingDecisionsIn, PendingMatchOut
+from mediamind.core import face_pictures
 from mediamind.core import whos_who_cache as ww
 from mediamind.core.faces import teach
 from mediamind.core.libraries import LibraryRegistry
@@ -50,6 +51,22 @@ def _open_db(library_root: Path):
     return open_library_db(library_root)
 
 
+def _folded(library_root: Path, stale_ok: bool = False) -> dict[int, list[int]]:
+    """`open_folded` of the folder, kept until the index changes and worked out again in the
+    background after each answer (whos_who_cache): it reads every open question's face, a third
+    of a second at 20,000 files, which each answer would otherwise wait for. Not to be changed.
+    `stale_ok`: as it was a moment ago will do (an answer settles the frames folded with the
+    question when it was asked; `_questions_answered` skips any decided since)."""
+    def make() -> dict[int, list[int]]:
+        conn = _open_db(library_root)
+        try:
+            return open_folded(conn)
+        finally:
+            conn.close()
+
+    return ww.memo(("folded", str(library_root)), make, warm=True, stale_ok=stale_ok)
+
+
 # Suggestions asks about what the watcher picked up in the last two weeks.
 ARRIVAL_WINDOW_SECONDS = 14 * 24 * 3600
 
@@ -60,7 +77,13 @@ def list_pending(library_id: str, request: Request, arrived: bool = False):
     With `arrived`, only those in files the folder watcher picked up recently (Suggestions);
     a scan's questions are answered in Who's who."""
     root = _get_library_root(request, library_id)
-    return ww.answer(library_id, ("pending", arrived), lambda: pending_matches(root, arrived), _PENDING_JSON)
+    def make() -> list[PendingMatchOut]:
+        out = pending_matches(root, arrived)
+        if not arrived:  # Who's who's review asks them in this order: its pictures are made ahead
+            face_pictures.remember_queue(library_id, [(m.face_id, m.person_id) for m in out])
+        return out
+
+    return ww.answer(library_id, ("pending", arrived), make, _PENDING_JSON)
 
 
 _PENDING_JSON = ww.model_json(list[PendingMatchOut])
@@ -86,12 +109,12 @@ def pending_matches(library_root: Path, arrived: bool) -> list[PendingMatchOut]:
         # ADR-0010: a file inside a person's bound folder is confirmed by
         # placement, so drop any pending match for that folder's own person.
         suppressed = placement_confirmed_pending_ids(conn)
-        folded = open_folded(conn)
+        folded = _folded(library_root)
         face_of = {r["id"]: r["face_id"] for r in rows}
     finally:
         conn.close()
 
-    return [
+    out = [
         PendingMatchOut(
             id=r["id"],
             face_id=r["face_id"],
@@ -106,6 +129,7 @@ def pending_matches(library_root: Path, arrived: bool) -> list[PendingMatchOut]:
         for r in rows
         if r["id"] not in suppressed and r["id"] in folded
     ]
+    return out
 
 
 @router.post("/libraries/{library_id}/pending/decisions")
@@ -129,10 +153,10 @@ def decide_pending(library_id: str, body: PendingDecisionsIn, request: Request):
             )
 
     library_root = _get_library_root(request, library_id)
+    folded = _folded(library_root, stale_ok=True)  # the questions as the user saw them
     conn = _open_db(library_root)
     try:
         updated = 0
-        folded = open_folded(conn)
         confirmed: dict[str, set[int]] = {}  # provider -> faces given a Yes
         for item in body.decisions:
             for q in _questions_answered(conn, item, folded):
@@ -188,7 +212,8 @@ def _questions_answered(conn, item, folded: dict[int, list[int]]) -> list:
             return [face] if face is not None else []
     if q is None:
         return []  # already decided or doesn't exist
-    rest = [conn.execute(_QUESTION + "WHERE pm.id = ?", (pid,)).fetchone() for pid in folded.get(q["id"], [])]
+    rest = [conn.execute(_QUESTION + "WHERE pm.id = ? AND pm.decision IS NULL", (pid,)).fetchone()
+            for pid in folded.get(q["id"], [])]
     return [q, *(r for r in rest if r is not None)]
 
 

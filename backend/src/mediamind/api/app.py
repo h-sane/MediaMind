@@ -222,8 +222,9 @@ class _ExampleCacheMarker:
         whos_who = writes and not scope["path"].endswith("/files/forget-missing")
         if writes:
             people_hub.forget()  # names, merges, moves: the People page reads afresh
-        if whos_who:
-            whos_who_cache.forget()
+        # Who's who's answers stay until the write is done: each is kept for the moment of the
+        # index it read (whos_who_cache.stamp), which a commit moves on, so one read during the
+        # write is never kept past it, and the next question is answered from what is ready.
         await self.app(scope, receive, send_status)
         if writes:
             people_hub.forget()  # and a read made during the write does not outlive it
