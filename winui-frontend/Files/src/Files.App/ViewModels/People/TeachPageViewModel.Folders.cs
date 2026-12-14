@@ -22,6 +22,35 @@ namespace Files.App.ViewModels.People
 		public string StatsText => stats is null ? string.Empty
 			: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachStats.GetLocalizedResource(), stats.Total, stats.Sorted, stats.Unsorted, stats.NoFaces);
 
+		// "Sorted" says someone in a file is named, not that it is in its place: this line says how
+		// many still lie in the folder itself and why. Hidden when none do.
+		public string LooseText
+		{
+			get
+			{
+				if (stats?.Here is not { } here || here.Files - here.Home <= 0)
+					return string.Empty;
+				var parts = new (int Count, string Format)[]
+				{
+					(here.Ready, Strings.MediaMind_TeachLooseReady.GetLocalizedResource()),
+					(here.ReadyElsewhere, Strings.MediaMind_TeachLooseReadyElsewhere.GetLocalizedResource()),
+					(here.Check, Strings.MediaMind_TeachLooseCheck.GetLocalizedResource()),
+					(here.NoFolder, Strings.MediaMind_TeachLooseNoFolder.GetLocalizedResource()),
+					(here.GroupsWaiting, Strings.MediaMind_TeachLooseGroupsWaiting.GetLocalizedResource()),
+					(here.GroupsNoFolder, Strings.MediaMind_TeachLooseGroupsNoFolder.GetLocalizedResource()),
+					(here.GroupsKept, Strings.MediaMind_TeachLooseGroupsKept.GetLocalizedResource()),
+					(here.AddedNoMove, Strings.MediaMind_TeachLooseAddedNoMove.GetLocalizedResource()),
+					(here.Unnamed, Strings.MediaMind_TeachLooseUnnamed.GetLocalizedResource()),
+					(here.NoFaces, Strings.MediaMind_TeachLooseNoFaces.GetLocalizedResource()),
+					(here.Kept, Strings.MediaMind_TeachLooseKept.GetLocalizedResource()),
+				};
+				var why = string.Join(", ", parts.Where(p => p.Count > 0).Select(p => Utils.MediaMind.Counts.Format(p.Format, p.Count)));
+				return Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachLoose.GetLocalizedResource(), here.Files - here.Home, why);
+			}
+		}
+
+		public Visibility LooseVisibility => LooseText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
 		private async Task LoadStatsAsync()
 		{
 			try
@@ -34,7 +63,12 @@ namespace Files.App.ViewModels.People
 			{
 				stats = null;
 			}
-			MainWindow.Instance.DispatcherQueue.TryEnqueue(() => OnPropertyChanged(nameof(StatsText)));
+			MainWindow.Instance.DispatcherQueue.TryEnqueue(() =>
+			{
+				OnPropertyChanged(nameof(StatsText));
+				OnPropertyChanged(nameof(LooseText));
+				OnPropertyChanged(nameof(LooseVisibility));
+			});
 		}
 
 		// --- the selected person's folder ---
@@ -130,6 +164,8 @@ namespace Files.App.ViewModels.People
 			var id = item.Question.FileId;
 			if (!placing.Add(id))
 				return;
+			// `remember` was read for this answer; the next picture starts unticked again.
+			GroupRemember = false;
 			try
 			{
 				await RunAsync(Strings.MediaMind_ActivityPlacingGroup.GetLocalizedResource(), async api =>

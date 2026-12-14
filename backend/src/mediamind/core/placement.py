@@ -460,6 +460,87 @@ def library_questions(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, lib
     return questions
 
 
+
+# --- why files still lie in a folder ----------------------------------------------------------
+
+HERE_REASONS = ("home", "ready", "ready_elsewhere", "check", "no_folder", "groups_waiting", "groups_no_folder",
+                "groups_kept", "added_no_move", "unnamed", "no_faces", "kept")
+
+
+def _why_here(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRule], settled: set[str],
+              moves_to: Callable[[str], bool]) -> str:
+    """The reason a named file is still where it is: `classify`'s rules, one answer per file."""
+    if len(f.names) == 1:
+        dest = primaries.get(next(iter(f.names)))
+        if dest and _under(f, dest):
+            return "home"
+        if f.held:
+            return "check"
+        if not dest:
+            return "no_folder"
+        return "ready" if moves_to(dest) else "ready_elsewhere"
+    mine = [primaries[k] for k in f.names if k in primaries]
+    if any(_under(f, d) for d in mine):
+        return "home"
+    rule = rules.get(group_key(set(f.names)))
+    if f.content_hash in settled or (rule is not None and not rule.dest):
+        return "groups_kept"
+    if rule is not None:
+        if _under(f, rule.dest):
+            return "home"
+        return "ready" if moves_to(rule.dest) else "ready_elsewhere"
+    return "groups_waiting" if mine else "groups_no_folder"
+
+
+def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id: str, root: Path,
+                   under: str | None = None, *, inbox: bool = False) -> dict:
+    """Every picture and video lying in the folder itself (not in a folder below it), and why
+    each one is still there. "Sorted" only says someone in a file is named; this says whether
+    it is in its place. `files` is how many lie there; the other keys add up to it:
+      home             in its place: this folder is the person's own folder
+      ready            Move takes it, into a person's folder (or a group's) inside this folder
+      ready_elsewhere  its folder is outside this one: only that person's own Move takes it
+                       (an inbox moves everything, so it has none of these)
+      check            another face in it needs the user first
+      no_folder        its one person has no folder yet
+      groups_waiting   a group picture waiting for the user's choice
+      groups_no_folder a group picture of people who all have no folder: nothing asks about it
+      groups_kept      a group picture the user said to leave here (or answered already)
+      added_no_move    no face; the user added it to a person, which labels it but doesn't move it
+      unnamed          it has faces, nobody named
+      no_faces         no face found, not answered yet
+      kept             no face found, the user kept it here"""
+    folder = (under or "").strip("/\\").replace("\\", "/").casefold()
+
+    def lies_here(path: str) -> bool:
+        return path.replace("\\", "/").rpartition("/")[0].casefold() == folder
+
+    rows = [r for r in conn.execute(
+        """SELECT fi.id, fi.path,
+                  EXISTS(SELECT 1 FROM faces f WHERE f.file_id = fi.id) AS has_faces,
+                  EXISTS(SELECT 1 FROM manual_tags t WHERE t.path = fi.path) AS tagged,
+                  EXISTS(SELECT 1 FROM no_face_kept k WHERE k.path = fi.path) AS kept
+           FROM files fi WHERE fi.kind IN ('image', 'video')""") if lies_here(r["path"])]
+    out = {"files": len(rows)} | dict.fromkeys(HERE_REASONS, 0)
+    if not rows:
+        return out
+    primaries, rules, settled = primary_folders(gp_conn), group_rules(gp_conn), settled_groups(gp_conn)
+    named = {f.file_id: f for f in _named_files(conn, library_id, root)}
+    here = scope(root, under)
+    moves_to = (lambda dest: True) if inbox else (lambda dest: inside(dest, here))
+    for r in rows:
+        f = named.get(r["id"])
+        if f is not None:
+            reason = _why_here(f, primaries, rules, settled, moves_to)
+        elif r["tagged"]:
+            reason = "added_no_move"
+        elif r["has_faces"]:
+            reason = "unnamed"
+        else:
+            reason = "kept" if r["kept"] else "no_faces"
+        out[reason] += 1
+    return out
+
 # --- already in the destination -----------------------------------------------------------
 
 def _sizes_under(folder: str) -> dict[int, list[str]]:

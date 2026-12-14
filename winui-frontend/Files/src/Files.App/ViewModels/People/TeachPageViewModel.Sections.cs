@@ -137,7 +137,9 @@ namespace Files.App.ViewModels.People
 				f.Hint = null;
 				f.Suggestion = null;
 			}
-			var mine = inFolder.Where(f => f.Face.PersonId == filter.PersonId && !AlreadyHome(f.Face.Path)).ToList();
+			// A name known only from other folders has no person here (PersonId null): none of the
+			// faces nobody named is theirs, so they must not all show up under that name.
+			var mine = inFolder.Where(f => f.Face.PersonId is not null && f.Face.PersonId == filter.PersonId && !AlreadyHome(f.Face.Path)).ToList();
 			if (SelectedInboxPerson is not { } person)
 				return SplitGuestFiles(filter, OnePerFile(mine).ToList());
 

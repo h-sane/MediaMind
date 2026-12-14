@@ -502,7 +502,26 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("total")] int Total,
 		[property: JsonPropertyName("sorted")] int Sorted,
 		[property: JsonPropertyName("unsorted")] int Unsorted,
-		[property: JsonPropertyName("no_faces")] int NoFaces);
+		[property: JsonPropertyName("no_faces")] int NoFaces,
+		// The files lying in the folder itself, not in a folder below it, and why each is still
+		// there (placement.here_breakdown). Null from an engine older than this.
+		[property: JsonPropertyName("here")] TeachHere? Here = null);
+
+	// Files is how many lie there; the rest add up to it. Home: already in their place.
+	public sealed record TeachHere(
+		[property: JsonPropertyName("files")] int Files,
+		[property: JsonPropertyName("home")] int Home,
+		[property: JsonPropertyName("ready")] int Ready,
+		[property: JsonPropertyName("ready_elsewhere")] int ReadyElsewhere,
+		[property: JsonPropertyName("check")] int Check,
+		[property: JsonPropertyName("no_folder")] int NoFolder,
+		[property: JsonPropertyName("groups_waiting")] int GroupsWaiting,
+		[property: JsonPropertyName("groups_no_folder")] int GroupsNoFolder,
+		[property: JsonPropertyName("groups_kept")] int GroupsKept,
+		[property: JsonPropertyName("added_no_move")] int AddedNoMove,
+		[property: JsonPropertyName("unnamed")] int Unnamed,
+		[property: JsonPropertyName("no_faces")] int NoFaces,
+		[property: JsonPropertyName("kept")] int Kept);
 
 	public sealed record PrimaryLocationBody(
 		[property: JsonPropertyName("path")] string? Path);
