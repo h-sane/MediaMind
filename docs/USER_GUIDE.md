@@ -143,8 +143,9 @@ Things to know:
   itself (not in a folder inside it) and why: ready to move, a person with no
   folder yet, another face to check, a group picture waiting or left here,
   and so on. It is hidden when nothing is left loose.
-- **Guests.** Someone who only turns up in a few pictures in this folder is
-  listed under **Guests**, apart from the people the folder is about. Only
+- **Guests.** Someone whose own folder is outside this one, or who only turns
+  up in a few pictures here, is listed under **Guests**, apart from the people
+  the folder is about. Only
   people with files in the folder on screen are listed; names from other
   folders are still recognised and can be typed, but are not listed here. Use the
   **Belongs to this folder** switch to move a person either way. An inbox
@@ -154,6 +155,15 @@ Things to know:
   the guest there loses no picture, as the file is already someone's here.
   **Guest only** holds the files where only the guest is named: check these
   closely.
+- **A guest's files move out only after you confirm them.** When a guest has
+  their own folder somewhere else, their files here wait in a **To confirm**
+  tab on their page. Look at each one, pick the ones that really are them (or
+  none, for all of them) and press **Ready to move**. Nothing moves yet: Move
+  on their bar takes the confirmed files to their folder, or **Move guests'
+  files** at the top takes every guest's confirmed files at once. **Move
+  everyone ready** never takes them; it only moves files into folders inside
+  this one. Files you named yourself count as confirmed. An inbox needs no
+  confirming: everything in it is meant to leave.
 - **Two faces in one picture are two people.** If two faces in the same
   picture both look like the same person, only the closer match is sorted to
   them; the other waits in Needs your check.

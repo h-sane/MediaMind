@@ -33,6 +33,12 @@ def settle_groups(gp: sqlite3.Connection, hashes: list[str], when: float) -> Non
                    [(h, when) for h in hashes])
 
 
+def confirm_moves(gp: sqlite3.Connection, pairs: list[tuple[str, str]], when: float) -> None:
+    """(content_hash, name key) pairs the user said may move out to that person's folder."""
+    gp.executemany("INSERT OR IGNORE INTO main.move_confirmed (content_hash, name_key, created_at) VALUES (?, ?, ?)",
+                   [(h, k, when) for h, k in pairs])
+
+
 def upsert_group_rule(gp: sqlite3.Connection, key: str, names: str, dest: str | None, when: float) -> None:
     gp.execute(
         "INSERT INTO main.group_rules (key, names, dest, created_at) VALUES (?, ?, ?, ?) "

@@ -34,6 +34,7 @@ namespace Files.App.ViewModels.People
 				{
 					(here.Ready, Strings.MediaMind_TeachLooseReady.GetLocalizedResource()),
 					(here.ReadyElsewhere, Strings.MediaMind_TeachLooseReadyElsewhere.GetLocalizedResource()),
+					(here.Confirm, Strings.MediaMind_TeachLooseConfirm.GetLocalizedResource()),
 					(here.Check, Strings.MediaMind_TeachLooseCheck.GetLocalizedResource()),
 					(here.NoFolder, Strings.MediaMind_TeachLooseNoFolder.GetLocalizedResource()),
 					(here.GroupsWaiting, Strings.MediaMind_TeachLooseGroupsWaiting.GetLocalizedResource()),

@@ -166,6 +166,8 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(FolderRoleBody))]
 	[JsonSerializable(typeof(InboxReady))]
 	[JsonSerializable(typeof(InboxMoveBody))]
+	[JsonSerializable(typeof(InboxConfirmBody))]
+	[JsonSerializable(typeof(InboxConfirmResult))]
 	[JsonSerializable(typeof(ResolveCopyBody))]
 	[JsonSerializable(typeof(List<CopyPair>))]
 	[JsonSerializable(typeof(PersonMoveBody))]

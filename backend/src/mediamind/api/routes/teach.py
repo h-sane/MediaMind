@@ -41,7 +41,9 @@ from mediamind.store.persons import latest_faces_scan
 
 router = APIRouter(tags=["teach"])
 
-# A person in fewer files than 1/GUEST_SHARE of this folder's most-seen person is a guest here
+# Someone whose own folder lies outside this folder is a guest here, and someone whose folder lies
+# inside it belongs here (teach_people). For people with no folder yet:
+# a person in fewer files than 1/GUEST_SHARE of this folder's most-seen person is a guest here
 # (someone from another group in a few shared pictures), unless the user says otherwise. Someone
 # named here (has examples here) is never a guest by count: just named, nothing is sorted to them yet.
 # ponytail: one share for every folder; a folder of one person plus many one-off friends is the
@@ -181,7 +183,7 @@ def teach_people(library_id: str, request: Request):
     finally:
         conn.close()
     elsewhere, display = _examples_elsewhere(request, library_id, provider_id)
-    from mediamind.core.placement import primary_folders
+    from mediamind.core.placement import primary_folders, within
     from mediamind.store import global_people as gp_store
 
     gp = gp_store.open_global_db()
@@ -195,17 +197,31 @@ def teach_people(library_id: str, request: Request):
 
     inbox = is_inbox(request.app.state.registry, library_id)
     top = max((p["n"] for p in persons), default=0)
+
+    def guest(p, folder: str | None) -> bool:
+        # The user's word first. Then the person's own folder: inside this folder they belong
+        # here (a member's folder in their group's folder), elsewhere they are a guest (a member
+        # of another group in a few pictures), however many files they have here. With no
+        # folder yet, the count decides.
+        if inbox:
+            return False
+        if p["membership"] is not None:
+            return p["membership"] == "guest"
+        if folder:
+            return not within(folder, str(root))
+        return bool(here) and not here.get(p["id"]) and p["n"] * GUEST_SHARE < top
+
     out, seen = [], set()
     for p in persons:
         key = teach.name_key(p["name"]) if p["name"] else None
         seen.add(key)
+        folder = folders.get(key) if key else None
         out.append(TeachPersonOut(
             person_id=p["id"], name=p["name"] or "Unnamed person",
             examples_here=here.get(p["id"], 0),
             examples_elsewhere=len(elsewhere.get(key, [])) if key else 0, files=p["n"],
-            guest=not inbox and (p["membership"] == "guest" or (
-                p["membership"] is None and bool(here) and not here.get(p["id"]) and p["n"] * GUEST_SHARE < top)),
-            membership=None if inbox else p["membership"], primary_location=folders.get(key) if key else None,
+            guest=guest(p, folder),
+            membership=None if inbox else p["membership"], primary_location=folder,
         ))
     for key, embs in elsewhere.items():
         if key not in seen:

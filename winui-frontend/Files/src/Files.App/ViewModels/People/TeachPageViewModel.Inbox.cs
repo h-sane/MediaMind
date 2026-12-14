@@ -79,6 +79,20 @@ namespace Files.App.ViewModels.People
 
 		public bool CanMoveAll => ReadyTotal > 0 && !LibraryQueue.IsPending(LibraryId, MoveKey(null));
 
+		// Guests' files the user confirmed, going out to their own folders outside this one. "Move
+		// everyone" keeps to folders inside this one, so these go with their own button.
+		public int GuestsReadyTotal => IsInbox ? 0 : inboxReady?.GuestsReadyTotal ?? 0;
+
+		public int ConfirmTotal => IsInbox ? 0 : inboxReady?.ConfirmTotal ?? 0;
+
+		private const string GuestsMoveKey = "move:guests";
+
+		public Visibility MoveGuestsVisibility => GuestsReadyTotal > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		public string MoveGuestsText => Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxMoveGuests.GetLocalizedResource(), GuestsReadyTotal);
+
+		public bool CanMoveGuests => GuestsReadyTotal > 0 && !LibraryQueue.IsPending(LibraryId, GuestsMoveKey);
+
 		private InboxPerson? SelectedInboxPerson
 			=> SelectedFilter is { Kind: TeachFilterKind.Person } f
 				? inboxReady?.People.FirstOrDefault(p => string.Equals(p.Name, f.Name, StringComparison.CurrentCultureIgnoreCase))
@@ -110,6 +124,11 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(ReadyTotal));
 			OnPropertyChanged(nameof(MoveAllText));
 			OnPropertyChanged(nameof(CanMoveAll));
+			OnPropertyChanged(nameof(GuestsReadyTotal));
+			OnPropertyChanged(nameof(ConfirmTotal));
+			OnPropertyChanged(nameof(MoveGuestsVisibility));
+			OnPropertyChanged(nameof(MoveGuestsText));
+			OnPropertyChanged(nameof(CanMoveGuests));
 			OnPropertyChanged(nameof(MoveFilesText));
 			OnPropertyChanged(nameof(MembershipSwitchVisibility));
 			OnPropertyChanged(nameof(CanMoveFiles));
@@ -245,13 +264,14 @@ namespace Files.App.ViewModels.People
 		public string? SelectedPersonName => SelectedFilter is { Kind: TeachFilterKind.Person } f ? f.Name : null;
 
 		// Queued at once; the engine works out the plan when this move's turn comes.
-		public Task MoveInboxAsync(string? person, int expected, string where)
+		// Guests: with no person, only the confirmed files going out to folders outside this one.
+		public Task MoveInboxAsync(string? person, int expected, string where, bool guests = false)
 			=> RunAsync(person is null
-				? Strings.MediaMind_ActivityMovingAll.GetLocalizedResource()
+				? (guests ? Strings.MediaMind_ActivityMovingGuests : Strings.MediaMind_ActivityMovingAll).GetLocalizedResource()
 				: Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityMoving.GetLocalizedResource(), person), async api =>
 			{
 				var under = SelectedFolder?.Path;
-				var job = await FollowJobAsync(api, await StartWhenFreeAsync(() => api.Teach.InboxMoveAsync(LibraryId, person, under)), cancelable: true);
+				var job = await FollowJobAsync(api, await StartWhenFreeAsync(() => api.Teach.InboxMoveAsync(LibraryId, person, under, guests)), cancelable: true);
 				if (job.State == "failed")
 					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
 				if (job.State == "cancelled")
@@ -271,7 +291,7 @@ namespace Files.App.ViewModels.People
 						: Utils.MediaMind.Counts.Format(Strings.MediaMind_CopiesFound.GetLocalizedResource(), copies),
 					undo: moved > 0);
 				_ = App.PeopleManager.RefreshAsync();
-			}, queue: MoveKey(person));
+			}, queue: guests ? GuestsMoveKey : MoveKey(person));
 
 		// Keeps the exact copies a move left behind for the compare view; how many there are.
 		private int CopiesIn(JobSnapshot job)

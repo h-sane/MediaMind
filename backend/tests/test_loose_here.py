@@ -72,6 +72,7 @@ def test_every_loose_file_in_the_folder_has_a_reason(tmp_path, monkeypatch):
             "home": 0,
             "ready": 1,             # Kestrel alone: Move takes it into KESTREL, inside PRISM
             "ready_elsewhere": 1,   # Willow alone: her folder is outside PRISM
+            "confirm": 0,           # the Willow file there was named by the user: nothing to confirm
             "check": 1,             # Kestrel and a face nobody named
             "no_folder": 1,         # Yucca alone: no folder yet
             "groups_waiting": 1,    # Kestrel and Yucca: a question

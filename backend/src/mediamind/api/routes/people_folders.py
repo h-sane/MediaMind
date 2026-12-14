@@ -276,6 +276,9 @@ def _plan(registry, lib, name: str, ctx=None) -> tuple[list[placement.Placement]
             if ctx is not None:
                 ctx.report_progress(0, 0, "checking", lib.name)
             moves, questions = placement.inbox_plan(gp, conn, lib.id, Path(lib.path), name)
+            # A guest's file leaves a people folder only once the user confirmed it (folder_inbox).
+            if lib.role != folder_role.INBOX:
+                moves, _ = placement.waiting_confirm(moves, Path(lib.path), placement.confirmed_moves(gp, conn))
         finally:
             conn.close()
     finally:

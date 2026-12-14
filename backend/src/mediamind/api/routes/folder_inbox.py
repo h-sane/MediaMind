@@ -4,14 +4,21 @@
   PUT  /v1/libraries/{id}/role                  {role: inbox | people | null}
   GET  /v1/libraries/{id}/inbox/ready           per person: files here, ready to move, their folder;
                                                 homes: people's own folders inside this one
-  POST /v1/libraries/{id}/inbox/move-plan       {person?, under?} -> job; result: what Move would do
-  POST /v1/libraries/{id}/inbox/move            {person?, under?, expected_plan_hash} -> job
+  POST /v1/libraries/{id}/inbox/move-plan       {person?, under?, guests?} -> job; result: what Move would do
+  POST /v1/libraries/{id}/inbox/move            {person?, under?, guests?, expected_plan_hash} -> job
+  POST /v1/libraries/{id}/inbox/confirm         {person, paths} the user looked at these files of a
+                                                guest: they may move out to the guest's own folder
   POST /v1/libraries/{id}/inbox/remove-copies   {person?, paths} files already in their folder -> Recycle Bin
 
 Every folder uses these, not only an inbox. Only this folder's own index is read (placement.inbox_plan),
 and files already inside a person's folder further down stay where they are. Moves go through
 placement.execute_moves: copy-then-delete, a manifest, one undoable batch, and the index follows
 the files with their names (core/reindex.py). See core/folder_role.py.
+
+In a people folder, a picture of someone whose own folder is elsewhere (a guest) moves out only
+after the user confirmed it (placement.waiting_confirm); until then /inbox/ready lists it under
+that person's `confirm`. "Move everyone" never takes such files: `guests: true` moves the
+confirmed ones, as its own step.
 """
 
 from __future__ import annotations
@@ -44,6 +51,12 @@ class InboxMoveIn(BaseModel):
     person: str | None = None
     under: str | None = None  # the subfolder the page is narrowed to
     expected_plan_hash: str | None = None
+    guests: bool = False  # with no person: the confirmed files of guests, to their own folders
+
+
+class ConfirmIn(BaseModel):
+    person: str
+    paths: list[str]  # library-relative
 
 
 class ResolveCopyIn(BaseModel):
@@ -117,7 +130,14 @@ def _everyone(lib, moves: list[placement.Placement], under: str | None) -> list[
     return [m for m in moves if placement.inside(m.dest, here)]
 
 
-def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None,
+def _split(lib, gp, conn, moves: list[placement.Placement]) -> tuple[list[placement.Placement], list[placement.Placement]]:
+    """(moves that may go, moves waiting for the user to confirm them). An inbox is emptied as it is."""
+    if lib.role == folder_role.INBOX:
+        return moves, []
+    return placement.waiting_confirm(moves, lib.root, placement.confirmed_moves(gp, conn))
+
+
+def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None, guests: bool = False,
           ) -> tuple[list[placement.Placement], list[placement.Placement], dict]:
     """(moves, already there, summary) for this folder, or one person in it."""
     conn = open_library_db(lib.root)
@@ -126,11 +146,13 @@ def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None,
         if ctx is not None:
             ctx.report_progress(0, 0, "checking", lib.name)
         moves, questions = placement.inbox_plan(gp, conn, lib.id, lib.root, person, under)
+        moves, waiting = _split(lib, gp, conn, moves)
     finally:
         gp.close()
         conn.close()
     if person is None:
-        moves = _everyone(lib, moves, under)
+        moves = ([m for m in moves if placement.leaves(m, lib.root)] if guests and lib.role != folder_role.INBOX
+                 else _everyone(lib, moves, under))
     moves, there = placement.already_there(
         moves, (lambda d, t, what: ctx.report_progress(d, t, "comparing", what)) if ctx else None)
     per_dest: dict[str, dict] = {}
@@ -140,7 +162,7 @@ def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None,
         d["moves"] += 1
     return moves, there, {
         "person": person, "moves": len(moves), "destinations": sorted(per_dest.values(), key=lambda d: -d["moves"]),
-        "groups_waiting": len(questions), "already_there": len(there),
+        "groups_waiting": len(questions), "already_there": len(there), "confirm_waiting": len(waiting),
         "already_there_files": placement.copies_out(there),
         "plan_hash": placement.plan_hash(moves),
     }
@@ -158,6 +180,7 @@ def ready(library_id: str, request: Request, under: str | None = None):
         files = placement.loose(placement._named_files(conn, lib.id, lib.root), folders, placement.scope(lib.root, under))
         moves, questions = placement.classify(files, folders, placement.group_rules(gp),
                                               settled=placement.settled_groups(gp))
+        moves, waiting = _split(lib, gp, conn, moves)
         ids = {}
         for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL ORDER BY id"):
             ids.setdefault(teach.name_key(r["name"]), r["id"])
@@ -171,6 +194,10 @@ def ready(library_id: str, request: Request, under: str | None = None):
             here[k] += 1
             display.setdefault(k, n)
     ready_n: Counter = Counter(next(iter(m.file.names)) for m in moves if len(m.file.names) == 1)
+    confirm: dict[str, list[str]] = {}
+    for m in waiting:
+        confirm.setdefault(next(iter(m.file.names)), []).append(m.file.path)
+    inbox = lib.role == folder_role.INBOX
     # Files of one person with another face that needs the user, per person: `check` when the
     # sort has an open question about that face, `other` when nobody has looked at it.
     check: dict[str, list] = {}
@@ -184,9 +211,18 @@ def ready(library_id: str, request: Request, under: str | None = None):
         (check if asked else other).setdefault(key, []).append(
             {"path": f.path, "face_id": pick.face_id, "suggestion": pick.suggestion or None})
     people = [{"person_id": ids.get(k), "name": display[k], "files_here": n, "ready": ready_n.get(k, 0),
-               "folder": folders.get(k), "check": check.get(k, []), "other": other.get(k, [])} for k, n in here.items()]
+               "folder": folders.get(k), "check": check.get(k, []), "other": other.get(k, []),
+               # Waiting for the user to look at them before they leave this folder.
+               "confirm": confirm.get(k, []),
+               # Their folder is outside this one: their files here leave it when moved.
+               "leaving": not inbox and folders.get(k) is not None and not placement.within(folders[k], str(lib.root))}
+              for k, n in here.items()]
     people.sort(key=lambda p: (p["folder"] is None, -p["files_here"], p["name"].casefold()))
     return {"people": people, "ready_total": len(_everyone(lib, moves, under)), "groups_waiting": len(questions),
+            # Guests' files the user confirmed, ready for their own folders (a separate Move), and
+            # those still waiting to be looked at. Both 0 in an inbox.
+            "guests_ready_total": 0 if inbox else sum(1 for m in moves if placement.leaves(m, lib.root)),
+            "confirm_total": len(waiting),
             "no_folder_files": sum(1 for f in files if len(f.names) == 1 and next(iter(f.names)) not in folders),
             # People's own folders inside this one (library-relative): the page shows only the
             # files that lie in this folder itself, not those already in someone's folder below.
@@ -201,7 +237,7 @@ def start_move_plan(library_id: str, body: InboxMoveIn, request: Request):
     lib = _library(request, library_id)
     registry = request.app.state.registry
     return _snapshot(request.app.state.job_manager.start(
-        library_id, "inbox-move-plan", lambda ctx: _plan(registry, lib, body.person, ctx, body.under)[2]))
+        library_id, "inbox-move-plan", lambda ctx: _plan(registry, lib, body.person, ctx, body.under, body.guests)[2]))
 
 
 @router.post("/libraries/{library_id}/inbox/move", status_code=202)
@@ -217,14 +253,14 @@ def move(library_id: str, body: InboxMoveIn, request: Request):
         raise HTTPException(status_code=409, detail=f"A {running.type} job is still running here. Try again when it's done.")
 
     def runner(ctx) -> dict:
-        moves, _, summary = _plan(registry, lib, body.person, ctx, body.under)
+        moves, _, summary = _plan(registry, lib, body.person, ctx, body.under, body.guests)
         # No hash: the app asks from the ready counts and queues at once; the plan is worked out here.
         if body.expected_plan_hash is not None and summary["plan_hash"] != body.expected_plan_hash:
             raise ValueError("The files changed since you looked. Open Move again.")
         copies = summary["already_there_files"]
         if not moves:
             return {"planned": 0, "moved": 0, "errors": [], "already_there_files": copies}
-        label = "inbox-" + (placement.name_key(body.person) if body.person else "everyone")
+        label = "inbox-" + (placement.name_key(body.person) if body.person else "guests" if body.guests else "everyone")
         gp = gp_store.open_global_db()
         try:
             return placement.execute_moves(
@@ -237,6 +273,26 @@ def move(library_id: str, body: InboxMoveIn, request: Request):
     job = jm.start(library_id, "people-move", runner)
     _invalidate_cache()
     return _snapshot(job)
+
+
+@router.post("/libraries/{library_id}/inbox/confirm")
+def confirm(library_id: str, body: ConfirmIn, request: Request):
+    """The user looked at these files of one person and says they may leave this folder for that
+    person's own folder. Only files where that person is named count; nothing moves here."""
+    lib = _library(request, library_id)
+    key = placement.name_key(body.person)
+    wanted = {p.replace("\\", "/").casefold() for p in body.paths}
+    conn = open_library_db(lib.root)
+    gp = gp_store.open_global_db()
+    try:
+        files = [f for f in placement._named_files(conn, lib.id, lib.root)
+                 if f.path.replace("\\", "/").casefold() in wanted and key in f.names]
+        n = placement.confirm_moves(gp, files, key)
+    finally:
+        gp.close()
+        conn.close()
+    logger.info("inbox %s: %d file(s) of one person confirmed to move to their folder", lib.name, n)
+    return {"confirmed": n}
 
 
 def _remove(path: Path, permanent: bool) -> None:
