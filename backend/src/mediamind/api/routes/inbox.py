@@ -3,7 +3,7 @@
   GET  /v1/inbox
   POST /v1/inbox/filed/{id}/undo | /dismiss
   POST /v1/inbox/copies/{id}/keep | /remove          (remove: Recycle Bin, the app asked first)
-  POST /v1/inbox/unknown-groups/{id}/name {name} | /dismiss
+  POST /v1/inbox/unknown-groups/{id}/name {name} | /dismiss | /merge {others} | /apart {other}
   POST /v1/inbox/needs-home/dismiss {name}           (the folder itself is set with
        PUT /v1/libraries/{id}/teach/people/{person_id}/primary-location)
 
@@ -489,6 +489,38 @@ def dismiss_unknown_group(group_id: int, request: Request) -> dict:
     try:
         if not unknown_faces.dismiss_group(gp, request.app.state.registry, group_id):
             raise HTTPException(status_code=404, detail="Unknown group")
+    finally:
+        gp.close()
+    return {"status": "ok"}
+
+
+class GroupsIn(BaseModel):
+    others: list[int]
+
+
+@router.post("/inbox/unknown-groups/{group_id}/merge")
+def merge_unknown_groups(group_id: int, body: GroupsIn) -> dict:
+    """"Same person": the other groups' faces join this one, which is then asked about as one row."""
+    gp = gp_store.open_global_db()
+    try:
+        if not unknown_faces.merge_groups(gp, group_id, body.others):
+            raise HTTPException(status_code=409, detail="One of these was already answered. Refresh and try again.")
+    finally:
+        gp.close()
+    return {"status": "ok"}
+
+
+class GroupIn(BaseModel):
+    other: int
+
+
+@router.post("/inbox/unknown-groups/{group_id}/apart")
+def keep_unknown_groups_apart(group_id: int, body: GroupIn) -> dict:
+    """"Not the same person": these two are not suggested together again."""
+    gp = gp_store.open_global_db()
+    try:
+        if not unknown_faces.keep_apart(gp, group_id, body.other):
+            raise HTTPException(status_code=409, detail="One of these was already answered. Refresh and try again.")
     finally:
         gp.close()
     return {"status": "ok"}

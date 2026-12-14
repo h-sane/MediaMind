@@ -18,6 +18,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		Consistency,
 		WrongFolder,
 		ReadyToMove,
+		SamePerson,
 	}
 
 	// One row of the Suggestions list: everything of one kind about one folder or one person,
@@ -36,6 +37,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		// Kinds with ids of their own: the new face's group, the person, the folder.
 		public long InboxId { get; init; }
+
+		// Same person?: the second new face's group (InboxId is the first).
+		public long OtherInboxId { get; init; }
 
 		public long PersonId { get; init; }
 
@@ -78,6 +82,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			SuggestionKind.Duplicate => F(Strings.MediaMindSugg_DuplicateDetail, Total, Folder),
 			SuggestionKind.Question => F(Strings.MediaMindSugg_QuestionDetail, Total, Folder),
 			SuggestionKind.Unknown => F(Strings.MediaMindSugg_UnknownDetail, Count),
+			SuggestionKind.SamePerson => F(Strings.MediaMindSugg_SameDetail, Count),
 			SuggestionKind.Filed => F(Strings.MediaMindSugg_FiledDetail, Total, When(At)),
 			SuggestionKind.GroupPictures => F(Strings.MediaMindSugg_GroupDetail, Total, Folder),
 			SuggestionKind.NeedsHome => F(Strings.MediaMindSugg_HomeDetail, Total),
@@ -100,6 +105,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			SuggestionKind.Copy or SuggestionKind.Duplicate => "",
 			SuggestionKind.Question => "",
 			SuggestionKind.Unknown => "",
+			SuggestionKind.SamePerson => "\uE716",
 			SuggestionKind.Filed => "",
 			SuggestionKind.GroupPictures => "",
 			SuggestionKind.NeedsHome => "",
@@ -116,7 +122,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			SuggestionKind.Question => 1,
 			SuggestionKind.ReadyToMove => 2,
 			SuggestionKind.WrongFolder => 3,
-			SuggestionKind.Unknown => 4,
+			SuggestionKind.Unknown or SuggestionKind.SamePerson => 4,
 			SuggestionKind.Filed => 5,
 			SuggestionKind.GroupPictures => 6,
 			SuggestionKind.NeedsHome => 7,

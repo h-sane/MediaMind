@@ -155,6 +155,69 @@ def open_groups(gp: sqlite3.Connection, max_faces: int = 12) -> list[dict]:
     return out
 
 
+# Two open groups whose average faces are at least this alike are asked about as maybe one person.
+# Below SAME_PERSON_SIM on purpose: groups that close already joined by themselves.
+MAYBE_SAME_SIM = SAME_PERSON_SIM - 0.12
+MAX_MAYBE_SAME = 20
+
+
+def _open_ids(gp: sqlite3.Connection, ids: list[int]) -> set[int]:
+    return {r["id"] for r in gp.execute(
+        "SELECT id FROM unknown_groups WHERE state IS NULL AND id IN (%s)" % ",".join("?" * len(ids)), ids)}
+
+
+def merge_groups(gp: sqlite3.Connection, keep_id: int, other_ids: list[int]) -> bool:
+    """"Same person": the faces of `other_ids` join `keep_id`, so the person is asked about as one
+    row. False (nothing changes) when any of them is not an open group or there is nothing to join."""
+    others = sorted({i for i in other_ids if i != keep_id})
+    if not others or _open_ids(gp, [keep_id, *others]) != {keep_id, *others}:
+        return False
+    for other in others:
+        pool_writes.merge_unknown_groups(gp, keep_id, other)
+    gp.commit()
+    return True
+
+
+def keep_apart(gp: sqlite3.Connection, a: int, b: int) -> bool:
+    """"Not the same person": the two groups are not suggested together again."""
+    if a == b or _open_ids(gp, [a, b]) != {a, b}:
+        return False
+    pool_writes.keep_unknown_groups_apart(gp, a, b)
+    gp.commit()
+    return True
+
+
+def maybe_same(gp: sqlite3.Connection, group_ids: list[int] | None = None) -> list[dict]:
+    """Pairs of open groups that may be one person, most alike first: {a, b, similarity}, `a` the
+    older group. Pairs kept apart are left out; `group_ids` limits it to the groups shown."""
+    rows = gp.execute(
+        """SELECT u.group_id, u.provider_id, u.embedding FROM unknown_faces u
+           JOIN unknown_groups g ON g.id = u.group_id WHERE g.state IS NULL""").fetchall()
+    wanted = set(group_ids) if group_ids is not None else None
+    by_group: dict[int, list[sqlite3.Row]] = defaultdict(list)
+    for r in rows:
+        if wanted is None or r["group_id"] in wanted:
+            by_group[r["group_id"]].append(r)
+    apart = {(r["a"], r["b"]) for r in gp.execute("SELECT a, b FROM unknown_groups_apart")}
+    by_provider: dict[str, list[tuple[int, np.ndarray]]] = defaultdict(list)
+    for gid, faces in by_group.items():
+        provider = faces[0]["provider_id"]
+        same = [f["embedding"] for f in faces if f["provider_id"] == provider
+                and len(f["embedding"]) == len(faces[0]["embedding"])]
+        mean = _unit(same).mean(axis=0)
+        by_provider[provider].append((gid, mean / max(float(np.linalg.norm(mean)), 1e-12)))
+    out = []
+    for groups in by_provider.values():
+        groups.sort()
+        for i, (ga, ea) in enumerate(groups):
+            for gb, eb in groups[i + 1:]:
+                sim = float(ea @ eb)
+                if sim >= MAYBE_SAME_SIM and (ga, gb) not in apart:
+                    out.append({"a": ga, "b": gb, "similarity": round(sim, 4)})
+    out.sort(key=lambda p: -p["similarity"])
+    return out[:MAX_MAYBE_SAME]
+
+
 def _faces_by_library(gp: sqlite3.Connection, group_id: int) -> dict[str, list[sqlite3.Row]] | None:
     g = gp.execute("SELECT state FROM unknown_groups WHERE id = ?", (group_id,)).fetchone()
     if g is None or g["state"] is not None:

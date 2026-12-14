@@ -1159,7 +1159,18 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("pending")] IReadOnlyList<SuggestionQuestion> Pending,
 		[property: JsonPropertyName("unreachable")] int Unreachable,
 		[property: JsonPropertyName("still_reading")] int StillReading = 0,
-		[property: JsonPropertyName("misplaced")] IReadOnlyList<SuggestionMisplaced>? Misplaced = null);
+		[property: JsonPropertyName("misplaced")] IReadOnlyList<SuggestionMisplaced>? Misplaced = null,
+		[property: JsonPropertyName("maybe_same")] IReadOnlyList<SuggestionMaybeSame>? MaybeSame = null);
+
+	// Two "Someone new" groups whose faces look alike: maybe one person (core/unknown_faces.maybe_same).
+	public sealed record SuggestionMaybeSame(
+		[property: JsonPropertyName("a")] long A,
+		[property: JsonPropertyName("b")] long B,
+		[property: JsonPropertyName("similarity")] double Similarity);
+
+	public sealed record InboxMergeGroupsBody([property: JsonPropertyName("others")] IReadOnlyList<long> Others);
+
+	public sealed record InboxApartBody([property: JsonPropertyName("other")] long Other);
 
 	// A new file in one person's folder that shows only other people (core/misplaced.py).
 	// move_to: the one folder it can go to, or null when its people have no single home folder.

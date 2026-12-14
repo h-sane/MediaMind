@@ -122,10 +122,24 @@ namespace Files.App.Views.MediaMind
 				_ = ViewModel.AnswerQuestionsAsync(group, group.Entries.ToList(), true);
 		}
 
+		// ---- Same person? (the row and the viewer) ----
+
+		private void SamePerson_Click(object sender, RoutedEventArgs e)
+		{
+			if (shownGroup is { Kind: SuggestionKind.SamePerson } group)
+				_ = ViewModel.MergeSameAsync(group);
+		}
+
+		private void NotSamePerson_Click(object sender, RoutedEventArgs e)
+		{
+			if (shownGroup is { Kind: SuggestionKind.SamePerson } group)
+				_ = ViewModel.KeepApartAsync(group);
+		}
+
 		// ---- Delete the files themselves ----
 
 		private static bool CanDeletePictures(SuggestionKind kind)
-			=> kind is SuggestionKind.Question or SuggestionKind.Unknown or SuggestionKind.Filed
+			=> kind is SuggestionKind.Question or SuggestionKind.Unknown or SuggestionKind.SamePerson or SuggestionKind.Filed
 				or SuggestionKind.WrongFolder or SuggestionKind.Consistency;
 
 		private async void DeletePictures_Click(object sender, RoutedEventArgs e)

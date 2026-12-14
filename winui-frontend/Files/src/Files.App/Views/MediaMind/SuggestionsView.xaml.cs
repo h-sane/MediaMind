@@ -89,6 +89,7 @@ namespace Files.App.Views.MediaMind
 			DupAnswers.Visibility = Show(kind == SuggestionKind.Duplicate);
 			QuestionAnswers.Visibility = Show(kind == SuggestionKind.Question);
 			UnknownAnswers.Visibility = Show(kind == SuggestionKind.Unknown);
+			SameAnswers.Visibility = Show(kind == SuggestionKind.SamePerson);
 			FiledAnswers.Visibility = Show(kind == SuggestionKind.Filed);
 			GroupsAnswers.Visibility = Show(kind == SuggestionKind.GroupPictures);
 			HomeAnswers.Visibility = Show(kind == SuggestionKind.NeedsHome);
@@ -202,6 +203,7 @@ namespace Files.App.Views.MediaMind
 				SuggestionKind.Duplicate => T(Strings.MediaMindSugg_DuplicateQuestion),
 				SuggestionKind.Question => group.Title,
 				SuggestionKind.Unknown => T(Strings.MediaMindSugg_UnknownQuestion),
+				SuggestionKind.SamePerson => T(Strings.MediaMindSugg_SameQuestion),
 				SuggestionKind.Filed => group.Title,
 				SuggestionKind.GroupPictures => T(Strings.MediaMindSugg_GroupQuestion),
 				SuggestionKind.NeedsHome => F(Strings.MediaMindInbox_HomeTitle, group.PersonName),

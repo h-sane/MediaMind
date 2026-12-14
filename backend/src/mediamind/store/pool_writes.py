@@ -37,6 +37,19 @@ def close_unknown_group(gp: sqlite3.Connection, group_id: int, state: str) -> No
     gp.execute("DELETE FROM main.unknown_faces WHERE group_id = ?", (group_id,))
 
 
+def merge_unknown_groups(gp: sqlite3.Connection, keep_id: int, other_id: int) -> None:
+    """Every face of `other_id` joins `keep_id`; the other group closes as 'merged'."""
+    gp.execute("UPDATE main.unknown_faces SET group_id = ? WHERE group_id = ?", (keep_id, other_id))
+    gp.execute("UPDATE main.unknown_groups SET state = 'merged' WHERE id = ?", (other_id,))
+    # Faces taken out of the other group ("Not this one") are not this person either.
+    gp.execute("UPDATE main.unknown_groups SET state = ? WHERE state = ?",
+               (f"dropped-from:{keep_id}", f"dropped-from:{other_id}"))
+
+
+def keep_unknown_groups_apart(gp: sqlite3.Connection, a: int, b: int) -> None:
+    gp.execute("INSERT OR IGNORE INTO main.unknown_groups_apart (a, b) VALUES (?, ?)", (min(a, b), max(a, b)))
+
+
 def replace_example_cache(gp: sqlite3.Connection, library_id: str, rows: list[tuple]) -> None:
     """rows: (library_id, provider_id, name_key, name, embedding)."""
     gp.execute("DELETE FROM main.example_cache WHERE library_id = ?", (library_id,))

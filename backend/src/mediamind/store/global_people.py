@@ -149,7 +149,7 @@ CREATE INDEX IF NOT EXISTS idx_example_cache_lib ON example_cache(library_id);
 CREATE TABLE IF NOT EXISTS unknown_groups (
     id INTEGER PRIMARY KEY,
     created_at REAL NOT NULL,
-    state TEXT              -- NULL: asking; 'named', 'dismissed', or 'dropped' (one face taken out of a group)
+    state TEXT              -- NULL: asking; 'named', 'dismissed', 'merged' (into another group), or 'dropped-from:<id>' (one face taken out of a group)
 );
 CREATE TABLE IF NOT EXISTS unknown_faces (
     library_id TEXT NOT NULL,
@@ -160,6 +160,13 @@ CREATE TABLE IF NOT EXISTS unknown_faces (
     group_id INTEGER,
     created_at REAL NOT NULL,
     PRIMARY KEY (library_id, face_id)
+);
+
+-- Two open unknown groups the user said are different people: never suggested together again.
+CREATE TABLE IF NOT EXISTS unknown_groups_apart (
+    a INTEGER NOT NULL,     -- the smaller group id
+    b INTEGER NOT NULL,
+    PRIMARY KEY (a, b)
 );
 
 -- Filed batches the user dismissed from Suggestions (global_move_actions rowid).

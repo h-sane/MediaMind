@@ -6662,6 +6662,33 @@
   <data name="MediaMindSugg_DeletedPictures" xml:space="preserve">
     <value>Deleted {0} pictures</value>
   </data>
+  <data name="MediaMindSugg_SameTitle" xml:space="preserve">
+    <value>Same person?</value>
+  </data>
+  <data name="MediaMindSugg_SameDetail" xml:space="preserve">
+    <value>{0} pictures of two new faces</value>
+  </data>
+  <data name="MediaMindSugg_SameFirst" xml:space="preserve">
+    <value>First new face</value>
+  </data>
+  <data name="MediaMindSugg_SameSecond" xml:space="preserve">
+    <value>Second new face</value>
+  </data>
+  <data name="MediaMindSugg_SameQuestion" xml:space="preserve">
+    <value>These two new faces look alike. Are they the same person?</value>
+  </data>
+  <data name="MediaMindSugg_SameYes" xml:space="preserve">
+    <value>Same person: put them together</value>
+  </data>
+  <data name="MediaMindSugg_SameNo" xml:space="preserve">
+    <value>Not the same person</value>
+  </data>
+  <data name="MediaMindSugg_SameMerged" xml:space="preserve">
+    <value>Put together as one new face</value>
+  </data>
+  <data name="MediaMindSugg_SameApart" xml:space="preserve">
+    <value>Kept apart</value>
+  </data>
   <data name="MediaMindSugg_DeleteSomeFailed" xml:space="preserve">
     <value>Deleted {0} pictures. {1} pictures could not be deleted and are still here.</value>
   </data>
