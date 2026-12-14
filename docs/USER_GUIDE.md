@@ -793,6 +793,11 @@ the sidebar and the page. It never covers what you are working on.
   reason in red), its name, its progress, what it is doing or what it found,
   and its buttons on the right. Click the line again to close the list. It
   opens only when you click it.
+- **A scan shows all its steps.** A face scan or a duplicate check has one
+  bar for the whole job, with its percentage beside it, and the bar only
+  moves forward. Under the task's name a line such as "Step 2 of 4: Find
+  faces" says which step is running, and lists the steps from the start, so
+  you can see what is still to come. Hover over that line to read all of it.
 
 Long scans take turns. One face scan runs at a time in the whole app, and one
 scan (faces or duplicates) per drive; scans of folders on different drives
