@@ -1,4 +1,4 @@
-// Copyright (c) Files Community
+﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
 using Files.App.Data.Contracts;
@@ -64,10 +64,69 @@ namespace Files.App.ViewModels.People
 		public Visibility DetailVisibility => Detail is null ? Visibility.Collapsed : Visibility.Visible;
 
 		public void OpenDetail(PeopleTileViewModel tile)
-			=> Detail = new PersonDetailViewModel(tile);
+			=> ShowDetail(new PersonDetailViewModel(tile));
+
+		// Several people at once: the files with any of them, or with all of them together.
+		public void OpenGroup(IReadOnlyList<PeopleTileViewModel> tiles)
+		{
+			if (tiles.Count == 1)
+				OpenDetail(tiles[0]);
+			else if (tiles.Count > 1)
+				ShowDetail(new PersonDetailViewModel(tiles));
+		}
 
 		public void CloseDetail()
-			=> Detail = null;
+			=> ShowDetail(null);
+
+		private void ShowDetail(PersonDetailViewModel? fresh)
+		{
+			Detail?.Dispose();
+			Detail = fresh;
+		}
+
+		// ---- picking several people ---------------------------------------------
+
+		private bool isSelecting;
+		public bool IsSelecting
+		{
+			get => isSelecting;
+			set
+			{
+				if (!SetProperty(ref isSelecting, value))
+					return;
+				if (!value)
+					SelectedCount = 0;
+				OnPropertyChanged(nameof(SelectBarVisibility));
+			}
+		}
+
+		private int selectedCount;
+		public int SelectedCount
+		{
+			get => selectedCount;
+			set
+			{
+				if (SetProperty(ref selectedCount, value))
+				{
+					OnPropertyChanged(nameof(SelectedText));
+					OnPropertyChanged(nameof(CanShowSelected));
+				}
+			}
+		}
+
+		public string SelectedText => Utils.MediaMind.Counts.Format("MediaMind_PeopleSelectedCount".GetLocalizedResource(), SelectedCount);
+
+		public bool CanShowSelected => SelectedCount > 0;
+
+		public Visibility SelectBarVisibility => IsSelecting ? Visibility.Visible : Visibility.Collapsed;
+
+		// ---- tags -----------------------------------------------------------------
+
+		// The tags in use, most common first: the person's own (family, friends) and the folders
+		// they live in (a group's folder name). Clicking one searches for it.
+		public ObservableCollection<string> TagChips { get; } = [];
+
+		public Visibility TagChipsVisibility => TagChips.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		private bool isFoldersMode;
 		public bool IsFoldersMode
@@ -314,6 +373,7 @@ namespace Files.App.ViewModels.People
 				navStack.RemoveAt(navStack.Count - 1);
 
 			BuildCollections();
+			BuildTags();
 			BuildPinned();
 			BuildHidden();
 			BuildBreadcrumb();
@@ -345,13 +405,49 @@ namespace Files.App.ViewModels.People
 			RaiseVisibility();
 		}
 
+		// A search finds a person by name, by one of their tags, or by a folder they live in, so
+		// a group's name shows all its members. Case and accents are ignored ("Zoe" finds "Zoë").
 		private bool Matches(PeopleEntry entry)
 		{
 			if (ShowOnlyUnnamed && entry.Name is not null)
 				return false;
 
-			return string.IsNullOrWhiteSpace(SearchText)
-				|| (entry.Name ?? entry.AutoLabel).Contains(SearchText.Trim(), StringComparison.CurrentCultureIgnoreCase);
+			var typed = SearchText.Trim();
+			if (typed.Length == 0)
+				return true;
+
+			return Has(entry.Name ?? entry.AutoLabel, typed)
+				|| (entry.Tags ?? []).Any(t => Has(t, typed))
+				|| (entry.FolderTags ?? []).Any(t => Has(t, typed));
+		}
+
+		private static bool Has(string text, string typed)
+			=> System.Globalization.CultureInfo.CurrentCulture.CompareInfo.IndexOf(text, typed,
+				System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+
+		private void BuildTags()
+		{
+			var counts = new Dictionary<string, int>(StringComparer.CurrentCultureIgnoreCase);
+			foreach (var entry in overview!.Entries)
+				foreach (var tag in (entry.Tags ?? []).Concat(entry.FolderTags ?? []).Distinct(StringComparer.CurrentCultureIgnoreCase))
+					counts[tag] = counts.GetValueOrDefault(tag) + 1;
+
+			// A folder tag only one person has is just their own folder: not worth a chip.
+			var own = overview.Entries.SelectMany(e => e.Tags ?? []).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+			var chips = counts
+				.Where(kv => kv.Value > 1 || own.Contains(kv.Key))
+				.OrderByDescending(kv => kv.Value)
+				.ThenBy(kv => kv.Key, StringComparer.CurrentCultureIgnoreCase)
+				.Take(16)
+				.Select(kv => kv.Key)
+				.ToList();
+			if (!chips.SequenceEqual(TagChips))
+			{
+				TagChips.Clear();
+				foreach (var chip in chips)
+					TagChips.Add(chip);
+			}
+			OnPropertyChanged(nameof(TagChipsVisibility));
 		}
 
 		// Pinned first, then named before unnamed, then the most-photographed first — so a
@@ -360,7 +456,7 @@ namespace Files.App.ViewModels.People
 			=> entries
 				.OrderBy(e => e.Pinned ? 0 : 1)
 				.ThenBy(e => e.Name is null ? 1 : 0)
-				.ThenByDescending(e => e.MediaCount);
+				.ThenByDescending(e => e.Files ?? e.MediaCount);
 
 		private void BuildCollections()
 		{
@@ -553,6 +649,7 @@ namespace Files.App.ViewModels.People
 
 		public void Dispose()
 		{
+			Detail?.Dispose();
 			sweepCts.Cancel();
 			App.PeopleManager.DataChanged -= PeopleManager_DataChanged;
 		}

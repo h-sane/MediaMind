@@ -1,4 +1,4 @@
-// Copyright (c) Files Community
+﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
 using Files.App.Data.Contracts;
@@ -346,6 +346,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			"auto-file" => "MediaMind_JobRunning_AutoFile".GetLocalizedResource(),
 			"dedupe-execute" => "MediaMind_JobRunning_RemoveCopies".GetLocalizedResource(),
 			"global-move-execute" => "MediaMind_JobRunning_PeopleMove".GetLocalizedResource(),
+			"people-export" => "MediaMind_JobRunning_PeopleExport".GetLocalizedResource(),
 			// Never a raw code on screen.
 			_ => "MediaMind_JobRunning_Other".GetLocalizedResource(),
 		};
@@ -581,6 +582,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			{
 				"faces" => F("MediaMind_ScanFinished", stats?.GetValueOrDefault("files") ?? 0, stats?.GetValueOrDefault("faces") ?? 0, stats?.GetValueOrDefault("unreadable") ?? 0),
 				"dedupe" => F("MediaMind_JobDoneDuplicates", ResultInt(job, "groups")),
+				"people-export" => F("MediaMind_JobDoneExported", ResultInt(job, "files")),
 				_ => DoneKeyOf(job) is { } key ? F(key, DoneCountOf(job)) : "MediaMind_JobDone".GetLocalizedResource(),
 			};
 		}

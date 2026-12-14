@@ -913,6 +913,17 @@ namespace Files.App.Services.MediaMind
 			public Task<PeopleOverview> OverviewAsync(CancellationToken ct = default)
 				=> c.GetAsync("/v1/people-view/overview", MediaMindJsonContext.Default.PeopleOverview, ct);
 
+			// A person's files (part "all", "home" = their own folder, "elsewhere"), or several people's.
+			public Task<PeopleFilesResult> FilesAsync(IReadOnlyList<string> people, string part, bool together, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/files", new PeopleFilesBody(people, part, together), MediaMindJsonContext.Default.PeopleFilesBody, MediaMindJsonContext.Default.PeopleFilesResult, ct);
+
+			public Task<PeopleTagsResult> SetTagsAsync(string personId, IReadOnlyList<string> tags, CancellationToken ct = default)
+				=> c.PutAsync($"/v1/people-view/people-tags?person={Q(personId)}", new PeopleTagsBody(tags), MediaMindJsonContext.Default.PeopleTagsBody, MediaMindJsonContext.Default.PeopleTagsResult, ct);
+
+			// Zips those files into `to` as a job ("people-export"); refuses a file that is already there.
+			public Task<JobSnapshot> ExportAsync(IReadOnlyList<string> people, string part, bool together, string to, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/export", new PeopleExportBody(people, part, together, to), MediaMindJsonContext.Default.PeopleExportBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+
 			public Task<OkResult> PinAsync(string key, CancellationToken ct = default)
 				=> c.PostAsync("/v1/people-view/pins", new PeoplePinBody(key), MediaMindJsonContext.Default.PeoplePinBody, MediaMindJsonContext.Default.OkResult, ct);
 

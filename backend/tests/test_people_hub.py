@@ -146,6 +146,18 @@ def test_export_zips_the_files_and_never_replaces_one(band, tmp_path):
     assert not list(dest.parent.glob("*.part"))
 
 
+def test_the_people_overview_comes_from_the_same_snapshot_with_counts_and_tags(band):
+    client, _ = band
+    first = client.get("/v1/people-view/overview").json()
+    nettle = next(e for e in first["entries"] if e["name"] == "Nettle")
+    assert (nettle["files"], nettle["home_files"], nettle["elsewhere_files"]) == (2, 1, 1)
+    assert nettle["folder_tags"] == ["orbit", "bands"] and nettle["home"].endswith("Nettle")
+    assert client.put("/v1/people-view/people-tags", params={"person": nettle["id"]},
+                      json={"tags": ["family"]}).status_code == 200
+    again = client.get("/v1/people-view/overview").json()
+    assert next(e for e in again["entries"] if e["name"] == "Nettle")["tags"] == ["family"]
+
+
 def test_the_command_line_gives_the_same_answers(band, tmp_path, capsys):
     import json
 

@@ -830,6 +830,13 @@ class PeopleEntryOut(BaseModel):
     pinned: bool
     collection_id: str | None
     duplicates: list[PeopleDuplicateOut]
+    # From the People page's snapshot of the one index (core/people_hub.py); absent before it.
+    files: int | None = None  # every file: their own folder and every picture their face is in
+    home_files: int | None = None  # files in their own folder
+    elsewhere_files: int | None = None  # pictures of them outside it
+    home: str | None = None  # their own folder, absolute
+    tags: list[str] = []
+    folder_tags: list[str] = []  # the folders above their own, nearest first (searchable, not stored)
 
 
 class PeopleNodeOut(BaseModel):

@@ -1,4 +1,4 @@
-// Copyright (c) Files Community
+﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
 using Files.App.Data.Contracts;
@@ -8,19 +8,67 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Files.App.ViewModels.People
 {
-	// MediaMind: the in-page person pop-up on the People page — the person's face,
-	// an editable name, and every photo they appear in. Opening it never navigates,
-	// so the People page underneath (scroll, mode, filters) stays exactly as it was.
-	public sealed partial class PersonDetailViewModel : ObservableObject
+	// MediaMind: the in-page person pop-up on the People page (docs/PEOPLE_TAB_V3_DESIGN.md).
+	// One person: their face, an editable name and tags, and every file they are in: the ones in
+	// their own folder and the ones anywhere else their face was found (group pictures, a wedding
+	// folder). Several people picked together: the files with any of them, or with all of them in
+	// the same picture. An Export button zips what is shown. Opening it never navigates, so the
+	// People page underneath (scroll, mode, filters) stays exactly as it was.
+	public sealed partial class PersonDetailViewModel : ObservableObject, IDisposable
 	{
+		private static readonly string[] SingleParts = ["all", "home", "elsewhere"];
+
+		private int load;
+		private string? exportJob;
+		private IReadOnlyList<string> savedTags;
+
 		public PeopleTileViewModel Tile { get; }
 
-		public ObservableCollection<PersonMediaThumbViewModel> Items { get; } = [];
+		// Everyone shown; one for a person's own pop-up.
+		public IReadOnlyList<PeopleTileViewModel> People { get; }
+
+		public bool IsGroup => People.Count > 1;
+
+		public Visibility SingleVisibility => IsGroup ? Visibility.Collapsed : Visibility.Visible;
+
+		public Visibility GroupVisibility => IsGroup ? Visibility.Visible : Visibility.Collapsed;
+
+		private ObservableCollection<PersonMediaThumbViewModel> items = [];
+		public ObservableCollection<PersonMediaThumbViewModel> Items
+		{
+			get => items;
+			private set => SetProperty(ref items, value);
+		}
 
 		public string Path => Tile.Path;
 
 		// Everyone in the picked photo.
 		public FileFacesViewModel FileFaces { get; } = new();
+
+		// The names shown on top of a group: "Nettle, Jasper and 3 more".
+		public string GroupTitle { get; }
+
+		// The choices above the files: All / In their folder / Elsewhere for one person,
+		// with any of them / all of them together for several.
+		public IReadOnlyList<string> PartChoices { get; }
+
+		private int partIndex;
+		public int PartIndex
+		{
+			get => partIndex;
+			set
+			{
+				if (value < 0 || !SetProperty(ref partIndex, value))
+					return;
+				_ = LoadAsync();
+			}
+		}
+
+		private string Part => IsGroup ? "all" : SingleParts[Math.Clamp(PartIndex, 0, SingleParts.Length - 1)];
+
+		private bool Together => IsGroup && PartIndex == 1;
+
+		private IReadOnlyList<string> Ids => People.Select(p => p.Entry.Id).ToList();
 
 		private PersonMediaThumbViewModel? checking;
 
@@ -40,18 +88,17 @@ namespace Files.App.ViewModels.People
 					FileFaces.Select(FileFaces.Faces.FirstOrDefault(f => f.IsAsked));
 			}
 			else
+			{
 				await FileFaces.LoadByPathAsync(thumb.AbsPath);
+				if (checking == thumb)
+					FileFaces.Select(FileFaces.Faces.FirstOrDefault(f => f.Face.Name is { } n && People.Any(p => string.Equals(p.Entry.Name, n, StringComparison.CurrentCultureIgnoreCase))));
+			}
 		}
 
-		// A photo whose face is no longer this person leaves their set.
+		// A face put right can take a file out of what is shown (or into it): the list is read
+		// again and only the files that left are taken out, so the grid keeps its place.
 		public void AfterCorrection(FaceCorrection correction)
-		{
-			if (checking is not { FaceId: long id } thumb || !correction.FaceIds.Contains(id)
-				|| string.Equals(correction.Name, Tile.Entry.Name, StringComparison.CurrentCultureIgnoreCase))
-				return;
-			Items.Remove(thumb);
-			CountText = Utils.MediaMind.Counts.Format("MediaMind_PersonDetailCount".GetLocalizedResource(), Items.Count);
-		}
+			=> _ = LoadAsync(keepPlace: true);
 
 		private string name;
 		public string Name
@@ -59,6 +106,22 @@ namespace Files.App.ViewModels.People
 			get => name;
 			set => SetProperty(ref name, value);
 		}
+
+		private string tagsText;
+		public string TagsText
+		{
+			get => tagsText;
+			set => SetProperty(ref tagsText, value);
+		}
+
+		// Tags the folders give, shown beside the person's own: "From folders: orbit, bands".
+		public string FolderTagsText { get; }
+
+		public Visibility FolderTagsVisibility => !IsGroup && FolderTagsText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		public string? Home => IsGroup ? null : Tile.Entry.Home;
+
+		public Visibility HomeVisibility => Home is null ? Visibility.Collapsed : Visibility.Visible;
 
 		private bool isLoading = true;
 		public bool IsLoading
@@ -93,16 +156,81 @@ namespace Files.App.ViewModels.People
 			private set => SetProperty(ref countText, value);
 		}
 
-		public PersonDetailViewModel(PeopleTileViewModel tile)
+		private string exportText = string.Empty;
+		public string ExportText
 		{
-			Tile = tile;
-			name = tile.Entry.Name ?? string.Empty;
+			get => exportText;
+			private set
+			{
+				if (SetProperty(ref exportText, value))
+					OnPropertyChanged(nameof(ExportTextVisibility));
+			}
+		}
+
+		public Visibility ExportTextVisibility => ExportText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		private bool canExport;
+		public bool CanExport
+		{
+			get => canExport;
+			private set => SetProperty(ref canExport, value);
+		}
+
+		// Where the last zip went, for "Show it".
+		public string? ExportedZip { get; private set; }
+
+		public Visibility ShowZipVisibility => ExportedZip is null ? Visibility.Collapsed : Visibility.Visible;
+
+		public PersonDetailViewModel(PeopleTileViewModel tile)
+			: this(new[] { tile })
+		{
+		}
+
+		public PersonDetailViewModel(IReadOnlyList<PeopleTileViewModel> people)
+		{
+			People = people;
+			Tile = people[0];
+			name = Tile.Entry.Name ?? string.Empty;
+			savedTags = Tile.Entry.Tags ?? [];
+			tagsText = string.Join(", ", savedTags);
+			FolderTagsText = Tile.Entry.FolderTags is { Count: > 0 } folderTags
+				? Utils.MediaMind.Counts.Format("MediaMind_PersonFolderTags".GetLocalizedResource(), string.Join(", ", folderTags))
+				: string.Empty;
+
+			var names = people.Select(p => p.Text).ToList();
+			GroupTitle = names.Count <= 3
+				? string.Join(", ", names)
+				: Utils.MediaMind.Counts.Format("MediaMind_PeopleGroupTitle".GetLocalizedResource(), string.Join(", ", names.Take(3)), names.Count - 3);
+
+			var entry = Tile.Entry;
+			PartChoices = IsGroup
+				? new[]
+				{
+					"MediaMind_PeoplePartAny".GetLocalizedResource(),
+					"MediaMind_PeoplePartTogether".GetLocalizedResource(),
+				}
+				: new[]
+				{
+					PartLabel("MediaMind_PeoplePartAll", entry.Files ?? entry.MediaCount),
+					PartLabel("MediaMind_PeoplePartHome", entry.HomeFiles),
+					PartLabel("MediaMind_PeoplePartElsewhere", entry.ElsewhereFiles),
+				};
+
 			FileFaces.Corrected += AfterCorrection;
+			Ioc.Default.GetRequiredService<IMediaMindEngineService>().JobUpdated += Engine_JobUpdated;
 			_ = LoadAsync();
 		}
 
-		private async Task LoadAsync()
+		private static string PartLabel(string key, int? count)
+			=> count is int n
+				? Utils.MediaMind.Counts.Format("MediaMind_PeoplePartCount".GetLocalizedResource(), key.GetLocalizedResource(), n)
+				: key.GetLocalizedResource();
+
+		private async Task LoadAsync(bool keepPlace = false)
 		{
+			var mine = Interlocked.Increment(ref load);
+			if (!keepPlace)
+				await OnUiAsync(() => IsLoading = true);
 			try
 			{
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
@@ -112,46 +240,101 @@ namespace Files.App.ViewModels.People
 					return;
 				}
 
-				// A linked identity spans libraries; show every member's photos, once each.
-				var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-				var thumbs = new List<PersonMediaThumbViewModel>();
-				foreach (var member in Tile.Entry.Members)
+				List<PersonMediaThumbViewModel> thumbs;
+				var result = await engine.Api.PeopleView.FilesAsync(Ids, Part, Together);
+				if (result.Ready)
+					thumbs = FromRows(result);
+				else if (!IsGroup)
+					thumbs = await FromLibrariesAsync(engine.Api); // not on the one index yet: the old per-library list
+				else
 				{
-					var media = await engine.Api.Persons.MediaAsync(member.LibraryId, member.LocalPersonId);
-					foreach (var item in media)
-						if (seen.Add(item.AbsPath))
-							thumbs.Add(new PersonMediaThumbViewModel(item, member.LibraryId));
+					Fail();
+					return;
 				}
 
-				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
-				{
-					foreach (var thumb in thumbs)
-						Items.Add(thumb);
+				if (mine != load)
+					return; // a newer choice is already on its way
 
-					CountText = Utils.MediaMind.Counts.Format("MediaMind_PersonDetailCount".GetLocalizedResource(), thumbs.Count);
+				await OnUiAsync(() =>
+				{
+					if (keepPlace)
+					{
+						var still = thumbs.Select(t => t.AbsPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+						foreach (var gone in Items.Where(t => !still.Contains(t.AbsPath)).ToList())
+							Items.Remove(gone);
+					}
+					else
+					{
+						// One new list, not thousands of adds: the grid draws once.
+						Items = new ObservableCollection<PersonMediaThumbViewModel>(thumbs);
+						checking = null;
+						OnPropertyChanged(nameof(CheckVisibility));
+					}
+
+					CountText = Utils.MediaMind.Counts.Format("MediaMind_PersonDetailCount".GetLocalizedResource(), Items.Count);
+					CanExport = result.Ready && Items.Count > 0;
+					ErrorText = null;
 					IsLoading = false;
 				});
 			}
 			// Cause and effect: a failed load says so in the pop-up instead of showing an empty grid.
 			catch (Exception)
 			{
-				Fail();
+				if (mine == load)
+					Fail();
 			}
 		}
 
+		// The engine sends each file as [id, folder index, name, kind, size, mtime] with the
+		// folders listed once, so thousands of files cost one short answer.
+		private static List<PersonMediaThumbViewModel> FromRows(PeopleFilesResult result)
+		{
+			var dirs = result.Dirs ?? [];
+			var thumbs = new List<PersonMediaThumbViewModel>(result.Files?.Count ?? 0);
+			foreach (var row in result.Files ?? [])
+			{
+				if (row.Count < 4)
+					continue;
+				var dir = row[1].GetInt32();
+				if (dir < 0 || dir >= dirs.Count)
+					continue;
+				var path = System.IO.Path.Combine(dirs[dir], row[2].GetString() ?? string.Empty);
+				thumbs.Add(new PersonMediaThumbViewModel(path, row[3].GetString() ?? string.Empty));
+			}
+			return thumbs;
+		}
+
+		// A linked identity spans libraries; show every member's photos, once each.
+		private async Task<List<PersonMediaThumbViewModel>> FromLibrariesAsync(MediaMindApiClient api)
+		{
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var thumbs = new List<PersonMediaThumbViewModel>();
+			foreach (var member in Tile.Entry.Members)
+			{
+				var media = await api.Persons.MediaAsync(member.LibraryId, member.LocalPersonId);
+				foreach (var item in media)
+					if (seen.Add(item.AbsPath))
+						thumbs.Add(new PersonMediaThumbViewModel(item, member.LibraryId));
+			}
+			return thumbs;
+		}
+
 		private void Fail()
-			=> _ = MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
+			=> _ = OnUiAsync(() =>
 			{
 				ErrorText = "MediaMind_PeopleActionFailed".GetLocalizedResource();
 				IsLoading = false;
 			});
+
+		private static Task OnUiAsync(Action action)
+			=> MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(action);
 
 		// Commits the header name box (Enter / clicking away). Renames every library's
 		// person the identity is made of, so a linked identity stays one name.
 		public async Task<bool> RenameAsync(string newName)
 		{
 			newName = newName.Trim();
-			if (string.IsNullOrEmpty(newName) || newName == (Tile.Entry.Name ?? string.Empty))
+			if (IsGroup || string.IsNullOrEmpty(newName) || newName == (Tile.Entry.Name ?? string.Empty))
 				return false;
 
 			ErrorText = null;
@@ -176,6 +359,132 @@ namespace Files.App.ViewModels.People
 				return false;
 			}
 		}
+
+		// Commits the tags box: "family, friends". Returns true when they changed, so the page
+		// can read the list again (search and the tag row use them).
+		public async Task<bool> SaveTagsAsync(string text)
+		{
+			var tags = text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+				.Distinct(StringComparer.CurrentCultureIgnoreCase)
+				.ToList();
+			if (IsGroup || tags.SequenceEqual(savedTags, StringComparer.CurrentCulture))
+				return false;
+
+			ErrorText = null;
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (!await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api is null)
+				{
+					ErrorText = "MediaMind_PeopleActionFailed".GetLocalizedResource();
+					return false;
+				}
+
+				var saved = await engine.Api.PeopleView.SetTagsAsync(Tile.Entry.Id, tags);
+				savedTags = saved.Tags ?? tags;
+				TagsText = string.Join(", ", savedTags);
+				return true;
+			}
+			catch (Exception)
+			{
+				ErrorText = "MediaMind_PeopleActionFailed".GetLocalizedResource();
+				return false;
+			}
+		}
+
+		// "Nettle.zip", "Nettle + Jasper (together).zip": never over a file that is already there.
+		public string ZipPathIn(string folder)
+		{
+			var names = string.Join(" + ", People.Select(p => p.Text));
+			if (names.Length > 60)
+				names = Utils.MediaMind.Counts.Format("MediaMind_PeopleZipMany".GetLocalizedResource(), People[0].Text, People.Count - 1);
+			var suffix = Together ? " (" + "MediaMind_PeopleZipTogether".GetLocalizedResource() + ")"
+				: Part == "home" ? " (" + "MediaMind_PeopleZipHome".GetLocalizedResource() + ")"
+				: Part == "elsewhere" ? " (" + "MediaMind_PeopleZipElsewhere".GetLocalizedResource() + ")"
+				: string.Empty;
+			var stem = new string((names + suffix).Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray()).Trim();
+			var path = System.IO.Path.Combine(folder, stem + ".zip");
+			for (var n = 2; System.IO.File.Exists(path) || System.IO.File.Exists(path + ".part"); n++)
+				path = System.IO.Path.Combine(folder, $"{stem} ({n}).zip");
+			return path;
+		}
+
+		// Zips what is shown into that folder, as a job the engine runs (it shows in Activity too).
+		public async Task ExportAsync(string folder)
+		{
+			if (!CanExport)
+				return;
+			var zip = ZipPathIn(folder);
+			CanExport = false;
+			ExportedZip = null;
+			OnPropertyChanged(nameof(ShowZipVisibility));
+			ExportText = Utils.MediaMind.Counts.Format("MediaMind_PeopleExporting".GetLocalizedResource(), System.IO.Path.GetFileName(zip));
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (!await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api is null)
+					throw new InvalidOperationException();
+				var job = await engine.Api.PeopleView.ExportAsync(Ids, Part, Together, zip);
+				exportJob = job.Id;
+				if (job.State is "done" or "failed" or "cancelled")
+					Finished(job);
+			}
+			catch (Exception)
+			{
+				exportJob = null;
+				ExportText = "MediaMind_PeopleExportFailed".GetLocalizedResource();
+				CanExport = Items.Count > 0;
+			}
+		}
+
+		private void Engine_JobUpdated(object? sender, JobSnapshot job)
+		{
+			if (exportJob is null || job.Id != exportJob)
+				return;
+			if (job.State is "done" or "failed" or "cancelled")
+				_ = OnUiAsync(() => Finished(job));
+			else if (job.Total > 0)
+				_ = OnUiAsync(() => ExportText = Utils.MediaMind.Counts.Format("MediaMind_PeopleExportProgress".GetLocalizedResource(), job.Done, job.Total));
+		}
+
+		private void Finished(JobSnapshot job)
+		{
+			if (exportJob != job.Id)
+				return;
+			exportJob = null;
+			CanExport = Items.Count > 0;
+			if (job.State != "done")
+			{
+				ExportText = "MediaMind_PeopleExportFailed".GetLocalizedResource();
+				return;
+			}
+
+			ExportedZip = ResultText(job, "zip");
+			OnPropertyChanged(nameof(ShowZipVisibility));
+			var files = ResultNumber(job, "files");
+			var skipped = ResultNumber(job, "skipped");
+			ExportText = skipped > 0
+				? Utils.MediaMind.Counts.Format("MediaMind_PeopleExportedSkipped".GetLocalizedResource(), files, System.IO.Path.GetFileName(ExportedZip ?? string.Empty), skipped)
+				: Utils.MediaMind.Counts.Format("MediaMind_PeopleExported".GetLocalizedResource(), files, System.IO.Path.GetFileName(ExportedZip ?? string.Empty));
+		}
+
+		private static string? ResultText(JobSnapshot job, string key)
+			=> job.Result is not null && job.Result.TryGetValue(key, out var v)
+				&& v is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.String } e
+				? e.GetString()
+				: null;
+
+		private static long ResultNumber(JobSnapshot job, string key)
+			=> job.Result is not null && job.Result.TryGetValue(key, out var v)
+				&& v is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Number } e
+				? e.GetInt64()
+				: 0;
+
+		public void Dispose()
+		{
+			FileFaces.Corrected -= AfterCorrection;
+			Ioc.Default.GetRequiredService<IMediaMindEngineService>().JobUpdated -= Engine_JobUpdated;
+		}
 	}
 
 	// One photo in the person pop-up. The bitmap is created when the virtualizing
@@ -184,21 +493,25 @@ namespace Files.App.ViewModels.People
 	{
 		private static readonly SemaphoreSlim faceGate = new(4);
 
-		private readonly PersonMediaItem item;
-		private readonly string libraryId;
+		private static readonly SemaphoreSlim videoGate = new(4);
 
-		public string AbsPath => item.AbsPath;
+		private readonly string libraryId;
+		private bool noPreview;
+
+		public string AbsPath { get; }
 
 		public string LibraryId => libraryId;
 
-		public long? FaceId => item.FaceId;
+		public long? FaceId { get; }
 
-		public bool IsVideo => item.Kind == "video";
+		public bool IsVideo { get; }
+
+		public string FileName => System.IO.Path.GetFileName(AbsPath);
 
 		public Visibility VideoBadgeVisibility => IsVideo ? Visibility.Visible : Visibility.Collapsed;
 
-		// A video the scan could not read (tagged by hand) has no face crop to show.
-		public Visibility NoPreviewVisibility => IsVideo && item.FaceId is null ? Visibility.Visible : Visibility.Collapsed;
+		// A video with no frame to show (the drive is away, or the scan could not read it).
+		public Visibility NoPreviewVisibility => noPreview ? Visibility.Visible : Visibility.Collapsed;
 
 		private bool requested;
 		private BitmapImage? image;
@@ -209,10 +522,12 @@ namespace Files.App.ViewModels.People
 				if (!requested)
 				{
 					requested = true;
-					if (IsVideo)
+					if (!IsVideo)
+						image = new BitmapImage { DecodePixelWidth = 240, UriSource = Utils.MediaMind.MediaMindPaths.FileUri(AbsPath) };
+					else if (FaceId is not null)
 						_ = LoadFaceAsync();
 					else
-						image = new BitmapImage { DecodePixelWidth = 240, UriSource = Utils.MediaMind.MediaMindPaths.FileUri(item.AbsPath) };
+						_ = LoadFrameAsync();
 				}
 
 				return image;
@@ -222,13 +537,56 @@ namespace Files.App.ViewModels.People
 
 		public PersonMediaThumbViewModel(PersonMediaItem item, string libraryId)
 		{
-			this.item = item;
+			AbsPath = item.AbsPath;
+			FaceId = item.FaceId;
+			IsVideo = item.Kind == "video";
+			noPreview = IsVideo && item.FaceId is null;
 			this.libraryId = libraryId;
+		}
+
+		// A file from the one index's list: no face of its own, so a video shows a frame.
+		public PersonMediaThumbViewModel(string absPath, string kind)
+		{
+			AbsPath = absPath;
+			IsVideo = kind == "video";
+			libraryId = string.Empty;
+		}
+
+		private async Task LoadFrameAsync()
+		{
+			await videoGate.WaitAsync();
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (!await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api is null)
+					return;
+
+				var bitmap = await (await engine.Api.Fs.ThumbnailAsync(AbsPath, 240)).ToBitmapAsync();
+				if (bitmap is not null)
+					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() => Image = bitmap);
+				else
+					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() => ShowNoPreview());
+			}
+			// The drive is away or the video cannot be read: the film icon says so.
+			catch (Exception)
+			{
+				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() => ShowNoPreview());
+			}
+			finally
+			{
+				videoGate.Release();
+			}
+		}
+
+		private void ShowNoPreview()
+		{
+			noPreview = true;
+			OnPropertyChanged(nameof(NoPreviewVisibility));
 		}
 
 		private async Task LoadFaceAsync()
 		{
-			if (item.FaceId is not { } faceId)
+			if (FaceId is not { } faceId)
 				return;
 
 			await faceGate.WaitAsync();

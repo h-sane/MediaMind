@@ -1,4 +1,4 @@
-// Copyright (c) Files Community
+﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
 using Files.App.ViewModels.People;
@@ -118,6 +118,33 @@ namespace Files.App.Views.People
 				ViewModel.OpenCollection(chip.Id);
 		}
 
+		// A tag is a search: everyone with that tag, or everyone living in that folder.
+		private void TagChip_Click(object sender, RoutedEventArgs e)
+		{
+			if (TagOf(sender) is string tag)
+				ViewModel.SearchText = tag;
+		}
+
+		// ---- picking several people ----------------------------------------------
+
+		private void SelectToggle_Changed(object sender, RoutedEventArgs e)
+		{
+			var on = SelectToggle.IsChecked == true;
+			if (!on)
+				PeopleGrid.SelectedItems.Clear();
+			PeopleGrid.SelectionMode = on ? ListViewSelectionMode.Multiple : ListViewSelectionMode.None;
+			ViewModel.SelectedCount = PeopleGrid.SelectedItems.Count;
+		}
+
+		private void PeopleGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+			=> ViewModel.SelectedCount = PeopleGrid.SelectedItems.Count;
+
+		private void ShowSelected_Click(object sender, RoutedEventArgs e)
+			=> ViewModel.OpenGroup(PeopleGrid.SelectedItems.OfType<PeopleTileViewModel>().ToList());
+
+		private void ClearSelected_Click(object sender, RoutedEventArgs e)
+			=> PeopleGrid.SelectedItems.Clear();
+
 		// ---- person pop-up ------------------------------------------------------
 
 		private void DetailScrim_Tapped(object sender, TappedRoutedEventArgs e)
@@ -143,6 +170,44 @@ namespace Files.App.Views.People
 
 			ViewModel.CloseDetail();
 			await NavigationHelpers.OpenPathInNewTab(detail.Path, true);
+		}
+
+		// Their own folder, as a normal folder tab.
+		private async void DetailOpenHome_Click(object sender, RoutedEventArgs e)
+		{
+			if (ViewModel.Detail?.Home is { } home)
+				await NavigationHelpers.OpenPathInNewTab(home, true);
+		}
+
+		// The zip goes into a folder they pick, named after the people shown.
+		private async void DetailExport_Click(object sender, RoutedEventArgs e)
+		{
+			if (ViewModel.Detail is { CanExport: true } detail && Utils.MediaMind.FolderPicker.Pick(out var folder))
+				await detail.ExportAsync(folder);
+		}
+
+		private async void DetailShowZip_Click(object sender, RoutedEventArgs e)
+		{
+			if (ViewModel.Detail?.ExportedZip is { } zip && System.IO.Path.GetDirectoryName(zip) is { } folder)
+				await NavigationHelpers.OpenPathInNewTab(folder, true);
+		}
+
+		private async void DetailTagsBox_KeyDown(object sender, KeyRoutedEventArgs e)
+		{
+			if (e.Key == VirtualKey.Enter)
+			{
+				e.Handled = true;
+				await CommitDetailTagsAsync();
+			}
+		}
+
+		private async void DetailTagsBox_LostFocus(object sender, RoutedEventArgs e)
+			=> await CommitDetailTagsAsync();
+
+		private async Task CommitDetailTagsAsync()
+		{
+			if (ViewModel.Detail is { } detail && await detail.SaveTagsAsync(DetailTagsBox.Text))
+				await ViewModel.RefreshAsync();
 		}
 
 		private async void DetailNameBox_KeyDown(object sender, KeyRoutedEventArgs e)

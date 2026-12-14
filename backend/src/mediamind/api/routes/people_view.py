@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import Response
 
 from mediamind.api.models import (
     PeopleCollectionNameIn,
@@ -131,7 +132,30 @@ def _resolve_pins(pin_keys: list[str], entries: list[Entry], forest: list[Node])
 
 @router.get("/overview", response_model=PeopleOverviewOut)
 def overview(request: Request):
-    entries, forest, collections, pin_keys, hidden = load_overview(request.app.state.registry, _layout(request))
+    """Everyone, their folder groups, collections, pins and hidden people. On the one index this is
+    the People page's snapshot (core/people_hub.py): made once, then the same bytes until something
+    changes, each entry with its file counts and tags."""
+    from mediamind.core import people_hub
+
+    try:
+        snap = people_hub.snapshot(request.app.state.registry, _layout(request))
+    except people_hub.NotOneIndex:
+        entries, forest, collections, pin_keys, hidden = load_overview(request.app.state.registry, _layout(request))
+        return _overview_out(entries, forest, collections, pin_keys, hidden)
+    if snap.overview_json is None:
+        people = snap.people
+        entries = [p.entry for p in people.values()]
+        out = _overview_out(entries, snap.forest, snap.collections, snap.pins, snap.hidden)
+        for e in out.entries:
+            p = people[e.id]
+            e.files, e.home_files = len(p.all_files), len(p.home_files)
+            e.elsewhere_files, e.home = len(p.seen - p.home_files), p.home
+            e.tags, e.folder_tags = list(p.tags), list(p.folder_tags)
+        snap.overview_json = out.model_dump_json().encode()
+    return Response(snap.overview_json, media_type="application/json")
+
+
+def _overview_out(entries, forest, collections, pin_keys, hidden) -> PeopleOverviewOut:
     return PeopleOverviewOut(
         entries=[_entry_out(e) for e in entries],
         tree=[_node_out(n) for n in forest],
