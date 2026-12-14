@@ -109,6 +109,26 @@ def open_index() -> sqlite3.Connection:
     return conn
 
 
+_version_lock = threading.Lock()
+_version_conn: tuple[Path, sqlite3.Connection] | None = None
+
+
+def index_version() -> int:
+    """PRAGMA data_version of the index, read on one connection kept for it: the number changes
+    whenever another connection commits (a scan, a move, another program), so a cheap O(1) check
+    tells a cache it is stale. -1 while there is no index."""
+    global _version_conn
+    index = app_data_dir() / "index.sqlite3"
+    if not index.exists():
+        return -1
+    with _version_lock:
+        if _version_conn is None or _version_conn[0] != index:
+            if _version_conn is not None:
+                _version_conn[1].close()
+            _version_conn = (index, sqlite3.connect(index, check_same_thread=False))
+        return _version_conn[1].execute("PRAGMA data_version").fetchone()[0]
+
+
 def _add_folder(conn: sqlite3.Connection, library) -> sqlite3.Row:
     """A folder id the index does not know. The only time this door asks the drive.
 

@@ -9,6 +9,10 @@
     mediamind faces move-out <inbox> [--person NAME] [--yes]   empty an inbox into people's folders
     mediamind folder role <folder> [inbox|people|auto]         what kind of folder it is
     mediamind folder loose <folder> [--under SUB]              what still lies in it, and why
+    mediamind people list [--search TEXT]                      everyone, their file counts and tags
+    mediamind people files NAME... [--part home|elsewhere] [--together]   a person's files
+    mediamind people tag NAME [--set family,friend]            show or set a person's tags
+    mediamind people export NAME... --to out.zip               zip a person's files
 
 The CLI and the app share one engine and one store: `scan` registers the
 folder the way the app's Check button does and runs the app's own duplicate
@@ -443,6 +447,9 @@ def build_parser() -> argparse.ArgumentParser:
     from mediamind.cli_pick import add_parsers as add_pick_parsers
 
     inbox_cmds += add_pick_parsers(faces)
+    from mediamind.cli_people import add_parsers as add_people_parsers
+
+    inbox_cmds += add_people_parsers(sub)
     from mediamind.cli_index import add_parsers as add_index_parsers
 
     add_index_parsers(sub)

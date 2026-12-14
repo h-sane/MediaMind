@@ -11,6 +11,9 @@ or linking changes which cross-library identity they belong to:
     has several; it matches a pin/collection if *any* of its keys is stored)
   - `f:<absolute folder path>`         — a folder card
   - `c:<collection id>`                — a collection (pin only)
+
+Tags (family, friend, a group's name) are kept per person under `n:<name key>` for a named person,
+so a tag survives renumbering and merging, or under the person's `p:` key before they have a name.
 """
 
 from __future__ import annotations
@@ -21,6 +24,10 @@ import uuid
 from pathlib import Path
 
 from mediamind.config import people_layout_path, replace_file
+
+
+MAX_TAGS = 20
+MAX_TAG_LENGTH = 40
 
 
 def person_key(library_id: str, local_person_id: int) -> str:
@@ -40,6 +47,7 @@ class PeopleLayoutStore:
         self._unusable: list[str] = []
         self._collections: list[dict] = []  # {"id", "name", "members": [key, ...]}
         self._not_same: list[list[str]] = []  # pairs of name keys the user said are two people
+        self._tags: dict[str, list[str]] = {}  # person key -> their tags, in the user's spelling
         self._load()
 
     def _load(self) -> None:
@@ -54,6 +62,10 @@ class PeopleLayoutStore:
         self._not_same = [p for p in data.get("not_same", []) if isinstance(p, list) and len(p) == 2]
         self._hidden = [k for k in data.get("hidden", []) if isinstance(k, str)]
         self._unusable = [k for k in data.get("unusable", []) if isinstance(k, str)]
+        tags = data.get("tags", {})
+        if isinstance(tags, dict):
+            self._tags = {k: [t for t in v if isinstance(t, str)] for k, v in tags.items()
+                          if isinstance(k, str) and isinstance(v, list)}
         for c in data.get("collections", []):
             if isinstance(c, dict) and isinstance(c.get("id"), str) and isinstance(c.get("name"), str):
                 members = [m for m in c.get("members", []) if isinstance(m, str)]
@@ -62,7 +74,7 @@ class PeopleLayoutStore:
     def _save(self) -> None:
         tmp = self._path.with_suffix(".tmp")
         payload = {"pins": self._pins, "hidden": self._hidden, "unusable": self._unusable,
-                   "collections": self._collections, "not_same": self._not_same}
+                   "collections": self._collections, "not_same": self._not_same, "tags": self._tags}
         tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         replace_file(tmp, self._path)
 
@@ -78,6 +90,32 @@ class PeopleLayoutStore:
             if pair not in self._not_same:
                 self._not_same.append(pair)
                 self._save()
+
+    # -- tags ---------------------------------------------------------------
+
+    def tags(self) -> dict[str, list[str]]:
+        with self._lock:
+            return {k: list(v) for k, v in self._tags.items()}
+
+    def set_tags(self, key: str, tags: list[str], old_keys: list[str] = ()) -> list[str]:
+        """Replace one person's tags. `old_keys` are the person's other keys, whose tags this list
+        replaces too (a person named since, or two names merged). Returns the tags kept: trimmed,
+        each once whatever its case, at most MAX_TAGS of MAX_TAG_LENGTH characters."""
+        clean: list[str] = []
+        for tag in tags:
+            tag = " ".join(tag.split())[:MAX_TAG_LENGTH]
+            if tag and tag.casefold() not in {t.casefold() for t in clean}:
+                clean.append(tag)
+        clean = clean[:MAX_TAGS]
+        with self._lock:
+            for k in old_keys:
+                self._tags.pop(k, None)
+            if clean:
+                self._tags[key] = clean
+            else:
+                self._tags.pop(key, None)
+            self._save()
+        return clean
 
     # -- pins ---------------------------------------------------------------
 

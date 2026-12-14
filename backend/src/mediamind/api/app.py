@@ -22,7 +22,7 @@ from mediamind.core.folder_stats import FolderStatsIndex
 from mediamind.api.routes import suggestions
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
-from mediamind.core import placement
+from mediamind.core import people_hub, placement
 from mediamind.core.media_index import MediaIndex
 from mediamind.core.quick_access import QuickAccessStore
 from mediamind.core.recent import RecentFilesStore
@@ -172,6 +172,12 @@ async def _lifespan(app: FastAPI):
     app.state.example_refresher.stop()
 
 
+# The People page's POSTs that only read: they must not throw its snapshot away.
+# A tag is written into the snapshot in place (core/people_hub.retag).
+_PEOPLE_READS = frozenset({"/v1/people-view/files", "/v1/people-view/export", "/v1/people-view/verify",
+                           "/v1/people-view/people-tags"})
+
+
 class _ExampleCacheMarker:
     """After a successful write request, mark the library it touched for an example-cache
     refresh (core/example_cache.py). Plain ASGI, so reads (thumbnails) pay nothing."""
@@ -195,7 +201,12 @@ class _ExampleCacheMarker:
         if library_id:
             suggestions.forget(library_id)
             placement.forget_named_files(library_id)
+        writes = scope["path"] not in _PEOPLE_READS
+        if writes:
+            people_hub.forget()  # names, merges, moves: the People page reads afresh
         await self.app(scope, receive, send_status)
+        if writes:
+            people_hub.forget()  # and a read made during the write does not outlive it
         if library_id:
             placement.forget_named_files(library_id)  # a read during the write must not outlive it
         refresher = getattr(scope["app"].state, "example_refresher", None)
@@ -344,6 +355,7 @@ def create_app(
     from mediamind.api.routes import duplicate_flags
     from mediamind.api.routes import global_people
     from mediamind.api.routes import people_view
+    from mediamind.api.routes import people_hub as people_hub_routes
     from mediamind.api.routes import unprocessed
     from mediamind.api.routes import teach
     from mediamind.api.routes import teach_pick
@@ -372,6 +384,7 @@ def create_app(
     app.include_router(ready_everywhere.router, prefix="/v1")
     app.include_router(global_people.router, prefix="/v1")
     app.include_router(people_view.router, prefix="/v1")
+    app.include_router(people_hub_routes.router, prefix="/v1")
     app.include_router(unprocessed.router, prefix="/v1")
     app.include_router(teach.router, prefix="/v1")
     app.include_router(teach_pick.router, prefix="/v1")
