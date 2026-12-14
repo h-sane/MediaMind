@@ -781,6 +781,11 @@ namespace Files.App.Services.MediaMind
 			public Task<GroupFolderList> GroupFoldersAsync(string libraryId, long fileId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/groups/{fileId}/folders", MediaMindJsonContext.Default.GroupFolderList, ct);
 
+			// Forgets the answers to these group pictures (and a rule saved for exactly their
+			// people): they are asked about again in Group pictures. Nothing moves.
+			public Task<GroupAskAgainResult> AskGroupsAgainAsync(string libraryId, IReadOnlyList<string> paths, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/groups/ask-again", new GroupAskAgainBody(paths), MediaMindJsonContext.Default.GroupAskAgainBody, MediaMindJsonContext.Default.GroupAskAgainResult, ct);
+
 			public Task<GroupPlaceResult> PlaceGroupAsync(string libraryId, GroupPlaceBody body, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/groups/place", body, MediaMindJsonContext.Default.GroupPlaceBody, MediaMindJsonContext.Default.GroupPlaceResult, ct);
 

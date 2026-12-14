@@ -652,6 +652,19 @@ Tick **Do the same for every picture of exactly these people** and the
 answer is remembered, including for new pictures later. The box starts
 unticked for every picture: without it, only that one picture is answered.
 
+A person's own page lists only the pictures and videos where they are the
+only one named. Their group pictures are answered here instead, so a line
+under the tabs says how many there are and where they stand: waiting for
+your choice, answered earlier (left where they are, or put in a group
+folder), moved by a choice you saved, or waiting until someone in them has
+a folder. **Open Group pictures** goes to the ones waiting. **Ask me again**
+brings back the ones answered earlier, and forgets a choice saved for
+exactly the same people, so each comes back to Group pictures to be asked
+about. Nothing moves until you answer.
+
+If the list can't be read for a moment (a sort still writing, a slow drive),
+the group pictures already on screen stay until the next refresh reads them.
+
 **Delete** (or the Delete key) removes a picture you don't want at all. It
 asks first, and the file goes to the Recycle Bin where the drive has one.
 Under the choices, **Already named in this file** shows a round picture of

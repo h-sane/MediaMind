@@ -8,6 +8,7 @@
   POST /v1/libraries/{id}/inbox/move            {person?, under?, guests?, expected_plan_hash} -> job
   POST /v1/libraries/{id}/inbox/confirm         {person, paths} the user looked at these files of a
                                                 guest: they may move out to the guest's own folder
+  POST /v1/libraries/{id}/teach/groups/ask-again {paths} group pictures answered earlier: ask again
   POST /v1/libraries/{id}/inbox/remove-copies   {person?, paths} files already in their folder -> Recycle Bin
 
 Every folder uses these, not only an inbox. Only this folder's own index is read (placement.inbox_plan),
@@ -52,6 +53,10 @@ class InboxMoveIn(BaseModel):
     under: str | None = None  # the subfolder the page is narrowed to
     expected_plan_hash: str | None = None
     guests: bool = False  # with no person: the confirmed files of guests, to their own folders
+
+
+class AskAgainIn(BaseModel):
+    paths: list[str]  # library-relative
 
 
 class ConfirmIn(BaseModel):
@@ -178,8 +183,8 @@ def ready(library_id: str, request: Request, under: str | None = None):
     try:
         folders = placement.primary_folders(gp)
         files = placement.loose(placement._named_files(conn, lib.id, lib.root), folders, placement.scope(lib.root, under))
-        moves, questions = placement.classify(files, folders, placement.group_rules(gp),
-                                              settled=placement.settled_groups(gp))
+        rules, settled = placement.group_rules(gp), placement.settled_groups(gp)
+        moves, questions = placement.classify(files, folders, rules, settled=settled)
         moves, waiting = _split(lib, gp, conn, moves)
         ids = {}
         for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL ORDER BY id"):
@@ -197,6 +202,15 @@ def ready(library_id: str, request: Request, under: str | None = None):
     confirm: dict[str, list[str]] = {}
     for m in waiting:
         confirm.setdefault(next(iter(m.file.names)), []).append(m.file.path)
+    # Pictures of each person with others named in them, by where they stand
+    # (placement.group_state): they are answered in Group pictures, not on the person's page.
+    groups: dict[str, dict[str, list[str]]] = {}
+    for f in files:
+        state = placement.group_state(f, folders, rules, settled)
+        if state is None:
+            continue
+        for k in f.names:
+            groups.setdefault(k, {s: [] for s in placement.GROUP_STATES})[state].append(f.path)
     inbox = lib.role == folder_role.INBOX
     # Files of one person with another face that needs the user, per person: `check` when the
     # sort has an open question about that face, `other` when nobody has looked at it.
@@ -214,6 +228,7 @@ def ready(library_id: str, request: Request, under: str | None = None):
                "folder": folders.get(k), "check": check.get(k, []), "other": other.get(k, []),
                # Waiting for the user to look at them before they leave this folder.
                "confirm": confirm.get(k, []),
+               "groups": groups.get(k, {s: [] for s in placement.GROUP_STATES}),
                # Their folder is outside this one: their files here leave it when moved.
                "leaving": not inbox and folders.get(k) is not None and not placement.within(folders[k], str(lib.root))}
               for k, n in here.items()]
@@ -273,6 +288,29 @@ def move(library_id: str, body: InboxMoveIn, request: Request):
     job = jm.start(library_id, "people-move", runner)
     _invalidate_cache()
     return _snapshot(job)
+
+
+@router.post("/libraries/{library_id}/teach/groups/ask-again")
+def ask_again(library_id: str, body: AskAgainIn, request: Request):
+    """Group pictures the user wants to be asked about again: their answer (kept here, or placed
+    in a group folder) and any rule saved for exactly their people are forgotten, so they come
+    back in Group pictures. Nothing moves."""
+    lib = _library(request, library_id)
+    wanted = {p.replace("\\", "/").casefold() for p in body.paths}
+    conn = open_library_db(lib.root)
+    gp = gp_store.open_global_db()
+    try:
+        files = [f for f in placement._named_files(conn, lib.id, lib.root)
+                 if f.path.replace("\\", "/").casefold() in wanted]
+        pictures, rules = placement.ask_again(gp, files)
+    finally:
+        gp.close()
+        conn.close()
+    from mediamind.api.routes.global_people import _invalidate_cache
+
+    _invalidate_cache()
+    logger.info("library %s: %d group picture(s) to ask about again, %d rule(s) forgotten", lib.name, pictures, rules)
+    return {"pictures": pictures, "rules": rules}
 
 
 @router.post("/libraries/{library_id}/inbox/confirm")

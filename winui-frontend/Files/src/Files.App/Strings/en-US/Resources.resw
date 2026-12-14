@@ -7694,6 +7694,36 @@
   <data name="MediaMind_TeachSectionConfirm" xml:space="preserve">
     <value>To confirm ({0})</value>
   </data>
+  <data name="MediaMind_TeachGroupsNotHere" xml:space="preserve">
+    <value>Pictures and videos with someone else named in them too are answered in Group pictures, so they aren't listed here.</value>
+  </data>
+  <data name="MediaMind_TeachGroupsWaiting" xml:space="preserve">
+    <value>{0} group pictures wait for your choice in Group pictures.</value>
+  </data>
+  <data name="MediaMind_TeachGroupsAnswered" xml:space="preserve">
+    <value>{0} group pictures stay where they are: they were answered earlier, sometimes by one answer saved for every picture of the same people.</value>
+  </data>
+  <data name="MediaMind_TeachGroupsRule" xml:space="preserve">
+    <value>{0} group pictures move with Move, by a choice you saved for the same people.</value>
+  </data>
+  <data name="MediaMind_TeachGroupsNoFolder" xml:space="preserve">
+    <value>{0} group pictures wait until someone in them has their own folder.</value>
+  </data>
+  <data name="MediaMind_TeachGroupsAskAgain" xml:space="preserve">
+    <value>Ask me again about {0} group pictures</value>
+  </data>
+  <data name="MediaMind_TeachGroupsOpen" xml:space="preserve">
+    <value>Open Group pictures</value>
+  </data>
+  <data name="MediaMind_ActivityAskingAgain" xml:space="preserve">
+    <value>Bringing group pictures back to Group pictures</value>
+  </data>
+  <data name="MediaMind_TeachGroupsAskedAgainTitle" xml:space="preserve">
+    <value>{0} group pictures wait in Group pictures again</value>
+  </data>
+  <data name="MediaMind_TeachGroupsAskedAgainRules" xml:space="preserve">
+    <value>The choice saved for the same people is forgotten too, so new pictures of them are asked about as well. Nothing was moved.</value>
+  </data>
   <data name="MediaMind_TeachConfirmHelp" xml:space="preserve">
     <value>The own folder of {0} is {1}, outside this one. Look at each file here: the ones that are {0} can go there. Pick some, or confirm them all.</value>
   </data>

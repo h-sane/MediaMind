@@ -188,6 +188,98 @@ namespace Files.App.ViewModels.People
 
 		private static string Posix(string path) => path.Replace('\\', '/');
 
+		// --- a member's group pictures: not on their page, said under the tabs ---
+
+		// The engine's paths of this person's group pictures in the folder picked, "/" separated.
+		private HashSet<string> GroupPathsOf(string? name)
+		{
+			var person = name is null ? null
+				: inboxReady?.People.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase));
+			return (person?.Groups?.All ?? []).Select(Posix).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		}
+
+		private InboxPersonGroups? SelectedGroups
+			=> SelectedFilter is { Kind: TeachFilterKind.Person, IsGuest: false } ? SelectedInboxPerson?.Groups : null;
+
+		public Visibility GroupsLineVisibility => SelectedGroups is { } g && g.All.Any()
+			&& FacesAreaVisibility == Visibility.Visible && (!SectionsActive || section == 0)
+			? Visibility.Visible : Visibility.Collapsed;
+
+		public string GroupsLineText
+		{
+			get
+			{
+				if (SelectedGroups is not { } g)
+					return string.Empty;
+				var parts = new List<string> { Strings.MediaMind_TeachGroupsNotHere.GetLocalizedResource() };
+				void Add(int n, string text)
+				{
+					if (n > 0)
+						parts.Add(Utils.MediaMind.Counts.Format(text.GetLocalizedResource(), n));
+				}
+				Add(g.Waiting.Count, Strings.MediaMind_TeachGroupsWaiting);
+				Add(g.Answered.Count, Strings.MediaMind_TeachGroupsAnswered);
+				Add(g.Rule.Count, Strings.MediaMind_TeachGroupsRule);
+				Add(g.NoFolder.Count, Strings.MediaMind_TeachGroupsNoFolder);
+				return string.Join(" ", parts);
+			}
+		}
+
+		public Visibility AskGroupsAgainVisibility => SelectedGroups is { Answered.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+
+		public string AskGroupsAgainText => Utils.MediaMind.Counts.Format(
+			Strings.MediaMind_TeachGroupsAskAgain.GetLocalizedResource(), SelectedGroups?.Answered.Count ?? 0);
+
+		public Visibility OpenGroupsVisibility => SelectedGroups is { Waiting.Count: > 0 } && Groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		private bool askingAgain;
+
+		public bool CanAskGroupsAgain => !askingAgain;
+
+		private void OnGroupsLineChanged()
+		{
+			OnPropertyChanged(nameof(GroupsLineVisibility));
+			OnPropertyChanged(nameof(GroupsLineText));
+			OnPropertyChanged(nameof(AskGroupsAgainVisibility));
+			OnPropertyChanged(nameof(AskGroupsAgainText));
+			OnPropertyChanged(nameof(OpenGroupsVisibility));
+			OnPropertyChanged(nameof(CanAskGroupsAgain));
+		}
+
+		// Group pictures of this person answered earlier (left where they are, or put in a group
+		// folder, often by a choice saved for every picture of the same people) come back to Group
+		// pictures, to be asked about one by one. Nothing moves on disk.
+		public async Task AskGroupsAgainAsync()
+		{
+			if (SelectedGroups is not { Answered.Count: > 0 } g || askingAgain)
+				return;
+			var paths = g.Answered.ToList();
+			askingAgain = true;
+			OnGroupsLineChanged();
+			try
+			{
+				await RunAsync(Strings.MediaMind_ActivityAskingAgain.GetLocalizedResource(), async api =>
+				{
+					var done = await api.Teach.AskGroupsAgainAsync(LibraryId, paths);
+					ShowStatus(InfoBarSeverity.Success,
+						Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupsAskedAgainTitle.GetLocalizedResource(), done.Pictures),
+						done.Rules > 0 ? Strings.MediaMind_TeachGroupsAskedAgainRules.GetLocalizedResource() : string.Empty);
+				});
+			}
+			finally
+			{
+				askingAgain = false;
+				OnUi(OnGroupsLineChanged);
+			}
+		}
+
+		// The Group pictures list, from a member's page.
+		public void OpenGroupPictures()
+		{
+			if (Filters.FirstOrDefault(f => f.Kind == TeachFilterKind.Groups) is { } groups)
+				SelectedFilter = groups;
+		}
+
 		// One tile per file for the person; in an inbox, the group the Section tab asks for.
 		private IEnumerable<TeachFaceTileViewModel> PersonFiles(TeachFilterItem filter, IEnumerable<TeachFaceTileViewModel> inFolder)
 		{
@@ -202,7 +294,12 @@ namespace Files.App.ViewModels.People
 			}
 			// A name known only from other folders has no person here (PersonId null): none of the
 			// faces nobody named is theirs, so they must not all show up under that name.
-			var mine = inFolder.Where(f => f.Face.PersonId is not null && f.Face.PersonId == filter.PersonId && !AlreadyHome(f.Face.Path)).ToList();
+			// A member's group pictures (someone else is named in them too) are answered in Group
+			// pictures, not here: the line under the tabs says how many and where they stand.
+			HashSet<string> groupPaths = filter.IsGuest ? [] : GroupPathsOf(filter.Name);
+			var mine = inFolder.Where(f => f.Face.PersonId is not null && f.Face.PersonId == filter.PersonId && !AlreadyHome(f.Face.Path)
+				&& !groupPaths.Contains(Posix(f.Face.Path))).ToList();
+			OnGroupsLineChanged();
 			if (SelectedInboxPerson is not { } person)
 				return SplitGuestFiles(filter, OnePerFile(mine).ToList());
 

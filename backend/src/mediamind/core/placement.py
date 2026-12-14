@@ -500,6 +500,40 @@ def inbox_plan(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id
                     only_name=name_key(only_name) if only_name else None, settled=settled_groups(gp_conn))
 
 
+GROUP_STATES = ("waiting", "answered", "rule", "no_folder")
+
+
+def group_state(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRule], settled: set[str]) -> str | None:
+    """Where a picture of two or more named people stands, as `classify` sees it; None when it
+    is already in one of their own folders (or in the folder their group's rule names):
+      waiting    a question in Group pictures
+      answered   the user answered it, or a rule they saved answered it: it stays where it is
+      rule       a saved rule moves it, with the next Move
+      no_folder  none of them has a folder: nothing asks about it"""
+    if len(f.names) < 2:
+        return None
+    mine = [primaries[k] for k in f.names if k in primaries]
+    if any(_under(f, d) for d in mine):
+        return None
+    rule = rules.get(group_key(set(f.names)))
+    if f.content_hash in settled or (rule is not None and not rule.dest):
+        return "answered"
+    if rule is not None:
+        return "answered" if _under(f, rule.dest) else "rule"
+    return "waiting" if mine else "no_folder"
+
+
+def ask_again(gp_conn: sqlite3.Connection, files: list[NamedFile]) -> tuple[int, int]:
+    """Forget the answers to these group pictures, and the rules saved for exactly their people,
+    so each is asked about again in Group pictures. Moves nothing. (pictures, rules) forgotten."""
+    groups = [f for f in files if len(f.names) > 1]
+    hashes = sorted({f.content_hash for f in groups if f.content_hash})
+    inbox_writes.unsettle_groups(gp_conn, hashes)
+    rules = inbox_writes.drop_group_rules(gp_conn, sorted({group_key(set(f.names)) for f in groups}))
+    gp_conn.commit()
+    return len(groups), rules
+
+
 def library_questions(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id: str, root: Path) -> list[GroupQuestion]:
     _, questions = classify(_named_files(conn, library_id, root), primary_folders(gp_conn), group_rules(gp_conn),
                             settled=settled_groups(gp_conn))

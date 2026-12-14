@@ -97,7 +97,7 @@ def test_a_folder_that_cant_be_reached_is_left_out(tmp_path, monkeypatch):
 
 
 def test_a_guests_files_waiting_for_a_confirm_count_as_to_check(tmp_path, monkeypatch):
-    """The TWICE case: files of someone from another group lie loose in a group folder. Until the
+    """The group folder case: files of someone from another group lie loose in a group folder. Until the
     user confirms them they are "to check"; the folder's line says so and opens its Who's who."""
     from test_guest_moves import _setup as _guests
 

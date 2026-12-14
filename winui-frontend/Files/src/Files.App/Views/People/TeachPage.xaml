@@ -453,6 +453,40 @@
 						Style="{ThemeResource AccentButtonStyle}" />
 				</Grid>
 
+				<!--  A member's group pictures: not listed on their page; how many, where they stand, and a way to be asked again  -->
+				<Grid
+					Margin="0,4,0,0"
+					ColumnSpacing="12"
+					Visibility="{x:Bind ViewModel.GroupsLineVisibility, Mode=OneWay}">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="Auto" />
+					</Grid.ColumnDefinitions>
+					<TextBlock
+						VerticalAlignment="Center"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{x:Bind ViewModel.GroupsLineText, Mode=OneWay}"
+						TextWrapping="Wrap" />
+					<StackPanel
+						Grid.Column="1"
+						Orientation="Horizontal"
+						Spacing="8">
+						<Button
+							x:Name="OpenGroupsButton"
+							AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachGroupsOpen}"
+							Click="OpenGroups_Click"
+							Content="{helpers:ResourceString Name=MediaMind_TeachGroupsOpen}"
+							Visibility="{x:Bind ViewModel.OpenGroupsVisibility, Mode=OneWay}" />
+						<Button
+							x:Name="AskGroupsAgainButton"
+							AutomationProperties.Name="{x:Bind ViewModel.AskGroupsAgainText, Mode=OneWay}"
+							Click="AskGroupsAgain_Click"
+							Content="{x:Bind ViewModel.AskGroupsAgainText, Mode=OneWay}"
+							IsEnabled="{x:Bind ViewModel.CanAskGroupsAgain, Mode=OneWay}"
+							Visibility="{x:Bind ViewModel.AskGroupsAgainVisibility, Mode=OneWay}" />
+					</StackPanel>
+				</Grid>
+
 				<!--  A guest's files in two groups: someone who belongs here is named in the file too, or only the guest is  -->
 				<SelectorBar
 					x:Name="GuestPartBar"

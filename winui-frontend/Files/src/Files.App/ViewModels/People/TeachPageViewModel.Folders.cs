@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Microsoft.Extensions.Logging;
 using Files.App.Services.MediaMind;
 using Files.App.Utils.MediaMind;
 using Microsoft.UI.Xaml;
@@ -118,16 +119,19 @@ namespace Files.App.ViewModels.People
 
 		public Visibility GroupsVisibility => IsPlacingGroups ? Visibility.Visible : Visibility.Collapsed;
 
-		private async Task<List<GroupQuestion>> LoadGroupsAsync(MediaMindApiClient api)
+		// null when the list couldn't be read this time (the index busy with a sort, the engine
+		// slow): the list on screen stays as it was until the next refresh reads it. Reading it as
+		// empty would hide every group picture still waiting for a choice.
+		private async Task<List<GroupQuestion>?> LoadGroupsAsync(MediaMindApiClient api)
 		{
 			try
 			{
 				return await api.Teach.GroupsAsync(LibraryId);
 			}
-			// Nobody has a folder yet, or the drive is offline: nothing to place.
-			catch (Exception)
+			catch (Exception ex)
 			{
-				return [];
+				App.Logger.LogWarning(ex, "MediaMind: could not read group pictures; keeping the list on screen");
+				return null;
 			}
 		}
 
