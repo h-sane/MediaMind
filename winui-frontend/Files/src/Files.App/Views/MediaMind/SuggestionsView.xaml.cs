@@ -104,6 +104,7 @@ namespace Files.App.Views.MediaMind
 			EntryGrid.Visibility = Show(hasPictures);
 			SelectionBar.Visibility = Show(hasPictures);
 			NoPicturesPanel.Visibility = Show(!hasPictures);
+			FullScreenButton.Visibility = Show(hasPictures);
 			NoPicturesPerson.Visibility = Show(kind == SuggestionKind.NeedsHome);
 			NoPicturesText.Text = kind switch
 			{
@@ -220,6 +221,8 @@ namespace Files.App.Views.MediaMind
 			RemoveThereButton.Content = F(Strings.MediaMindSugg_RemoveThereN, n);
 			DeleteBothButton.Content = F(Strings.MediaMindSugg_DeleteBothN, n);
 			DeleteBothFlagsButton.Content = F(Strings.MediaMindSugg_DeleteBothN, n);
+			DupRemoveNewButton.Content = RemoveNewButton.Content;
+			DupRemoveThereButton.Content = RemoveThereButton.Content;
 			KeepCopiesButton.Content = F(Strings.MediaMindSugg_KeepBoth, n);
 			NotDuplicatesButton.Content = F(Strings.MediaMindSugg_NotDuplicates, n);
 			YesButton.Content = F(Strings.MediaMindSugg_YesAll, n, group.PersonName);
@@ -236,6 +239,8 @@ namespace Files.App.Views.MediaMind
 				: F(Strings.MediaMindSugg_ReadyMoveOne, group.Count, WatchedFolders.FolderName(group.Folder));
 			OpenReadyFolderButton.Content = F(Strings.MediaMindSugg_ReadyOpen, group.PersonName);
 			DeletePicturesButton.Content = F(Strings.MediaMindSugg_DeletePicturesN, n);
+			FullScreenButton.IsEnabled = group.Entries.Count > 0;
+			LabelStudio();
 			LabelClosest();
 			if (group.Kind == SuggestionKind.ReadyToMove)
 				NoPicturesText.Text = ReadyText(group);
@@ -287,6 +292,7 @@ namespace Files.App.Views.MediaMind
 			=> _ = RemoveCopiesAsync(Picked(), "both");
 
 		// Asks first, naming every file that goes: the new copies, the ones already there, or both.
+		// Duplicates the same way: "new" is the file found to look like one already there.
 		private async Task RemoveCopiesAsync(IReadOnlyList<SuggestionEntry> entries, string side)
 		{
 			if (shownGroup is not { } group || entries.Count == 0)
@@ -300,7 +306,7 @@ namespace Files.App.Views.MediaMind
 			if (await DeleteConfirmation.ConfirmRemoveManyAsync(XamlRoot, paths, RemoveAskKey) is not { } permanent)
 				return;
 			if (group.Kind == SuggestionKind.Duplicate)
-				await ViewModel.DeleteBothFlaggedAsync(group, entries, permanent);
+				await ViewModel.RemoveFlagsAsync(group, entries, side, permanent);
 			else
 				await ViewModel.RemoveCopiesAsync(group, entries, side, permanent);
 		}

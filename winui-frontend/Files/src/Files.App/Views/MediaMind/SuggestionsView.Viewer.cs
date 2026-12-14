@@ -118,11 +118,16 @@ namespace Files.App.Views.MediaMind
 			ViewerOtherFrame.Visibility = Show(entry.IsPair);
 			ViewerNewLabel.Visibility = Show(entry.IsPair);
 			ViewerNewLabelText.Text = T(group.Kind == SuggestionKind.Duplicate ? Strings.MediaMindSugg_ThisOne : Strings.MediaMindSugg_JustArrived);
+			var canKeepSide = entry.IsPair && group.Kind is SuggestionKind.Copy or SuggestionKind.Duplicate;
+			ViewerKeepNewButton.Visibility = ViewerKeepOtherButton.Visibility = Show(canKeepSide);
+			ViewerKeepNewButton.IsEnabled = ViewerKeepOtherButton.IsEnabled = group.CanAct;
+			ViewerNewFacts.Text = entry.IsPair ? Describe(entry.Path) : string.Empty;
+			ViewerOtherFacts.Text = entry.IsPair ? Describe(entry.OtherPath) : string.Empty;
 
 			StopMedia();
-			ShowMedia(ViewerMedia, ViewerMediaError, entry.Path, entry);
+			ShowMedia(ViewerMedia, ViewerMediaError, entry.Path, entry, entry.IsPair ? ViewerNewFacts : null);
 			if (entry.IsPair)
-				ShowMedia(ViewerOtherMedia, ViewerOtherError, entry.OtherPath, entry);
+				ShowMedia(ViewerOtherMedia, ViewerOtherError, entry.OtherPath, entry, ViewerOtherFacts);
 			ShowFileFaces(group.Kind, entry);
 			_ = ShowClosestAsync(ViewerClosestPanel, ViewerClosestTitle, group.Kind == SuggestionKind.Question ? entry : null, viewer: true);
 		}
@@ -190,24 +195,25 @@ namespace Files.App.Views.MediaMind
 			}
 		}
 
+		// Size and date of a file, so two copies can be told apart.
+		private static string Describe(string path)
+		{
+			try
+			{
+				var info = new SystemIO.FileInfo(path);
+				return info.Exists
+					? Counts.Format(Strings.MediaMindSugg_Facts.GetLocalizedResource(), info.Length.ToSizeString(), info.LastWriteTime.ToString("g"))
+					: Strings.MediaMindSugg_Unreadable.GetLocalizedResource();
+			}
+			catch (Exception)
+			{
+				return Strings.MediaMindSugg_Unreadable.GetLocalizedResource();
+			}
+		}
+
 		// Size and date of the picture (and of the one already there), so two copies can be told apart.
 		private static string Facts(SuggestionEntry entry)
 		{
-			static string Describe(string path)
-			{
-				try
-				{
-					var info = new SystemIO.FileInfo(path);
-					return info.Exists
-						? Counts.Format(Strings.MediaMindSugg_Facts.GetLocalizedResource(), info.Length.ToSizeString(), info.LastWriteTime.ToString("g"))
-						: Strings.MediaMindSugg_Unreadable.GetLocalizedResource();
-				}
-				catch (Exception)
-				{
-					return Strings.MediaMindSugg_Unreadable.GetLocalizedResource();
-				}
-			}
-
 			if (entry.Path.Length == 0)
 				return string.Empty;
 			if (!entry.IsPair)
@@ -218,7 +224,8 @@ namespace Files.App.Views.MediaMind
 
 		// The whole picture from the file itself (full resolution); the engine's thumbnail when Windows
 		// can't decode it; a video plays looping with sound.
-		private void ShowMedia(MediaZoomView view, TextBlock error, string path, SuggestionEntry entry)
+		// facts: the side's label, which gets the picture's width and height once it has opened.
+		private void ShowMedia(MediaZoomView view, TextBlock error, string path, SuggestionEntry entry, TextBlock? facts = null)
 		{
 			error.Visibility = Visibility.Collapsed;
 			view.ResetZoom(true);
@@ -248,6 +255,12 @@ namespace Files.App.Views.MediaMind
 					return;
 				}
 				var picture = new BitmapImage();
+				if (facts is not null)
+					picture.ImageOpened += (_, _) =>
+					{
+						if (CurrentEntry == entry && picture.PixelWidth > 0)
+							facts.Text = F(Strings.MediaMindSugg_SideFacts, Describe(path), picture.PixelWidth, picture.PixelHeight);
+					};
 				picture.ImageFailed += async (_, _) =>
 				{
 					var fallback = await ThumbnailAsync(path);
@@ -341,8 +354,8 @@ namespace Files.App.Views.MediaMind
 		{
 			if (shownGroup is not { } group || ViewerPath(sender) is not { Length: > 0 } path)
 				return;
-			// A copy has its own record: removing it through that keeps the card right.
-			if (group.Kind == SuggestionKind.Copy)
+			// A copy or a duplicate has its own record: removing it through that keeps the card right.
+			if (group.Kind is SuggestionKind.Copy or SuggestionKind.Duplicate)
 			{
 				_ = RemoveCopiesAsync(One(), (sender as FrameworkElement)?.Tag as string == "other" ? "there" : "new");
 				return;
@@ -394,14 +407,12 @@ namespace Files.App.Views.MediaMind
 				_ = ViewModel.KeepCopiesAsync(group, One());
 		}
 
-		private async void ViewerRemoveFlagged_Click(object sender, RoutedEventArgs e)
-		{
-			if (shownGroup is not { } group || CurrentEntry is not { } entry)
-				return;
-			if (await DeleteConfirmation.ConfirmRemoveAsync(XamlRoot, entry.Path, RemoveAskKey) is not { } permanent)
-				return;
-			await ViewModel.RemoveFlaggedAsync(group, entry, permanent);
-		}
+		private void ViewerRemoveFlagged_Click(object sender, RoutedEventArgs e)
+			=> _ = RemoveCopiesAsync(One(), "new");
+
+		// "Keep this one" on either side of a pair: the other side goes, after asking.
+		private void ViewerKeepSide_Click(object sender, RoutedEventArgs e)
+			=> _ = RemoveCopiesAsync(One(), (sender as FrameworkElement)?.Tag as string == "other" ? "new" : "there");
 
 		private void ViewerNotDuplicate_Click(object sender, RoutedEventArgs e)
 		{

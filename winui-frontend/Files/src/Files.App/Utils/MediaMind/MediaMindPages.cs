@@ -29,6 +29,33 @@ namespace Files.App.Utils.MediaMind
 		public static bool IsStudio(string? path)
 			=> path?.StartsWith("studio:", StringComparison.Ordinal) == true;
 
+		// The Studio on pictures named one by one (from Suggestions), not on a Duplicates set:
+		// "studio:files:{the paths, one per line, as base64url}". The paths ride in the address so a
+		// restored tab still shows them.
+		private const string StudioFilesPrefix = "studio:files:";
+
+		public static string StudioFilesAddress(IEnumerable<string> paths)
+			=> StudioFilesPrefix + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', paths)))
+				.TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+		public static bool TryStudioFiles(string? path, out List<string> paths)
+		{
+			paths = [];
+			if (path?.StartsWith(StudioFilesPrefix, StringComparison.Ordinal) != true)
+				return false;
+			try
+			{
+				var text = path[StudioFilesPrefix.Length..].Replace('-', '+').Replace('_', '/');
+				text = text.PadRight(text.Length + (4 - text.Length % 4) % 4, '=');
+				paths = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(text))
+					.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
+			}
+			catch (FormatException)
+			{
+			}
+			return true;
+		}
+
 		// Pages about a folder of a library: Refresh reloads them, Up goes to that folder.
 		public static bool IsFolderPage(string? path)
 			=> IsTeach(path) || IsDuplicates(path) || IsStudio(path);
@@ -84,6 +111,9 @@ namespace Files.App.Utils.MediaMind
 		// The folder the page is about, on disk: where Up, and the page's button pressed again, go back to.
 		public static async Task<string?> BaseFolderAsync(string path)
 		{
+			// Pictures named one by one: the first one's folder.
+			if (TryStudioFiles(path, out var files))
+				return files.Count > 0 && SystemIO.Path.GetDirectoryName(files[0]) is { Length: > 0 } first ? MediaMindPaths.OnMappedDrive(first) : null;
 			// group:{libraryId}:{path under it}
 			var group = path.StartsWith("group:", StringComparison.Ordinal) ? path.Split(':', 3) : null;
 			var (libraryId, under, folder) = group is { Length: 3 } ? (group[1], group[2], string.Empty) : Parse(path);
@@ -147,6 +177,8 @@ namespace Files.App.Utils.MediaMind
 					? folder.Split('/', '\\')[^1]
 					: (group.Length > 1 ? await LibraryNameAsync(group[1]) : null) ?? Strings.People.GetLocalizedResource();
 			}
+			if (TryStudioFiles(path, out _))
+				return Strings.MediaMind_StudioTitle.GetLocalizedResource();
 			var isTeach = path.StartsWith("teach:", StringComparison.Ordinal);
 			var isStudio = IsStudio(path);
 			if (!isTeach && !isStudio && !path.StartsWith("duplicates:", StringComparison.Ordinal))

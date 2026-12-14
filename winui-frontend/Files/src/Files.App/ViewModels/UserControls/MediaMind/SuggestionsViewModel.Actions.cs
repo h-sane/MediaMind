@@ -135,19 +135,24 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			return RowAsync(group, busy, done, false, api => api.Inbox.RemoveCopiesAsync(ids, permanent, side));
 		}
 
-		// Duplicate flags: the flagged file and the one it matched, both to the Recycle Bin.
-		public Task DeleteBothFlaggedAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries, bool permanent)
-			=> EachAsync(group, entries, F(Strings.MediaMindSugg_Removing, entries.Count), F(Strings.MediaMindSugg_RemovedBoth, entries.Count),
-				(api, e) => api.DuplicateFlags.RemoveAsync(e.LibraryId, e.FlagId, both: true, permanent));
-
 		public Task KeepCopiesAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries)
 			=> EachAsync(group, entries, T(Strings.MediaMindInbox_Working), F(Strings.MediaMindSugg_Kept, entries.Count), (api, e) => api.Inbox.KeepCopyAsync(e.CopyId));
 
 		// ---- Duplicate flags ----
 
-		public Task RemoveFlaggedAsync(SuggestionGroup group, SuggestionEntry entry, bool permanent)
-			=> EachAsync(group, new[] { entry }, T(Strings.MediaMindInbox_Removing), T(Strings.MediaMindInbox_CopyRemoved),
-				(api, e) => api.DuplicateFlags.RemoveAsync(e.LibraryId, e.FlagId, both: false, permanent));
+		// side "new": the flagged files; "there": the ones they look like; "both": the two of each
+		// pair. The other one of the pair is kept. To the Recycle Bin, as for copies.
+		public Task RemoveFlagsAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries, string side, bool permanent)
+		{
+			var done = side switch
+			{
+				"there" => F(Strings.MediaMindSugg_RemovedThere, entries.Count),
+				"both" => F(Strings.MediaMindSugg_RemovedBoth, entries.Count),
+				_ => F(Strings.MediaMindSugg_Removed, entries.Count),
+			};
+			return EachAsync(group, entries, F(Strings.MediaMindSugg_Removing, entries.Count), done,
+				(api, e) => api.DuplicateFlags.RemoveAsync(e.LibraryId, e.FlagId, side, permanent));
+		}
 
 		public Task NotDuplicatesAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries)
 			=> EachAsync(group, entries, T(Strings.MediaMindInbox_Working), F(Strings.MediaMindSugg_Kept, entries.Count), (api, e) => api.DuplicateFlags.DismissAsync(e.LibraryId, e.FlagId));

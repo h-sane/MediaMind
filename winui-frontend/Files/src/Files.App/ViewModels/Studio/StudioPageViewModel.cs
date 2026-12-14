@@ -65,8 +65,15 @@ namespace Files.App.ViewModels.Studio
 
 		public ObservableCollection<StudioPictureViewModel> Pictures { get; } = [];
 
-		// Where Back and "Back to the set" go: the same set in Duplicates.
-		public string BackAddress => $"duplicates:{LibraryId}:{GroupId}:{Under}";
+		// Pictures sent one by one from Suggestions (their full paths), instead of a Duplicates set.
+		public IReadOnlyList<string> SentPaths { get; } = [];
+
+		private bool FromSuggestions { get; }
+
+		// Where Back and "Back to the set" go: the same set in Duplicates, or back to Suggestions.
+		public string BackAddress => FromSuggestions ? Utils.MediaMind.SuggestionsNavigation.Address : $"duplicates:{LibraryId}:{GroupId}:{Under}";
+
+		public string BackText => (FromSuggestions ? Strings.MediaMind_StudioBackToSuggestions : Strings.MediaMind_StudioBack).GetLocalizedResource();
 
 		// Set by the page from the size of the preview area, in pixels.
 		public int PreviewMaxSide { get; set; } = 1200;
@@ -77,6 +84,13 @@ namespace Files.App.ViewModels.Studio
 			GroupId = groupId;
 			Under = under;
 			Pictures.CollectionChanged += (_, _) => SchedulePreview();
+		}
+
+		public StudioPageViewModel(IReadOnlyList<string> files)
+			: this(string.Empty, 0, string.Empty)
+		{
+			SentPaths = files;
+			FromSuggestions = true;
 		}
 
 		// --- Settings --------------------------------------------------------------------
@@ -240,6 +254,11 @@ namespace Files.App.ViewModels.Studio
 			HintText = Strings.MediaMind_StudioLoading.GetLocalizedResource();
 			try
 			{
+				if (FromSuggestions)
+				{
+					LoadFiles();
+					return;
+				}
 				var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
 				var library = (await api.Libraries.ListAsync()).FirstOrDefault(l => l.Id == LibraryId);
 				var group = library is null ? null : (await api.Duplicates.ListAsync(LibraryId)).Groups.FirstOrDefault(g => g.Id == GroupId);
@@ -258,6 +277,21 @@ namespace Files.App.ViewModels.Studio
 				HintText = string.Empty;
 				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_StudioPreviewFailed.GetLocalizedResource(), ex.Message);
 			}
+		}
+
+		// The pictures still on disk, all in the collage at once: they came here to be compared.
+		private void LoadFiles()
+		{
+			var number = 0;
+			foreach (var path in SentPaths)
+			{
+				var info = new SystemIO.FileInfo(path);
+				if (!info.Exists)
+					continue;
+				var file = new DuplicateFile(0, path, info.Length, new DateTimeOffset(info.LastWriteTimeUtc).ToUnixTimeMilliseconds() / 1000.0, "image", 0, 0, false, null);
+				Pictures.Add(new StudioPictureViewModel(new DuplicateMemberViewModel(string.Empty, string.Empty, file, ++number)) { InCollage = true, Changed = SchedulePreview });
+			}
+			HintText = Pictures.Count == 0 ? Strings.MediaMind_StudioFilesGone.GetLocalizedResource() : Strings.MediaMind_StudioNeedTwo.GetLocalizedResource();
 		}
 
 		private List<string> Chosen()

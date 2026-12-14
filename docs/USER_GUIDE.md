@@ -430,6 +430,13 @@ you. It is laid out like Who's who:
     tile is one pair on one card; its tick picks the pair, and these answers say
     which side goes. Both files are checked again before one is removed; if
     either has changed since it was found, nothing is removed and the page says why.
+    **Open 6 pictures in Studio** puts both pictures of each pair picked (else
+    of the row) side by side in the Studio, to compare them or save them as one
+    picture; videos stay out. **Back to Suggestions** there returns here.
+  - Looks like one already there (one row per folder): the same answers for each
+    pair: **Remove the new copies** keeps the ones already there, **Remove the
+    ones already there** keeps the new ones, **Delete both**, **Not duplicates**,
+    and **Open in Studio**.
   - Is this Kestrel?: **Yes**, **No**, or **Someone else…** (type a name, or pick
     one of the people from any of your folders). Under them, **Or it looks most
     like** lists up to three other people the face is closest to (for the first
@@ -461,6 +468,8 @@ you. It is laid out like Who's who:
     move can be undone on its own, pictures already in the person's folder stay
     where they are, and a folder that is busy or offline is left for later (the
     row says how many). **Open Kestrel's folder** opens it.
+  - Every row with pictures has **View full screen** at the top: the picked
+    pictures (else the row) one at a time, full screen, with the same answers.
   - Rows about people (Is this…?, Someone new, Same person?, Filed for you, In someone else's
     folder, Folder check) also have **Delete 3 pictures**: the files themselves go
     to the Recycle Bin after asking, for example when they show someone you don't
@@ -469,11 +478,13 @@ you. It is laid out like Who's who:
 
 **See one picture full size**: double-click it, or press the button in its
 corner. The picture fills the height (zoom with Ctrl+scroll; a double-click opens
-the file in your player), a video plays with sound, and for a copy both files are
-side by side, each with **Delete file** and **Show in folder**, and their size
-and date to tell them apart.
+the file in your player), a video plays with sound, and for a copy or a picture
+that looks like one already there both files are side by side, each with **Keep
+this one** (the other one goes to the Recycle Bin, after asking), **Delete
+file** and **Show in folder**, and under its label its size, date and width ×
+height in pixels to tell them apart.
 The answers for that one picture are on the right, including **Remove the one
-already there** (keeps the new copy instead). For "Is this Kestrel?" they also
+already there** (keeps the new copy instead) and **Open both in Studio**. For "Is this Kestrel?" they also
 have **Yes to all 8 pictures in this row** (each then counts as Kestrel and is
 ready to move) and the people this face looks most like, each as **It's
 Willow**; the row of faces under the picture still removes any face from the

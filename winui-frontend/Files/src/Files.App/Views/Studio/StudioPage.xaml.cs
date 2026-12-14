@@ -9,7 +9,8 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace Files.App.Views.Studio
 {
-	// MediaMind Studio: one Duplicates set's pictures made into a collage ("studio:{library}:{group}:{under}").
+	// MediaMind Studio: one Duplicates set's pictures made into a collage ("studio:{library}:{group}:{under}"),
+	// or pictures sent from Suggestions ("studio:files:…", MediaMindPages.StudioFilesAddress).
 	// Back returns to the same set, where the originals can be removed once the collage is saved.
 	public sealed partial class StudioPage : Page
 	{
@@ -31,11 +32,16 @@ namespace Files.App.Views.Studio
 				return;
 			appInstance = parameters.AssociatedTabInstance!;
 
-			var parts = navPath.Split(':', 4);
-			ViewModel = new StudioPageViewModel(
-				parts.Length > 1 ? parts[1] : string.Empty,
-				parts.Length > 2 && long.TryParse(parts[2], out var group) ? group : 0,
-				parts.Length > 3 ? parts[3] : string.Empty);
+			if (Utils.MediaMind.MediaMindPages.TryStudioFiles(navPath, out var files))
+				ViewModel = new StudioPageViewModel(files);
+			else
+			{
+				var parts = navPath.Split(':', 4);
+				ViewModel = new StudioPageViewModel(
+					parts.Length > 1 ? parts[1] : string.Empty,
+					parts.Length > 2 && long.TryParse(parts[2], out var group) ? group : 0,
+					parts.Length > 3 ? parts[3] : string.Empty);
+			}
 			Bindings.Update();
 
 			var shellViewModel = appInstance.GetRequiredShellViewModel();
@@ -71,7 +77,7 @@ namespace Files.App.Views.Studio
 		}
 
 		private void Back_Click(object sender, RoutedEventArgs e)
-			=> appInstance?.NavigateToPath(ViewModel.BackAddress, typeof(People.DuplicatesPage));
+			=> appInstance?.NavigateToPath(ViewModel.BackAddress, Utils.MediaMind.MediaMindPages.PageTypeFor(ViewModel.BackAddress));
 
 		private void ShowInFolder_Click(object sender, RoutedEventArgs e)
 		{

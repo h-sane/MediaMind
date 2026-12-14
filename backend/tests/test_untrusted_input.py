@@ -186,6 +186,32 @@ def test_flagged_copy_that_changed_is_not_removed(tmp_path, monkeypatch):
     assert trashed == [root / "b.jpg"]
 
 
+def test_a_flagged_pair_keeps_the_one_you_choose(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
+    root = tmp_path / "album"
+    root.mkdir()
+    for name in ("a.jpg", "b.jpg", "c.jpg"):
+        (root / name).write_text("same")
+    conn = open_library_db(root)
+    flag_duplicate(conn, "b.jpg", "a.jpg", "exact", hash_file(root / "b.jpg"))
+    flag_duplicate(conn, "c.jpg", "a.jpg", "exact", hash_file(root / "c.jpg"))
+    first, second = [r["id"] for r in conn.execute("SELECT id FROM duplicate_flags ORDER BY id")]
+    conn.close()
+    monkeypatch.setattr(duplicate_flags, "_get_library_root", lambda *_: root)
+    monkeypatch.setattr(safety, "recycle_bin_supported", lambda _: True)
+    trashed = []
+    monkeypatch.setattr(safety, "trash", lambda t, **k: trashed.extend(t) or SimpleNamespace(errors=[]))
+    # Keep the flagged one: the one it matched goes.
+    duplicate_flags.remove_duplicate_flag("lib", first, None, side="there")
+    assert trashed == [root / "a.jpg"]
+    trashed.clear()
+    duplicate_flags.remove_duplicate_flag("lib", second, None, side="both")
+    assert trashed == [root / "c.jpg", root / "a.jpg"]
+    with pytest.raises(HTTPException) as refused:
+        duplicate_flags.remove_duplicate_flag("lib", second, None, side="sideways")
+    assert refused.value.status_code == 422
+
+
 @windows
 def test_cli_recognises_a_pipe_served_by_this_user():
     from mediamind.core.pipe_owner import served_by_this_user
