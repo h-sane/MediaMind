@@ -43,6 +43,11 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public long BindingId { get; init; }
 
+		// In the wrong folder: the engine's id for it, and the folder it can go to ("" when there is none).
+		public long MisplacedId { get; init; }
+
+		public string MoveTo { get; init; } = string.Empty;
+
 		public string FileName => Path.Length > 0 ? SystemIO.Path.GetFileName(Path) : Strings.MediaMindSugg_PictureUnknown.GetLocalizedResource();
 
 		public bool IsVideo => FileExtensionHelpers.IsVideoFile(SystemIO.Path.GetExtension(Path));

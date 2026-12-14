@@ -63,3 +63,17 @@ def rename_in_group_rules(gp: sqlite3.Connection, old_key: str, new_key: str, ne
         if "|" in key:
             gp.execute("INSERT OR IGNORE INTO main.group_rules (key, names, dest, created_at) VALUES (?, ?, ?, ?)",
                        (key, ", ".join(sorted(names, key=str.casefold)), row["dest"], row["created_at"]))
+
+
+def add_misplaced(gp: sqlite3.Connection, library_id: str, path: str, owner_key: str, owner_name: str,
+                  owner_folder: str, names_json: str, when: float) -> None:
+    """A new file in `owner_name`'s folder that shows only other people (core/misplaced.py). Replaces
+    any waiting row for the same path."""
+    gp.execute("DELETE FROM main.misplaced_arrivals WHERE path = ? AND resolved IS NULL", (path,))
+    gp.execute(
+        "INSERT INTO main.misplaced_arrivals (library_id, path, owner_key, owner_name, owner_folder, names, at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)", (library_id, path, owner_key, owner_name, owner_folder, names_json, when))
+
+
+def resolve_misplaced(gp: sqlite3.Connection, item_ids: list[int], how: str) -> None:
+    gp.executemany("UPDATE main.misplaced_arrivals SET resolved = ? WHERE id = ?", [(how, i) for i in item_ids])

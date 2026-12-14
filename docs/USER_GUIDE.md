@@ -404,7 +404,9 @@ you. It is laid out like Who's who:
   kept in one folder are one row ("KESTREL: 23 copies of pictures already in
   BANDS\KESTREL"). Every "Is this Kestrel?" about Kestrel, in any folder, is one
   row. Each new face is a row ("Someone new"), and pictures filed for you are a
-  row per folder they went to. Rows are in sections: Copies, Is this…?, Who is
+  row per folder they went to. A new picture that lands in one person's folder
+  but shows only other people is a row for that folder ("In Kestrel's folder").
+  Rows are in sections: Copies, Is this…?, In someone else's folder, Who is
   this?, Filed for you, Group pictures, Home folders, Folder check.
 - **In the middle, every picture of the row.** A copy shows the new picture and
   the one already there side by side. Click pictures to pick some; the answers
@@ -427,6 +429,11 @@ you. It is laid out like Who's who:
     who: nothing moves now, and their next pictures can be filed there. **Not
     now** stops asking about that name.
   - Folder check: **Move out** or **Keep here**.
+  - In someone else's folder: **Move to WILLOW** sends each picture to the
+    folder of the person it shows (copied first, then the original leaves, like
+    every move), **They belong here** keeps them where they are and stops asking,
+    **Open folder** opens the person's folder. A picture whose people have no
+    one folder of their own stays where it is, and the row says so.
 
 **See one picture full size**: double-click it, or press the button in its
 corner. The picture fills the height (zoom with Ctrl+scroll; a double-click opens
@@ -577,6 +584,20 @@ strangers' faces out of MediaMind:
 
 A folder you marked as an **inbox** starts with faces on when you watch it, so
 what arrives is sorted and listed on its Who's who page.
+
+Each watched folder in **Settings → Watched folders** has a **Kind of folder**:
+
+- **Source (new pictures arrive here)**, such as Downloads or a phone import:
+  new pictures are matched to the people you've named as they arrive, with no
+  Scan button to press. Sure matches are ready to move on the folder's Who's who
+  page; nothing moves until you press Move (unless you ticked **File new
+  pictures into people's folders**).
+- **Destination (people's folders)**, the folder that holds each person's own
+  folder: a new picture put into one person's folder that shows only someone
+  else is pointed out in Suggestions, under **In someone else's folder**.
+
+Choosing either one turns **Look for faces** on for that folder. You can untick
+it again afterwards.
 
 To add faces, press **Look for faces too** on the line that says the folder is
 watched, or tick **Look for faces** for the folder in **Settings → Watched

@@ -60,6 +60,7 @@ namespace Files.App.Views.MediaMind
 			ViewerUnknownAnswers.Visibility = Show(kind == SuggestionKind.Unknown);
 			ViewerFiledAnswers.Visibility = Show(kind == SuggestionKind.Filed && group.CanUndo);
 			ViewerCheckAnswers.Visibility = Show(kind == SuggestionKind.Consistency);
+			ViewerWrongAnswers.Visibility = Show(kind == SuggestionKind.WrongFolder);
 			ViewerPerson.Visibility = Show(kind == SuggestionKind.Question);
 			ViewerPerson.DisplayName = group.PersonName;
 			ViewerPerson.ProfilePicture = AnswersPerson.ProfilePicture;
@@ -107,6 +108,8 @@ namespace Files.App.Views.MediaMind
 			ViewerPreviousButton.IsEnabled = viewerIndex > 0;
 			ViewerNextButton.IsEnabled = viewerIndex < group.Entries.Count - 1;
 			ViewerFacts.Text = Facts(entry);
+			ViewerMoveRightButton.Content = MoveRightLabel([entry]);
+			ViewerMoveRightButton.IsEnabled = entry.MoveTo.Length > 0;
 
 			ViewerOtherColumn.Width = entry.IsPair ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
 			ViewerOtherFrame.Visibility = Show(entry.IsPair);
@@ -444,6 +447,18 @@ namespace Files.App.Views.MediaMind
 		{
 			if (shownGroup is { } group)
 				ViewModel.KeepHere(group, One());
+		}
+
+		private void ViewerMoveRight_Click(object sender, RoutedEventArgs e)
+		{
+			if (shownGroup is { } group)
+				_ = ViewModel.MoveMisplacedAsync(group, One());
+		}
+
+		private void ViewerBelongsHere_Click(object sender, RoutedEventArgs e)
+		{
+			if (shownGroup is { } group)
+				_ = ViewModel.KeepMisplacedAsync(group, One());
 		}
 
 		// ---- Keys and full screen ----

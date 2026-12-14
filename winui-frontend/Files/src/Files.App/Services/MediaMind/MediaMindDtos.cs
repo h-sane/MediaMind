@@ -38,13 +38,17 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("watched")] bool Watched,
 		[property: JsonPropertyName("covered_by")] FolderRef? CoveredBy,
 		[property: JsonPropertyName("watched_inside")] IReadOnlyList<FolderRef> WatchedInside,
-		[property: JsonPropertyName("faces")] bool Faces = false);
+		[property: JsonPropertyName("faces")] bool Faces = false,
+		[property: JsonPropertyName("role")] string? Role = null);
 
 	// Faces null keeps the folder's faces setting (off for a folder never watched).
+	// Role "inbox" (a source: new pictures arrive here) or "people" (a destination: people's folders
+	// are here) also turns faces on unless Faces says otherwise; null keeps the folder's role.
 	public sealed record WatchBody(
 		[property: JsonPropertyName("path")] string Path,
 		[property: JsonPropertyName("watched")] bool Watched,
-		[property: JsonPropertyName("faces")] bool? Faces = null);
+		[property: JsonPropertyName("faces")] bool? Faces = null,
+		[property: JsonPropertyName("role")] string? Role = null);
 
 	public sealed record JobSnapshot(
 		[property: JsonPropertyName("id")] string Id,
@@ -1154,7 +1158,21 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("duplicate_flags")] IReadOnlyList<SuggestionFlag> DuplicateFlags,
 		[property: JsonPropertyName("pending")] IReadOnlyList<SuggestionQuestion> Pending,
 		[property: JsonPropertyName("unreachable")] int Unreachable,
-		[property: JsonPropertyName("still_reading")] int StillReading = 0);
+		[property: JsonPropertyName("still_reading")] int StillReading = 0,
+		[property: JsonPropertyName("misplaced")] IReadOnlyList<SuggestionMisplaced>? Misplaced = null);
+
+	// A new file in one person's folder that shows only other people (core/misplaced.py).
+	// move_to: the one folder it can go to, or null when its people have no single home folder.
+	public sealed record SuggestionMisplaced(
+		[property: JsonPropertyName("id")] long Id,
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("library_name")] string LibraryName,
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("owner_name")] string OwnerName,
+		[property: JsonPropertyName("owner_folder")] string OwnerFolder,
+		[property: JsonPropertyName("names")] IReadOnlyList<string> Names,
+		[property: JsonPropertyName("move_to")] string? MoveTo,
+		[property: JsonPropertyName("at")] double At);
 
 	public sealed record SuggestionFlag(
 		[property: JsonPropertyName("library_id")] string LibraryId,

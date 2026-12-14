@@ -81,7 +81,7 @@ namespace Files.App.ViewModels.Settings
 				var autoFile = (await api.Teach.AutoFileLibrariesAsync()).LibraryIds.ToHashSet();
 				WatchedFolders.Clear();
 				foreach (var library in libraries.Where(l => l.Watched))
-					WatchedFolders.Add(new WatchedFolderItem(library.Id, library.Name, library.Path, autoFile.Contains(library.Id), library.WatchFaces));
+					WatchedFolders.Add(new WatchedFolderItem(library.Id, library.Name, library.Path, autoFile.Contains(library.Id), library.WatchFaces, library.Role));
 			}
 			catch (Exception ex)
 			{
@@ -185,7 +185,7 @@ namespace Files.App.ViewModels.Settings
 			=> await engine.EnsureStartedAsync(CancellationToken.None) ? engine.Api : null;
 	}
 
-	public sealed partial class WatchedFolderItem(string libraryId, string name, string path, bool autoFile = false, bool faces = false) : ObservableObject
+	public sealed partial class WatchedFolderItem(string libraryId, string name, string path, bool autoFile = false, bool faces = false, string? role = null) : ObservableObject
 	{
 		public string LibraryId { get; } = libraryId;
 
@@ -203,6 +203,53 @@ namespace Files.App.ViewModels.Settings
 			{
 				if (SetProperty(ref faces, value))
 					_ = SaveFacesAsync(value);
+			}
+		}
+
+		// What kind of folder this is: 0 not said, 1 a source (new pictures arrive here and go out to
+		// people's folders), 2 a destination (people's folders are here). Choosing either turns
+		// "Look for faces" on, so new files are matched as they arrive. Flips back if the engine refuses.
+		private int kindIndex = role switch { "inbox" => 1, "people" => 2, _ => 0 };
+		public int KindIndex
+		{
+			get => kindIndex;
+			set
+			{
+				if (value < 0 || value == kindIndex)
+					return;
+				var before = kindIndex;
+				if (SetProperty(ref kindIndex, value))
+					_ = SaveKindAsync(value, before);
+			}
+		}
+
+		private async Task SaveKindAsync(int index, int before)
+		{
+			var newRole = index switch { 1 => "inbox", 2 => "people", _ => (string?)null };
+			try
+			{
+				if (newRole is null)
+				{
+					var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+					if (engine.Api is null)
+						throw new InvalidOperationException();
+					await engine.Api.Teach.SetRoleAsync(LibraryId, null);
+					return;
+				}
+				var status = await Utils.MediaMind.WatchedFolders.SetAsync(Path, true, null, newRole);
+				MainWindow.Instance.DispatcherQueue.TryEnqueue(() =>
+				{
+					faces = status.Faces;
+					OnPropertyChanged(nameof(Faces));
+				});
+			}
+			catch (Exception)
+			{
+				MainWindow.Instance.DispatcherQueue.TryEnqueue(() =>
+				{
+					kindIndex = before;
+					OnPropertyChanged(nameof(KindIndex));
+				});
 			}
 		}
 

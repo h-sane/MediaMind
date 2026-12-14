@@ -204,8 +204,8 @@ namespace Files.App.Services.MediaMind
 				=> c.GetAsync($"/v1/libraries/watch?library_id={Q(libraryId)}", MediaMindJsonContext.Default.WatchStatus, ct);
 
 			// Watching on registers a never-scanned folder; off only unmarks it.
-			public Task<WatchStatus> SetWatchAsync(string path, bool watched, bool? faces = null, CancellationToken ct = default)
-				=> c.PutAsync("/v1/libraries/watch", new WatchBody(path, watched, faces), MediaMindJsonContext.Default.WatchBody, MediaMindJsonContext.Default.WatchStatus, ct);
+			public Task<WatchStatus> SetWatchAsync(string path, bool watched, bool? faces = null, string? role = null, CancellationToken ct = default)
+				=> c.PutAsync("/v1/libraries/watch", new WatchBody(path, watched, faces, role), MediaMindJsonContext.Default.WatchBody, MediaMindJsonContext.Default.WatchStatus, ct);
 		}
 
 		// -------------------------------------------------------------------
@@ -658,6 +658,14 @@ namespace Files.App.Services.MediaMind
 
 			public Task<InboxActionResult> DismissUnknownGroupAsync(long id, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/inbox/unknown-groups/{id}/dismiss", MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			// A file in the wrong person's folder: moved to the folder of the person it shows (a job),
+			// or kept where it is and not asked about again.
+			public Task<InboxActionResult> MoveMisplacedAsync(long id, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/misplaced/{id}/move", MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			public Task<InboxActionResult> KeepMisplacedAsync(long id, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/misplaced/{id}/keep", MediaMindJsonContext.Default.InboxActionResult, ct);
 
 			// "Not now" on a home-folder card: that name is not asked about again.
 			public Task<InboxActionResult> DismissNeedsHomeAsync(string name, CancellationToken ct = default)

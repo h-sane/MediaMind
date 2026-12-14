@@ -93,6 +93,7 @@ namespace Files.App.Views.MediaMind
 			GroupsAnswers.Visibility = Show(kind == SuggestionKind.GroupPictures);
 			HomeAnswers.Visibility = Show(kind == SuggestionKind.NeedsHome);
 			CheckAnswers.Visibility = Show(kind == SuggestionKind.Consistency);
+			WrongAnswers.Visibility = Show(kind == SuggestionKind.WrongFolder);
 			OpenFiledFolderButton.Visibility = Show(group.Folder.Length > 0);
 			PutBackButton.Visibility = Show(group.CanUndo);
 
@@ -193,6 +194,7 @@ namespace Files.App.Views.MediaMind
 				SuggestionKind.Filed => group.Title,
 				SuggestionKind.GroupPictures => T(Strings.MediaMindSugg_GroupQuestion),
 				SuggestionKind.NeedsHome => F(Strings.MediaMindInbox_HomeTitle, group.PersonName),
+				SuggestionKind.WrongFolder => F(Strings.MediaMindSugg_WrongQuestion, group.PersonName),
 				_ => F(Strings.MediaMindSugg_CheckQuestion, group.PersonName),
 			};
 			AnswersScope.Text = group.Entries.Count == 0 ? string.Empty
@@ -213,6 +215,29 @@ namespace Files.App.Views.MediaMind
 			PutBackButton.Content = F(Strings.MediaMindSugg_PutBackButton, n);
 			MoveOutButton.Content = F(Strings.MediaMindSugg_MoveOutN, n);
 			KeepHereButton.Content = F(Strings.MediaMindSugg_KeepHereN, n);
+			MoveRightButton.Content = MoveRightLabel(Picked());
+			BelongsHereButton.Content = F(Strings.MediaMindSugg_WrongBelongsN, n);
+		}
+
+		// "Move 3 to Willow's folder" when they all go to one folder, else "Move 3 to their people's folders".
+		private static string MoveRightLabel(IReadOnlyList<SuggestionEntry> entries)
+		{
+			var targets = entries.Where(e => e.MoveTo.Length > 0).Select(e => e.MoveTo).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+			return targets.Count == 1
+				? F(Strings.MediaMindSugg_WrongMoveTo, entries.Count, WatchedFolders.FolderName(targets[0]))
+				: F(Strings.MediaMindSugg_WrongMoveMany, entries.Count);
+		}
+
+		private void MoveRight_Click(object sender, RoutedEventArgs e)
+		{
+			if (shownGroup is { } group)
+				_ = ViewModel.MoveMisplacedAsync(group, Picked());
+		}
+
+		private void BelongsHere_Click(object sender, RoutedEventArgs e)
+		{
+			if (shownGroup is { } group)
+				_ = ViewModel.KeepMisplacedAsync(group, Picked());
 		}
 
 		// ---- Answers for the row or the picked pictures ----

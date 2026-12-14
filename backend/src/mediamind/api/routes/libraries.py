@@ -43,12 +43,16 @@ class WatchStatusOut(BaseModel):
     covered_by: FolderRef | None  # a watched folder above it already covers it
     watched_inside: list[FolderRef]  # watched folders inside it
     faces: bool = False  # arrivals get faces found, not only the copy check (its own, or covered_by's)
+    role: str | None = None  # "inbox" (a source) | "people" (a destination) | None: not said
 
 
 class WatchIn(BaseModel):
     path: str
     watched: bool
-    faces: bool | None = None  # None: as it was; turning watching on for an inbox: on
+    faces: bool | None = None  # None: as it was; turning watching on for a source or destination: on
+    # "inbox": a source, where new pictures arrive to be sorted out; "people": a destination, where
+    # people's pictures are kept. Saved as the folder's role. None: the role stays as it was.
+    role: str | None = None
 
 
 @router.get("/libraries", response_model=list[LibraryOut])
@@ -88,6 +92,7 @@ def _watch_status(registry, path: Path) -> WatchStatusOut:
         covered_by=_ref(above) if above else None,
         watched_inside=[_ref(x) for x in registry.watched_below(path)],
         faces=registry.faces_watched(path),
+        role=lib.role if lib else None,
     )
 
 
@@ -109,6 +114,8 @@ def watch_status(request: Request, path: str | None = None, library_id: str | No
 def set_watch(body: WatchIn, request: Request):
     """Turn watching on (registering the folder if it never was) or off. Off only unmarks the
     folder; it stays registered with everything it knows."""
+    if body.role is not None and body.role not in folder_role.ROLES:
+        raise HTTPException(status_code=422, detail="role is inbox, people or null")
     registry = request.app.state.registry
     lib = registry.find(Path(body.path))
     if lib is None and body.watched:
@@ -118,9 +125,14 @@ def set_watch(body: WatchIn, request: Request):
             raise HTTPException(status_code=400, detail=f"Not a folder: {e}")
     if lib is not None:
         had_faces = lib.watched and lib.watch_faces
+        if body.role is not None and body.role != lib.role:
+            lib = registry.set_role(lib.id, body.role)
+            logger.info("folder role: %s is now %s (chosen when watching)", lib.name, body.role)
         faces = body.faces
-        if faces is None and body.watched and not lib.watched and lib.role == folder_role.INBOX:
-            faces = True  # a source folder is watched to sort what arrives
+        if faces is None and body.watched and (body.role is not None or not lib.watched) and lib.role in folder_role.ROLES:
+            # A source is watched to sort what arrives; a destination to check what lands in
+            # people's folders. Both need faces, not only the copy check (D15, extended in s165).
+            faces = True
         registry.set_watched(lib.id, body.watched, faces)
         if had_faces and not (lib.watched and lib.watch_faces):  # faces off, or no longer watched
             _forget_unknown_faces(lib.id)

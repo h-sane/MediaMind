@@ -172,6 +172,21 @@ polled meanwhile); the catch-up is W2.
 an inbox turns faces on without asking: sorting what arrives is why it is watched. A folder
 already watched keeps its choice.
 
+**D16. Source and destination folders (the maintainer, 2026-12-14, Suggestions stage 1).** A watched
+folder can be called a source (`role` "inbox": pictures arrive here) or a destination (`role`
+"people": people's folders are here), from Settings → Watched folders. `PUT /v1/libraries/watch`
+takes `role`; choosing one turns faces on unless the call says `faces: false`, so a watched
+source or destination matches arrivals without a Scan button. The destination check
+(`core/misplaced.py`, step 7 of `arrivals.run_batch`, for any watched folder with faces on): an
+arrival inside a named person's home folder whose faces name only other people is recorded in
+the shared `misplaced_arrivals` table (written through `store/inbox_writes.py`), so Suggestions
+lists it without opening any folder's index (`GET /v1/suggestions` key `misplaced`; a row whose
+file is gone is closed as `gone`). Answers: `POST /v1/inbox/misplaced/{id}/move` (a
+`misplaced-move` job over `placement.execute_moves`, only when exactly one of its names has a home
+folder) and `/keep` ("It belongs here": never asked again for that path). Nothing moves by itself:
+auto-file stays its own switch. Rejected: computing the check on every Suggestions read (it would
+open every folder index each time).
+
 **D14. Copies everywhere, faces where chosen (the maintainer, 2026-10-18).** Each watched folder has a
 faces switch (`Library.watch_faces`). Off, an arrival is hashed and copy-checked only: the ingest
 worker passes no face model, and the arrivals batch stops after the copy check (no matching,

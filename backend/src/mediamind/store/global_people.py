@@ -120,6 +120,21 @@ CREATE TABLE IF NOT EXISTS arrival_copies (
     resolved TEXT
 );
 
+-- New files in a person's folder that show only other people (core/misplaced.py). Paths are
+-- absolute. resolved: NULL (waiting), 'kept' (it belongs here), 'moved', 'gone'.
+CREATE TABLE IF NOT EXISTS misplaced_arrivals (
+    id INTEGER PRIMARY KEY,
+    library_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    owner_key TEXT NOT NULL,
+    owner_name TEXT NOT NULL,
+    owner_folder TEXT NOT NULL,
+    names TEXT NOT NULL,
+    at REAL NOT NULL,
+    resolved TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_misplaced_path ON misplaced_arrivals(path);
+
 -- Named examples of every library (D5), so an arrival batch never opens other libraries.
 CREATE TABLE IF NOT EXISTS example_cache (
     library_id TEXT NOT NULL,
