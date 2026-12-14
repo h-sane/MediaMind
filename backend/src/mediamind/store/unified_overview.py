@@ -123,12 +123,47 @@ def folders_waiting(arrived_since: float) -> set[str]:
             (arrived_since,))}
 
 
+def latest_face_scans(libraries: list) -> dict[str, tuple[str, float | None]]:
+    """folder id -> (id, finished_at) of its latest face scan, as each folder's own view answers it."""
+    _adopt(libraries)
+    wanted = {library.id for library in libraries}
+    out: dict[str, tuple[str, float | None]] = {}
+    with closing(open_index()) as conn:
+        for r in conn.execute("SELECT id, folder_id, finished_at FROM scans WHERE type = 'faces'"
+                              " ORDER BY finished_at DESC"):
+            if r["folder_id"] in wanted:
+                out.setdefault(r["folder_id"], (r["id"], r["finished_at"]))
+    return out
+
+
 def folders_with_arrivals(arrived_since: float) -> set[str]:
     """Folders that took in a file since `arrived_since`: the only ones that can have a question
     about a recent arrival, so the others need not be opened to find out."""
     with closing(app_wide()) as conn:
         return {r[0] for r in conn.execute(
             "SELECT DISTINCT folder_id FROM watch_arrivals WHERE arrived_at > ?", (arrived_since,))}
+
+
+def folders_with_nobody_named(libraries: list) -> set[str]:
+    """Of these folders, those the index knows that hold no file with a named person in it: Move
+    can take nothing from them, so they need not be opened to count what is ready. A folder the
+    index does not know by its id is never in the answer."""
+    _adopt(libraries)
+    wanted = {library.id for library in libraries}
+    out: set[str] = set()
+    with closing(open_index()) as conn:
+        for r in conn.execute("SELECT id, volume_id, path FROM folders").fetchall():
+            if r["id"] not in wanted:
+                continue
+            # The same range the folder's own view reads; "0" follows "/".
+            prefix = f"{r['path'].casefold()}/" if r["path"] else ""
+            if not conn.execute(
+                    """SELECT 1 FROM files fi JOIN faces f ON f.file_id = fi.id JOIN persons p ON p.id = f.person_id
+                       WHERE fi.volume_id = ? AND fi.path_key >= ? AND fi.path_key < ? AND p.name IS NOT NULL
+                       LIMIT 1""",
+                    (r["volume_id"], prefix, prefix[:-1] + "0" if prefix else "\U0010ffff")).fetchone():
+                out.add(r["id"])
+    return out
 
 
 def persons_by_folder(wanted: str, key_of) -> list[tuple[str, int]]:

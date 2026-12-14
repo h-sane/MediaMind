@@ -159,13 +159,19 @@ now ask the index once, and rollback is unaffected because the folder-index code
 - A guest's pictures from other folders ("examples elsewhere", 2026-12-14): one pass over the person's
   faces, where it used to work out every named example in the index to find who has the name and then
   open each of those folders.
+- The People sidebar (2026-12-14): every folder's people tree comes from one request,
+  `GET /v1/people-trees`, answered in one pass over the index. The app falls back to asking each folder
+  when the engine is older.
+- "Ready to move" counts from every folder: only folders holding someone named are opened.
 
 Move used to plan from every registered folder, opening each and reporting its name ("Reading <folder>"
 on the activity card), twice per Move. Since 2026-12-14 it takes only the folder you are in, so it opens
 that one (`placement.inbox_plan`).
 
-Stage 4 is now deletion only. Still per folder, each limited to folders that hold the file or a link:
-corrections and move suggestions.
+Stage 4 is now deletion only. Still per folder by design: a correction is carried only to the folders
+that hold the file (a twin face row of the same picture still gets the answer), Move from all folders (each folder is its own
+undoable batch) and the Suggestions to-do lines (each folder's own counts, kept for a minute). The old
+`GET /v1/global/move-suggestions` still reads each linked folder, but the app no longer calls it.
 
 ## Known limits with nested folders (accepted at row 150)
 

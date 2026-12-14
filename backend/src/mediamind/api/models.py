@@ -356,6 +356,10 @@ class PeopleTreeOut(BaseModel):
     root: GroupOut
 
 
+class FolderPeopleTreeOut(PeopleTreeOut):
+    library_id: str
+
+
 class PersonRenameIn(BaseModel):
     name: str | None
 

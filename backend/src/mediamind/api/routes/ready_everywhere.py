@@ -27,7 +27,8 @@ from mediamind.core import folder_role, placement
 from mediamind.core.faces import teach
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
-from mediamind.store.db import open_library_db
+from mediamind.store import unified_overview
+from mediamind.store.db import open_library_db, reads_unified
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +84,10 @@ def ready_everywhere(request: Request) -> dict:
         settled = placement.settled_groups(gp)
     finally:
         gp.close()
+    if reads_unified():
+        # One index says which folders hold anyone named; Move takes nothing from the others.
+        nobody = unified_overview.folders_with_nobody_named(libraries)
+        libraries = [lib for lib in libraries if lib.id not in nobody]
     futures = {_pool.submit(_ready_in, lib, primaries, rules, settled): lib for lib in libraries}
     done, slow = wait(futures, timeout=WAIT_SECONDS)
     people: dict[str, dict] = {}

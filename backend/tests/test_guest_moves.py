@@ -34,7 +34,7 @@ def _setup(tmp_path, monkeypatch, client):
     _, w2 = _file(conn, prism, "willow2.jpg", B)
     kestrel = teach.add_examples(conn, [k], name="Kestrel")
     willow = teach.add_examples(conn, [w3], name="Willow")
-    conn.executemany("UPDATE faces SET person_id = ? WHERE id = ?", [(willow, w1), (willow, w2)])  # the sort's names
+    conn.executemany("UPDATE main.faces SET person_id = ? WHERE id = ?", [(willow, w1), (willow, w2)])  # the sort's names
     conn.commit()
     conn.close()
     for pid, folder in ((kestrel, prism / "KESTREL"), (willow, orbit / "WILLOW")):

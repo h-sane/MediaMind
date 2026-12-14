@@ -88,3 +88,26 @@ def test_move_from_all_folders_needs_a_folder(tmp_path, monkeypatch):
         res = client.post("/v1/people/move-everywhere", json={"person": "Ben"})
         assert res.status_code == 409 and "no folder" in res.json()["detail"]
         assert client.post("/v1/people/move-everywhere", json={"person": "  "}).status_code == 422
+
+
+def test_a_folder_with_nobody_named_is_not_opened_to_count(tmp_path, monkeypatch):
+    """The count is the same; with the one index, a folder that holds no one named is not opened."""
+    from mediamind.api.routes import ready_everywhere
+    from mediamind.store.db import reads_unified
+
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
+    with TestClient(create_app()) as client:
+        _setup(client, tmp_path)
+        quiet = tmp_path / "Quiet"
+        quiet.mkdir()
+        client.post("/v1/libraries", json={"path": str(quiet)})
+        conn = open_library_db(quiet)
+        _file(conn, quiet, "q.jpg", BEN)  # a face nobody named
+        conn.commit()
+        conn.close()
+        opened = []
+        real = ready_everywhere.open_library_db
+        monkeypatch.setattr(ready_everywhere, "open_library_db", lambda root: (opened.append(root.name), real(root))[1])
+        ready = client.get("/v1/people/ready-everywhere").json()
+        assert [(f["library_name"], f["ready"]) for f in ready["people"][0]["folders"]] == [("Wedding", 2), ("Party", 1)]
+        assert ("Quiet" in opened) is not reads_unified()

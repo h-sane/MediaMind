@@ -72,6 +72,8 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(PersonsOut))]
 	[JsonSerializable(typeof(PeopleGroup))]
 	[JsonSerializable(typeof(PeopleTreeOut))]
+	[JsonSerializable(typeof(FolderPeopleTreeOut))]
+	[JsonSerializable(typeof(List<FolderPeopleTreeOut>))]
 	[JsonSerializable(typeof(PersonMediaItem))]
 	[JsonSerializable(typeof(List<PersonMediaItem>))]
 	[JsonSerializable(typeof(MergeSuggestion))]
