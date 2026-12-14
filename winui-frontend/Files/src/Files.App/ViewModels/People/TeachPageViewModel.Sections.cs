@@ -6,9 +6,11 @@ using Microsoft.UI.Xaml;
 
 namespace Files.App.ViewModels.People
 {
-	// A person's page lists files, one tile each. In an inbox the files fall in three groups, so the
-	// ones to move can be skimmed first: only this person (Ready), another face the sort doubts
-	// (Check), another face nobody has looked at (Other faces). Backend: api/routes/folder_inbox.py.
+	// A person's page lists files, one tile each. When the sort holds some of them back, the files
+	// fall in three groups: in an inbox, only this person first (Ready), so the ones to move can be
+	// skimmed; in a people folder, all of their files first (Their files). Then another face the
+	// sort doubts (Check) and another face nobody has looked at (Other faces).
+	// Backend: api/routes/folder_inbox.py.
 	public sealed partial class TeachPageViewModel
 	{
 		private int section;
@@ -33,7 +35,8 @@ namespace Files.App.ViewModels.People
 
 		public Visibility SectionsVisibility => SectionsActive && FacesAreaVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
 
-		public string ReadyLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSectionReady.GetLocalizedResource(), readyCount);
+		public string ReadyLabel => Utils.MediaMind.Counts.Format(
+			(IsInbox ? Strings.MediaMind_TeachSectionReady : Strings.MediaMind_TeachSectionTheirs).GetLocalizedResource(), readyCount);
 
 		public string CheckLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSectionCheck.GetLocalizedResource(), checkCount);
 
@@ -99,7 +102,10 @@ namespace Files.App.ViewModels.People
 			// Someone else is named in the file: it waits in Groups, not here.
 			var grouped = allFaces.Where(f => !string.IsNullOrEmpty(f.Face.PersonName)
 				&& !string.Equals(f.Face.PersonName, filter.Name, StringComparison.CurrentCultureIgnoreCase)).Select(f => f.Face.FileId).ToHashSet();
-			var ready = OnePerFile(mine.Where(f => !held.Contains(Posix(f.Face.Path)) && !grouped.Contains(f.Face.FileId))).ToList();
+			// A people folder is their home already: its first tab shows all of their files there.
+			var ready = IsInbox
+				? OnePerFile(mine.Where(f => !held.Contains(Posix(f.Face.Path)) && !grouped.Contains(f.Face.FileId))).ToList()
+				: OnePerFile(mine).ToList();
 
 			readyCount = ready.Count;
 			checkCount = check.Count;

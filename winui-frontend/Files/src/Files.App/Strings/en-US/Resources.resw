@@ -5332,6 +5332,9 @@
   <data name="MediaMind_TeachSectionReady" xml:space="preserve">
     <value>Ready ({0})</value>
   </data>
+  <data name="MediaMind_TeachSectionTheirs" xml:space="preserve">
+    <value>Their files ({0})</value>
+  </data>
   <data name="MediaMind_TeachSectionCheck" xml:space="preserve">
     <value>Check ({0})</value>
   </data>
@@ -5950,7 +5953,7 @@
     <value>Move files to this folder</value>
   </data>
   <data name="MediaMind_TeachMoveFilesTip" xml:space="preserve">
-    <value>Move every picture and video of this person, from every scanned folder, into their folder. You see what will happen first.</value>
+    <value>Move this person's pictures and videos that are in this folder into their own folder. Files in other folders stay where they are. You see what will happen first.</value>
   </data>
   <data name="MediaMind_TeachFolderSetTitle" xml:space="preserve">
     <value>{0}'s folder is set</value>
@@ -7050,7 +7053,7 @@
     <value>Move everyone ready ({0})</value>
   </data>
   <data name="MediaMind_InboxMoveAllTip" xml:space="preserve">
-    <value>Move every picture whose person has a folder out of this inbox, into that folder</value>
+    <value>Move every picture in this folder whose person has a folder into that folder. Files in other folders stay where they are.</value>
   </data>
   <data name="MediaMind_InboxMovePerson" xml:space="preserve">
     <value>Move {0} to {1}</value>

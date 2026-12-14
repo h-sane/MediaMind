@@ -3,11 +3,12 @@
   GET  /v1/libraries/{id}/role                  {role, guessed, reason}
   PUT  /v1/libraries/{id}/role                  {role: inbox | people | null}
   GET  /v1/libraries/{id}/inbox/ready           per person: files here, ready to move, their folder
-  POST /v1/libraries/{id}/inbox/move-plan       {person?} -> job; result: what Move would do
-  POST /v1/libraries/{id}/inbox/move            {person?, expected_plan_hash} -> job
+  POST /v1/libraries/{id}/inbox/move-plan       {person?, under?} -> job; result: what Move would do
+  POST /v1/libraries/{id}/inbox/move            {person?, under?, expected_plan_hash} -> job
   POST /v1/libraries/{id}/inbox/remove-copies   {person?, paths} files already in their folder -> Recycle Bin
 
-Only this folder's own index is read (placement.inbox_plan). Moves go through
+Every folder uses these, not only an inbox. Only this folder's own index is read (placement.inbox_plan),
+and files already inside a person's folder further down stay where they are. Moves go through
 placement.execute_moves: copy-then-delete, a manifest, one undoable batch, and the index follows
 the files with their names (core/reindex.py). See core/folder_role.py.
 """
@@ -40,6 +41,7 @@ class RoleIn(BaseModel):
 
 class InboxMoveIn(BaseModel):
     person: str | None = None
+    under: str | None = None  # the subfolder the page is narrowed to
     expected_plan_hash: str | None = None
 
 
@@ -105,17 +107,29 @@ def set_role(library_id: str, body: RoleIn, request: Request):
     return role_of(registry, lib)
 
 
-def _plan(registry, lib, person: str | None, ctx=None) -> tuple[list[placement.Placement], list[placement.Placement], dict]:
-    """(moves, already there, summary) for this inbox, or one person in it."""
+def _everyone(lib, moves: list[placement.Placement], under: str | None) -> list[placement.Placement]:
+    """What "Move everyone" takes. An inbox is emptied; any other folder only files its pictures
+    into people's folders inside it, so one click never carries a collection out of the folder."""
+    if lib.role == folder_role.INBOX:
+        return moves
+    here = placement.scope(lib.root, under)
+    return [m for m in moves if placement.inside(m.dest, here)]
+
+
+def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None,
+          ) -> tuple[list[placement.Placement], list[placement.Placement], dict]:
+    """(moves, already there, summary) for this folder, or one person in it."""
     conn = open_library_db(lib.root)
     gp = gp_store.open_global_db()
     try:
         if ctx is not None:
             ctx.report_progress(0, 0, "checking", lib.name)
-        moves, questions = placement.inbox_plan(gp, conn, lib.id, lib.root, person)
+        moves, questions = placement.inbox_plan(gp, conn, lib.id, lib.root, person, under)
     finally:
         gp.close()
         conn.close()
+    if person is None:
+        moves = _everyone(lib, moves, under)
     moves, there = placement.already_there(
         moves, (lambda d, t, what: ctx.report_progress(d, t, "comparing", what)) if ctx else None)
     per_dest: dict[str, dict] = {}
@@ -132,15 +146,15 @@ def _plan(registry, lib, person: str | None, ctx=None) -> tuple[list[placement.P
 
 
 @router.get("/libraries/{library_id}/inbox/ready")
-def ready(library_id: str, request: Request):
-    """Per named person in this inbox: their files here, how many are ready to move (pictures of
+def ready(library_id: str, request: Request, under: str | None = None):
+    """Per named person in this folder: their files here, how many are ready to move (pictures of
     them alone, or of a group with a rule), and their folder. Counts only: nothing on disk is read."""
     lib = _library(request, library_id)
     conn = open_library_db(lib.root)
     gp = gp_store.open_global_db()
     try:
-        files = placement._named_files(conn, lib.id, lib.root)
         folders = placement.primary_folders(gp)
+        files = placement.loose(placement._named_files(conn, lib.id, lib.root), folders, placement.scope(lib.root, under))
         moves, questions = placement.classify(files, folders, placement.group_rules(gp),
                                               settled=placement.settled_groups(gp))
         ids = {}
@@ -171,7 +185,7 @@ def ready(library_id: str, request: Request):
     people = [{"person_id": ids.get(k), "name": display[k], "files_here": n, "ready": ready_n.get(k, 0),
                "folder": folders.get(k), "check": check.get(k, []), "other": other.get(k, [])} for k, n in here.items()]
     people.sort(key=lambda p: (p["folder"] is None, -p["files_here"], p["name"].casefold()))
-    return {"people": people, "ready_total": len(moves), "groups_waiting": len(questions),
+    return {"people": people, "ready_total": len(_everyone(lib, moves, under)), "groups_waiting": len(questions),
             "no_folder_files": sum(1 for f in files if len(f.names) == 1 and next(iter(f.names)) not in folders)}
 
 
@@ -183,7 +197,7 @@ def start_move_plan(library_id: str, body: InboxMoveIn, request: Request):
     lib = _library(request, library_id)
     registry = request.app.state.registry
     return _snapshot(request.app.state.job_manager.start(
-        library_id, "inbox-move-plan", lambda ctx: _plan(registry, lib, body.person, ctx)[2]))
+        library_id, "inbox-move-plan", lambda ctx: _plan(registry, lib, body.person, ctx, body.under)[2]))
 
 
 @router.post("/libraries/{library_id}/inbox/move", status_code=202)
@@ -199,7 +213,7 @@ def move(library_id: str, body: InboxMoveIn, request: Request):
         raise HTTPException(status_code=409, detail=f"A {running.type} job is still running here. Try again when it's done.")
 
     def runner(ctx) -> dict:
-        moves, _, summary = _plan(registry, lib, body.person, ctx)
+        moves, _, summary = _plan(registry, lib, body.person, ctx, body.under)
         # No hash: the app asks from the ready counts and queues at once; the plan is worked out here.
         if body.expected_plan_hash is not None and summary["plan_hash"] != body.expected_plan_hash:
             raise ValueError("The files changed since you looked. Open Move again.")

@@ -606,8 +606,10 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("folder")] string Folder,
 		[property: JsonPropertyName("existing")] string Existing);
 
+	// Under: the subfolder the page is narrowed to; a move takes only what is in it.
 	public sealed record InboxMoveBody(
-		[property: JsonPropertyName("person")] string? Person);
+		[property: JsonPropertyName("person")] string? Person,
+		[property: JsonPropertyName("under")] string? Under);
 
 	public sealed record ResolveCopyBody(
 		[property: JsonPropertyName("path")] string Path,

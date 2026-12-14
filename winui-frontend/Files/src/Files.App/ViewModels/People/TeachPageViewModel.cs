@@ -88,6 +88,7 @@ namespace Files.App.ViewModels.People
 				if (value is not null && SetProperty(ref selectedFolder, value))
 				{
 					_ = LoadStatsAsync();
+					_ = LoadReadyAsync();
 					LoadReview(keepOrder: false);
 					BuildFilters(lastPeople);
 					ApplyFilter();
