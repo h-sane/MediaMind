@@ -579,3 +579,24 @@ def test_folders_watched_before_the_faces_switch_keep_faces_on(tmp_path):
     assert (reg.get("a").watch_faces, reg.get("b").watch_faces) == (True, False)
     reg.set_watched("b", True)
     assert LibraryRegistry(reg_path).get("b").watch_faces is False
+
+
+def test_two_groups_become_one_row_or_stay_apart(tmp_path):
+    """Suggestions stage 4: "Same person" merges two "Someone new" rows; "Not the same" keeps both."""
+    with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
+        downloads = tmp_path / "Downloads"
+        d_id = _register(client, downloads)
+        _arrive(client, downloads, d_id, [(f"s{i}.png", [_near(STRANGER)]) for i in range(3)]
+                + [(f"t{i}.png", [_near(STRANGER2)]) for i in range(3)])
+        first, second = client.get("/v1/inbox").json()["unknown_groups"]
+        assert "maybe_same" in client.get("/v1/suggestions").json()
+
+        assert client.post(f"/v1/inbox/unknown-groups/{first['id']}/apart", json={"other": second["id"]}).json() == {"status": "ok"}
+        assert client.get("/v1/suggestions").json()["maybe_same"] == []
+        assert len(client.get("/v1/inbox").json()["unknown_groups"]) == 2
+
+        assert client.post(f"/v1/inbox/unknown-groups/{first['id']}/merge", json={"others": [second["id"]]}).json() == {"status": "ok"}
+        [group] = client.get("/v1/inbox").json()["unknown_groups"]
+        assert group["id"] == first["id"] and group["file_count"] == 6
+        assert client.post(f"/v1/inbox/unknown-groups/{first['id']}/merge", json={"others": [second["id"]]}).status_code == 409
+        assert client.post(f"/v1/inbox/unknown-groups/{first['id']}/apart", json={"other": second["id"]}).status_code == 409

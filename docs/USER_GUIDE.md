@@ -412,7 +412,9 @@ you. It is laid out like Who's who:
 - **On the left, one row per folder or person.** All copies of pictures already
   kept in one folder are one row ("KESTREL: 23 copies of pictures already in
   BANDS\KESTREL"). Every "Is this Kestrel?" about Kestrel, in any folder, is one
-  row. Each new face is a row ("Someone new"), and pictures filed for you are a
+  row. Each new face is a row ("Someone new"); two new faces that look alike
+  are also a "Same person?" row with both sets of pictures, each tile marked
+  first or second new face. Pictures filed for you are a
   row per folder they went to. A new picture that lands in one person's folder
   but shows only other people is a row for that folder ("In Kestrel's folder").
   Each person with pictures ready to move into their folder is a row too, counted
@@ -433,6 +435,9 @@ you. It is laid out like Who's who:
     like** lists up to three other people the face is closest to (for the first
     picture picked, else the first in the row); **It's Willow** answers in one
     press for the same pictures as Yes and No.
+  - Same person?: **Same person: put them together** makes the two new faces one
+    "Someone new" row (their later pictures join it too); **Not the same person**
+    keeps both and doesn't ask about the two together again.
   - Someone new: type or pick a name and press Enter; **Not this person** takes
     the picked pictures out first, so only the right ones are named; **Not
     someone to follow** stops asking about them.
@@ -456,7 +461,7 @@ you. It is laid out like Who's who:
     move can be undone on its own, pictures already in the person's folder stay
     where they are, and a folder that is busy or offline is left for later (the
     row says how many). **Open Kestrel's folder** opens it.
-  - Rows about people (Is this…?, Someone new, Filed for you, In someone else's
+  - Rows about people (Is this…?, Someone new, Same person?, Filed for you, In someone else's
     folder, Folder check) also have **Delete 3 pictures**: the files themselves go
     to the Recycle Bin after asking, for example when they show someone you don't
     keep. Their questions leave every page with them; a file that could not be

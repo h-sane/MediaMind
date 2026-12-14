@@ -150,6 +150,7 @@ def get_suggestions(request: Request) -> dict:
         filed = inbox._filed(gp, MAX_PICTURES)
         copies = inbox._copies(gp)
         unknown = unknown_faces.open_groups(gp, max_faces=MAX_PICTURES)
+        maybe_same = unknown_faces.maybe_same(gp, [g["id"] for g in unknown])
         wrong_folder = misplaced.open_items(gp, registry)
     finally:
         gp.close()
@@ -197,6 +198,7 @@ def get_suggestions(request: Request) -> dict:
         "watching": {"count": len(watched), "names": [lib.name for lib in watched[:3]]},
         "filed": filed,
         "unknown_groups": unknown,
+        "maybe_same": maybe_same,
         "copies": copies,
         "group_pictures": groups,
         "needs_home": homes,

@@ -58,6 +58,7 @@ namespace Files.App.Views.MediaMind
 			ViewerDupAnswers.Visibility = Show(kind == SuggestionKind.Duplicate);
 			ViewerQuestionAnswers.Visibility = Show(kind == SuggestionKind.Question);
 			ViewerUnknownAnswers.Visibility = Show(kind == SuggestionKind.Unknown);
+			ViewerSameAnswers.Visibility = Show(kind == SuggestionKind.SamePerson);
 			ViewerFiledAnswers.Visibility = Show(kind == SuggestionKind.Filed && group.CanUndo);
 			ViewerCheckAnswers.Visibility = Show(kind == SuggestionKind.Consistency);
 			ViewerWrongAnswers.Visibility = Show(kind == SuggestionKind.WrongFolder);

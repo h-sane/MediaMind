@@ -278,6 +278,22 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			=> EachAsync(group, entries, T(Strings.MediaMindInbox_Working), F(Strings.MediaMindSugg_Dropped, entries.Count),
 				(api, e) => api.Inbox.DropUnknownFaceAsync(group.InboxId, new InboxFaceRef(e.LibraryId, e.FaceId)));
 
+		// ---- Same person? ----
+
+		// "Same person": the second new face's pictures join the first, then the list is read again
+		// so the two "Someone new" rows show as one.
+		public async Task MergeSameAsync(SuggestionGroup group)
+		{
+			await RowAsync(group, T(Strings.MediaMindInbox_Working), T(Strings.MediaMindSugg_SameMerged), true,
+				api => api.Inbox.MergeUnknownGroupsAsync(group.InboxId, [group.OtherInboxId]));
+			await RefreshAsync();
+		}
+
+		// "Not the same person": both stay, and they are not suggested together again.
+		public Task KeepApartAsync(SuggestionGroup group)
+			=> RowAsync(group, T(Strings.MediaMindInbox_Working), T(Strings.MediaMindSugg_SameApart), true,
+				api => api.Inbox.KeepUnknownGroupsApartAsync(group.InboxId, group.OtherInboxId));
+
 		// ---- Filed for you ----
 
 		public async Task UndoFiledAsync(SuggestionGroup group)

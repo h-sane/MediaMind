@@ -580,6 +580,23 @@
 							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
 					</StackPanel>
 
+					<!--  Two new faces that may be one person  -->
+					<StackPanel x:Name="SameAnswers" Spacing="8">
+						<Button
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="SamePerson_Click"
+							Content="{helpers:ResourceString Name=MediaMindSugg_SameYes}"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}"
+							Style="{ThemeResource AccentButtonStyle}" />
+						<Button
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="NotSamePerson_Click"
+							Content="{helpers:ResourceString Name=MediaMindSugg_SameNo}"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}" />
+					</StackPanel>
+
 					<!--  Filed for you  -->
 					<StackPanel x:Name="FiledAnswers" Spacing="8">
 						<Button
@@ -1042,6 +1059,20 @@
 								HorizontalContentAlignment="Left"
 								Click="ViewerNotThisOne_Click"
 								Content="{helpers:ResourceString Name=MediaMindSugg_NotThisOneSingle}" />
+						</StackPanel>
+
+						<StackPanel x:Name="ViewerSameAnswers" Spacing="8">
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="SamePerson_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_SameYes}"
+								Style="{ThemeResource AccentButtonStyle}" />
+							<Button
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								Click="NotSamePerson_Click"
+								Content="{helpers:ResourceString Name=MediaMindSugg_SameNo}" />
 						</StackPanel>
 
 						<StackPanel x:Name="ViewerFiledAnswers" Spacing="8">

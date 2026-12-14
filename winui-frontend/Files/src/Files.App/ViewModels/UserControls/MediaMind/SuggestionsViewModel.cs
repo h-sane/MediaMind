@@ -455,6 +455,36 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 					});
 			}
 
+			// Two new faces that may be one person: both sets of pictures on one row, to put together or keep apart.
+			var unknownById = data.UnknownGroups.ToDictionary(u => u.Id);
+			foreach (var pair in data.MaybeSame ?? [])
+			{
+				if (!unknownById.TryGetValue(pair.A, out var first) || !unknownById.TryGetValue(pair.B, out var second))
+					continue;
+				var key = $"same:{pair.A}:{pair.B}";
+				var group = Get(key, () => new SuggestionGroup
+				{
+					Kind = SuggestionKind.SamePerson,
+					Key = key,
+					Title = Strings.MediaMindSugg_SameTitle.GetLocalizedResource(),
+					InboxId = pair.A,
+					OtherInboxId = pair.B,
+					Count = first.FileCount + second.FileCount,
+					At = At(Math.Max(first.At, second.At)),
+				});
+				foreach (var (unknown, note) in new[] { (first, Strings.MediaMindSugg_SameFirst), (second, Strings.MediaMindSugg_SameSecond) })
+					foreach (var face in unknown.Faces)
+						group.Entries.Add(new SuggestionEntry
+						{
+							Key = $"{key}:{face.LibraryId}:{face.FaceId}",
+							Path = face.Path,
+							FaceId = face.FaceId,
+							LibraryId = face.LibraryId,
+							FaceLibraryId = face.LibraryId,
+							Note = note.GetLocalizedResource(),
+						});
+			}
+
 			// Filed pictures: one row per folder they went to, however many batches.
 			foreach (var filed in data.Filed)
 			{

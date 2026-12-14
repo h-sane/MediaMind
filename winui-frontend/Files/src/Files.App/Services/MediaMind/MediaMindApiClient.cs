@@ -656,6 +656,14 @@ namespace Files.App.Services.MediaMind
 			public Task<InboxActionResult> NameUnknownGroupAsync(long id, string name, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/inbox/unknown-groups/{id}/name", new InboxNameBody(name), MediaMindJsonContext.Default.InboxNameBody, MediaMindJsonContext.Default.InboxActionResult, ct);
 
+			// "Same person": the other groups' faces join this one.
+			public Task<InboxActionResult> MergeUnknownGroupsAsync(long id, IReadOnlyList<long> others, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/unknown-groups/{id}/merge", new InboxMergeGroupsBody(others), MediaMindJsonContext.Default.InboxMergeGroupsBody, MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			// "Not the same person": the two are not suggested together again.
+			public Task<InboxActionResult> KeepUnknownGroupsApartAsync(long id, long other, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/inbox/unknown-groups/{id}/apart", new InboxApartBody(other), MediaMindJsonContext.Default.InboxApartBody, MediaMindJsonContext.Default.InboxActionResult, ct);
+
 			public Task<InboxActionResult> DismissUnknownGroupAsync(long id, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/inbox/unknown-groups/{id}/dismiss", MediaMindJsonContext.Default.InboxActionResult, ct);
 

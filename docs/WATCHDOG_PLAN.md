@@ -113,7 +113,7 @@ automatically; Suggestions offers "Remove this copy" (Recycle Bin, asks first) o
 This index also makes the Duplicates page able to check a new subfolder against its library
 without re-reading the library (replacing today's "check the whole folder" notice).
 
-**D4. Unknown faces become a question only when they repeat.** Following Immich's rule (a new
+**D4. Unknown faces become a question only when they repeat.** (Suggestions stage 4: two open groups whose average faces are at least `MAYBE_SAME_SIM`, a little below the same-person distance, are also asked about as "Same person?"; the answer merges them (`unknown_faces.merge_groups`, the other group closes as `merged`, faces taken out of it stay out) or records the pair in `unknown_groups_apart`.) Following Immich's rule (a new
 person needs at least 3 similar faces; a single face is a stranger until proven otherwise), an
 unknown face joins an unnamed group if it is within the same-person distance of it, and a new
 group is created only when similar unknown faces exist in **3 different files** (the maintainer,
