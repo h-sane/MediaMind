@@ -62,6 +62,7 @@ async def _lifespan(app: FastAPI):
     def _backfill() -> None:
         fingerprints.backfill(app.state.registry.list())
         example_cache.refresh(app.state.registry)
+        fingerprints.warm()
 
     app.state.example_refresher = example_cache.Refresher(app.state.registry, on_startup=_backfill)
 

@@ -156,6 +156,7 @@ class Arrival:
     content_hash: str
     size: int
     phash: str | None
+    library_id: str | None = None  # its own folder: a copy there is preferred to one elsewhere
 
 
 @dataclass(frozen=True)
@@ -178,14 +179,16 @@ def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
     dropped on the way. `exists(path, library_id)` says whether the other file is still there
     (None: its drive is offline, trust the index)."""
     exists = exists or (lambda path, _lib: os.path.isfile(path))
-    # ponytail: two copies arriving in one batch are both new (neither is checked against the
-    # other); compare within the batch too if burst imports of duplicates show up.
+    # Files of one batch are not checked against each other here: core.arrivals pairs those
+    # (they are in one folder), so neither is reported as a copy of the other.
     batch = {a.path for a in arrivals}
     found: list[Copy] = []
     rest: list[Arrival] = []
     for a in arrivals:
         hit = None
-        for r in gp.execute("SELECT path, library_id, size FROM fingerprints WHERE content_hash = ?", (a.content_hash,)):
+        rows = gp.execute("SELECT path, library_id, size FROM fingerprints WHERE content_hash = ?", (a.content_hash,)).fetchall()
+        # A copy in the file's own folder first: that one goes on the folder's Duplicates page.
+        for r in sorted(rows, key=lambda r: r["library_id"] != a.library_id):
             if r["path"] in batch or (r["size"] is not None and a.size and r["size"] != a.size):
                 continue
             there = exists(r["path"], r["library_id"])
@@ -200,23 +203,89 @@ def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
             rest.append(a)
     if not rest:
         return found
-    stored = [r for r in gp.execute("SELECT path, library_id, phash FROM fingerprints WHERE phash IS NOT NULL")
-              if len(r["phash"]) == 16 and r["path"] not in batch]
-    if not stored:
+    rowids, hashes = _picture_hashes(gp)
+    if not len(rowids):
         return found
-    hashes = _bits([r["phash"] for r in stored])
     for a in rest:
-        x = hashes ^ np.uint64(int(a.phash, 16))
-        dist = np.unpackbits(x.view(np.uint8).reshape(-1, 8), axis=1).sum(axis=1)
-        for i in np.argsort(dist, kind="stable"):
-            if dist[i] > LOOKALIKE_DISTANCE:
-                break
-            there = exists(stored[i]["path"], stored[i]["library_id"])
-            if there is False:
+        target = int(a.phash, 16)
+        dist = hamming(hashes, target)
+        close = np.nonzero(dist <= LOOKALIKE_DISTANCE)[0]
+        best = None
+        for i in close[np.argsort(dist[close], kind="stable")]:
+            # The cached hash may be older than the row: the row decides.
+            r = gp.execute("SELECT path, library_id, phash FROM fingerprints WHERE rowid = ?", (int(rowids[i]),)).fetchone()
+            if r is None or r["path"] in batch or not _hash16(r["phash"]) \
+                    or bin(int(r["phash"], 16) ^ target).count("1") > LOOKALIKE_DISTANCE:
                 continue
-            found.append(Copy(a, "lookalike", stored[i]["path"], stored[i]["library_id"]))
-            break
+            if exists(r["path"], r["library_id"]) is False:
+                continue
+            if best is None:
+                best = r
+            if r["library_id"] == a.library_id:  # the nearest in its own folder, as for exact copies
+                best = r
+                break
+        if best is not None:
+            found.append(Copy(a, "lookalike", best["path"], best["library_id"]))
     return found
+
+
+_popcount = getattr(np, "bitwise_count", None)  # numpy 2.0+: one instruction a hash
+
+
+def hamming(hashes: np.ndarray, target: int) -> np.ndarray:
+    """How many bits each of `hashes` (uint64) differs from `target`, all at once: about 1 ms
+    for a million pictures, so no search tree is needed."""
+    x = hashes ^ np.uint64(target)
+    if _popcount is not None:
+        return _popcount(x)
+    return np.unpackbits(x.view(np.uint8).reshape(-1, 8), axis=1).sum(axis=1)
+
+
+def _hash16(text: str | None) -> bool:
+    if not text or len(text) != 16:
+        return False
+    try:
+        int(text, 16)
+        return True
+    except ValueError:
+        return False
+
+
+# Every stored picture hash as one array, kept between copy checks and topped up with the rows
+# written since (by rowid): reading and parsing all of them again cost ~8 µs a row per batch
+# (0.8 s a batch with 100,000 pictures). A row replaced or deleted since is checked at a hit.
+_hashes_lock = threading.Lock()
+_hashes: dict[str, tuple[int, np.ndarray, np.ndarray]] = {}  # database file -> last rowid, rowids, hashes
+
+
+def _picture_hashes(gp: sqlite3.Connection) -> tuple[np.ndarray, np.ndarray]:
+    key = next((r[2] for r in gp.execute("PRAGMA database_list") if r[1] == "main"), "") or ""
+    with _hashes_lock:
+        last, rowids, bits = _hashes.get(key, (0, np.empty(0, np.int64), np.empty(0, np.uint64)))
+        top = gp.execute("SELECT MAX(rowid) FROM fingerprints").fetchone()[0] or 0
+        if top < last:  # the table was made again
+            last, rowids, bits = 0, np.empty(0, np.int64), np.empty(0, np.uint64)
+        rows = [(r[0], r[1]) for r in gp.execute(
+            "SELECT rowid, phash FROM fingerprints WHERE rowid > ? AND rowid <= ? AND phash IS NOT NULL", (last, top))
+            if _hash16(r[1])]
+        if rows:
+            rowids = np.concatenate([rowids, np.array([i for i, _ in rows], np.int64)])
+            bits = np.concatenate([bits, _bits([h for _, h in rows])])
+        _hashes[key] = (top, rowids, bits)
+        return rowids, bits
+
+
+def warm() -> None:
+    """Read every stored picture hash once at start, so the first new file is checked as fast as
+    the rest (about 1.5 s for a million pictures, off the watcher's path)."""
+    try:
+        gp = gp_store.open_global_db()
+        try:
+            _picture_hashes(gp)
+        finally:
+            gp.close()
+    except sqlite3.Error:
+        logger.warning("Picture hashes not read ahead; the first copy check reads them", exc_info=True)
 
 
 def has_full_hash(size: int) -> bool:

@@ -27,6 +27,7 @@ namespace Files.App.Utils.MediaMind
 			["sets"] = "set",
 			["sets of copies"] = "set of copies",
 			["sets of duplicates"] = "set of duplicates",
+			["duplicates"] = "duplicate",
 			["folders"] = "folder",
 			["people"] = "person",
 		};
@@ -44,7 +45,7 @@ namespace Files.App.Utils.MediaMind
 			[" aren't"] = " isn't",
 		};
 
-		[GeneratedRegex(@"\b1 (new |more |)(pictures and videos|media files|photos and videos|photos or videos|sets of copies|sets of duplicates|extra copies|group pictures|files|faces|examples|pictures|photos|videos|copies|sets|folders|people)\b((?: look like ones| of pictures| need| stay| wait| move| are| aren't)?\b)")]
+		[GeneratedRegex(@"\b1 (new |more |)(pictures and videos|media files|photos and videos|photos or videos|sets of copies|sets of duplicates|extra copies|group pictures|duplicates|files|faces|examples|pictures|photos|videos|copies|sets|folders|people)\b((?: look like ones| of pictures| need| stay| wait| move| are| aren't)?\b)")]
 		private static partial Regex OneOf();
 
 		public static string Format(string format, params object?[] args)

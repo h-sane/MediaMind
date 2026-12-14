@@ -209,25 +209,67 @@ def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: S
 # ---------------------------------------------------------------------------
 
 
+class _PhashIndex:
+    """Each folder's picture hashes as one numpy array, so a new picture is compared with all of
+    them at once: a Python loop over every row cost about 30 µs a row, under the lock every new
+    file takes (about 3 s a file in a folder of 100,000 pictures). Rows added since the last look
+    are read by id; a hit is checked against the index before it counts, so a row deleted or
+    changed since is never reported."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._by_folder: dict[str, tuple[int, np.ndarray, np.ndarray]] = {}  # last id, ids, hashes
+
+    def nearest(self, conn: sqlite3.Connection, folder: str, target: int, limit: int) -> list[int]:
+        """Row ids whose hash is within `limit` bits of `target`, nearest first."""
+        with self._lock:
+            last, ids, bits = self._by_folder.get(folder, (0, np.empty(0, np.int64), np.empty(0, np.uint64)))
+            top = conn.execute("SELECT MAX(id) FROM files").fetchone()[0] or 0
+            if top < last:  # the folder's index was made again: read it again
+                last, ids, bits = 0, np.empty(0, np.int64), np.empty(0, np.uint64)
+            rows = conn.execute("SELECT id, phash FROM files WHERE id > ? AND phash IS NOT NULL", (last,)).fetchall()
+            new = [(r[0], int(r[1], 16)) for r in rows if r[1] and len(r[1]) == 16 and _is_hex(r[1])]
+            if rows:
+                last = max(last, max(r[0] for r in rows))
+            if new:
+                ids = np.concatenate([ids, np.array([i for i, _ in new], np.int64)])
+                bits = np.concatenate([bits, np.array([b for _, b in new], np.uint64)])
+            self._by_folder[folder] = (last, ids, bits)
+        if not len(ids):
+            return []
+        dist = fingerprints.hamming(bits, target)
+        close = np.nonzero(dist <= limit)[0]
+        return [int(ids[i]) for i in close[np.argsort(dist[close], kind="stable")]]
+
+    def forget(self) -> None:
+        with self._lock:
+            self._by_folder.clear()
+
+
+def _is_hex(text: str) -> bool:
+    try:
+        int(text, 16)
+        return True
+    except ValueError:
+        return False
+
+
+_PHASHES = _PhashIndex()
+
+
 def _find_existing_match(
     conn: sqlite3.Connection,
     rel: str,
     content_hash: str,
     phash: str | None,
     kind: str,
+    folder: str = "",
 ) -> tuple[str | None, str | None]:
     """Return (match_path, match_type) for an existing `files` row this file
     duplicates, or (None, None). Exact matching covers every media kind
     (mirrors core.dedupe's docstring); near (phash Hamming distance) is
-    images only.
-
-    Uses the existing `idx_files_hash` index for the exact lookup — O(1)-ish.
-    Near matching is a linear scan of the phash column: cheap here because
-    the incremental caller only checks a handful of new files per batch, not
-    the whole library (that O(n^2) cost lives in core.dedupe's full scan).
-    # ponytail: linear scan of the phash column; swap for a BK-tree only if
-    # a library's image count makes even this bite — same upgrade note
-    # core.dedupe.py's near-match loop already carries.
+    images only, against all of the folder's pictures at once (_PhashIndex).
+    `folder`: which folder's index this is (its root), the key of the cached hashes.
     """
     row = conn.execute(
         "SELECT path FROM files WHERE content_hash = ? AND path != ? LIMIT 1",
@@ -236,17 +278,12 @@ def _find_existing_match(
     if row is not None:
         return row["path"], "exact"
 
-    if kind == KIND_IMAGE and phash and tells_apart(phash):
-        target = _hex_to_imagehash(phash)
-        if target is None:
-            return None, None
-        for r in conn.execute(
-            "SELECT path, phash FROM files WHERE phash IS NOT NULL AND path != ?", (rel,)
-        ):
-            candidate = _hex_to_imagehash(r["phash"])
-            if candidate is None:
+    if kind == KIND_IMAGE and phash and len(phash) == 16 and _is_hex(phash) and tells_apart(phash):
+        for file_id in _PHASHES.nearest(conn, folder, int(phash, 16), _NEAR_THRESHOLD):
+            r = conn.execute("SELECT path, phash FROM files WHERE id = ?", (file_id,)).fetchone()
+            if r is None or r["path"] == rel or not r["phash"] or len(r["phash"]) != 16 or not _is_hex(r["phash"]):
                 continue
-            if target - candidate <= _NEAR_THRESHOLD:
+            if bin(int(r["phash"], 16) ^ int(phash, 16)).count("1") <= _NEAR_THRESHOLD:
                 return r["path"], "near"
     return None, None
 
@@ -449,7 +486,7 @@ def ingest_file(
         try:
             with _FLAG_LOCK:  # two copies read at once must not each be flagged as the other's
                 duplicate_of, match_type = _find_existing_match(
-                    conn, rel, cache.content_hash, cache.phash, scanned.kind
+                    conn, rel, cache.content_hash, cache.phash, scanned.kind, str(library_root)
                 )
                 if duplicate_of and not _flagged_by(conn, duplicate_of, rel):
                     flag_duplicate(conn, rel, duplicate_of, match_type, cache.content_hash)

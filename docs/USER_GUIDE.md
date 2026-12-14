@@ -319,6 +319,12 @@ that has never been checked, the page checks it for duplicates by itself and
 shows how far along it is (with **Cancel**). Scan for People also looks for
 copies as its first step, and **Check again** re-runs the check.
 
+In a watched folder, new files are checked as they arrive and their copies
+show here without **Check again**. A new file that copies one in a different
+folder is listed at the top under **Copies of files in other folders**;
+**Compare** opens both side by side, with **Remove this copy** and **Keep
+both**.
+
 If you open Duplicates in a subfolder whose pictures are newer than the last
 check, or in a subfolder of a scanned folder that was never checked, the page
 says so and offers a button naming the folder the check will cover. It never
@@ -682,9 +688,29 @@ on Suggestions opens it, even for a folder that was only watched, never scanned)
 A copy of a picture you already have is never filed; it waits under Copies.
 This is off until you turn it on for a folder.
 
+**What a new file goes through, with no Scan or Sort to press.** Each file
+that lands in a watched folder is checked within about a second:
+
+- **Duplicates, against everything.** It is compared with every file in every
+  folder MediaMind knows (exact copies by their fingerprint, look-alikes by
+  their picture hash), not only with the folder it landed in. A copy of a file
+  in the same folder joins that folder's Duplicates page at once, next to the
+  sets already there, and the duplicates entry on Suggestions counts it (5
+  duplicates become 6). Copies that land together pair with each other too. A
+  copy of a file in **another** folder counts toward the folder it landed in,
+  once: the same entry counts it, and the top of that folder's Duplicates page
+  lists it under **Copies of files in other folders**, where **Compare** opens
+  both side by side.
+- **Faces**, for a folder that looks for faces: a picture with only people you
+  named is ready to move (Who's who, and the person's entry on Suggestions
+  goes up by one), a picture with several named people is a group picture,
+  a face that is likely but not sure is asked as "Is this…?", and a picture
+  with no faces is counted under No faces.
+
 While the window is open, the corner cards show one line per watched
-folder for what it last picked up: "Downloads: 2 new — 1 filed to Kestrel, 1
-copy". **Open Suggestions** on it shows what waits for you. Like a
+folder for what it last picked up: "Downloads: 3 new — 1 file ready to move
+for Kestrel, 1 duplicate, 1 file with no faces". **Open Suggestions** on it
+shows what waits for you. Like a
 notification, the line goes away by itself 5 seconds after the folder is done;
 whatever still waits stays on the Suggestions page until you deal with it.
 
@@ -710,9 +736,12 @@ MediaMind keeps watching when you are not looking at it:
   folder**. It removes nothing if either picture changed or the other copy is
   gone since the check. More than
   three copies at once give one notification that opens Suggestions.
-- **Everything else is summarised**, at most once every three minutes: "4
-  pictures: 2 filed to Kestrel, 1 to check". Clicking it opens MediaMind with
-  Suggestions open.
+- **Everything else is summarised**, at most once every 30 seconds: "4
+  pictures: 2 filed to Kestrel, 1 file ready to move, 1 to check". Clicking it
+  opens MediaMind with Suggestions open.
+- **Notifications don't pile up.** Each one leaves Windows' notification list
+  by itself after a minute; what it was about stays on the Suggestions page
+  until you deal with it.
 
 All four are switches under **Settings → Watched folders → In the
 background**. If start at sign-in was turned off in Task Manager, the page
