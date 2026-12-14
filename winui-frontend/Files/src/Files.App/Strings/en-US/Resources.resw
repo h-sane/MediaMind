@@ -7820,6 +7820,38 @@
     <value>{0} files</value>
     <comment>Under a person's name: every file they are in.</comment>
   </data>
+  <data name="MediaMind_FolderPartHere" xml:space="preserve">
+    <value>Files right in this folder</value>
+    <comment>Choice in a folder's pop-up on the People page.</comment>
+  </data>
+  <data name="MediaMind_FolderPartBelow" xml:space="preserve">
+    <value>Everything inside it</value>
+    <comment>Choice in a folder's pop-up: the folder, its subfolders and theirs.</comment>
+  </data>
+  <data name="MediaMind_FolderZipBelow" xml:space="preserve">
+    <value>everything</value>
+    <comment>Added to a zip's name when it holds a folder and everything inside it.</comment>
+  </data>
+  <data name="MediaMind_PeopleFolderCount" xml:space="preserve">
+    <value>{0} people · {1} files</value>
+    <comment>Under a folder card on the People page: who lives inside and how many files it holds.</comment>
+  </data>
+  <data name="MediaMind_PeopleFolderFilesHere" xml:space="preserve">
+    <value>Files here</value>
+    <comment>Button on the People page's Folders view: the files right in the folder you are in.</comment>
+  </data>
+  <data name="MediaMind_PeopleFolderFilesHereTip" xml:space="preserve">
+    <value>Show the files right in this folder, with their names</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="MediaMind_PeopleFolderFilesBelow" xml:space="preserve">
+    <value>Everything inside ({0} files)</value>
+    <comment>Button on the People page's Folders view: every file in this folder and below it.</comment>
+  </data>
+  <data name="MediaMind_PeopleFolderFilesBelowTip" xml:space="preserve">
+    <value>Show every file in this folder and all the folders inside it</value>
+    <comment>Tooltip.</comment>
+  </data>
   <data name="MediaMind_PeopleSelect" xml:space="preserve">
     <value>Pick several</value>
     <comment>Toolbar toggle on the People page.</comment>

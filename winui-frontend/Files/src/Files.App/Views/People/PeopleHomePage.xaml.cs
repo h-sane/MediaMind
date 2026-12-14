@@ -106,6 +106,12 @@ namespace Files.App.Views.People
 				ViewModel.OpenNode(card.Node.Id);
 		}
 
+		private void FolderFilesHere_Click(object sender, RoutedEventArgs e)
+			=> ViewModel.OpenFolderFiles(below: false);
+
+		private void FolderFilesBelow_Click(object sender, RoutedEventArgs e)
+			=> ViewModel.OpenFolderFiles(below: true);
+
 		private void Breadcrumb_Click(object sender, RoutedEventArgs e)
 		{
 			if (TagOf(sender) is BreadcrumbItemViewModel crumb)

@@ -1096,7 +1096,10 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("people")] IReadOnlyList<string> People,
 		[property: JsonPropertyName("part")] string Part,
 		[property: JsonPropertyName("together")] bool Together,
-		[property: JsonPropertyName("to")] string To);
+		[property: JsonPropertyName("to")] string To,
+		// Instead of people: a folder of the Folders view, and whether everything below it.
+		[property: JsonPropertyName("folder")] string? Folder = null,
+		[property: JsonPropertyName("below")] bool Below = false);
 
 	// Each folder once in Dirs; each file as [file id, folder index, name, kind, size, mtime], newest first.
 	public sealed record PeopleFilesResult(
@@ -1119,7 +1122,8 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("person_ids")] IReadOnlyList<string> PersonIds,
 		[property: JsonPropertyName("subgroups")] IReadOnlyList<PeopleNode> Subgroups,
 		[property: JsonPropertyName("total_persons")] int TotalPersons,
-		[property: JsonPropertyName("pinned")] bool Pinned);
+		[property: JsonPropertyName("pinned")] bool Pinned,
+		[property: JsonPropertyName("files")] int? Files = null);
 
 	public sealed record PeoplePin(
 		[property: JsonPropertyName("key")] string Key,

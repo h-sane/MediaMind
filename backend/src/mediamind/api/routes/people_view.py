@@ -151,8 +151,19 @@ def overview(request: Request):
             e.files, e.home_files = len(p.all_files), len(p.home_files)
             e.elsewhere_files, e.home = len(p.seen - p.home_files), p.home
             e.tags, e.folder_tags = list(p.tags), list(p.folder_tags)
+        _count_files(out.tree, snap.tree)
         snap.overview_json = out.model_dump_json().encode()
     return Response(snap.overview_json, media_type="application/json")
+
+
+def _count_files(nodes: list[PeopleNodeOut], tree) -> None:
+    """Each folder card says how many files sit at or below it: O(1) per card,
+    the totals were summed once when the snapshot was built."""
+    for n in nodes:
+        if n.kind == "group":
+            key = tree.locate(n.path)
+            n.files = tree.dirs[key].total if key is not None else None
+        _count_files(n.subgroups, tree)
 
 
 def _overview_out(entries, forest, collections, pin_keys, hidden) -> PeopleOverviewOut:

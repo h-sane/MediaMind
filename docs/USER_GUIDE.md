@@ -406,6 +406,12 @@ you can remove the originals if you no longer want them.
 
 - Switch between **Faces** (one tile per person) and **Folders** (people
   grouped by where their pictures live).
+- In **Folders**, each folder card shows how many people live inside it and
+  how many files it holds. Click a card to go in; the line above the cards
+  shows where you are. Inside a folder, **Files here** lists the files right
+  in that folder, with their names, and **Everything inside** lists every file
+  in it and in the folders inside it. Both open the same pop-up as a person,
+  so **Export as zip** works there too.
 - **Pin** people you look at often, and group people into **Collections**.
 - People who are not named yet are shown too. Type a name on the tile.
 - **Merge** joins two entries that are the same person. **Remove** hides a

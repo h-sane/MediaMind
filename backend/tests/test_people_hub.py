@@ -117,6 +117,22 @@ def test_the_folders_view_walks_from_the_top_to_each_person(band):
     assert _names(everyone) == {"a.png", "b.png"}
 
 
+def test_a_folder_gives_its_own_files_or_everything_below_and_zips_them(band, tmp_path):
+    client, root = band
+    here = client.get("/v1/people-view/folder-files", params={"path": str(root), "below": "false"}).json()
+    assert _names(here) == {"d.png"}
+    below = client.get("/v1/people-view/folder-files", params={"path": str(root)}).json()
+    assert {"a.png", "b.png", "d.png"} <= _names(below)
+    dest = tmp_path / "orbit.zip"
+    res = client.post("/v1/people-view/export", json={"folder": str(root / "orbit"), "below": True, "to": str(dest)})
+    assert res.status_code == 202, res.text
+    assert _job(client, res.json()["id"]).state == "succeeded"
+    with zipfile.ZipFile(dest) as zf:
+        assert sorted(n.rsplit("/", 1)[-1] for n in zf.namelist()) == ["a.png", "b.png"]
+    missing = client.post("/v1/people-view/export", json={"folder": str(root / "nowhere"), "to": str(tmp_path / "n.zip")})
+    assert missing.status_code == 404
+
+
 def test_a_new_picture_shows_without_a_restart(band):
     client, root = band
     nettle = _people(client)["Nettle"]
@@ -152,6 +168,14 @@ def test_the_people_overview_comes_from_the_same_snapshot_with_counts_and_tags(b
     nettle = next(e for e in first["entries"] if e["name"] == "Nettle")
     assert (nettle["files"], nettle["home_files"], nettle["elsewhere_files"]) == (2, 1, 1)
     assert nettle["folder_tags"] == ["orbit", "bands"] and nettle["home"].endswith("Nettle")
+
+    def walk(nodes):
+        for n in nodes:
+            yield n
+            yield from walk(n["subgroups"])
+
+    groups = [n for n in walk(first["tree"]) if n["kind"] == "group"]
+    assert groups and all(isinstance(n["files"], int) and n["files"] >= 1 for n in groups)
     assert client.put("/v1/people-view/people-tags", params={"person": nettle["id"]},
                       json={"tags": ["family"]}).status_code == 200
     again = client.get("/v1/people-view/overview").json()

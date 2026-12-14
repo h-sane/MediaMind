@@ -280,7 +280,11 @@ namespace Files.App.ViewModels.People
 			IsCollection = node.Kind == "collection";
 			Key = IsCollection ? $"c:{node.Id}" : $"f:{node.Path}";
 			Text = node.Name;
-			CountText = node.TotalPersons.ToString();
+			// A folder says how many files it holds too, so a group's or an event's folder reads
+			// as "12 people · 840 files" (an older engine sends no file count: just the people).
+			CountText = node.Files is int files && !IsCollection
+				? Utils.MediaMind.Counts.Format("MediaMind_PeopleFolderCount".GetLocalizedResource(), node.TotalPersons, files)
+				: node.TotalPersons.ToString();
 			isPinned = node.Pinned;
 
 			var preview = new List<PeopleEntry>(PreviewCount);
