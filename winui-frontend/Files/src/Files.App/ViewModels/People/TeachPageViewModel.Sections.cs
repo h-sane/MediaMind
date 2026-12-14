@@ -2,14 +2,18 @@
 // Licensed under the MIT License.
 
 using Files.App.Services.MediaMind;
+using Files.App.Utils.MediaMind;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace Files.App.ViewModels.People
 {
 	// A person's page lists files, one tile each. When the sort holds some of them back, the files
 	// fall in three groups: in an inbox, only this person first (Ready), so the ones to move can be
 	// skimmed; in a people folder, all of their files first (Their files). Then another face the
-	// sort doubts (Check) and another face nobody has looked at (Other faces).
+	// sort doubts (Check) and another face nobody has looked at (Other faces). In a people folder,
+	// a guest's files (their own folder is elsewhere) wait in To confirm until the user says they
+	// really are that person; only then may they move out (Ready to move, then Move).
 	// Backend: api/routes/folder_inbox.py.
 	public sealed partial class TeachPageViewModel
 	{
@@ -17,6 +21,7 @@ namespace Files.App.ViewModels.People
 		private int readyCount;
 		private int checkCount;
 		private int otherCount;
+		private int confirmCount;
 
 		public int Section
 		{
@@ -31,7 +36,7 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
-		private bool SectionsActive => SelectedInboxPerson is { } p && p.Check.Count + p.Other.Count > 0;
+		private bool SectionsActive => SelectedInboxPerson is { } p && p.Check.Count + p.Other.Count + (p.Confirm?.Count ?? 0) > 0;
 
 		public Visibility SectionsVisibility => SectionsActive && FacesAreaVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
 
@@ -42,12 +47,70 @@ namespace Files.App.ViewModels.People
 
 		public string OtherLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSectionOther.GetLocalizedResource(), otherCount);
 
+		public string ConfirmLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSectionConfirm.GetLocalizedResource(), confirmCount);
+
+		// The To confirm tab shows while files wait there, and stays while the user is on it.
+		public Visibility ConfirmSectionVisibility => confirmCount > 0 || section == 3 ? Visibility.Visible : Visibility.Collapsed;
+
+		// Under the tabs on To confirm: what the button does, and the button.
+		public Visibility ConfirmRowVisibility => SectionsVisibility == Visibility.Visible && section == 3 && confirmCount > 0
+			? Visibility.Visible : Visibility.Collapsed;
+
+		public string ConfirmRowText => SelectedInboxPerson is { Folder: { } folder } p
+			? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachConfirmHelp.GetLocalizedResource(), p.Name, SystemIO.Path.GetFileName(folder.TrimEnd('\\')))
+			: string.Empty;
+
+		public string ConfirmButtonText => SelectedCount > 0 && section == 3
+			? Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachConfirmPicked.GetLocalizedResource(), SelectedCount)
+			: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachConfirmAll.GetLocalizedResource(), confirmCount);
+
+		public bool CanConfirm => confirmCount > 0 && !LibraryQueue.IsPending(LibraryId, "confirm");
+
+		private void OnConfirmChanged()
+		{
+			OnPropertyChanged(nameof(ConfirmLabel));
+			OnPropertyChanged(nameof(ConfirmSectionVisibility));
+			OnPropertyChanged(nameof(ConfirmRowVisibility));
+			OnPropertyChanged(nameof(ConfirmRowText));
+			OnPropertyChanged(nameof(ConfirmButtonText));
+			OnPropertyChanged(nameof(CanConfirm));
+		}
+
+		// The user looked at these files and says they are this person: they may now move to that
+		// person's own folder. The picked tiles, or every tile on To confirm when none is picked.
+		// Nothing moves here; Move on the person bar does that, as for anyone else.
+		public Task ConfirmMovesAsync()
+		{
+			if (SelectedInboxPerson is not { } person || section != 3)
+				return Task.CompletedTask;
+			var tiles = selected.Count > 0 ? selected : VisibleFaces.ToList();
+			var paths = tiles.Select(t => Posix(t.Face.Path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+			if (paths.Count == 0)
+				return Task.CompletedTask;
+			return RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityConfirming.GetLocalizedResource(), person.Name), async api =>
+			{
+				var done = await api.Teach.ConfirmMovesAsync(LibraryId, person.Name, paths);
+				var left = Math.Max(0, (person.Confirm?.Count ?? 0) - done.Confirmed);
+				ShowStatus(InfoBarSeverity.Success,
+					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachConfirmedTitle.GetLocalizedResource(), done.Confirmed),
+					Strings.MediaMind_TeachConfirmedMessage.GetLocalizedResource());
+				OnUi(() =>
+				{
+					// Nothing left to look at: back to their files, where the move now counts them.
+					if (left == 0)
+						Section = 0;
+				});
+				await LoadReadyAsync();
+			}, queue: "confirm");
+		}
+
 		private void ResetSection()
 		{
 			section = 0;
 			OnPropertyChanged(nameof(Section));
 			guestPart = 0;
 			OnPropertyChanged(nameof(GuestPart));
+			OnConfirmChanged();
 		}
 
 		// A guest's files in two groups: files where someone who belongs to this folder is named
@@ -163,6 +226,8 @@ namespace Files.App.ViewModels.People
 
 			var check = Held(person.Check);
 			var other = Held(person.Other);
+			var waiting = (person.Confirm ?? []).Select(Posix).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var confirm = OnePerFile(mine.Where(f => waiting.Contains(Posix(f.Face.Path)))).ToList();
 			var held = person.Check.Concat(person.Other).Select(h => Posix(h.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 			// Someone else is named in the file: it waits in Groups, not here.
 			var grouped = allFaces.Where(f => !string.IsNullOrEmpty(f.Face.PersonName)
@@ -175,11 +240,13 @@ namespace Files.App.ViewModels.People
 			readyCount = ready.Count;
 			checkCount = check.Count;
 			otherCount = other.Count;
+			confirmCount = confirm.Count;
 			OnPropertyChanged(nameof(ReadyLabel));
 			OnPropertyChanged(nameof(CheckLabel));
 			OnPropertyChanged(nameof(OtherLabel));
 			OnPropertyChanged(nameof(SectionsVisibility));
-			return section switch { 1 => check, 2 => other, _ => SplitGuestFiles(filter, ready) };
+			OnConfirmChanged();
+			return section switch { 1 => check, 2 => other, 3 => confirm, _ => SplitGuestFiles(filter, ready) };
 		}
 	}
 }

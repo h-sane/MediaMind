@@ -419,6 +419,52 @@ def inside(path: str, folder: str) -> bool:
     return _real(path).startswith(_real(folder).rstrip(os.sep) + os.sep)
 
 
+def within(path: str, folder: str) -> bool:
+    """`path` is `folder` itself or below it."""
+    return _real(path) == _real(folder) or inside(path, folder)
+
+
+# --- moves out of a people folder wait for the user ------------------------------------------
+
+def confirmed_moves(gp_conn: sqlite3.Connection, conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    """(content_hash, name key) of files the user vouched for: confirmed for a move
+    (`confirm_moves`), or a face the user named themselves in Who's who."""
+    out = {(r["content_hash"], r["name_key"]) for r in gp_conn.execute("SELECT content_hash, name_key FROM move_confirmed")}
+    for r in conn.execute("""SELECT DISTINCT fa.content_hash, p.name FROM face_assignments fa
+                             JOIN persons p ON p.id = fa.person_id
+                             WHERE fa.source = 'user' AND p.name IS NOT NULL"""):
+        out.add((r["content_hash"], name_key(r["name"])))
+    return out
+
+
+def confirm_moves(gp_conn: sqlite3.Connection, files: list[NamedFile], key: str) -> int:
+    """The user looked at these files of `key` and said they may move to that person's folder."""
+    pairs = [(f.content_hash, key) for f in files if f.content_hash and key in f.names]
+    inbox_writes.confirm_moves(gp_conn, pairs, time.time())
+    gp_conn.commit()
+    return len(pairs)
+
+
+def leaves(m: Placement, root: Path) -> bool:
+    """The move carries a picture of one person out of the folder `root` (to their folder elsewhere)."""
+    return len(m.file.names) == 1 and not within(m.dest, str(root))
+
+
+def waiting_confirm(moves: list[Placement], root: Path, confirmed: set[tuple[str, str]],
+                    ) -> tuple[list[Placement], list[Placement]]:
+    """(moves that may go, moves that wait for the user). In a people folder a picture of
+    someone whose own folder is elsewhere (a guest: a member of another group in a group
+    folder) leaves only once the user has looked at it, since the sort's name alone could
+    carry a member's picture out of their group. Group pictures follow the user's own rule."""
+    ok, waiting = [], []
+    for m in moves:
+        if leaves(m, root) and (m.file.content_hash, next(iter(m.file.names))) not in confirmed:
+            waiting.append(m)
+        else:
+            ok.append(m)
+    return ok, waiting
+
+
 def homes_in(root: Path, primaries: dict[str, str]) -> list[str]:
     """People's own folders strictly inside the folder `root`, library-relative with "/". The
     page leaves out what is in them: those files are already home, in another place on disk."""
@@ -463,12 +509,12 @@ def library_questions(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, lib
 
 # --- why files still lie in a folder ----------------------------------------------------------
 
-HERE_REASONS = ("home", "ready", "ready_elsewhere", "check", "no_folder", "groups_waiting", "groups_no_folder",
-                "groups_kept", "added_no_move", "unnamed", "no_faces", "kept")
+HERE_REASONS = ("home", "ready", "ready_elsewhere", "confirm", "check", "no_folder", "groups_waiting",
+                "groups_no_folder", "groups_kept", "added_no_move", "unnamed", "no_faces", "kept")
 
 
 def _why_here(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRule], settled: set[str],
-              moves_to: Callable[[str], bool]) -> str:
+              moves_to: Callable[[str], bool], waits: Callable[[NamedFile, str], bool] = lambda f, d: False) -> str:
     """The reason a named file is still where it is: `classify`'s rules, one answer per file."""
     if len(f.names) == 1:
         dest = primaries.get(next(iter(f.names)))
@@ -478,6 +524,8 @@ def _why_here(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRul
             return "check"
         if not dest:
             return "no_folder"
+        if waits(f, dest):
+            return "confirm"
         return "ready" if moves_to(dest) else "ready_elsewhere"
     mine = [primaries[k] for k in f.names if k in primaries]
     if any(_under(f, d) for d in mine):
@@ -501,6 +549,8 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
       ready            Move takes it, into a person's folder (or a group's) inside this folder
       ready_elsewhere  its folder is outside this one: only that person's own Move takes it
                        (an inbox moves everything, so it has none of these)
+      confirm          its person's folder is outside this folder and the user hasn't looked at
+                       it yet (waiting_confirm); never in an inbox
       check            another face in it needs the user first
       no_folder        its one person has no folder yet
       groups_waiting   a group picture waiting for the user's choice
@@ -528,10 +578,15 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
     named = {f.file_id: f for f in _named_files(conn, library_id, root)}
     here = scope(root, under)
     moves_to = (lambda dest: True) if inbox else (lambda dest: inside(dest, here))
+    confirmed = set() if inbox else confirmed_moves(gp_conn, conn)
+
+    def waits(f: NamedFile, dest: str) -> bool:
+        return not inbox and not within(dest, str(root)) and (f.content_hash, next(iter(f.names))) not in confirmed
+
     for r in rows:
         f = named.get(r["id"])
         if f is not None:
-            reason = _why_here(f, primaries, rules, settled, moves_to)
+            reason = _why_here(f, primaries, rules, settled, moves_to, waits)
         elif r["tagged"]:
             reason = "added_no_move"
         elif r["has_faces"]:

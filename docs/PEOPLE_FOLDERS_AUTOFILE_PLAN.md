@@ -70,3 +70,26 @@ The maintainer's first live run: choosing Kestrel's folder and opening Move file
 **Ignored faces don't count.**
 - `_named_files` drops a person from a file when the user said No, or Ignore, to that person in that file's content (`rejected_matches`), unless they also named that person there.
 - So Kestrel's video with Willow ignored in the background is Kestrel's alone, not a group picture. This is the same rule the review queue uses to settle a file for a person.
+
+## Follow-up (2026-12-14): guests from outside a group folder
+
+A group folder (BANDS/PRISM) can hold pictures of someone whose own folder is elsewhere (ORBIT/WILLOW).
+
+**Who is a guest.**
+- In a folder that is not an inbox, a person whose primary folder is outside it is a guest there (`teach_people`).
+- The membership switch still wins either way. With no primary folder, the old count rule (`GUEST_SHARE`) decides.
+
+**Nothing leaves before the user looks.**
+- A single-name file whose move would take it out of the folder waits (`placement.waiting_confirm`) until the user confirms it.
+- A confirm is a `move_confirmed` row (global db, content hash + name key), written by `POST /inbox/confirm {person, paths}`. A face the user named themselves counts as confirmed too.
+- Confirming is kept apart from teaching examples on purpose: examples would make the guest a member for the sort (`MEMBER_EXAMPLES`).
+- An inbox needs none of this: every file in it is meant to leave.
+
+**What the engine reports.**
+- `/inbox/ready`: per person `confirm` (paths waiting) and `leaving`; totals `confirm_total` and `guests_ready_total`.
+- `/teach/stats` `here.confirm`: loose files waiting a confirm. The Suggestions page can use these counts.
+
+**How it moves.**
+- Move on the person's bar takes their confirmed files.
+- `POST /inbox/move {guests: true}` takes every guest's confirmed files ("Move guests' files").
+- Move everyone keeps to folders inside the folder, as before.

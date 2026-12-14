@@ -179,6 +179,16 @@ CREATE TABLE IF NOT EXISTS filing_declined (
     content_hash TEXT PRIMARY KEY
 );
 
+-- Files the user confirmed may leave the folder they lie in for this person's own folder
+-- elsewhere (core/placement.py waiting_confirm): a guest's pictures in a group folder move
+-- out only once the user has looked at them. By file content and name key.
+CREATE TABLE IF NOT EXISTS move_confirmed (
+    content_hash TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (content_hash, name_key)
+);
+
 -- "Choose a home folder for X?" prompts the user turned down (by name key).
 CREATE TABLE IF NOT EXISTS home_prompt_dismissed (
     name_key TEXT PRIMARY KEY,

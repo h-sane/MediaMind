@@ -23,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from mediamind.api.routes.folder_inbox import _plan
-from mediamind.core import placement
+from mediamind.core import folder_role, placement
 from mediamind.core.faces import teach
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
@@ -54,9 +54,16 @@ def _ready_in(lib, primaries: dict[str, str], rules, settled) -> dict[str, tuple
     conn = open_library_db(root)
     try:
         files = placement.loose(placement._named_files(conn, lib.id, root), primaries, placement.scope(root))
+        moves, _ = placement.classify(files, primaries, rules, settled=settled)
+        # As the move itself (folder_inbox._split): a guest's file waits for the user's confirm.
+        if lib.role != folder_role.INBOX:
+            gp = gp_store.open_global_db()
+            try:
+                moves, _ = placement.waiting_confirm(moves, root, placement.confirmed_moves(gp, conn))
+            finally:
+                gp.close()
     finally:
         conn.close()
-    moves, _ = placement.classify(files, primaries, rules, settled=settled)
     out: dict[str, tuple[str, int]] = {}
     for m in moves:
         for key, name in m.file.names.items():

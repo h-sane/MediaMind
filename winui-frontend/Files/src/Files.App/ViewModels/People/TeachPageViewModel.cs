@@ -124,6 +124,8 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(CanSort));
 			OnPropertyChanged(nameof(CanMoveFiles));
 			OnPropertyChanged(nameof(CanMoveAll));
+			OnPropertyChanged(nameof(CanMoveGuests));
+			OnPropertyChanged(nameof(CanConfirm));
 		}
 
 		public bool CanAct => SelectedCount > 0;
@@ -212,6 +214,7 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(CanAct));
 					OnPropertyChanged(nameof(SelectedText));
 					OnPropertyChanged(nameof(SelectionBarVisibility));
+					OnPropertyChanged(nameof(ConfirmButtonText));
 				}
 			}
 		}
@@ -806,6 +809,7 @@ namespace Files.App.ViewModels.People
 					=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyElsewhere.GetLocalizedResource(), filter.Name),
 				TeachFilterKind.Person when SectionsActive && section == 1 => Strings.MediaMind_TeachEmptyCheck.GetLocalizedResource(),
 				TeachFilterKind.Person when SectionsActive && section == 2 => Strings.MediaMind_TeachEmptyOtherFaces.GetLocalizedResource(),
+				TeachFilterKind.Person when SectionsActive && section == 3 => Strings.MediaMind_TeachEmptyConfirm.GetLocalizedResource(),
 				TeachFilterKind.Person when guestSplitShown && guestPart == 0
 					=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachEmptyGuestWith.GetLocalizedResource(), filter.Name),
 				TeachFilterKind.Person when guestSplitShown

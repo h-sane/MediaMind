@@ -521,7 +521,9 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("added_no_move")] int AddedNoMove,
 		[property: JsonPropertyName("unnamed")] int Unnamed,
 		[property: JsonPropertyName("no_faces")] int NoFaces,
-		[property: JsonPropertyName("kept")] int Kept);
+		[property: JsonPropertyName("kept")] int Kept,
+		// Files of someone whose own folder is outside this one, waiting for the user to confirm them.
+		[property: JsonPropertyName("confirm")] int Confirm = 0);
 
 	public sealed record PrimaryLocationBody(
 		[property: JsonPropertyName("path")] string? Path);
@@ -606,7 +608,11 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("ready")] int Ready,
 		[property: JsonPropertyName("folder")] string? Folder,
 		[property: JsonPropertyName("check")] IReadOnlyList<InboxHeldFile> Check,
-		[property: JsonPropertyName("other")] IReadOnlyList<InboxHeldFile> Other);
+		[property: JsonPropertyName("other")] IReadOnlyList<InboxHeldFile> Other,
+		// Files whose move out of this folder waits for the user to say they really are this person.
+		[property: JsonPropertyName("confirm")] IReadOnlyList<string>? Confirm = null,
+		// True when this person's own folder is outside this one: they are a guest here.
+		[property: JsonPropertyName("leaving")] bool Leaving = false);
 
 	// A file of this person that holds another face the user has to look at: Suggestion is who the
 	// sort doubts it is (empty when it asks about someone with no name), null when nobody asked.
@@ -621,7 +627,10 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("groups_waiting")] int GroupsWaiting,
 		[property: JsonPropertyName("no_folder_files")] int NoFolderFiles,
 		// People's own folders inside this one (library-relative, "/"): their files are already home.
-		[property: JsonPropertyName("homes")] IReadOnlyList<string>? Homes = null);
+		[property: JsonPropertyName("homes")] IReadOnlyList<string>? Homes = null,
+		// Confirmed files ready to go out to folders outside this one, and files still waiting a confirm.
+		[property: JsonPropertyName("guests_ready_total")] int GuestsReadyTotal = 0,
+		[property: JsonPropertyName("confirm_total")] int ConfirmTotal = 0);
 
 	// A file still waiting and the identical one already in the person's folder, to compare.
 	public sealed record CopyPair(
@@ -632,9 +641,19 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("existing")] string Existing);
 
 	// Under: the subfolder the page is narrowed to; a move takes only what is in it.
+	// Guests: with no person, move only the confirmed files going out to folders outside this one.
 	public sealed record InboxMoveBody(
 		[property: JsonPropertyName("person")] string? Person,
-		[property: JsonPropertyName("under")] string? Under);
+		[property: JsonPropertyName("under")] string? Under,
+		[property: JsonPropertyName("guests")] bool Guests = false);
+
+	// The user looked at these files and says they are this person: they may now move out.
+	public sealed record InboxConfirmBody(
+		[property: JsonPropertyName("person")] string Person,
+		[property: JsonPropertyName("paths")] IReadOnlyList<string> Paths);
+
+	public sealed record InboxConfirmResult(
+		[property: JsonPropertyName("confirmed")] int Confirmed);
 
 	public sealed record ResolveCopyBody(
 		[property: JsonPropertyName("path")] string Path,

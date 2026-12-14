@@ -33,6 +33,12 @@ namespace Files.App.Views.People
 		private async void MoveAll_Click(object sender, RoutedEventArgs e)
 			=> await MoveInboxAsync(null);
 
+		private async void MoveGuests_Click(object sender, RoutedEventArgs e)
+			=> await MoveInboxAsync(null, guests: true);
+
+		private async void ConfirmMoves_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.ConfirmMovesAsync();
+
 		private async void StatusUndo_Click(object sender, RoutedEventArgs e)
 		{
 			ViewModel.StatusOpen = false;
@@ -40,29 +46,41 @@ namespace Files.App.Views.People
 		}
 
 		// What moves where, from the counts on screen, then the move joins the queue at once.
-		private async Task MoveInboxAsync(string? person)
+		// Guests: only the confirmed files of people whose own folder is outside this one.
+		private async Task MoveInboxAsync(string? person, bool guests = false)
 		{
 			if (ViewModel.Ready is not { } ready)
 				return;
 			string F(string key, params object[] args) => Utils.MediaMind.Counts.Format(key.GetLocalizedResource(), args);
 			static string Leaf(string folder) => SystemIO.Path.GetFileName(folder.TrimEnd('\\'));
 
+			// Move everyone keeps to folders inside this one; guests' files go with their own button.
 			var people = ready.People.Where(p => p.Folder is not null && p.Ready > 0
-				&& (person is null || string.Equals(p.Name, person, StringComparison.CurrentCultureIgnoreCase))).ToList();
-			var count = person is null ? ready.ReadyTotal : people.Sum(p => p.Ready);
+				&& (person is not null ? string.Equals(p.Name, person, StringComparison.CurrentCultureIgnoreCase)
+					: guests ? p.Leaving : ViewModel.IsInbox || !p.Leaving)).ToList();
+			var count = person is not null ? people.Sum(p => p.Ready) : guests ? ready.GuestsReadyTotal : ready.ReadyTotal;
 			if (count == 0)
 				return;
 			var lines = people.Select(p => F("MediaMind_InboxPlanLine", p.Ready, Leaf(p.Folder!))).ToList();
-			if (ready.GroupsWaiting > 0)
+			if (!guests && ready.GroupsWaiting > 0)
 				lines.Add(F("MediaMind_InboxPlanGroups", ready.GroupsWaiting));
-			if (person is null && ViewModel.NoFolderFiles > 0)
+			if (person is null && !guests && ViewModel.NoFolderFiles > 0)
 				lines.Add(F("MediaMind_InboxPlanNoFolder", ViewModel.NoFolderFiles));
+			// Files of a guest nobody has looked at yet stay; say so, so the count is no surprise.
+			var waiting = person is not null
+				? ready.People.Where(p => string.Equals(p.Name, person, StringComparison.CurrentCultureIgnoreCase)).Sum(p => p.Confirm?.Count ?? 0)
+				: ViewModel.IsInbox ? 0 : ready.ConfirmTotal;
+			if (waiting > 0)
+				lines.Add(F("MediaMind_InboxPlanConfirm", waiting));
+			if (person is null && !guests && !ViewModel.IsInbox && ready.GuestsReadyTotal > 0)
+				lines.Add(F("MediaMind_InboxPlanGuestsApart", ready.GuestsReadyTotal));
 			lines.Add("MediaMind_InboxMoveSafety".GetLocalizedResource());
 
 			var dialog = new ContentDialog
 			{
 				XamlRoot = XamlRoot,
-				Title = person is null ? "MediaMind_InboxMoveAllTitle".GetLocalizedResource() : F("MediaMind_InboxMoveTitle", person),
+				Title = person is not null ? F("MediaMind_InboxMoveTitle", person)
+					: (guests ? "MediaMind_InboxMoveGuestsTitle" : "MediaMind_InboxMoveAllTitle").GetLocalizedResource(),
 				Content = new ScrollViewer
 				{
 					MaxHeight = 360,
@@ -75,7 +93,7 @@ namespace Files.App.Views.People
 			if (await dialog.ShowAsync() != ContentDialogResult.Primary)
 				return;
 			var where = people.Count == 1 ? Leaf(people[0].Folder!) : F("MediaMind_InboxFolders", people.Count);
-			await ViewModel.MoveInboxAsync(person, count, where);
+			await ViewModel.MoveInboxAsync(person, count, where, guests);
 		}
 
 		private async void CompareCopies_Click(object sender, RoutedEventArgs e)

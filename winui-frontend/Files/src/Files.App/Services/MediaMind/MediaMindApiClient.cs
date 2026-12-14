@@ -803,8 +803,12 @@ namespace Files.App.Services.MediaMind
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/inbox/ready" + (string.IsNullOrEmpty(under) ? string.Empty : $"?under={Q(under)}"), MediaMindJsonContext.Default.InboxReady, ct);
 
 			// A job: moves what is ready and reports the files whose identical copy is already there.
-			public Task<JobSnapshot> InboxMoveAsync(string libraryId, string? person, string? under, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move", new InboxMoveBody(person, under), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+			public Task<JobSnapshot> InboxMoveAsync(string libraryId, string? person, string? under, bool guests = false, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move", new InboxMoveBody(person, under, guests), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+
+			// Marks a guest's files as checked, so they may move out to that person's own folder.
+			public Task<InboxConfirmResult> ConfirmMovesAsync(string libraryId, string person, IReadOnlyList<string> paths, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/confirm", new InboxConfirmBody(person, paths), MediaMindJsonContext.Default.InboxConfirmBody, MediaMindJsonContext.Default.InboxConfirmResult, ct);
 
 			public Task<OkResult> ResolveCopyAsync(string libraryId, ResolveCopyBody body, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/copies/resolve", body, MediaMindJsonContext.Default.ResolveCopyBody, MediaMindJsonContext.Default.OkResult, ct);

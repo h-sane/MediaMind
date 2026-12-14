@@ -7691,4 +7691,49 @@
   <data name="MediaMind_TeachEmptyGuestOnly" xml:space="preserve">
     <value>Every file of {0} here also has someone from this folder named.</value>
   </data>
+  <data name="MediaMind_TeachSectionConfirm" xml:space="preserve">
+    <value>To confirm ({0})</value>
+  </data>
+  <data name="MediaMind_TeachConfirmHelp" xml:space="preserve">
+    <value>The own folder of {0} is {1}, outside this one. Look at each file here: the ones that are {0} can go there. Pick some, or confirm them all.</value>
+  </data>
+  <data name="MediaMind_TeachConfirmPicked" xml:space="preserve">
+    <value>Ready to move: the {0} picked</value>
+  </data>
+  <data name="MediaMind_TeachConfirmAll" xml:space="preserve">
+    <value>Ready to move: all {0}</value>
+  </data>
+  <data name="MediaMind_ActivityConfirming" xml:space="preserve">
+    <value>Marking files of {0} ready to move</value>
+  </data>
+  <data name="MediaMind_TeachConfirmedTitle" xml:space="preserve">
+    <value>{0} files ready to move</value>
+  </data>
+  <data name="MediaMind_TeachConfirmedMessage" xml:space="preserve">
+    <value>Nothing has moved yet. Move on the person's bar, or Move guests' files at the top, takes them to their folder.</value>
+  </data>
+  <data name="MediaMind_TeachEmptyConfirm" xml:space="preserve">
+    <value>Nothing here waits for you to confirm.</value>
+  </data>
+  <data name="MediaMind_TeachLooseConfirm" xml:space="preserve">
+    <value>{0} of a person whose folder is outside this one, waiting for you to confirm them (To confirm on their page)</value>
+  </data>
+  <data name="MediaMind_InboxMoveGuests" xml:space="preserve">
+    <value>Move guests' files ({0})</value>
+  </data>
+  <data name="MediaMind_InboxMoveGuestsTip" xml:space="preserve">
+    <value>Move the files you confirmed, of people whose own folder is outside this one, into those folders. Files you have not confirmed stay here.</value>
+  </data>
+  <data name="MediaMind_InboxMoveGuestsTitle" xml:space="preserve">
+    <value>Move guests' files</value>
+  </data>
+  <data name="MediaMind_ActivityMovingGuests" xml:space="preserve">
+    <value>Moving guests' files to their folders</value>
+  </data>
+  <data name="MediaMind_InboxPlanConfirm" xml:space="preserve">
+    <value>{0} files of guests wait for you to confirm them on their page, and stay here.</value>
+  </data>
+  <data name="MediaMind_InboxPlanGuestsApart" xml:space="preserve">
+    <value>{0} files of guests go to folders outside this one: Move guests' files takes them.</value>
+  </data>
 </root>
