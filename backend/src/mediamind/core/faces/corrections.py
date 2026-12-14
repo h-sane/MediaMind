@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 
 from mediamind.core.faces import teach
-from mediamind.store.db import open_library_db
+from mediamind.store.db import open_library_db, reads_unified
 from mediamind.store.face_assignments import ASSIGNMENT_IOU_THRESHOLD
 from mediamind.store.file_lookup import faces_at
 from mediamind.store.rejected_faces import _iou
@@ -61,14 +61,32 @@ def _spread(registry, library_id: str, seen: list[tuple], name: str | None) -> N
             logger.warning("correction not carried to %s", lib.name, exc_info=True)
 
 
+def _spread_here(conn: sqlite3.Connection, root: Path, seen: list[tuple], name: str | None,
+                 done: list[int]) -> None:
+    """`_spread` for the one index: a file has one record however many registered folders hold
+    it, so the other faces at the same spot are found through this connection. Opening every
+    folder that holds the file only to answer again doubled the wait of each name (2026-12-14)."""
+    for path, provider_id, frame_no, box, was in seen:
+        for r in _same_faces(conn, path.relative_to(root).as_posix(), provider_id, frame_no, box):
+            if r["id"] in done:
+                continue
+            if name is not None:
+                teach.add_examples(conn, [r["id"]], name=name)
+            elif r["name"] and was and teach.name_key(r["name"]) == teach.name_key(was):
+                teach.not_person(conn, [r["id"]])
+
+
 def name_faces(registry, library_id: str, conn: sqlite3.Connection, face_ids: list[int], *,
                person_id: int | None = None, name: str | None = None) -> int:
     root = Path(registry.get(library_id).path)
     seen = _seen(conn, root, face_ids)
     person_id = teach.add_examples(conn, face_ids, person_id=person_id, name=name)
-    given = conn.execute("SELECT name FROM persons WHERE id = ?", (person_id,)).fetchone()
+    given = conn.execute("SELECT name FROM main.persons WHERE id = ?", (person_id,)).fetchone()
     if given is not None and given["name"]:
-        _spread(registry, library_id, seen, given["name"])
+        if reads_unified():
+            _spread_here(conn, root, seen, given["name"], face_ids)
+        else:
+            _spread(registry, library_id, seen, given["name"])
     return person_id
 
 
@@ -76,5 +94,8 @@ def not_them(registry, library_id: str, conn: sqlite3.Connection, face_ids: list
     root = Path(registry.get(library_id).path)
     seen = _seen(conn, root, face_ids)
     changed = teach.not_person(conn, face_ids)
-    _spread(registry, library_id, seen, None)
+    if reads_unified():
+        _spread_here(conn, root, seen, None, face_ids)
+    else:
+        _spread(registry, library_id, seen, None)
     return changed

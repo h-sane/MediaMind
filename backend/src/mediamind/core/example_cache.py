@@ -27,10 +27,11 @@ from typing import Callable
 
 import numpy as np
 
+from mediamind.config import app_data_dir
 from mediamind.core.faces import teach
 from mediamind.store import fingerprints
 from mediamind.store import global_people as gp_store
-from mediamind.store import pool_writes
+from mediamind.store import pool_writes, unified_views
 from mediamind.store.db import reads_unified
 from mediamind.store.unified_overview import app_wide, folders_holding
 
@@ -54,9 +55,60 @@ def refresh_library(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Conne
     return len(rows)
 
 
-def _app_examples(provider_id: str | None = None):
+_memo_lock = threading.Lock()
+_memo: dict[tuple, tuple[int, list]] = {}  # (data dir, provider) -> (index version, examples)
+_refreshing: set[tuple] = set()
+
+
+def _app_examples(provider_id: str | None = None, fresh: bool = True):
     """Every named example in the one index, each face once:
-    (ids of the folders holding its file, provider, name, embedding)."""
+    (ids of the folders holding its file, provider, name, embedding).
+
+    Kept until the index changes: matching them up costs a few hundred ms in a large library, and
+    Who's who asks for them on every click of a face (the names to pick from, the closest people).
+    `unified_views.index_version` moves with every commit, from this process or any other, so a
+    kept answer with `fresh` is never older than the index. Without `fresh` (a hint on screen, as
+    the closest people are) the kept answer is used even after a change and is read again in the
+    background, so a click right after naming someone does not wait for it (2026-12-14: naming
+    faces one after another took seconds a click). Sorting always asks with `fresh`.
+    """
+    key = (str(app_data_dir()), provider_id)
+    version = unified_views.index_version()
+    with _memo_lock:
+        kept = _memo.get(key)
+    if kept is not None and kept[0] == version:
+        return iter(kept[1])
+    if kept is not None and not fresh:
+        _refresh_aside(key, provider_id)
+        return iter(kept[1])
+    examples = list(_read_app_examples(provider_id))
+    with _memo_lock:
+        _memo[key] = (version, examples)
+    return iter(examples)
+
+
+def _refresh_aside(key: tuple, provider_id: str | None) -> None:
+    with _memo_lock:
+        if key in _refreshing:
+            return
+        _refreshing.add(key)
+
+    def run() -> None:
+        try:
+            version = unified_views.index_version()
+            examples = list(_read_app_examples(provider_id))
+            with _memo_lock:
+                _memo[key] = (version, examples)
+        except Exception:
+            logger.exception("named examples: reading them again in the background failed")
+        finally:
+            with _memo_lock:
+                _refreshing.discard(key)
+
+    threading.Thread(target=run, name="named-examples", daemon=True).start()
+
+
+def _read_app_examples(provider_id: str | None):
     with closing(app_wide()) as conn:
         holding = folders_holding(conn)
         providers = [provider_id] if provider_id else [r["provider_id"] for r in conn.execute(
@@ -103,10 +155,11 @@ def examples_of(key: str) -> list[tuple[str, dict]]:
         return out
 
 
-def rows(gp: sqlite3.Connection, provider_id: str | None = None):
-    """(library_id, provider_id, name_key, name) for every named example and folder holding it."""
+def rows(gp: sqlite3.Connection, provider_id: str | None = None, fresh: bool = True):
+    """(library_id, provider_id, name_key, name) for every named example and folder holding it.
+    `fresh`: see `_app_examples`."""
     if reads_unified():
-        for folders, provider, name, _ in _app_examples(provider_id):
+        for folders, provider, name, _ in _app_examples(provider_id, fresh):
             for library_id in folders:
                 yield library_id, provider, teach.name_key(name), name
         return
@@ -130,12 +183,13 @@ def name_sums(gp: sqlite3.Connection) -> dict[tuple[str, str], np.ndarray]:
 
 
 def foreign_examples(gp: sqlite3.Connection, provider_id: str, exclude_library: str,
-                     library_ids: set[str]) -> tuple[dict[str, list[np.ndarray]], dict[str, str]]:
-    """Named examples of every other registered library, in `teach.pool_foreign_examples`' shape."""
+                     library_ids: set[str], fresh: bool = True) -> tuple[dict[str, list[np.ndarray]], dict[str, str]]:
+    """Named examples of every other registered library, in `teach.pool_foreign_examples`' shape.
+    `fresh`: see `_app_examples`."""
     pooled: dict[str, list[np.ndarray]] = defaultdict(list)
     display: dict[str, str] = {}
     if reads_unified():
-        for folders, _, name, embedding in _app_examples(provider_id):
+        for folders, _, name, embedding in _app_examples(provider_id, fresh):
             # Once per other folder holding the file, as the per-folder copies counted it: matching
             # weighs repeats, so counting once would change who faces are sorted to.
             for _ in library_ids.intersection(folders) - {exclude_library}:

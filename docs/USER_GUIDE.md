@@ -193,6 +193,12 @@ messages appear over the bottom of the page, so nothing moves under your
 mouse. The list keeps its order while you work through it: answered
 questions leave and new ones join at the end.
 
+Answers stick. An answer you give while a sort is running is kept: the sort
+leaves that face as you said and does not ask about it again. If an answer
+can't be saved (for example the question was already settled elsewhere), a
+red **Not saved** message appears at the top of the page and the list is read
+again, so nothing fails silently.
+
 A file is asked about once per person. Answering one frame of a video (Yes,
 No, Ignore, or another name) settles that video for that person. A file that
 already shows someone (another frame was matched to them) is not asked about

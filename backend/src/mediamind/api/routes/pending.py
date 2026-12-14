@@ -17,6 +17,8 @@ Routes:
 
 from __future__ import annotations
 
+import json
+import logging
 import time
 
 from pathlib import Path
@@ -30,6 +32,8 @@ from mediamind.store import face_assignments, face_writes, rejected_matches, rou
 from mediamind.store.bindings import placement_confirmed_pending_ids
 from mediamind.store.db import open_library_db
 from mediamind.store.pending_repeats import open_folded
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["pending"])
 
@@ -127,10 +131,20 @@ def decide_pending(library_id: str, body: PendingDecisionsIn, request: Request):
     conn = _open_db(library_root)
     try:
         updated = 0
-        folded = open_folded(conn)
+        # Folding never looks across people, so only the asked people's questions are needed.
+        people = {item.person_id for item in body.decisions if item.person_id is not None}
+        people |= {r["person_id"] for r in conn.execute(
+            "SELECT person_id FROM pending_matches WHERE id IN (SELECT value FROM json_each(?))",
+            (json.dumps([item.pending_id for item in body.decisions]),))}
+        folded = open_folded(conn, people)
         confirmed: dict[str, set[int]] = {}  # provider -> faces given a Yes
         for item in body.decisions:
-            for q in _questions_answered(conn, item, folded):
+            questions = _questions_answered(conn, item, folded)
+            if not questions:
+                # The app shows "not saved" for this (updated 0); the log says which one.
+                logger.warning("answer settled nothing: question %s (face %s, person %s) is gone",
+                               item.pending_id, item.face_id, item.person_id)
+            for q in questions:
                 if item.decision == "confirmed":
                     confirmed.setdefault(q["provider_id"], set()).add(q["face_id"])
                 target = item.reassign_to_person_id
