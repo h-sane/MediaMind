@@ -461,8 +461,17 @@ you. It is laid out like Who's who:
   but shows only other people is a row for that folder ("In Kestrel's folder").
   Each person with pictures ready to move into their folder is a row too, counted
   over every folder ("Kestrel: 12 pictures ready in 3 folders").
-  Rows are in sections: Copies, Is this…?, Ready to move, In someone else's
-  folder, Who is this?, Filed for you, Group pictures, Home folders, Folder check.
+  At the top, **Folders with work left** has a row for every folder that still
+  holds loose pictures or videos to move or to check, or duplicate sets still
+  waiting ("PRISM: 12 files to move, 3 files to check"). Files of a guest
+  (someone from another group) count as to check until you confirm them in
+  Who's who's **To confirm** tab, then as to move. It counts every
+  registered folder, watched or not, and keeps itself up to date as files
+  arrive and as you work. A row goes away by itself once nothing is left in
+  that folder; it stays while anything you skipped is still there.
+  Rows are in sections: Folders with work left, Copies, Is this…?, Ready to
+  move, In someone else's folder, Who is this?, Filed for you, Group pictures,
+  Home folders, Folder check.
 - **In the middle, every picture of the row.** A copy shows the new picture and
   the one already there side by side. Click pictures to pick some; the answers
   then apply only to those. **Select all** and **Clear selection** are above.
@@ -492,6 +501,11 @@ you. It is laid out like Who's who:
     someone to follow** stops asking about them.
   - Filed for you: **Move back where they arrived** (all, or only the picked
     ones), **Open folder**, **Looks right, done**.
+  - Folders with work left: **Open Who's who for PRISM in a new tab** opens
+    that folder's Who's who, where its ready files are moved and the rest are
+    checked with every control; **Open Duplicates for BANDS in a new tab** opens
+    the folder's duplicate sets; **Open folder** opens it. Suggestions stays
+    open in its own tab, and the row updates when you come back.
   - Group pictures: **Choose folders** opens Who's who for that folder.
   - Home folders: **Choose folder…** sets their folder, the same as in Who's
     who: nothing moves now, and their next pictures can be filed there. **Not

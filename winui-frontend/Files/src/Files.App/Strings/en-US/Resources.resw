@@ -7892,4 +7892,28 @@
     <value>Zipped {0} files</value>
     <comment>Activity line when the zip is done.</comment>
   </data>
+  <data name="MediaMindInbox_SectionToDo" xml:space="preserve">
+    <value>Folders with work left</value>
+  </data>
+  <data name="MediaMindSugg_ToDoMove" xml:space="preserve">
+    <value>{0} files to move</value>
+  </data>
+  <data name="MediaMindSugg_ToDoCheck" xml:space="preserve">
+    <value>{0} files to check</value>
+  </data>
+  <data name="MediaMindSugg_ToDoDuplicates" xml:space="preserve">
+    <value>{0} sets of duplicates to check</value>
+  </data>
+  <data name="MediaMindSugg_ToDoQuestion" xml:space="preserve">
+    <value>What's left in {0}</value>
+  </data>
+  <data name="MediaMindSugg_ToDoText" xml:space="preserve">
+    <value>Still waiting in {0}: {1}. Open its page to finish them. This row goes away by itself once nothing is left there.</value>
+  </data>
+  <data name="MediaMindSugg_ToDoOpenTeach" xml:space="preserve">
+    <value>Open Who's who for {0} in a new tab</value>
+  </data>
+  <data name="MediaMindSugg_ToDoOpenDuplicates" xml:space="preserve">
+    <value>Open Duplicates for {0} in a new tab</value>
+  </data>
 </root>

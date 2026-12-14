@@ -596,6 +596,57 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
         out[reason] += 1
     return out
 
+def loose_by_folder(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id: str, root: Path,
+                    *, inbox: bool = False) -> dict[str, dict]:
+    """`here_breakdown` for every folder of the library at once, from one read of the index
+    (Suggestions' to-do list asks this of every watched folder). Folder under the library, with
+    "/" and its own spelling ("" for the top) -> that folder's breakdown. A folder with no
+    picture or video lying in it is left out."""
+    rows = conn.execute(
+        """SELECT fi.id, fi.path,
+                  EXISTS(SELECT 1 FROM faces f WHERE f.file_id = fi.id) AS has_faces,
+                  EXISTS(SELECT 1 FROM manual_tags t WHERE t.path = fi.path) AS tagged,
+                  EXISTS(SELECT 1 FROM no_face_kept k WHERE k.path = fi.path) AS kept
+           FROM files fi WHERE fi.kind IN ('image', 'video')""").fetchall()
+    if not rows:
+        return {}
+    primaries, rules, settled = primary_folders(gp_conn), group_rules(gp_conn), settled_groups(gp_conn)
+    named = {f.file_id: f for f in _named_files(conn, library_id, root)}
+    confirmed = set() if inbox else confirmed_moves(gp_conn, conn)
+
+    def waits(f: NamedFile, dest: str) -> bool:  # as in here_breakdown: a guest not confirmed yet
+        return not inbox and not within(dest, str(root)) and (f.content_hash, next(iter(f.names))) not in confirmed
+
+    spelled: dict[str, str] = {}  # case-folded folder -> the first spelling seen
+    out: dict[str, dict] = {}
+    inside_here: dict[tuple[str, str], bool] = {}
+
+    for r in rows:
+        under = r["path"].replace("\\", "/").rpartition("/")[0]
+        key = under.casefold()
+        name = spelled.setdefault(key, under)
+        part = out.get(name)
+        if part is None:
+            part = out[name] = {"files": 0} | dict.fromkeys(HERE_REASONS, 0)
+        part["files"] += 1
+        f = named.get(r["id"])
+        if f is not None:
+            def moves_to(dest: str, _key=key, _under=under) -> bool:
+                if inbox:
+                    return True
+                if (_key, dest) not in inside_here:
+                    inside_here[(_key, dest)] = inside(dest, scope(root, _under))
+                return inside_here[(_key, dest)]
+            reason = _why_here(f, primaries, rules, settled, moves_to, waits)
+        elif r["tagged"]:
+            reason = "added_no_move"
+        elif r["has_faces"]:
+            reason = "unnamed"
+        else:
+            reason = "kept" if r["kept"] else "no_faces"
+        part[reason] = part.get(reason, 0) + 1
+    return out
+
 # --- already in the destination -----------------------------------------------------------
 
 def _sizes_under(folder: str) -> dict[int, list[str]]:

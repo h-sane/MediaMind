@@ -19,6 +19,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		WrongFolder,
 		ReadyToMove,
 		SamePerson,
+		FolderToDo,
 	}
 
 	// One row of the Suggestions list: everything of one kind about one folder or one person,
@@ -57,6 +58,24 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// Group pictures and home folders: how many, as the engine counts them (no pictures listed).
 		public int Count { get; set; }
 
+		// A folder with work left: the folder inside its registered one ("" for itself), and what is
+		// left there. The row goes away by itself once the engine finds nothing left.
+		public string Under { get; init; } = string.Empty;
+
+		public int ToMove { get; set; }
+
+		public int ToCheck { get; set; }
+
+		public int Duplicates { get; set; }
+
+		// "12 files to move, 3 files to check, 1 set of duplicates to check"
+		public string ToDoSummary => string.Join(", ", new[]
+		{
+			ToMove > 0 ? F(Strings.MediaMindSugg_ToDoMove, ToMove) : null,
+			ToCheck > 0 ? F(Strings.MediaMindSugg_ToDoCheck, ToCheck) : null,
+			Duplicates > 0 ? F(Strings.MediaMindSugg_ToDoDuplicates, Duplicates) : null,
+		}.OfType<string>());
+
 		// Ready to move: the folders the person's ready pictures are in, and how many in each.
 		public IReadOnlyList<ReadyFolder> ReadyFolders { get; set; } = [];
 
@@ -90,6 +109,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			SuggestionKind.ReadyToMove => ReadyFolders.Count == 1
 				? F(Strings.MediaMindSugg_ReadyDetailOne, Total, ReadyFolders[0].LibraryName)
 				: F(Strings.MediaMindSugg_ReadyDetail, Total, ReadyFolders.Count),
+			SuggestionKind.FolderToDo => ToDoSummary,
 			_ => F(Strings.MediaMindSugg_CheckDetail, Total),
 		};
 
@@ -111,6 +131,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			SuggestionKind.NeedsHome => "",
 			SuggestionKind.WrongFolder => "\uE8DE",
 			SuggestionKind.ReadyToMove => "\uE8B5",
+			SuggestionKind.FolderToDo => "\uE9D5",
 			_ => "",
 		};
 
@@ -118,6 +139,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public int SectionRank => Kind switch
 		{
+			SuggestionKind.FolderToDo => -1,
 			SuggestionKind.Copy or SuggestionKind.Duplicate => 0,
 			SuggestionKind.Question => 1,
 			SuggestionKind.ReadyToMove => 2,
@@ -139,6 +161,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			5 => Strings.MediaMindInbox_SectionFiled.GetLocalizedResource(),
 			6 => Strings.MediaMindInbox_SectionGroups.GetLocalizedResource(),
 			7 => Strings.MediaMindInbox_SectionHome.GetLocalizedResource(),
+			-1 => Strings.MediaMindInbox_SectionToDo.GetLocalizedResource(),
 			_ => Strings.MediaMindInbox_SectionFolderCheck.GetLocalizedResource(),
 		};
 

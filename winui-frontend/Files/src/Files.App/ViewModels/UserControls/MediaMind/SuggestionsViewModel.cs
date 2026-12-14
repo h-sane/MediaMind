@@ -169,7 +169,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		private void Groups_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
 		{
-			var previousRank = -1;
+			var previousRank = int.MinValue;
 			foreach (var group in Groups)
 			{
 				group.ShowSectionHeader = group.SectionRank != previousRank;
@@ -575,6 +575,25 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				});
 			}
 
+			// Folders with work left (core/to_do.py): one row per folder, opening its own page.
+			foreach (var item in data.ToDo ?? [])
+			{
+				var key = $"todo:{item.LibraryId}:{item.Under.ToLowerInvariant()}";
+				Get(key, () => new SuggestionGroup
+				{
+					Kind = SuggestionKind.FolderToDo,
+					Key = key,
+					Title = item.Name,
+					Folder = item.Path,
+					LibraryId = item.LibraryId,
+					Under = item.Under,
+					ToMove = item.ToMove,
+					ToCheck = item.ToCheck,
+					Duplicates = item.Duplicates,
+					Count = item.ToMove + item.ToCheck + item.Duplicates,
+				});
+			}
+
 			foreach (var group in order.Where(g => g.Kind == SuggestionKind.Question))
 				group.Folder = string.Join(", ", questionFolders[group.Key]);
 
@@ -603,6 +622,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 					same.At = group.At;
 					same.Folder = group.Folder;
 					same.ReadyFolders = group.ReadyFolders;
+					same.ToMove = group.ToMove;
+					same.ToCheck = group.ToCheck;
+					same.Duplicates = group.Duplicates;
 					same.RaiseDetail();
 					next.Add(same);
 				}
