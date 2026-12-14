@@ -121,8 +121,10 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				: F("MediaMindInbox_ArrivalsCheckingUnknown", name);
 		}
 
-		// Built from the batch's result keys: folder, new, filed, filed_to, questions, copies,
-		// unknown_groups, group_pictures, needs_home. Missing or odd values count as nothing.
+		// Built from the batch's result keys: folder, new, filed, filed_to, ready, ready_for, questions,
+		// duplicates (copies within this folder), copies_elsewhere (copies of files in other folders;
+		// an older engine sends only copies), unknown_groups, group_pictures, no_faces, needs_home.
+		// Missing or odd values count as nothing.
 		private void ShowSummary(JobSnapshot job, string fallbackName)
 		{
 			var folder = ResultString(job, "folder");
@@ -130,7 +132,10 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			var arrived = ResultInt(job, "new");
 			var filed = ResultInt(job, "filed");
 			var questions = ResultInt(job, "questions");
-			var copies = ResultInt(job, "copies");
+			var duplicates = ResultInt(job, "duplicates");
+			var copies = job.Result?.ContainsKey("copies_elsewhere") == true ? ResultInt(job, "copies_elsewhere") : ResultInt(job, "copies");
+			var ready = ResultInt(job, "ready");
+			var noFaces = ResultInt(job, "no_faces");
 			var faces = ResultInt(job, "unknown_groups");
 			var groups = ResultInt(job, "group_pictures");
 			var homeless = ResultStrings(job, "needs_home");
@@ -143,16 +148,27 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 					? F("MediaMindInbox_ArrivalsFiledTo", filed, NameList(people))
 					: F("MediaMindInbox_ArrivalsFiled", filed));
 			}
+			if (ready > 0)
+			{
+				var people = ResultStrings(job, "ready_for");
+				parts.Add(people.Count > 0
+					? F("MediaMindInbox_ArrivalsReady", ready, NameList(people))
+					: F("MediaMindWatchSummaryReady", ready));
+			}
 			if (questions > 0)
 				parts.Add(F(questions == 1 ? "MediaMindInbox_ArrivalsQuestionOne" : "MediaMindInbox_ArrivalsQuestions", questions));
+			if (duplicates > 0)
+				parts.Add(F("MediaMindInbox_ArrivalsDuplicates", duplicates));
 			if (copies > 0)
-				parts.Add(F("MediaMindInbox_ArrivalsCopies", copies));
+				parts.Add(F("MediaMindInbox_ArrivalsCopiesElsewhere", copies));
 			if (faces > 0)
 				parts.Add(F("MediaMindInbox_ArrivalsFaces", faces));
 			if (groups > 0)
 				parts.Add(F("MediaMindInbox_ArrivalsGroups", groups));
 			if (homeless.Count > 0)
 				parts.Add(F("MediaMindInbox_ArrivalsNeedsHome", NameList(homeless)));
+			if (noFaces > 0)
+				parts.Add(F("MediaMindInbox_ArrivalsNoFaces", noFaces));
 
 			IsRunning = false;
 			IsError = false;
@@ -160,8 +176,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				? F("MediaMindInbox_ArrivalsSummary", name, arrived, string.Join(", ", parts))
 				: F("MediaMindInbox_ArrivalsNothing", name, arrived);
 
-			// Something waits in Suggestions when there is an answer, a copy, a new face, a group picture or a home folder to decide.
-			var waits = questions + copies + faces + groups + homeless.Count > 0;
+			// Something waits in Suggestions when there is an answer, a duplicate or copy, a file ready
+			// to move, a new face, a group picture or a home folder to decide.
+			var waits = questions + duplicates + copies + ready + faces + groups + homeless.Count > 0;
 			WaitsForYou = waits;
 			CloseAt = DateTimeOffset.UtcNow + Shown;
 		}

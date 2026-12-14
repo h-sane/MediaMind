@@ -5997,6 +5997,30 @@
   <data name="MediaMind_TeachChooseFolderTip" xml:space="preserve">
     <value>The folder on disk where this person's pictures and videos belong. It's the same for this name in every folder you scan.</value>
   </data>
+  <data name="MediaMind_TeachCreateFolder" xml:space="preserve">
+    <value>Create folder</value>
+  </data>
+  <data name="MediaMind_TeachCreateFolderTip" xml:space="preserve">
+    <value>Make a new folder for this person and use it as their folder. Nothing moves until you choose Move files to this folder.</value>
+  </data>
+  <data name="MediaMind_TeachNewFolderName" xml:space="preserve">
+    <value>Folder name</value>
+  </data>
+  <data name="MediaMind_TeachNewFolderWhere" xml:space="preserve">
+    <value>It will be made in {0}</value>
+  </data>
+  <data name="MediaMind_TeachNewFolderChangePlace" xml:space="preserve">
+    <value>Change place</value>
+  </data>
+  <data name="MediaMind_TeachNewFolderCreate" xml:space="preserve">
+    <value>Create</value>
+  </data>
+  <data name="MediaMind_TeachFolderCreatedTitle" xml:space="preserve">
+    <value>Made a folder for {0}</value>
+  </data>
+  <data name="MediaMind_ActivityCreatingFolder" xml:space="preserve">
+    <value>Making a folder for {0}</value>
+  </data>
   <data name="MediaMind_TeachMoveFiles" xml:space="preserve">
     <value>Move files to this folder</value>
   </data>
@@ -6950,6 +6974,18 @@
   <data name="MediaMindInbox_ArrivalsCopies" xml:space="preserve">
     <value>{0} copies</value>
   </data>
+  <data name="MediaMindInbox_ArrivalsDuplicates" xml:space="preserve">
+    <value>{0} duplicates</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsCopiesElsewhere" xml:space="preserve">
+    <value>{0} copies of files in other folders</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsReady" xml:space="preserve">
+    <value>{0} files ready to move for {1}</value>
+  </data>
+  <data name="MediaMindInbox_ArrivalsNoFaces" xml:space="preserve">
+    <value>{0} files with no faces</value>
+  </data>
   <data name="MediaMindInbox_ArrivalsFaces" xml:space="preserve">
     <value>{0} faces to name</value>
   </data>
@@ -7132,6 +7168,9 @@
   </data>
   <data name="MediaMindWatchSummaryCopies" xml:space="preserve">
     <value>{0} copies</value>
+  </data>
+  <data name="MediaMindWatchSummaryReady" xml:space="preserve">
+    <value>{0} files ready to move</value>
   </data>
   <data name="MediaMindWatchSummaryFaces" xml:space="preserve">
     <value>{0} faces to name</value>
@@ -7546,6 +7585,15 @@
   </data>
   <data name="MediaMind_CopiesDone" xml:space="preserve">
     <value>All copies are sorted.</value>
+  </data>
+  <data name="MediaMind_DupElsewhere" xml:space="preserve">
+    <value>Copies of files in other folders ({0})</value>
+  </data>
+  <data name="MediaMind_DupElsewhereRow" xml:space="preserve">
+    <value>{0}, also in {1}</value>
+  </data>
+  <data name="MediaMind_DupElsewhereCompare" xml:space="preserve">
+    <value>Compare</value>
   </data>
   <data name="MediaMind_CopiesCompare" xml:space="preserve">
     <value>Compare {0} copies</value>
@@ -8016,7 +8064,7 @@
     <value>{0} group pictures wait for your choice</value>
   </data>
   <data name="MediaMindNotice_Duplicates" xml:space="preserve">
-    <value>{0} sets of duplicates to review</value>
+    <value>{0} duplicates to review</value>
   </data>
   <data name="MediaMindNotice_OpenTeach" xml:space="preserve">
     <value>Open Who's who</value>

@@ -99,6 +99,9 @@ namespace Files.App.Utils.MediaMind
 			_ = Ioc.Default.GetRequiredService<SuggestionsViewModel>().RefreshAsync();
 		}
 
+		// A copy window closed: pages that list copies read them again (the Duplicates page).
+		public static event EventHandler<long>? CopyClosed;
+
 		public static async Task ShowCopyAsync(long copyId)
 		{
 			if (copyWindows.TryGetValue(copyId, out var open))
@@ -111,7 +114,11 @@ namespace Files.App.Utils.MediaMind
 			var title = Strings.MediaMindWatchCopyWindowTitle.GetLocalizedResource();
 			var window = CreateWindow(view, title, title, 760, 460, 560, 360);
 			view.CloseRequested += (_, _) => SafetyExtensions.IgnoreExceptions(window.Close);
-			window.Closed += (_, _) => copyWindows.Remove(copyId);
+			window.Closed += (_, _) =>
+			{
+				copyWindows.Remove(copyId);
+				CopyClosed?.Invoke(null, copyId);
+			};
 			copyWindows[copyId] = window;
 
 			Place(window, nearTray: false);

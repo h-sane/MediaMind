@@ -40,6 +40,14 @@ namespace Files.App.ViewModels.People
 
 		public Visibility SectionsVisibility => SectionsActive && FacesAreaVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
 
+		// The tabs belong to a person's page only: leaving it for Is this that person?, Group
+		// pictures or the viewer hides them at once, not at the next reload of the list.
+		private void OnSectionsShown()
+		{
+			OnPropertyChanged(nameof(SectionsVisibility));
+			OnPropertyChanged(nameof(ConfirmRowVisibility));
+		}
+
 		public string ReadyLabel => Utils.MediaMind.Counts.Format(
 			(IsInbox ? Strings.MediaMind_TeachSectionReady : Strings.MediaMind_TeachSectionTheirs).GetLocalizedResource(), readyCount);
 

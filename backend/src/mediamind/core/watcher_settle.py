@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Callable
 
 from mediamind.core.scanner import scan_folder
+from mediamind.core.shared_open import open_shared
 from mediamind.core.video_file import is_truncated
 from mediamind.store.db import LibraryOffline, open_library_db
 
@@ -33,7 +34,7 @@ _MTIME_TOLERANCE_SECONDS = 1.0  # FAT stores 2 s resolution; sub-second drift is
 
 def _opens(path: str) -> bool:
     try:
-        with open(path, "rb") as f:
+        with open_shared(path) as f:
             f.read(1)
         return True
     except OSError:

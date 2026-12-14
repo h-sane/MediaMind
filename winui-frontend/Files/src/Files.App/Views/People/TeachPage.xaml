@@ -392,13 +392,61 @@
 								TextTrimming="CharacterEllipsis"
 								ToolTipService.ToolTip="{x:Bind ViewModel.PrimaryFolderText, Mode=OneWay}" />
 						</StackPanel>
-						<Button
-							x:Name="ChooseFolderButton"
+						<!--  Create folder shows only while the person has no folder  -->
+						<StackPanel
+							x:Name="FolderButtons"
 							Grid.Column="2"
-							Click="ChooseFolder_Click"
-							Content="{helpers:ResourceString Name=MediaMind_TeachChooseFolder}"
-							IsEnabled="{x:Bind ViewModel.CanSort, Mode=OneWay}"
-							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_TeachChooseFolderTip}" />
+							Orientation="Horizontal"
+							Spacing="8">
+							<Button
+								x:Name="CreateFolderButton"
+								AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachCreateFolder}"
+								IsEnabled="{x:Bind ViewModel.CanSort, Mode=OneWay}"
+								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_TeachCreateFolderTip}"
+								Visibility="{x:Bind ViewModel.CreateFolderVisibility, Mode=OneWay}">
+								<StackPanel Orientation="Horizontal" Spacing="8">
+									<FontIcon FontSize="14" Glyph="&#xE8F4;" />
+									<TextBlock Text="{helpers:ResourceString Name=MediaMind_TeachCreateFolder}" />
+								</StackPanel>
+								<Button.Flyout>
+									<Flyout
+										x:Name="CreateFolderFlyout"
+										Opened="CreateFolderFlyout_Opened"
+										Opening="CreateFolderFlyout_Opening"
+										Placement="BottomEdgeAlignedRight">
+										<StackPanel Width="340" Spacing="12">
+											<TextBox
+												x:Name="NewFolderNameBox"
+												Header="{helpers:ResourceString Name=MediaMind_TeachNewFolderName}"
+												KeyDown="NewFolderNameBox_KeyDown"
+												Text="{x:Bind ViewModel.NewFolderName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+											<TextBlock
+												Opacity="0.8"
+												Style="{StaticResource CaptionTextBlockStyle}"
+												Text="{x:Bind ViewModel.NewFolderWhereText, Mode=OneWay}"
+												TextWrapping="Wrap" />
+											<StackPanel
+												HorizontalAlignment="Right"
+												Orientation="Horizontal"
+												Spacing="8">
+												<Button Click="NewFolderPlace_Click" Content="{helpers:ResourceString Name=MediaMind_TeachNewFolderChangePlace}" />
+												<Button
+													Click="CreateFolder_Click"
+													Content="{helpers:ResourceString Name=MediaMind_TeachNewFolderCreate}"
+													IsEnabled="{x:Bind ViewModel.CanCreateFolder, Mode=OneWay}"
+													Style="{StaticResource AccentButtonStyle}" />
+											</StackPanel>
+										</StackPanel>
+									</Flyout>
+								</Button.Flyout>
+							</Button>
+							<Button
+								x:Name="ChooseFolderButton"
+								Click="ChooseFolder_Click"
+								Content="{helpers:ResourceString Name=MediaMind_TeachChooseFolder}"
+								IsEnabled="{x:Bind ViewModel.CanSort, Mode=OneWay}"
+								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_TeachChooseFolderTip}" />
+						</StackPanel>
 						<Button
 							x:Name="MoveFilesButton"
 							Grid.Column="3"

@@ -13,13 +13,16 @@ namespace Files.App.Services.MediaMind
 {
 	// Windows notifications for what arrives in watched folders (WATCHDOG_PLAN D11, §8): each exact
 	// copy at once with Review (more than 3 in one batch: one notification for them), everything else
-	// in at most one summary every 3 minutes that opens Suggestions. Runs from the engine's job feed,
+	// in at most one summary every 30 seconds that opens Suggestions. Runs from the engine's job feed,
 	// so it works with the window hidden in the tray. Each kind can be turned off in Settings.
 	internal sealed class MediaMindArrivalNotifier
 	{
 		private const int MostSingleCopyNotifications = 3;
 		private const string NotificationGroup = "mediamind";
-		private static readonly TimeSpan SummaryGap = TimeSpan.FromMinutes(3);
+		// At most one summary this often, so a stream of new files is one notification, not dozens.
+		private static readonly TimeSpan SummaryGap = TimeSpan.FromSeconds(30);
+		// Notifications leave Windows' notification list by themselves: what waits stays in Suggestions.
+		private static readonly TimeSpan Lasts = TimeSpan.FromMinutes(1);
 
 		private readonly IMediaMindEngineService engine;
 		private readonly IGeneralSettingsService settings;
@@ -109,7 +112,13 @@ namespace Files.App.Services.MediaMind
 			if (picture is not null)
 				builder.SetInlineImage(picture);
 
-			AppNotificationManager.Default.Show(builder.BuildNotification());
+			Show(builder.BuildNotification());
+		}
+
+		private static void Show(AppNotification notification)
+		{
+			notification.Expiration = DateTimeOffset.Now + Lasts;
+			AppNotificationManager.Default.Show(notification);
 		}
 
 		private static void ShowManyCopies(string folder, int count)
@@ -126,7 +135,7 @@ namespace Files.App.Services.MediaMind
 				.SetTag("copies")
 				.SetGroup(NotificationGroup)
 				.BuildNotification();
-			AppNotificationManager.Default.Show(notification);
+			Show(notification);
 		}
 
 		// The arrived copy's thumbnail in the app's temporary folder, for the notification; null if
@@ -158,19 +167,22 @@ namespace Files.App.Services.MediaMind
 		{
 			var filed = IntOf(result, "filed");
 			var questions = IntOf(result, "questions");
-			var copies = Math.Max(0, IntOf(result, "copies") - copiesTold);
+			// Same-folder duplicates (copies arriving together included) and copies of files elsewhere.
+			var copies = Math.Max(0, Math.Max(IntOf(result, "copies"), IntOf(result, "duplicates") + IntOf(result, "copies_elsewhere")) - copiesTold);
+			var ready = IntOf(result, "ready");
 			var faces = IntOf(result, "unknown_groups");
 			var groupPictures = IntOf(result, "group_pictures");
 			var homeless = StringsOf(result, "needs_home");
 
 			// New files that need nothing and were not filed are only shown in the app
-			if (filed + questions + copies + faces + groupPictures + homeless.Count == 0)
+			if (filed + ready + questions + copies + faces + groupPictures + homeless.Count == 0)
 				return;
 
 			lock (gate)
 			{
 				pending.Pictures += IntOf(result, "new");
 				pending.Filed += filed;
+				pending.Ready += ready;
 				pending.Questions += questions;
 				pending.Copies += copies;
 				pending.Faces += faces;
@@ -207,7 +219,7 @@ namespace Files.App.Services.MediaMind
 			lock (gate)
 			{
 				summaryScheduled = false;
-				if (pending.Pictures > 0 || pending.Filed + pending.Questions + pending.Copies + pending.Faces + pending.GroupPictures + pending.NeedsHome.Count > 0)
+				if (pending.Pictures > 0 || pending.Filed + pending.Ready + pending.Questions + pending.Copies + pending.Faces + pending.GroupPictures + pending.NeedsHome.Count > 0)
 					ShowSummary();
 			}
 		}
@@ -236,6 +248,8 @@ namespace Files.App.Services.MediaMind
 						: string.Join(", ", summary.FiledTo.Take(3)) + (summary.FiledTo.Count > 3 ? "…" : string.Empty);
 					parts.Add(string.Format(Strings.MediaMindWatchSummaryFiled.GetLocalizedResource(), summary.Filed, names));
 				}
+				if (summary.Ready > 0)
+					parts.Add(Counts.Format(Strings.MediaMindWatchSummaryReady.GetLocalizedResource(), summary.Ready));
 				if (summary.Questions > 0)
 					parts.Add(string.Format(Strings.MediaMindWatchSummaryToCheck.GetLocalizedResource(), summary.Questions));
 				if (summary.Copies > 0)
@@ -262,7 +276,7 @@ namespace Files.App.Services.MediaMind
 					.SetTag("arrivals")
 					.SetGroup(NotificationGroup)
 					.BuildNotification();
-				AppNotificationManager.Default.Show(notification);
+				Show(notification);
 			}
 			catch (Exception ex)
 			{
@@ -330,6 +344,7 @@ namespace Files.App.Services.MediaMind
 			public List<string> NeedsHome { get; } = [];
 			public int Pictures { get; set; }
 			public int Filed { get; set; }
+			public int Ready { get; set; }
 			public int Questions { get; set; }
 			public int Copies { get; set; }
 			public int Faces { get; set; }

@@ -91,6 +91,25 @@
 			</StackPanel>
 		</Grid>
 
+		<!--  New files here that copy a file in another folder (watched folder): each opens the copy
+		      window, which shows both sides and offers Remove this copy / Keep both  -->
+		<Border
+			x:Name="ElsewherePanel"
+			Grid.Row="1"
+			Margin="24,0,24,8"
+			Padding="12,10"
+			Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+			CornerRadius="{StaticResource ControlCornerRadius}"
+			Visibility="{x:Bind ViewModel.ElsewhereVisibility, Mode=OneWay}">
+			<StackPanel Spacing="6">
+				<TextBlock
+					FontWeight="SemiBold"
+					Text="{x:Bind ViewModel.ElsewhereText, Mode=OneWay}"
+					TextWrapping="Wrap" />
+				<StackPanel x:Name="ElsewhereList" Spacing="4" />
+			</StackPanel>
+		</Border>
+
 		<!--  The first duplicate check of this folder, running: what it is doing and how far along  -->
 		<StackPanel
 			x:Name="CheckPanel"

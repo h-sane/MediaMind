@@ -74,6 +74,24 @@ def _faces_with_hash(conn: sqlite3.Connection, provider_id: str, hashes: Iterabl
     ).fetchall()
 
 
+def _faces_of_files(conn: sqlite3.Connection, provider_id: str, file_ids: set[int]) -> list:
+    ids = sorted(file_ids)
+    rows: list = []
+    for at in range(0, len(ids), 500):
+        part = ids[at:at + 500]
+        rows += conn.execute(
+            f"""
+            SELECT f.id, f.file_id, f.frame_no, f.person_id, f.embedding,
+                   f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash, fi.kind
+            FROM faces f JOIN files fi ON fi.id = f.file_id
+            WHERE f.file_id IN ({",".join("?" * len(part))}) AND f.provider_id = ?
+            ORDER BY f.id
+            """,
+            (*part, provider_id),
+        ).fetchall()
+    return rows
+
+
 def library_examples(conn: sqlite3.Connection, provider_id: str, rows=None) -> list[Example]:
     """Faces in this library that carry a user assignment to their current person."""
     by_hash: dict[str, list[face_assignments.Assignment]] = defaultdict(list)
@@ -386,8 +404,14 @@ def apply_teaching(
     Returns {"people": [{person_id, name, files, examples}], "attached", "pending", "detached"}."""
     # An older engine on the same index (MediaMind stable) saves records without a frame.
     frame_backfill.migrate(conn)
-    rows = _faces_with_hash(conn, provider_id)
-    local = library_examples(conn, provider_id, rows)
+    if only_file_ids is None:
+        rows = _faces_with_hash(conn, provider_id)
+        local = library_examples(conn, provider_id, rows)
+    else:
+        # An arrival batch reads its own faces and the named examples only, not every face of the
+        # folder (with a real model ~2 KB a face: 200 MB for 100,000 faces, for each batch).
+        rows = _faces_of_files(conn, provider_id, only_file_ids)
+        local = library_examples(conn, provider_id)
     example_ids = {e.face_id for e in local}
 
     # key -> embeddings; key is a name for named people (pooled everywhere),
@@ -506,14 +530,14 @@ def apply_teaching(
     # One read for everyone's file counts: a read per person took over 50 ms each in the
     # one-index layout (25 s of a 37 s sort at 500 people). The file list here is this
     # folder's (a view in the one-index layout), the faces and names are read by key.
-    ids = json.dumps(sorted(set(key_person.values())))
+    ids = json.dumps(sorted(set(key_person.values())) if only_file_ids is None else [])
     files_of = dict(conn.execute(
         "SELECT f.person_id, COUNT(DISTINCT f.file_id) FROM files fi JOIN main.faces f ON f.file_id = fi.id"
         " WHERE f.person_id IN (SELECT value FROM json_each(?)) GROUP BY f.person_id", (ids,)).fetchall())
     label = {r["id"]: r["name"] or r["auto_label"] for r in conn.execute(
         "SELECT id, name, auto_label FROM main.persons WHERE id IN (SELECT value FROM json_each(?))", (ids,))}
     people = []
-    for key, pid in key_person.items():
+    for key, pid in key_person.items() if only_file_ids is None else ():  # an arrival batch counts nobody
         people.append({"person_id": pid, "name": label.get(pid), "files": files_of.get(pid, 0),
                        "examples": len(examples[key])})
     people.sort(key=lambda p: -p["files"])
