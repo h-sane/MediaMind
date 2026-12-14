@@ -1,0 +1,180 @@
+// Copyright (c) Files Community
+// Licensed under the MIT License.
+
+using Files.App.Services.MediaMind;
+using Files.App.Utils.MediaMind;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
+
+namespace Files.App.ViewModels.People
+{
+	// "Ignored files": the files the user chose to ignore in Needs your check (2026-12-14). None of
+	// their faces count anywhere. The whole list can be moved into one folder at once, and each file
+	// can be brought back, its faces returning with the names they had.
+	public sealed partial class TeachPageViewModel
+	{
+		public ObservableCollection<TeachIgnoredItem> IgnoredFiles { get; } = [];
+
+		public bool IsShowingIgnored => SelectedFilter?.Kind == TeachFilterKind.Ignored;
+
+		public Visibility IgnoredVisibility => IsShowingIgnored ? Visibility.Visible : Visibility.Collapsed;
+
+		public string IgnoredMoveAllLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_IgnoredMoveAll.GetLocalizedResource(), IgnoredFiles.Count);
+
+		public bool CanMoveIgnored => IgnoredFiles.Count > 0;
+
+		private async Task<List<IgnoredFile>> LoadIgnoredAsync(MediaMindApiClient api)
+		{
+			try
+			{
+				return await api.Teach.IgnoredAsync(LibraryId, SelectedFolder?.Path);
+			}
+			// An engine without the route, or a timeout: the tab just doesn't show.
+			catch (Exception)
+			{
+				return [];
+			}
+		}
+
+		// Moving or being brought back: left out of what a refresh reads meanwhile.
+		private readonly HashSet<long> leavingIgnored = [];
+
+		private void SetIgnored(IEnumerable<IgnoredFile> files)
+		{
+			var known = IgnoredFiles.ToDictionary(f => f.File.FileId);
+			var fresh = files.Where(f => InFolder(f.Path) && !leavingIgnored.Contains(f.FileId))
+				.Select(f => known.TryGetValue(f.FileId, out var old) && old.File.AbsPath == f.AbsPath ? old : new TeachIgnoredItem(LibraryId, f))
+				.ToList();
+			IgnoredFiles.SyncTo(fresh, f => f.File.FileId);
+			OnIgnoredCountChanged();
+		}
+
+		private void OnIgnoredCountChanged()
+		{
+			OnPropertyChanged(nameof(IgnoredMoveAllLabel));
+			OnPropertyChanged(nameof(CanMoveIgnored));
+			Filters.FirstOrDefault(f => f.Kind == TeachFilterKind.Ignored)?.SetNoFaceCount(IgnoredFiles.Count);
+		}
+
+		private void DropIgnored(IReadOnlyCollection<TeachIgnoredItem> items)
+		{
+			foreach (var item in items)
+				IgnoredFiles.Remove(item);
+			OnIgnoredCountChanged();
+		}
+
+		// Stop ignoring: the files' faces come back, so the whole page reads again afterwards.
+		public async Task RestoreIgnoredAsync(IReadOnlyList<TeachIgnoredItem> items)
+		{
+			if (items.Count == 0)
+				return;
+			var ids = items.Select(i => i.File.FileId).ToList();
+			foreach (var id in ids)
+				leavingIgnored.Add(id);
+			try
+			{
+				await RunAsync(Strings.MediaMind_ActivityLoading.GetLocalizedResource(), async api =>
+				{
+					await api.Teach.RestoreIgnoredAsync(LibraryId, items.Select(i => i.File.Path).ToList());
+					ShowStatus(InfoBarSeverity.Success, items.Count == 1
+						? Utils.MediaMind.Counts.Format(Strings.MediaMind_IgnoredRestoredOne.GetLocalizedResource(), items[0].FileName)
+						: Utils.MediaMind.Counts.Format(Strings.MediaMind_IgnoredRestoredMany.GetLocalizedResource(), items.Count), string.Empty);
+				}, optimistic: () => DropIgnored(items.ToList()));
+			}
+			finally
+			{
+				foreach (var id in ids)
+					leavingIgnored.Remove(id);
+			}
+		}
+
+		// Every file on the list into the folder the user picked. The engine moves them copy-then-delete,
+		// never overwriting; they stay ignored wherever they land, and leave this list when that is
+		// outside the folder being sorted.
+		public async Task MoveAllIgnoredAsync(string folder)
+		{
+			var items = IgnoredFiles.ToList();
+			if (items.Count == 0)
+				return;
+			var ids = items.Select(i => i.File.FileId).ToList();
+			foreach (var id in ids)
+				leavingIgnored.Add(id);
+			try
+			{
+				await RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_IgnoredMoving.GetLocalizedResource(), items.Count), async api =>
+				{
+					var report = await api.FsOps.MoveAsync(items.Select(i => i.File.AbsPath).ToList(), folder);
+					// Its old place leaves the index now, also for the files that did move when some didn't.
+					await api.Teach.ForgetMissingAsync(LibraryId);
+					if (!report.Ok)
+						throw new InvalidOperationException(report.Entries.FirstOrDefault(e => !string.IsNullOrEmpty(e.Error))?.Error ?? string.Empty);
+					ShowStatus(InfoBarSeverity.Success,
+						Utils.MediaMind.Counts.Format(Strings.MediaMind_IgnoredMovedTitle.GetLocalizedResource(), items.Count),
+						Utils.MediaMind.MediaMindPaths.OnMappedDrive(folder));
+				}, optimistic: () => DropIgnored(items), queue: "ignored:move");
+			}
+			finally
+			{
+				foreach (var id in ids)
+					leavingIgnored.Remove(id);
+				_ = RefreshAsync();
+			}
+		}
+	}
+
+	public sealed partial class TeachIgnoredItem : ObservableObject
+	{
+		public IgnoredFile File { get; }
+
+		private readonly string libraryId;
+
+		public string FileName => SystemIO.Path.GetFileName(File.Path);
+
+		public bool IsVideo => File.Kind == "video";
+
+		// Where it is and how big: "Photos\Old   2.4 MB".
+		public string Detail
+		{
+			get
+			{
+				var folder = SystemIO.Path.GetDirectoryName(File.Path.Replace('/', '\\'));
+				var size = File.Size.ToSizeString();
+				var parts = string.IsNullOrEmpty(folder) ? size : $"{folder}   {size}";
+				return IsVideo ? $"{parts}   {Strings.MediaMind_NoFaceVideo.GetLocalizedResource()}" : parts;
+			}
+		}
+
+		private BitmapImage? thumbnail;
+		public BitmapImage? Thumbnail
+		{
+			get => thumbnail;
+			private set => SetProperty(ref thumbnail, value);
+		}
+
+		private bool thumbnailRequested;
+
+		public TeachIgnoredItem(string libraryId, IgnoredFile file)
+		{
+			this.libraryId = libraryId;
+			File = file;
+		}
+
+		public async void EnsureThumbnail()
+		{
+			if (thumbnailRequested)
+				return;
+			thumbnailRequested = true;
+			try
+			{
+				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
+				if (engine.Api is not null)
+					Thumbnail = await (await engine.Api.Teach.FileThumbnailAsync(libraryId, File.Path, 192)).ToBitmapAsync();
+			}
+			// A file that can't be decoded still gets its row.
+			catch (Exception)
+			{
+			}
+		}
+	}
+}
