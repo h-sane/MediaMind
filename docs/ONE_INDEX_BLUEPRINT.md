@@ -154,9 +154,18 @@ now ask the index once, and rollback is unaffected because the folder-index code
 - Suggestions: only folders with a flag or an open question about an arrival are opened.
 - A person's picture from another folder: one query for who has the name.
 - Startup no longer copies every folder's file hashes into `fingerprints`.
+- Recent arrivals for Suggestions and the inbox (2026-12-14): only watched folders that took a file in
+  during the arrival window are opened; the index says which in one query.
+- A guest's pictures from other folders ("examples elsewhere", 2026-12-14): one pass over the person's
+  faces, where it used to work out every named example in the index to find who has the name and then
+  open each of those folders.
+
+Move used to plan from every registered folder, opening each and reporting its name ("Reading <folder>"
+on the activity card), twice per Move. Since 2026-12-14 it takes only the folder you are in, so it opens
+that one (`placement.inbox_plan`).
 
 Stage 4 is now deletion only. Still per folder, each limited to folders that hold the file or a link:
-corrections, moves, move suggestions.
+corrections and move suggestions.
 
 ## Known limits with nested folders (accepted at row 150)
 

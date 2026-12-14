@@ -33,7 +33,8 @@ from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_ha
 from mediamind.core.ingest import picture_hash
 from mediamind.store import fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
-from mediamind.store.db import open_library_db
+from mediamind.store import unified_overview
+from mediamind.store.db import open_library_db, reads_unified
 
 router = APIRouter(tags=["inbox"])
 logger = logging.getLogger(__name__)
@@ -84,6 +85,10 @@ def _recent_arrivals(gp, watched) -> tuple[list[dict], list[dict]]:
     skip = home_prompts.dismissed(gp)
     groups: list[dict] = []
     homes: dict[str, dict] = {}
+    since = time.time() - ARRIVAL_WINDOW_SECONDS
+    if reads_unified():  # one query says which folders took anything in; the rest are not opened
+        have = unified_overview.folders_with_arrivals(since)
+        watched = [lib for lib in watched if lib.id in have]
     for lib in watched:
         try:
             conn = open_library_db(lib.root)
@@ -92,7 +97,7 @@ def _recent_arrivals(gp, watched) -> tuple[list[dict], list[dict]]:
         try:
             ids = [r["id"] for r in conn.execute(
                 "SELECT fi.id FROM files fi JOIN watch_arrivals wa ON wa.path = fi.path WHERE wa.arrived_at > ?",
-                (time.time() - ARRIVAL_WINDOW_SECONDS,))]
+                (since,))]
             named = placement._named_files(conn, lib.id, lib.root, ids)
             _, questions = placement.classify(named, primaries, rules, settled=settled)
             homeless = home_prompts.without_home(named, primaries, skip)

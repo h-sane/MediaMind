@@ -121,6 +121,14 @@ def folders_waiting(arrived_since: float) -> set[str]:
             (arrived_since,))}
 
 
+def folders_with_arrivals(arrived_since: float) -> set[str]:
+    """Folders that took in a file since `arrived_since`: the only ones that can have a question
+    about a recent arrival, so the others need not be opened to find out."""
+    with closing(app_wide()) as conn:
+        return {r[0] for r in conn.execute(
+            "SELECT DISTINCT folder_id FROM watch_arrivals WHERE arrived_at > ?", (arrived_since,))}
+
+
 def persons_by_folder(wanted: str, key_of) -> list[tuple[str, int]]:
     """(folder id, person id) for every folder that has a person whose name has the key `wanted`:
     one it keeps a record of, or has a face of."""

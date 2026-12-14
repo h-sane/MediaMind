@@ -231,6 +231,19 @@ def examples_elsewhere(
     from mediamind.store import global_people as gp_store
 
     key = teach.name_key(name)
+    if reads_unified():  # one pass over the index, not every example in it and then each holder
+        out, reachable = [], {}
+        for holder_id, r in sorted(example_cache.examples_of(key), key=lambda x: (x[0], x[1]["id"])):
+            lib = request.app.state.registry.get(holder_id) if holder_id != library_id else None
+            if lib is None:
+                continue
+            if holder_id not in reachable:
+                reachable[holder_id] = is_root_reachable(lib.root)
+            if reachable[holder_id]:
+                out.append(TeachForeignExampleOut(
+                    library_id=lib.id, face=_tile(r, lib.root, is_example=True, background=False)))
+        out.sort(key=lambda e: -e.face.width)
+        return out[:limit]
     gp = gp_store.open_global_db()
     try:
         holders = {(lib, provider) for lib, provider, k, _ in example_cache.rows(gp)

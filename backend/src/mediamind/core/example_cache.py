@@ -72,6 +72,37 @@ def _app_examples(provider_id: str | None = None):
                 yield holding(*where[e.face_id]), provider, " ".join(e.name.split()), e.embedding
 
 
+def examples_of(key: str) -> list[tuple[str, dict]]:
+    """The named examples of the person called `key` (a `teach.name_key`), from the one index in one
+    pass: (id of a folder holding the face's file, the face row with its path inside that folder).
+    A face in nested folders comes once for each, as asking each folder in turn gave it."""
+    with closing(app_wide()) as conn:
+        persons = [(r["id"], r["provider_id"]) for r in conn.execute(
+            "SELECT id, name, provider_id FROM persons WHERE name IS NOT NULL") if teach.name_key(r["name"]) == key]
+        if not persons:
+            return []
+        folders = {r["id"]: r["path"] for r in conn.execute("SELECT id, path FROM folders")}
+        holding = folders_holding(conn)
+        out: list[tuple[str, dict]] = []
+        for provider in sorted({p for _, p in persons}):
+            ids = [i for i, p in persons if p == provider]
+            rows = conn.execute(
+                f"""SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.person_id, p.name,
+                          fi.path, fi.volume_id, fi.path_key, fi.kind, f.embedding,
+                          f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+                   FROM faces f JOIN files fi ON fi.id = f.file_id JOIN persons p ON p.id = f.person_id
+                   WHERE f.provider_id = ? AND f.person_id IN ({",".join("?" * len(ids))})""",
+                (provider, *ids)).fetchall()
+            examples = {e.face_id for e in teach.library_examples(conn, provider, rows)}
+            for r in rows:
+                if r["id"] not in examples:
+                    continue
+                for folder in holding(r["volume_id"], r["path_key"]):
+                    base = folders[folder]
+                    out.append((folder, {**dict(r), "path": r["path"][len(base) + 1:] if base else r["path"]}))
+        return out
+
+
 def rows(gp: sqlite3.Connection, provider_id: str | None = None):
     """(library_id, provider_id, name_key, name) for every named example and folder holding it."""
     if reads_unified():

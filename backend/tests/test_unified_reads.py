@@ -234,3 +234,73 @@ def test_named_faces_come_from_the_index_without_the_copy_table(tmp_path, monkey
     conn.commit()
     conn.close()
     assert unified_overview.folders_waiting(0) == {here}
+
+
+def test_suggestions_open_only_the_folders_that_took_something_in(tmp_path, monkeypatch):
+    """Recent arrivals are looked for in the folders the index says took a file in lately: one that
+    took nothing in has nothing to ask about, so it is not opened (it was, once per read, for every
+    watched folder)."""
+    import time
+
+    from mediamind.api.routes import inbox
+    from mediamind.store import global_people as gp_store
+
+    busy, quiet = tmp_path / "busy", tmp_path / "quiet"
+    _register(busy, quiet)
+    _seed(busy, "b")
+    _seed(quiet, "q")
+    registry = LibraryRegistry()
+    for lib in registry.list():
+        registry.set_watched(lib.id, True)
+    migrate(registry, apply=True)
+    monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
+    watched = LibraryRegistry().list()
+    here = next(lib.id for lib in watched if lib.root == busy)
+    conn = open_library_db(busy)
+    conn.execute("INSERT INTO main.watch_arrivals (path, arrived_at, folder_id) VALUES ('b/two.jpg', ?, ?)",
+                 (time.time(), here))
+    conn.commit()
+    conn.close()
+
+    opened = []
+    real = inbox.open_library_db
+    monkeypatch.setattr(inbox, "open_library_db", lambda root: opened.append(root) or real(root))
+    gp = gp_store.open_global_db()
+    try:
+        inbox._recent_arrivals(gp, watched)
+    finally:
+        gp.close()
+    assert opened == [busy]
+
+
+def test_a_name_s_pictures_elsewhere_come_from_one_pass(tmp_path, monkeypatch):
+    """"What they look like elsewhere" lists the same faces from the one index as from the folder
+    indexes, without opening each folder that holds the name."""
+    from mediamind.api.routes import teach as teach_routes
+    from mediamind.core import example_cache
+
+    comet, nova, orbit = tmp_path / "comet", tmp_path / "nova", tmp_path / "orbit"
+    _register(comet, nova, orbit)
+    _seed(comet, "c")
+    _seed(nova, "n")
+    conn = open_library_db(nova)  # the same name in a second folder
+    _face(conn, "n/seven.jpg", _person(conn, "Asha c", 0), 0)
+    conn.commit()
+    conn.close()
+    example_cache.refresh(LibraryRegistry())
+
+    def ask(client) -> list:
+        here = next(lib["id"] for lib in client.get("/v1/libraries").json() if lib["name"] == "orbit")
+        names = {lib["id"]: lib["name"] for lib in client.get("/v1/libraries").json()}
+        got = client.get(f"/v1/libraries/{here}/teach/examples-elsewhere", params={"name": "asha C"}).json()
+        return sorted((names[g["library_id"]], g["face"]["path"], g["face"]["width"], g["face"]["person_name"])
+                      for g in got)
+
+    with TestClient(create_app()) as client:
+        before = ask(client)
+        migrate(LibraryRegistry(), apply=True)
+        monkeypatch.setenv("MEDIAMIND_INDEX", "unified")
+        monkeypatch.setattr(teach_routes, "open_library_db", lambda root: pytest.fail(f"opened {root}"))
+        after = ask(client)
+    assert after == before
+    assert [n for n, *_ in before] == ["comet", "comet", "nova"]
