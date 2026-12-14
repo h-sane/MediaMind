@@ -52,7 +52,8 @@ def names_for(registry, lib) -> list[TeachNameOut]:
     inboxes = {i for i, l in libs.items() if getattr(l, "role", None) == "inbox"}
     gp = gp_store.open_global_db()
     try:
-        people = pick.everyone(gp, set(libs), inboxes)
+        # A list to pick from: one naming behind is fine, waiting for it on every click is not.
+        people = pick.everyone(gp, set(libs), inboxes, fresh=False)
     finally:
         gp.close()
     return [TeachNameOut(person_id=local.get(p.key), name=p.name,
@@ -77,7 +78,7 @@ def closest_for(registry, lib, face_id: int, limit: int) -> list[TeachNameOut] |
         # The open question and every earlier answer about this face.
         left_out = {r["person_id"] for r in conn.execute("SELECT person_id FROM pending_matches WHERE face_id = ?",
                                                          (face_id,))}
-        said_no = rejected_matches.load(conn, provider_id)
+        said_no = rejected_matches.load_for(conn, provider_id, [face["content_hash"]])
         bbox = (face["bbox_x1"], face["bbox_y1"], face["bbox_x2"], face["bbox_y2"])
         left_out |= {pid for pid in by_id if rejected_matches.is_rejected(
             said_no, face["content_hash"], bbox, pid, face["frame_no"])}
@@ -90,7 +91,9 @@ def closest_for(registry, lib, face_id: int, limit: int) -> list[TeachNameOut] |
     gp = gp_store.open_global_db()
     try:
         # This folder's examples too: the cache holds every folder's, refreshed after each change.
-        pool, display = example_cache.foreign_examples(gp, provider_id, "", {l.id for l in registry.list()})
+        # A hint: the people as of the last read, read again in the background after a change.
+        pool, display = example_cache.foreign_examples(gp, provider_id, "", {l.id for l in registry.list()},
+                                                        fresh=False)
     finally:
         gp.close()
     exclude = {by_id[pid] for pid in left_out if pid in by_id}

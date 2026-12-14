@@ -676,8 +676,14 @@ namespace Files.App.ViewModels.People
 				if (send is not null)
 					reassignTo = await send(engine.Api, targets);
 				else
-					await engine.Api.Pending.DecideAsync(libraryId,
+				{
+					var result = await engine.Api.Pending.DecideAsync(libraryId,
 						targets.Select(t => new PendingDecisionItem(t.Match.Id, decision, reassignTo, t.Match.FaceId, t.Match.PersonId)).ToList());
+					// Nothing settled: the card was gone from the engine. Say so instead of
+					// letting the card vanish as if answered (2026-12-14: answers that never landed).
+					if (result.Updated == 0)
+						throw new InvalidOperationException(Strings.MediaMind_ReviewNothingAnswered.GetLocalizedResource());
+				}
 
 				// The server decided the folded frames too; mirror them in the face grid.
 				foreach (var t in targets)

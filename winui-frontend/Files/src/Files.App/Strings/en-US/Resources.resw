@@ -5526,6 +5526,12 @@
   <data name="MediaMind_ReviewPreviewFailed" xml:space="preserve">
     <value>The picture couldn't be loaded. Open the file to check it.</value>
   </data>
+  <data name="MediaMind_ReviewNotSavedTitle" xml:space="preserve">
+    <value>Not saved</value>
+  </data>
+  <data name="MediaMind_ReviewNothingAnswered" xml:space="preserve">
+    <value>the engine no longer has that question, so nothing was changed. The list was read again.</value>
+  </data>
   <data name="MediaMind_ReviewDecideFailed" xml:space="preserve">
     <value>That answer wasn't saved: {0}</value>
   </data>

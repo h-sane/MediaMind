@@ -337,6 +337,16 @@ namespace Files.App.ViewModels.People
 					OnGroupsLineChanged();
 				}
 			};
+			// An answer that was not saved is said at the top of the page, where it is seen, and
+			// stays until closed; the line under the card alone was easy to miss.
+			Review.PropertyChanged += (_, e) =>
+			{
+				if (e.PropertyName == nameof(TeachReviewViewModel.ErrorText) && Review.ErrorText.Length > 0)
+				{
+					ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_ReviewNotSavedTitle.GetLocalizedResource(), Review.ErrorText);
+					_ = RefreshAsync();
+				}
+			};
 			Review.FileFaces.Corrected += c =>
 			{
 				if (c.Removed)
@@ -432,7 +442,14 @@ namespace Files.App.ViewModels.People
 		{
 			writing++;
 			writeVersion++;
+			lastWrite = Environment.TickCount64;
 		}
+
+		// Answers given one after another (naming faces in a strip, Yes after Yes) wait for one
+		// refresh at the end: a refresh after each kept the engine reading the whole page while the
+		// next answer waited behind it (2026-12-14: seconds a click).
+		private const int QuietMs = 1500;
+		private long lastWrite;
 
 		private void EndWrite()
 		{
@@ -452,6 +469,12 @@ namespace Files.App.ViewModels.People
 			{
 				while (refreshWanted && writing == 0)
 				{
+					var quietFor = QuietMs - (Environment.TickCount64 - lastWrite);
+					if (quietFor > 0)
+					{
+						await Task.Delay((int)quietFor);
+						continue;
+					}
 					refreshWanted = false;
 					await LoadAsync(quiet: true);
 				}

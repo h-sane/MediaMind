@@ -54,9 +54,11 @@ def newest_face_id_in(conn: sqlite3.Connection, rel: str) -> int | None:
 
 
 def faces_at(conn: sqlite3.Connection, rel: str, provider_id: str, frame_no: int) -> list[sqlite3.Row]:
-    """Every face the provider found on that frame of the file at `rel`, with its person's name."""
+    """Every face the provider found on that frame of the file at `rel`, with its person's name.
+    The name comes from the table itself: a face's person is the same person in every view, and
+    the one index's view of a folder's people costs tens of ms per query."""
     where, values = _at(conn, [rel], "fi.")
     return conn.execute(
         f"""SELECT f.id, p.name, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2
-            FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id
+            FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN main.persons p ON p.id = f.person_id
             WHERE {where} AND f.provider_id = ? AND f.frame_no = ?""", (*values, provider_id, frame_no)).fetchall()

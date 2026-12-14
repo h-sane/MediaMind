@@ -8,7 +8,7 @@ from pathlib import Path
 
 from mediamind.core.faces.engine import DEFAULT_VIDEO_FRAMES
 from mediamind.core.loaders import KEYFRAME_BASE
-from mediamind.core.faces.teach import library_examples, name_key
+from mediamind.core.faces.teach import examples_among, name_key
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import newest_face_id_in
 from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
@@ -59,10 +59,12 @@ def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
     if asked is None:
         return None
     rows = conn.execute(
-        """SELECT f.id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.embedding, f.person_id, p.name
-           FROM faces f LEFT JOIN persons p ON p.id = f.person_id
+        """SELECT f.id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.embedding, f.person_id, p.name,
+                  f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+           FROM faces f JOIN files fi ON fi.id = f.file_id LEFT JOIN main.persons p ON p.id = f.person_id
            WHERE f.file_id = ? AND f.provider_id = ?""", (asked["file_id"], asked["provider_id"])).fetchall()
-    confirmed = {e.face_id for e in library_examples(conn, asked["provider_id"])}
+    # This file's answers only: every answer of the folder took a quarter of a second on a big index.
+    confirmed = {e.face_id for e in examples_among(conn, asked["provider_id"], rows)}
     widths: dict[int, list[float]] = defaultdict(list)
     for r in rows:
         widths[r["frame_no"]].append(r["w"])
