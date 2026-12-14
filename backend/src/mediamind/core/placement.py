@@ -355,9 +355,26 @@ def _under(f: NamedFile, folder: str | None) -> bool:
     # engine runs keeps its old resolution until restart.
     if not folder:
         return False
-    path = os.path.normcase(os.path.normpath(os.path.join(_real(str(f.library_root)), f.path)))
+    path = _file_path(str(f.library_root), f.path)
     d = _real(folder)
     return path == d or path.startswith(d.rstrip(os.sep) + os.sep)
+
+
+@lru_cache(maxsize=262144)
+def _file_path(root: str, rel: str) -> str:
+    """A file's full path, normalised like `_real` (worked out once: a Move page asks for it
+    once per file and person folder, millions of times on a big library)."""
+    return os.path.normcase(os.path.normpath(os.path.join(_real(root), rel)))
+
+
+def _folders_holding(path: str):
+    """`path` and every folder above it, normalised like `_real`."""
+    while True:
+        yield path
+        up = os.path.dirname(path)
+        if up == path:
+            return
+        path = up
 
 
 @dataclass(frozen=True)
@@ -486,8 +503,17 @@ def homes_in(root: Path, primaries: dict[str, str]) -> list[str]:
 def loose(files: list[NamedFile], primaries: dict[str, str], folder: str) -> list[NamedFile]:
     """The files of `folder` that a move asked from it may take: those not already inside a
     person's own folder further down. Someone's folder inside BANDS keeps what is in it."""
-    homes = [p for p in primaries.values() if inside(p, folder)]
-    return [f for f in files if _under(f, folder) and not any(_under(f, h) for h in homes)]
+    homes = {_real(p) for p in primaries.values() if inside(p, folder)}
+    out = []
+    for f in files:
+        if not _under(f, folder):
+            continue
+        # Same test as _under(f, home) for every home, but one walk up the file's folders
+        # instead of a comparison per person: 20,000 files x 500 people took 9 s.
+        if homes and any(d in homes for d in _folders_holding(_file_path(str(f.library_root), f.path))):
+            continue
+        out.append(f)
+    return out
 
 
 def inbox_plan(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id: str, root: Path,

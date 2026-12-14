@@ -113,21 +113,27 @@ def _answered(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> set[int]:
 
     # Files settled for a person: one of their faces is in it, or the user said No to them in it.
     people = {r["person_id"] for r in rows}
-    no_hashes: dict[int, set[str]] = defaultdict(set)
+    no_people: dict[str, list[int]] = defaultdict(list)  # content hash -> people said No to in it
     for ch, pid in said_no:
-        no_hashes[pid].add(ch)
+        if pid in people:
+            no_people[ch].append(pid)
     settled_files: set[tuple[str, int]] = set()
-    settled_faces: dict[int, list[np.ndarray]] = defaultdict(list)
+    settled_faces: dict[int, list[bytes]] = defaultdict(list)
     for f in conn.execute(
         "SELECT f.person_id, f.embedding, COALESCE(fi.content_hash, 'file:' || fi.id) AS file_key, fi.content_hash"
         " FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.embedding IS NOT NULL"
     ):
-        if f["person_id"] in people:
-            settled_files.add((f["file_key"], f["person_id"]))
-        for pid in people:
-            if f["person_id"] == pid or f["content_hash"] in no_hashes[pid]:
-                settled_faces[pid].append(_unit(f["embedding"]))
-    copies = {pid: np.stack(v) for pid, v in settled_faces.items()}
+        # Each face goes to its own person and to the people said No to in its file: the same
+        # as asking every person in the queue about every face (50,000 faces x 500 people took
+        # 3.5 s), without the asking.
+        pid = f["person_id"]
+        if pid in people:
+            settled_files.add((f["file_key"], pid))
+            settled_faces[pid].append(f["embedding"])
+        for other in no_people.get(f["content_hash"], ()):
+            if other != pid:
+                settled_faces[other].append(f["embedding"])
+    copies = {pid: _units(v) for pid, v in settled_faces.items()}
     for r in rows:
         if r["id"] in done:
             continue
@@ -138,6 +144,15 @@ def _answered(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> set[int]:
         if m is not None and float((m @ _unit(r["embedding"])).max()) >= SAME_FRAME_SIM:
             done.add(r["id"])
     return done
+
+
+def _units(blobs: list[bytes]) -> np.ndarray:
+    """`_unit` of each embedding, stacked into one matrix (one numpy call, not one per face)."""
+    if len({len(b) for b in blobs}) != 1:
+        return np.stack([_unit(b) for b in blobs])
+    m = np.frombuffer(b"".join(blobs), dtype=np.float32).reshape(len(blobs), -1)
+    n = np.linalg.norm(m, axis=1, keepdims=True)
+    return m / np.where(n == 0, 1, n)
 
 
 def open_folded(conn: sqlite3.Connection) -> dict[int, list[int]]:

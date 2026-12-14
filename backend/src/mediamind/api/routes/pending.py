@@ -24,6 +24,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import PendingDecisionsIn, PendingMatchOut
+from mediamind.core import whos_who_cache as ww
 from mediamind.core.faces import teach
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.store import face_assignments, face_writes, rejected_matches, route_writes
@@ -58,7 +59,11 @@ def list_pending(library_id: str, request: Request, arrived: bool = False):
     """Return all pending matches that haven't been decided yet, highest confidence first.
     With `arrived`, only those in files the folder watcher picked up recently (Suggestions);
     a scan's questions are answered in Who's who."""
-    return pending_matches(_get_library_root(request, library_id), arrived)
+    root = _get_library_root(request, library_id)
+    return ww.answer(library_id, ("pending", arrived), lambda: pending_matches(root, arrived), _PENDING_JSON)
+
+
+_PENDING_JSON = ww.model_json(list[PendingMatchOut])
 
 
 def pending_matches(library_root: Path, arrived: bool) -> list[PendingMatchOut]:

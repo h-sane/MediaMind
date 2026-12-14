@@ -33,6 +33,7 @@ from mediamind.api.models import (
     TeachMembershipIn,
     TeachPersonOut,
 )
+from mediamind.core import whos_who_cache as ww
 from mediamind.core.faces import corrections, teach
 from mediamind.core.faces.in_file import is_background
 from mediamind.store import face_writes
@@ -116,6 +117,16 @@ def teach_faces(
     limit: int = Query(default=300, ge=1, le=20000),
 ):
     root = _library_root(request, library_id)
+    return ww.answer(library_id, ("faces", under, person_id, unnamed, include_background, offset, limit),
+                     lambda: _faces(library_id, root, under, person_id, unnamed, include_background, offset, limit),
+                     _FACES_JSON)
+
+
+_FACES_JSON = ww.model_json(TeachFacesOut)
+_PEOPLE_JSON = ww.model_json(list[TeachPersonOut])
+
+
+def _faces(library_id: str, root: Path, under, person_id, unnamed, include_background, offset, limit) -> TeachFacesOut:
     conn = open_library_db(root)
     try:
         provider_id = _provider(conn)
@@ -130,7 +141,7 @@ def teach_faces(
             """,
             (provider_id,),
         ).fetchall()
-        example_ids = {e.face_id for e in teach.library_examples(conn, provider_id)}
+        example_ids = {e.face_id for e in ww.examples(conn, library_id, provider_id)}
     finally:
         conn.close()
 
@@ -164,11 +175,15 @@ def teach_faces(
 @router.get("/libraries/{library_id}/teach/people", response_model=list[TeachPersonOut])
 def teach_people(library_id: str, request: Request):
     root = _library_root(request, library_id)
+    return ww.answer(library_id, ("people",), lambda: _people(library_id, request, root), _PEOPLE_JSON)
+
+
+def _people(library_id: str, request: Request, root: Path) -> list[TeachPersonOut]:
     conn = open_library_db(root)
     try:
         provider_id = _provider(conn)
         here = defaultdict(int)
-        for e in teach.library_examples(conn, provider_id):
+        for e in ww.examples(conn, library_id, provider_id):
             here[e.person_id] += 1
         persons = conn.execute(
             """SELECT p.id, p.name, p.membership, COUNT(DISTINCT f.file_id) AS n FROM persons p

@@ -23,6 +23,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from mediamind.api.models import TeachNameOut
 from mediamind.api.routes.teach import _provider
 from mediamind.core import example_cache
+from mediamind.core import whos_who_cache as ww
 from mediamind.core.faces import pick, teach
 from mediamind.core.faces.in_file import faces_in_file, faces_of_path
 from mediamind.store import global_people as gp_store
@@ -109,7 +110,11 @@ def _lib(request: Request, library_id: str):
 
 @router.get("/libraries/{library_id}/teach/names", response_model=list[TeachNameOut])
 def names(library_id: str, request: Request) -> list[TeachNameOut]:
-    return names_for(request.app.state.registry, _lib(request, library_id))
+    registry, lib = request.app.state.registry, _lib(request, library_id)
+    return ww.answer(library_id, ("names",), lambda: names_for(registry, lib), _NAMES_JSON)
+
+
+_NAMES_JSON = ww.model_json(list[TeachNameOut])
 
 
 @router.get("/libraries/{library_id}/teach/closest", response_model=list[TeachNameOut])

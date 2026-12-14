@@ -96,7 +96,14 @@ def _snapshot(job) -> JobSnapshot:
 
 @router.get("/libraries/{library_id}/duplicates", response_model=DuplicatesOut)
 def list_duplicates(library_id: str, request: Request, under: str | None = None):
+    from mediamind.core import whos_who_cache as ww
+
     _, library_root = _get_library_and_root(request, library_id)
+    return ww.answer(library_id, ("duplicates", under), lambda: _duplicates(library_root, under),
+                     ww.model_json(DuplicatesOut))
+
+
+def _duplicates(library_root, under: str | None) -> DuplicatesOut:
     conn = _open_library_db(library_root)
     try:
         scan = load_scan(conn)

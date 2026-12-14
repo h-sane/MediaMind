@@ -56,7 +56,14 @@ def refresh_library(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Conne
 
 def _app_examples(provider_id: str | None = None):
     """Every named example in the one index, each face once:
-    (ids of the folders holding its file, provider, name, embedding)."""
+    (ids of the folders holding its file, provider, name, embedding). Read on a connection of its
+    own, so it is kept for the moment of the index it was read at (whos_who_cache.memo)."""
+    from mediamind.core import whos_who_cache
+
+    return whos_who_cache.memo(("app-examples", provider_id), lambda: list(_read_app_examples(provider_id)))
+
+
+def _read_app_examples(provider_id: str | None):
     with closing(app_wide()) as conn:
         holding = folders_holding(conn)
         providers = [provider_id] if provider_id else [r["provider_id"] for r in conn.execute(

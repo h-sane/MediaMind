@@ -15,6 +15,7 @@ See docs/PEOPLE_TEACHING_DESIGN.md.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
@@ -72,12 +73,30 @@ def _faces_with_hash(conn: sqlite3.Connection, provider_id: str, named_only: boo
 
 def library_examples(conn: sqlite3.Connection, provider_id: str, rows=None) -> list[Example]:
     """Faces in this library that carry a user assignment to their current person."""
-    by_hash: dict[str, list[face_assignments.Assignment]] = defaultdict(list)
-    for a in conn.execute(
+    return _examples(conn, provider_id, rows, conn.execute(
         """SELECT id, content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, frame_no
            FROM face_assignments WHERE provider_id = ? AND source = 'user'""",
         (provider_id,),
-    ):
+    ))
+
+
+def examples_among(conn: sqlite3.Connection, provider_id: str, rows) -> list[Example]:
+    """`library_examples` of these face rows only (one file's faces): their files' answers alone are
+    read (idx_face_assignments_key), not every answer in the library."""
+    hashes = sorted({r["content_hash"] for r in rows if r["content_hash"]})
+    if not hashes:
+        return []
+    return _examples(conn, provider_id, rows, conn.execute(
+        """SELECT id, content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, frame_no
+           FROM face_assignments WHERE provider_id = ? AND source = 'user'
+             AND content_hash IN (SELECT value FROM json_each(?))""",
+        (provider_id, json.dumps(hashes)),
+    ))
+
+
+def _examples(conn: sqlite3.Connection, provider_id: str, rows, answers) -> list[Example]:
+    by_hash: dict[str, list[face_assignments.Assignment]] = defaultdict(list)
+    for a in answers:
         by_hash[a["content_hash"]].append(face_assignments.Assignment(
             id=a["id"], person_id=a["person_id"], source=a["source"], frame_no=a["frame_no"],
             bbox=(a["bbox_x1"], a["bbox_y1"], a["bbox_x2"], a["bbox_y2"]),
