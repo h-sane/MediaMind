@@ -200,6 +200,72 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				await LoadNamesAsync(api);
 		}
 
+		// ---- Delete the pictures themselves ----
+
+		// For a row that asks about people (who it is, someone new, filed, the wrong folder): the
+		// files go to the Recycle Bin (the view asked first), then the folder forgets what is gone,
+		// so their questions leave every page. A file that could not be deleted stays in the row.
+		public async Task DeletePicturesAsync(SuggestionGroup group, IReadOnlyList<SuggestionEntry> entries, bool permanent)
+		{
+			if (engine.Api is not { } api)
+			{
+				group.ShowError(T("MediaMind_EngineUnavailable"));
+				return;
+			}
+			var paths = entries.Select(e => e.Path).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+			if (paths.Count == 0)
+				return;
+			group.ShowBusy(F(Strings.MediaMindSugg_DeletingPictures, paths.Count));
+			foreach (var entry in entries)
+				entry.State = T(Strings.MediaMindInbox_Removing);
+			var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			try
+			{
+				var report = await api.FsOps.DeleteAsync(paths, permanent);
+				foreach (var row in report.Entries.Where(r => !string.IsNullOrEmpty(r.Error)))
+					failed.Add(row.Source);
+				if (!report.Ok && failed.Count == 0)
+					failed.UnionWith(paths);
+				foreach (var library in entries.Select(e => e.LibraryId).Concat(entries.Select(e => e.FaceLibraryId))
+					.Where(id => id.Length > 0).Distinct())
+				{
+					try
+					{
+						await api.Teach.ForgetMissingAsync(library);
+					}
+					catch (Exception ex)
+					{
+						// The next refresh of that folder forgets them instead.
+						logger.LogWarning(ex, "Suggestions: forgetting deleted files in {Library} failed.", library);
+					}
+				}
+			}
+			catch (Exception ex)
+			{
+				logger.LogWarning(ex, "Suggestions: deleting pictures from {Kind} failed.", group.Kind);
+				await Ui(() =>
+				{
+					foreach (var entry in entries)
+						entry.State = string.Empty;
+					group.ShowError(F("MediaMindInbox_ActionFailed", Reason(ex)));
+				});
+				return;
+			}
+			var deleted = entries.Where(e => !failed.Contains(e.Path)).ToList();
+			var gone = paths.Count - failed.Count;
+			await Ui(() =>
+			{
+				foreach (var entry in entries.Where(e => failed.Contains(e.Path)))
+					entry.State = string.Empty;
+				RemoveEntries(group, deleted);
+				if (failed.Count > 0)
+					group.ShowError(F(Strings.MediaMindSugg_DeleteSomeFailed, gone, failed.Count));
+				else
+					group.ShowDone(F(Strings.MediaMindSugg_DeletedPictures, gone));
+			});
+			_ = RefreshAsync();
+		}
+
 		// ---- Someone new ----
 
 		public Task NameUnknownAsync(SuggestionGroup group, string name)

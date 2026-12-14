@@ -95,6 +95,7 @@ namespace Files.App.Views.MediaMind
 			CheckAnswers.Visibility = Show(kind == SuggestionKind.Consistency);
 			WrongAnswers.Visibility = Show(kind == SuggestionKind.WrongFolder);
 			ReadyAnswers.Visibility = Show(kind == SuggestionKind.ReadyToMove);
+			DeletePicturesButton.Visibility = Show(CanDeletePictures(kind));
 			OpenFiledFolderButton.Visibility = Show(group.Folder.Length > 0);
 			PutBackButton.Visibility = Show(group.CanUndo);
 
@@ -119,6 +120,8 @@ namespace Files.App.Views.MediaMind
 				_ = LoadPersonAsync(group);
 
 			UnknownNameBox.Text = string.Empty;
+			closestFor = null;
+			ShowRowClosest();
 			UpdateLabels();
 		}
 
@@ -150,6 +153,7 @@ namespace Files.App.Views.MediaMind
 		private void Entries_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
 			=> DispatcherQueue.TryEnqueue(() =>
 			{
+				ShowRowClosest();
 				UpdateLabels();
 				if (IsViewerOpen)
 					ShowEntry(viewerIndex);
@@ -162,7 +166,10 @@ namespace Files.App.Views.MediaMind
 		}
 
 		private void EntryGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
-			=> UpdateLabels();
+		{
+			ShowRowClosest();
+			UpdateLabels();
+		}
 
 		private void SelectAll_Click(object sender, RoutedEventArgs e)
 			=> EntryGrid.SelectAll();
@@ -226,6 +233,8 @@ namespace Files.App.Views.MediaMind
 				? F(Strings.MediaMindSugg_ReadyMoveAll, group.Count, group.ReadyFolders.Count, WatchedFolders.FolderName(group.Folder))
 				: F(Strings.MediaMindSugg_ReadyMoveOne, group.Count, WatchedFolders.FolderName(group.Folder));
 			OpenReadyFolderButton.Content = F(Strings.MediaMindSugg_ReadyOpen, group.PersonName);
+			DeletePicturesButton.Content = F(Strings.MediaMindSugg_DeletePicturesN, n);
+			LabelClosest();
 			if (group.Kind == SuggestionKind.ReadyToMove)
 				NoPicturesText.Text = ReadyText(group);
 		}

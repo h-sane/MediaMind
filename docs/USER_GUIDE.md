@@ -429,7 +429,10 @@ you. It is laid out like Who's who:
     which side goes. Both files are checked again before one is removed; if
     either has changed since it was found, nothing is removed and the page says why.
   - Is this Kestrel?: **Yes**, **No**, or **Someone else…** (type a name, or pick
-    one of the people from any of your folders).
+    one of the people from any of your folders). Under them, **Or it looks most
+    like** lists up to three other people the face is closest to (for the first
+    picture picked, else the first in the row); **It's Willow** answers in one
+    press for the same pictures as Yes and No.
   - Someone new: type or pick a name and press Enter; **Not this person** takes
     the picked pictures out first, so only the right ones are named; **Not
     someone to follow** stops asking about them.
@@ -453,6 +456,11 @@ you. It is laid out like Who's who:
     move can be undone on its own, pictures already in the person's folder stay
     where they are, and a folder that is busy or offline is left for later (the
     row says how many). **Open Kestrel's folder** opens it.
+  - Rows about people (Is this…?, Someone new, Filed for you, In someone else's
+    folder, Folder check) also have **Delete 3 pictures**: the files themselves go
+    to the Recycle Bin after asking, for example when they show someone you don't
+    keep. Their questions leave every page with them; a file that could not be
+    deleted stays in the row and the row says how many.
 
 **See one picture full size**: double-click it, or press the button in its
 corner. The picture fills the height (zoom with Ctrl+scroll; a double-click opens
@@ -460,7 +468,11 @@ the file in your player), a video plays with sound, and for a copy both files ar
 side by side, each with **Delete file** and **Show in folder**, and their size
 and date to tell them apart.
 The answers for that one picture are on the right, including **Remove the one
-already there** (keeps the new copy instead). **Left** and **Right** go
+already there** (keeps the new copy instead). For "Is this Kestrel?" they also
+have **Yes to all 8 pictures in this row** (each then counts as Kestrel and is
+ready to move) and the people this face looks most like, each as **It's
+Willow**; the row of faces under the picture still removes any face from the
+file. **Left** and **Right** go
 through the row, **F** is full screen, **Esc** goes back, **Delete** removes a
 copy (it asks first) and **Y** / **N** answer "Is this…?".
 
