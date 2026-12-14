@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import threading
 import time
 from pathlib import Path
@@ -246,6 +247,7 @@ def test_a_second_scan_on_the_same_drive_waits_and_starts_when_the_first_ends():
     _wait_for(second, {"succeeded"})
 
 
+@pytest.mark.skipif(os.name != "nt", reason="drive letters exist only on Windows")
 def test_scans_on_different_drives_run_at_once():
     jm = _make_manager()
     gate = threading.Event()
@@ -332,6 +334,7 @@ def test_cancelling_a_waiting_scan_ends_it_without_running_and_releases_run_sync
     gate.set()
 
 
+@pytest.mark.skipif(os.name != "nt", reason="drive letters exist only on Windows")
 def test_a_drive_is_classified_once_whatever_folder_asks(monkeypatch):
     from mediamind.core import drives
 
