@@ -783,6 +783,12 @@
 							HorizontalAlignment="Stretch"
 							Click="ViewerIgnore_Click"
 							Content="{helpers:ResourceString Name=MediaMind_ViewerIgnoreFace}" />
+						<Button
+							x:Name="ViewerIgnoreFileButton"
+							HorizontalAlignment="Stretch"
+							Click="ViewerIgnoreFile_Click"
+							Content="{helpers:ResourceString Name=MediaMind_ReviewIgnoreFile}"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ReviewIgnoreFileTip}" />
 						<local:ClosestFacesPanel
 							x:Name="ViewerClosest"
 							Margin="0,8,0,0"
@@ -1067,6 +1073,18 @@
 								</StackPanel>
 							</Button>
 							<Button
+								x:Name="GroupIgnoreFileButton"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewIgnoreFile}"
+								Click="GroupIgnoreFile_Click"
+								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ReviewIgnoreFileTip}">
+								<StackPanel Orientation="Horizontal" Spacing="10">
+									<FontIcon FontSize="14" Glyph="&#xE8A5;" />
+									<TextBlock Text="{helpers:ResourceString Name=MediaMind_ReviewIgnoreFile}" />
+								</StackPanel>
+							</Button>
+							<Button
 								x:Name="GroupDeleteButton"
 								HorizontalAlignment="Stretch"
 								HorizontalContentAlignment="Left"
@@ -1311,6 +1329,18 @@
 								<StackPanel Orientation="Horizontal" Spacing="10">
 									<FontIcon FontSize="14" Glyph="&#xE76C;" />
 									<TextBlock Text="{helpers:ResourceString Name=MediaMind_NoFaceKeep}" />
+								</StackPanel>
+							</Button>
+							<Button
+								x:Name="NoFaceIgnoreFileButton"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewIgnoreFile}"
+								Click="NoFaceIgnoreFile_Click"
+								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ReviewIgnoreFileTip}">
+								<StackPanel Orientation="Horizontal" Spacing="10">
+									<FontIcon FontSize="14" Glyph="&#xE8A5;" />
+									<TextBlock Text="{helpers:ResourceString Name=MediaMind_ReviewIgnoreFile}" />
 								</StackPanel>
 							</Button>
 							<TextBlock
