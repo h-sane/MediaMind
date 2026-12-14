@@ -1174,6 +1174,29 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("move_to")] string? MoveTo,
 		[property: JsonPropertyName("at")] double At);
 
+	// GET /v1/people/ready-everywhere: each person with pictures ready to move into their folder,
+	// and in which folders (api/routes/ready_everywhere.py). still_reading: folders not read in time.
+	public sealed record ReadyEverywhere(
+		[property: JsonPropertyName("people")] IReadOnlyList<ReadyPerson> People,
+		[property: JsonPropertyName("unreachable")] int Unreachable = 0,
+		[property: JsonPropertyName("still_reading")] int StillReading = 0);
+
+	public sealed record ReadyPerson(
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("folder")] string? Folder,
+		[property: JsonPropertyName("ready")] int Ready,
+		[property: JsonPropertyName("folders")] IReadOnlyList<ReadyFolder> Folders);
+
+	public sealed record ReadyFolder(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("library_name")] string LibraryName,
+		[property: JsonPropertyName("ready")] int Ready);
+
+	// POST /v1/people/move-everywhere: one person's ready pictures from the folders the user saw.
+	public sealed record MoveEverywhereBody(
+		[property: JsonPropertyName("person")] string Person,
+		[property: JsonPropertyName("library_ids")] IReadOnlyList<string>? LibraryIds);
+
 	public sealed record SuggestionFlag(
 		[property: JsonPropertyName("library_id")] string LibraryId,
 		[property: JsonPropertyName("library_name")] string LibraryName,

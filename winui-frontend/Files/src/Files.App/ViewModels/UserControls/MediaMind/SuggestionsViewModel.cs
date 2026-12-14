@@ -200,6 +200,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			// Arrivals, answers that ran as jobs and undos end with something new (or gone) here.
 			if (job.Type is "dedupe" or "faces" or "organize-execute" or "arrivals" or "teach-sort"
 				|| job.Type.StartsWith("inbox", StringComparison.Ordinal)
+				|| job.Type.StartsWith("people-move", StringComparison.Ordinal)
 				|| job.Type.Contains("undo", StringComparison.OrdinalIgnoreCase))
 				_ = RefreshAsync();
 		}
@@ -251,6 +252,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			}
 
 			SuggestionsData data;
+			// Each person's pictures ready to move, from every folder: read beside the rest, and
+			// never failing the page (the last read stays until a new one comes).
+			var readyTask = ReadyAsync(api);
 			try
 			{
 				data = await api.Inbox.SuggestionsAsync();
@@ -269,6 +273,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			if (PersonNames.Count == 0)
 				await LoadNamesAsync(api);
 
+			var ready = await readyTask ?? lastReady;
+			lastReady = ready;
+
 			// A folder still being read (a vault over the network) was shown from its last read: ask
 			// again shortly for the fresh one, a few times at most.
 			followUps = data.StillReading > 0 ? followUps + 1 : 0;
@@ -282,11 +289,26 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				unreachable = data.Unreachable;
 				OnPropertyChanged(nameof(UnreachableText));
 				OnPropertyChanged(nameof(UnreachableVisibility));
-				Merge(Build(data));
+				Merge(Build(data, ready));
 				LoadError = string.Empty;
 				IsLoading = false;
 				OnPropertyChanged(nameof(EmptyText));
 			});
+		}
+
+		private ReadyEverywhere? lastReady;
+
+		private async Task<ReadyEverywhere?> ReadyAsync(MediaMindApiClient api)
+		{
+			try
+			{
+				return await api.Inbox.ReadyEverywhereAsync();
+			}
+			catch (Exception ex)
+			{
+				logger.LogInformation(ex, "Suggestions: pictures ready to move could not be read.");
+				return null;
+			}
 		}
 
 		public async Task LoadNamesAsync(MediaMindApiClient api)
@@ -321,7 +343,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		private static DateTimeOffset At(double unixSeconds)
 			=> DateTimeOffset.FromUnixTimeSeconds((long)unixSeconds);
 
-		private static List<SuggestionGroup> Build(SuggestionsData data)
+		private static List<SuggestionGroup> Build(SuggestionsData data, ReadyEverywhere? ready)
 		{
 			var groups = new Dictionary<string, SuggestionGroup>();
 			var order = new List<SuggestionGroup>();
@@ -505,6 +527,24 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				});
 			}
 
+			// Each person's pictures ready to move into their folder, from every folder: one row per person.
+			foreach (var person in ready?.People ?? [])
+			{
+				if (person.Folder is not { Length: > 0 } || person.Ready == 0)
+					continue;
+				var key = $"ready:{person.Name.ToLowerInvariant()}";
+				Get(key, () => new SuggestionGroup
+				{
+					Kind = SuggestionKind.ReadyToMove,
+					Key = key,
+					Title = person.Name,
+					PersonName = person.Name,
+					Folder = person.Folder,
+					Count = person.Ready,
+					ReadyFolders = person.Folders,
+				});
+			}
+
 			foreach (var group in order.Where(g => g.Kind == SuggestionKind.Question))
 				group.Folder = string.Join(", ", questionFolders[group.Key]);
 
@@ -532,6 +572,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 					same.Count = group.Count;
 					same.At = group.At;
 					same.Folder = group.Folder;
+					same.ReadyFolders = group.ReadyFolders;
 					same.RaiseDetail();
 					next.Add(same);
 				}

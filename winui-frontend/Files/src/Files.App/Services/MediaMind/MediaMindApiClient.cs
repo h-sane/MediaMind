@@ -667,6 +667,14 @@ namespace Files.App.Services.MediaMind
 			public Task<InboxActionResult> KeepMisplacedAsync(long id, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/inbox/misplaced/{id}/keep", MediaMindJsonContext.Default.InboxActionResult, ct);
 
+			// Each person's pictures ready to move into their folder, from every folder (Suggestions).
+			public Task<ReadyEverywhere> ReadyEverywhereAsync(CancellationToken ct = default)
+				=> c.GetAsync("/v1/people/ready-everywhere", MediaMindJsonContext.Default.ReadyEverywhere, ct);
+
+			// "Move from all folders": one person's ready pictures, folder by folder, as one job.
+			public Task<JobSnapshot> MoveEverywhereAsync(string person, IReadOnlyList<string>? libraryIds, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people/move-everywhere", new MoveEverywhereBody(person, libraryIds), MediaMindJsonContext.Default.MoveEverywhereBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+
 			// "Not now" on a home-folder card: that name is not asked about again.
 			public Task<InboxActionResult> DismissNeedsHomeAsync(string name, CancellationToken ct = default)
 				=> c.PostAsync("/v1/inbox/needs-home/dismiss", new InboxNameBody(name), MediaMindJsonContext.Default.InboxNameBody, MediaMindJsonContext.Default.InboxActionResult, ct);

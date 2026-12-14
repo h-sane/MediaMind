@@ -187,6 +187,8 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(PeopleCollectionNameBody))]
 	[JsonSerializable(typeof(Inbox))]
 	[JsonSerializable(typeof(SuggestionsData))]
+	[JsonSerializable(typeof(ReadyEverywhere))]
+	[JsonSerializable(typeof(MoveEverywhereBody))]
 	[JsonSerializable(typeof(InboxCopyIdsBody))]
 	[JsonSerializable(typeof(InboxPathBody))]
 	[JsonSerializable(typeof(InboxFaceRef))]

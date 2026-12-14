@@ -187,6 +187,22 @@ folder) and `/keep` ("It belongs here": never asked again for that path). Nothin
 auto-file stays its own switch. Rejected: computing the check on every Suggestions read (it would
 open every folder index each time).
 
+**D17. Ready to move, from every folder (the maintainer, 2026-12-14, Suggestions stage 2).** When the
+same person has pictures ready in several folders, Suggestions shows one row for that person
+(section Ready to move) with how many are ready in each folder, and one button, **Move from all
+folders** ("Move 12 pictures from all 3 folders to KESTREL"). `GET /v1/people/ready-everywhere`
+counts, per person with a home folder, what Move for that person would take in each registered
+folder (`placement.classify` on that folder's own index, nothing on disk read; folders read in
+parallel, unreachable ones counted). `POST /v1/people/move-everywhere` {person, library_ids} is one
+`people-move-everywhere` job that runs the Move page's own per-person move (`folder_inbox._plan`,
+`placement.execute_moves`) in each folder in turn, holding that folder busy while it moves: each
+folder stays its own undoable batch, a folder busy with another job or offline is skipped and
+reported, and byte-identical files already in the person's folder stay where they are. Move in one
+folder still takes only that folder's files (the Move fix); this is the deliberate, labelled
+exception. The app reads the list beside `/v1/suggestions`, so a slow folder never holds the page up.
+Rejected: adding it to the `/v1/suggestions` read itself (it would open every folder index on every
+visit, which the one-index audit removed).
+
 **D14. Copies everywhere, faces where chosen (the maintainer, 2026-10-18).** Each watched folder has a
 faces switch (`Library.watch_faces`). Off, an arrival is hashed and copy-checked only: the ingest
 worker passes no face model, and the arrivals batch stops after the copy check (no matching,

@@ -659,6 +659,22 @@
 							Content="{helpers:ResourceString Name=MediaMindInbox_OpenFolder}" />
 					</StackPanel>
 
+					<!--  Ready to move: one person's pictures in every folder  -->
+					<StackPanel x:Name="ReadyAnswers" Spacing="8">
+						<Button
+							x:Name="MoveEverywhereButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="MoveEverywhere_Click"
+							IsEnabled="{x:Bind ViewModel.SelectedGroup.CanAct, Mode=OneWay}"
+							Style="{ThemeResource AccentButtonStyle}" />
+						<Button
+							x:Name="OpenReadyFolderButton"
+							HorizontalAlignment="Stretch"
+							HorizontalContentAlignment="Left"
+							Click="OpenFiledFolder_Click" />
+					</StackPanel>
+
 					<!--  What the last answer is doing: here, where it was given  -->
 					<Grid
 						Margin="0,8,0,0"

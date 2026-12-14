@@ -7499,6 +7499,48 @@
   <data name="MediaMindSugg_WrongNoHome" xml:space="preserve">
     <value>{0} pictures stay where they are: the people in them don't have one folder of their own yet.</value>
   </data>
+  <data name="MediaMindInbox_SectionReady" xml:space="preserve">
+    <value>Ready to move</value>
+  </data>
+  <data name="MediaMindSugg_ReadyDetail" xml:space="preserve">
+    <value>{0} pictures ready in {1} folders</value>
+  </data>
+  <data name="MediaMindSugg_ReadyDetailOne" xml:space="preserve">
+    <value>{0} pictures ready in {1}</value>
+  </data>
+  <data name="MediaMindSugg_ReadyQuestion" xml:space="preserve">
+    <value>These pictures show only {0}. Move them into {0}'s folder?</value>
+  </data>
+  <data name="MediaMindSugg_ReadyText" xml:space="preserve">
+    <value>{1}: {0} pictures ready to move into {2}</value>
+  </data>
+  <data name="MediaMindSugg_ReadyFolderLine" xml:space="preserve">
+    <value>{0}: {1} pictures</value>
+  </data>
+  <data name="MediaMindSugg_ReadyMoveAll" xml:space="preserve">
+    <value>Move {0} pictures from all {1} folders to {2}</value>
+  </data>
+  <data name="MediaMindSugg_ReadyMoveOne" xml:space="preserve">
+    <value>Move {0} pictures to {1}</value>
+  </data>
+  <data name="MediaMindSugg_ReadyOpen" xml:space="preserve">
+    <value>Open {0}'s folder</value>
+  </data>
+  <data name="MediaMindSugg_ReadyMoving" xml:space="preserve">
+    <value>Moving {0} pictures of {1}…</value>
+  </data>
+  <data name="MediaMindSugg_ReadyMoved" xml:space="preserve">
+    <value>Moved {0} pictures of {1}.</value>
+  </data>
+  <data name="MediaMindSugg_ReadyCopies" xml:space="preserve">
+    <value>Left where they were, because the folder already has them: {0} pictures.</value>
+  </data>
+  <data name="MediaMindSugg_ReadySkipped" xml:space="preserve">
+    <value>Left for later, because they were busy or offline: {0} folders.</value>
+  </data>
+  <data name="MediaMindSugg_ReadyErrors" xml:space="preserve">
+    <value>Could not be moved: {0} pictures.</value>
+  </data>
   <data name="MediaMind_WatchedKind" xml:space="preserve">
     <value>Kind of folder</value>
   </data>
