@@ -6045,9 +6045,6 @@
   <data name="MediaMind_TeachMoveToGroups" xml:space="preserve">
     <value>{0} of them go to the group folders you chose before.</value>
   </data>
-  <data name="MediaMind_TeachGroupsWaiting" xml:space="preserve">
-    <value>{0} group pictures stay where they are until you choose a place for them in Group pictures.</value>
-  </data>
   <data name="MediaMind_TeachMoveSafety" xml:space="preserve">
     <value>Each file is copied first and removed from its old place only after the copy is complete. You can undo the move from the People page.</value>
   </data>
