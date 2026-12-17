@@ -45,6 +45,17 @@ if os.name == "nt":  # pragma: no cover - exercised on Windows only
     _CloseHandle = _kernel32.CloseHandle
     _CloseHandle.argtypes = (wintypes.HANDLE,)
 
+    def held_for_writing(path: str | Path) -> bool:
+        """True while another program has the file open for writing: Windows then refuses a handle
+        that does not share writing. A downloader keeps its file open this way."""
+        handle = _CreateFileW(
+            os.fspath(path), _GENERIC_READ, 0x1 | 0x4, None, _OPEN_EXISTING, _FILE_ATTRIBUTE_NORMAL, None
+        )
+        if handle == _INVALID_HANDLE:
+            return ctypes.get_last_error() == 32  # ERROR_SHARING_VIOLATION
+        _CloseHandle(handle)
+        return False
+
     def open_shared(path: str | Path, buffering: int = -1) -> BinaryIO:
         handle = _CreateFileW(
             os.fspath(path), _GENERIC_READ, _SHARE_ALL, None, _OPEN_EXISTING, _FILE_ATTRIBUTE_NORMAL, None
@@ -60,6 +71,9 @@ if os.name == "nt":  # pragma: no cover - exercised on Windows only
         return os.fdopen(fd, "rb", buffering=buffering)
 
 else:
+
+    def held_for_writing(path: str | Path) -> bool:
+        return False  # no such lock to ask about outside Windows
 
     def open_shared(path: str | Path, buffering: int = -1) -> BinaryIO:
         return open(path, "rb", buffering=buffering)

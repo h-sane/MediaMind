@@ -80,6 +80,7 @@ class IngestWorker:
         self._lanes: dict[tuple[str, bool], threading.Thread] = {}
         self._done_lock = threading.Lock()  # arrivals are handled one batch at a time
         self.dropped_count = 0
+        self._batches = 0  # running now
 
         self._provider_lock = threading.Lock()
         self._provider: FaceProvider | None = None
@@ -130,6 +131,11 @@ class IngestWorker:
                 self._queue[key] = lane
                 self._start_lane(lane)
             self._cond.notify_all()
+
+    @property
+    def busy(self) -> bool:
+        with self._lock:
+            return bool(self._queue) or self._batches > 0
 
     def _drain_up_to(self, n: int, lane: tuple[str, bool] | None = None) -> list[tuple[str, str]]:
         def mine() -> list[tuple[str, str]]:
@@ -240,10 +246,15 @@ class IngestWorker:
                     self._requeue(library_id, group)
                     deferred = True
                     continue
+                with self._lock:
+                    self._batches += 1
                 try:
                     self._process_batch(library_id, group)
                 except Exception:
                     logger.exception("ingest: batch failed for library %s", library_id)
+                finally:
+                    with self._lock:
+                        self._batches -= 1
             if deferred:
                 self._stop.wait(self._DEFER_BACKOFF_S)
             self._maybe_unload_provider()

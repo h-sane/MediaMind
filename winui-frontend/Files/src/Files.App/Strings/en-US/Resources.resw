@@ -7193,17 +7193,20 @@
   <data name="MediaMindWatchKeepRunningDescription" xml:space="preserve">
     <value>MediaMind stays in the tray and keeps watching. To stop it, choose Quit on the tray icon.</value>
   </data>
-  <data name="MediaMindWatchNotifyCopies" xml:space="preserve">
-    <value>Tell me when a copy arrives</value>
-  </data>
-  <data name="MediaMindWatchNotifyCopiesDescription" xml:space="preserve">
-    <value>A picture that is already in one of your folders shows a notification at once, with Review.</value>
-  </data>
   <data name="MediaMindWatchNotifyArrivals" xml:space="preserve">
-    <value>Tell me what happened to new pictures</value>
+    <value>Tell me about new files</value>
   </data>
   <data name="MediaMindWatchNotifyArrivalsDescription" xml:space="preserve">
-    <value>At most one notification every few minutes: what was filed and what needs an answer.</value>
+    <value>One notification once nothing new has arrived for 30 minutes: how many files came in, the faces found in them and the duplicates.</value>
+  </data>
+  <data name="MediaMindWatchDoneTitle" xml:space="preserve">
+    <value>New files: {0}</value>
+  </data>
+  <data name="MediaMindWatchDoneFaces" xml:space="preserve">
+    <value>Faces found: {0}</value>
+  </data>
+  <data name="MediaMindWatchDoneDuplicates" xml:space="preserve">
+    <value>Duplicates found: {0}</value>
   </data>
   <data name="MediaMindWatchStartupOffInTaskManager" xml:space="preserve">
     <value>Start at sign-in is turned off in Task Manager. To turn it back on, open Task Manager, go to Startup apps and enable MediaMind.</value>

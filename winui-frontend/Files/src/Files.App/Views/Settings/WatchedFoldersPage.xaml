@@ -210,15 +210,6 @@
 			</wctcontrols:SettingsCard>
 
 			<wctcontrols:SettingsCard
-				Description="{helpers:ResourceString Name=MediaMindWatchNotifyCopiesDescription}"
-				Header="{helpers:ResourceString Name=MediaMindWatchNotifyCopies}">
-				<wctcontrols:SettingsCard.HeaderIcon>
-					<FontIcon Glyph="&#xE8C8;" />
-				</wctcontrols:SettingsCard.HeaderIcon>
-				<ToggleSwitch AutomationProperties.Name="{helpers:ResourceString Name=MediaMindWatchNotifyCopies}" IsOn="{x:Bind ViewModel.NotifyCopies, Mode=TwoWay}" />
-			</wctcontrols:SettingsCard>
-
-			<wctcontrols:SettingsCard
 				Description="{helpers:ResourceString Name=MediaMindWatchNotifyArrivalsDescription}"
 				Header="{helpers:ResourceString Name=MediaMindWatchNotifyArrivals}">
 				<wctcontrols:SettingsCard.HeaderIcon>

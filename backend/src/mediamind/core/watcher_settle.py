@@ -1,9 +1,9 @@
 """Settled-file detection and catch-up listing for the library watcher (WATCHDOG_PLAN D2.1, D7).
 
-`SettleTracker` holds changed paths until each is safe to read: its size has been unchanged for
-`settle_seconds`, it opens for reading (a download or copy still being written grows, or is
-locked by the writer on Windows) and, for an MP4, all the bytes it declares are there (a download
-that pauses looks settled but is not). `catch_up_delta` lists a watched folder once and returns the
+`SettleTracker` holds changed paths until each file is finished: its size and modified time have
+been unchanged for `settle_seconds`, no program has it open for writing, and the file is whole by
+its own format (video_file.unfinished). No one of these is enough: a paused download is steady, a
+preallocated one has its final size from the start, and a new one is often empty for a while. `catch_up_delta` lists a watched folder once and returns the
 media that the library's index does not know, or knows with another size/mtime — the files that
 arrived while the app was closed or the drive was away.
 """
@@ -18,18 +18,26 @@ from pathlib import Path
 from typing import Callable
 
 from mediamind.core.scanner import scan_folder
-from mediamind.core.shared_open import open_shared
-from mediamind.core.video_file import is_truncated
+from mediamind.core.scanner import KIND_VIDEO, kind_of
+from mediamind.core.shared_open import held_for_writing, open_shared
+from mediamind.core.video_file import unfinished
 from mediamind.store.db import LibraryOffline, open_library_db
 
 logger = logging.getLogger("mediamind.watcher")
 
 SETTLE_SECONDS = 2.0
-# A video that has not grown for this long and is still cut off is damaged, not downloading: it is
-# read as it is, so that no file is left out.
-_INCOMPLETE_WAIT_SECONDS = 600.0
+# A file nobody is writing that has not changed for this long and is still not whole is damaged,
+# not downloading: it is read as it is, so that no file is left out. A video download can sit
+# paused for hours; a picture takes seconds.
+_DAMAGED_PICTURE_SECONDS = 600.0
+_DAMAGED_VIDEO_SECONDS = 24 * 3600.0
+_NOT_LOOKED = object()
 _STALLED_WARN_SECONDS = 600.0  # a stalled download keeps waiting; it is logged once after this
 _MTIME_TOLERANCE_SECONDS = 1.0  # FAT stores 2 s resolution; sub-second drift is not a change
+
+
+def _damaged_after(path: str) -> float:
+    return _DAMAGED_VIDEO_SECONDS if kind_of(Path(path)) == KIND_VIDEO else _DAMAGED_PICTURE_SECONDS
 
 
 def _opens(path: str) -> bool:
@@ -46,8 +54,8 @@ class SettleTracker:
         self._settle = settle_seconds
         self._clock = clock
         self._lock = threading.Lock()
-        # lib_id -> path -> [last size, time that size was first seen, time first held, warned,
-        #                    cut off at that size (None: not looked yet)]
+        # lib_id -> path -> [last (size, mtime), time it was first seen so, time first held, warned,
+        #                    why it is not whole (None: it is)]
         self._held: dict[str, dict[str, list]] = {}
         self._away: set[str] = set()  # libraries whose drive didn't answer on the last pass
 
@@ -56,7 +64,14 @@ class SettleTracker:
         with self._lock:
             held = self._held.setdefault(lib_id, {})
             for p in paths:
-                held.setdefault(p, [None, now, now, False, None])
+                held.setdefault(p, [None, now, now, False, _NOT_LOOKED])
+
+    def changing(self, within: float) -> bool:
+        """Whether any held file is new or changed in the last `within` seconds: something is
+        still arriving."""
+        now = self._clock()
+        with self._lock:
+            return any(now - e[1] < within for held in self._held.values() for e in held.values())
 
     def drop(self, lib_id: str) -> None:
         with self._lock:
@@ -76,7 +91,7 @@ class SettleTracker:
             if lib_id in away:
                 continue
             try:
-                size = os.stat(path).st_size
+                st = os.stat(path)
             except (FileNotFoundError, NotADirectoryError):
                 done.append((lib_id, path, entry, False))  # moved or deleted while waiting
                 continue
@@ -86,16 +101,17 @@ class SettleTracker:
                 # stay held and are tried again on the next pass.
                 away.add(lib_id)
                 continue
-            if size != entry[0]:
-                entry[0], entry[1], entry[4] = size, now, None
+            stamp = (st.st_size, st.st_mtime_ns)
+            if stamp != entry[0]:
+                entry[0], entry[1], entry[4] = stamp, now, _NOT_LOOKED
             steady = now - entry[1]
-            quiet = size is not None and steady >= self._settle
-            # Read once per size, not once per pass: a file cannot become whole without growing.
-            # It opens first: what cannot be read yet must not be remembered as whole.
-            readable = quiet and _opens(path)
-            if readable and entry[4] is None:
-                entry[4] = is_truncated(path)
-            if readable and (steady >= _INCOMPLETE_WAIT_SECONDS or not entry[4]):
+            # Looked at once per (size, mtime), not once per pass, and only once it opens: what
+            # cannot be read yet must not be remembered as whole.
+            readable = steady >= self._settle and not held_for_writing(path) and _opens(path)
+            if readable and entry[4] is _NOT_LOOKED:
+                entry[4] = unfinished(path)
+            damaged = entry[4] != "empty" and steady >= _damaged_after(path)
+            if readable and (entry[4] is None or damaged):
                 done.append((lib_id, path, entry, True))
             elif not entry[3] and now - entry[2] >= _STALLED_WARN_SECONDS:
                 entry[3] = True

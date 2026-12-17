@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 
 from mediamind.core.faces.engine import extract_file_faces
-from mediamind.core.hashing import identity_hash, is_sampled
+from mediamind.core.hashing import EMPTY_HASH, identity_hash, is_sampled
 from mediamind.core.loaders import register_heif
 from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile, kind_of
 from mediamind.core.thumbnails import media_thumbnail_jpeg
@@ -271,6 +271,8 @@ def _find_existing_match(
     images only, against all of the folder's pictures at once (_PhashIndex).
     `folder`: which folder's index this is (its root), the key of the cached hashes.
     """
+    if content_hash == EMPTY_HASH:
+        return None, None
     row = conn.execute(
         "SELECT path FROM files WHERE content_hash = ? AND path != ? LIMIT 1",
         (content_hash, rel),

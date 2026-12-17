@@ -274,6 +274,17 @@ def unignore_all_groups(conn: sqlite3.Connection) -> int:
     return cur.rowcount
 
 
+def drop_empty_members(conn: sqlite3.Connection, dry_run: bool) -> int:
+    """Files that were listed as duplicates while they were still empty (a download that had only
+    just begun). Returns how many there are."""
+    where = "id IN (SELECT id FROM duplicate_members WHERE size = 0)"
+    if dry_run:
+        return conn.execute(f"SELECT COUNT(*) FROM duplicate_members WHERE {where}").fetchone()[0]
+    n = conn.execute(f"DELETE FROM main.duplicate_members WHERE {where}").rowcount
+    conn.commit()
+    return n
+
+
 _MEMBER_FIELDS = ("path", "size", "mtime", "kind", "width", "height", "content_hash")
 
 

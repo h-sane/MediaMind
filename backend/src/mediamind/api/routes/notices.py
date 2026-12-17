@@ -42,6 +42,8 @@ from fastapi import APIRouter, Request
 from mediamind.api.routes import folder_inbox
 from mediamind.api.routes.pending import pending_matches
 from mediamind.core import misplaced, placement
+from mediamind.core.arrivals import confirmed
+from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
@@ -118,11 +120,12 @@ def _copies_elsewhere(gp: sqlite3.Connection, library_id: str, root: Path) -> li
     both still on disk: they count toward this folder's duplicates (where the new file landed, so
     one copy is counted once), and its Duplicates page lists them above its own sets."""
     out = []
-    for r in gp.execute("SELECT path, other_path FROM arrival_copies WHERE resolved IS NULL AND library_id = ?"
+    libs = {lib.id: lib for lib in LibraryRegistry().list()}
+    for r in gp.execute("SELECT path, other_path, other_library_id FROM arrival_copies WHERE resolved IS NULL AND size != 0 AND library_id = ?"
                         " ORDER BY at DESC, id DESC", (library_id,)):
         if placement.within(r["other_path"], str(root)):
             continue  # on the Duplicates page's own sets
-        if os.path.isfile(r["path"]) and os.path.isfile(r["other_path"]):
+        if confirmed(libs, r["other_path"], r["other_library_id"]) and os.path.isfile(r["path"]):
             out.append(r["path"])
     return out
 

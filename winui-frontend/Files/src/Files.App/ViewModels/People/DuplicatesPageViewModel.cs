@@ -81,9 +81,11 @@ namespace Files.App.ViewModels.People
 				if (await ApiAsync() is not { } api)
 					return;
 				var inbox = await api.Inbox.GetAsync();
-				Elsewhere = inbox.Copies
+				var found = inbox.Copies
 					.Where(c => c.LibraryId == LibraryId && !Utils.MediaMind.MediaMindPaths.IsUnder(c.OtherPath, libraryRoot))
 					.ToList();
+				if (!found.Select(c => c.Id).SequenceEqual(Elsewhere.Select(c => c.Id)))
+					Elsewhere = found;
 			}
 			catch (Exception ex)
 			{

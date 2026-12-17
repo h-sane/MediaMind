@@ -22,6 +22,10 @@ def hash_bytes(data: bytes) -> str:
     return hashlib.blake2b(data, digest_size=32).hexdigest()
 
 
+# Every empty file has this hash, so it says nothing about two files being the same.
+EMPTY_HASH = hash_bytes(b"")
+
+
 def hash_file(path: Path) -> str:
     h = hashlib.blake2b(digest_size=32)
     with open_shared(path) as fh:

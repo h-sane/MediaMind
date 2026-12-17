@@ -170,6 +170,15 @@ def cmd_tidy(args) -> int:
     return 1 if out.errors else 0
 
 
+def cmd_inbox_clean(args) -> int:
+    from mediamind.cli import _emit
+    from mediamind.core.arrival_repair import clean
+
+    out = clean(LibraryRegistry(), dry_run=not args.yes)
+    _emit(out | ({} if args.yes else {"dry_run": "add --yes to do it"}), args.json)
+    return 0
+
+
 def add_parsers(sub, faces) -> list:
     folder = sub.add_parser("folder", help="what kind of folder this is").add_subparsers(dest="cmd", required=True)
     r = folder.add_parser("role", help="show (or set) whether a folder is an inbox or a people folder")
@@ -197,7 +206,11 @@ def add_parsers(sub, faces) -> list:
     cp.add_argument("--yes", action="store_true", help="really do it (removing goes to the Recycle Bin)")
     cp.add_argument("--permanent", action="store_true", help="delete for good, only on a drive without a Recycle Bin")
     cp.set_defaults(func=cmd_inbox_copy)
+    cl = inbox.add_parser("clean", help="drop matches made while files were still downloading, and put real copies "
+                                        "found earlier on the Duplicates page (dry run without --yes; touches no media)")
+    cl.add_argument("--yes", action="store_true", help="really do it")
+    cl.set_defaults(func=cmd_inbox_clean)
     t = folder.add_parser("tidy", help="remove the old .mediamind folders inside your folders (dry run without --apply)")
     t.add_argument("--apply", action="store_true", help="copy old move records into app data, then remove the folders")
     t.set_defaults(func=cmd_tidy)
-    return [r, lo, m, ls, cp, t]
+    return [r, lo, m, ls, cp, cl, t]

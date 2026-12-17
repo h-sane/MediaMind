@@ -3,13 +3,15 @@ up the arrivals of every other watched folder."""
 
 import os
 
+from PIL import Image
+
 from mediamind.core import watcher_settle
 from mediamind.core.watcher_settle import SettleTracker
 
 
 def test_a_drive_that_does_not_answer_is_tried_once_per_pass_and_never_blocks_others(tmp_path, monkeypatch):
     local = tmp_path / "new.jpg"
-    local.write_bytes(b"picture")
+    Image.new("RGB", (8, 8)).save(local)
     vault = [rf"\\vault\share\v{i}.jpg" for i in range(50)]
 
     calls = []
@@ -36,6 +38,7 @@ def test_a_drive_that_does_not_answer_is_tried_once_per_pass_and_never_blocks_ot
     # The vault's files stay held and go on once its drive answers.
     monkeypatch.setattr(watcher_settle.os, "stat", lambda p, *a, **k: real_stat(local))
     monkeypatch.setattr(watcher_settle, "_opens", lambda p: True)
+    monkeypatch.setattr(watcher_settle, "unfinished", lambda p: None)
     tracker.release()
     clock[0] = 10.0
     assert sorted(tracker.release()["vault"]) == sorted(vault)

@@ -122,6 +122,13 @@ async def _lifespan(app: FastAPI):
             return  # removals only: nothing arrived
 
         def runner(ctx) -> dict:
+            result = batch(ctx)
+            found = result.pop("_summary", None)
+            if found and found["files"]:
+                app.state.arrival_summary.add(found["files"], found["copies"])
+            return result
+
+        def batch(ctx) -> dict:
             # The first batches after a start (the catch-up) would otherwise see no other folder's
             # examples or fingerprints yet, and file nobody and miss every copy.
             if not app.state.example_refresher.ready.wait(timeout=_ARRIVALS_WAIT_FOR_BACKFILL_S):
@@ -168,7 +175,29 @@ async def _lifespan(app: FastAPI):
     )
     app.state.watcher.start()
 
+    # One notification once the watched folders have been quiet for a while (the app shows it
+    # when this job ends; core/arrival_summary.py).
+    from mediamind.core import arrival_summary
+    from mediamind.core.arrivals import confirmed
+    from mediamind.config import app_data_dir
+
+    summary = app.state.arrival_summary = arrival_summary.ArrivalSummary(app_data_dir() / "arrival_summary.json")
+    summary_stop = threading.Event()
+
+    def _announce() -> None:
+        def runner(_ctx) -> dict:
+            return summary.take(lambda other, lib_id: confirmed(app.state.registry, other, lib_id))
+
+        app.state.job_manager.run_sync("", "arrivals-summary", runner, triggered_by="watcher")
+
+    threading.Thread(
+        target=arrival_summary.run, name="arrival-summary", daemon=True,
+        args=(summary, summary_stop, lambda: app.state.ingest_worker.busy or app.state.watcher.changing(60),
+              lambda: app.state.connection_manager.has_clients, _announce),
+    ).start()
+
     yield
+    summary_stop.set()
     # Daemon threads die with the process, nothing to join. The log handler
     # is the one thing that must be detached — it's registered on the root
     # logger, a global singleton outside this app instance's lifetime, so

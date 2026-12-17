@@ -56,19 +56,6 @@ namespace Files.App.ViewModels.Settings
 			}
 		}
 
-		public bool NotifyCopies
-		{
-			get => generalSettings.MediaMindNotifyCopies;
-			set
-			{
-				if (value != generalSettings.MediaMindNotifyCopies)
-				{
-					generalSettings.MediaMindNotifyCopies = value;
-					OnPropertyChanged();
-				}
-			}
-		}
-
 		public bool NotifyArrivals
 		{
 			get => generalSettings.MediaMindNotifyArrivals;

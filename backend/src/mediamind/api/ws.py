@@ -61,6 +61,10 @@ class ConnectionManager:
     def __init__(self) -> None:
         self._clients: set[WebSocket] = set()
 
+    @property
+    def has_clients(self) -> bool:
+        return bool(self._clients)
+
     def broadcast_job(self, job: Job) -> None:
         """Called from the asyncio event loop (via call_soon_threadsafe)."""
         msg = _job_to_msg(job)

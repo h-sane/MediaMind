@@ -20,6 +20,7 @@ from typing import Callable
 
 import numpy as np
 
+from mediamind.core.hashing import EMPTY_HASH
 from mediamind.store import global_people as gp_store
 
 logger = logging.getLogger(__name__)
@@ -148,6 +149,15 @@ def forget(gp: sqlite3.Connection, path: str) -> None:
     gp.commit()
 
 
+def forget_empty(gp: sqlite3.Connection, dry_run: bool) -> int:
+    """Rows recorded while a file was still empty. Returns how many there are."""
+    if dry_run:
+        return gp.execute("SELECT COUNT(*) FROM fingerprints WHERE content_hash = ?", (EMPTY_HASH,)).fetchone()[0]
+    n = gp.execute("DELETE FROM main.fingerprints WHERE content_hash = ?", (EMPTY_HASH,)).rowcount
+    gp.commit()
+    return n
+
+
 # --- the copy check -------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -185,6 +195,8 @@ def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
     found: list[Copy] = []
     rest: list[Arrival] = []
     for a in arrivals:
+        if not a.size:
+            continue  # an empty file is no copy of anything
         hit = None
         rows = gp.execute("SELECT path, library_id, size FROM fingerprints WHERE content_hash = ?", (a.content_hash,)).fetchall()
         # A copy in the file's own folder first: that one goes on the folder's Duplicates page.

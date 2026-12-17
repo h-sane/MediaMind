@@ -26,9 +26,10 @@ from pydantic import BaseModel
 from mediamind.api.routes.pending import ARRIVAL_WINDOW_SECONDS
 from mediamind.config import fs_ops_dir
 from mediamind.core import home_prompts, placement, safety, unknown_faces
-from mediamind.core.arrivals import AUTO_FILE_LABEL
+from mediamind.core.arrivals import AUTO_FILE_LABEL, confirmed
 from mediamind.core.faces import teach
 from mediamind.core.global_people import execute_undo, plan_undo
+from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_hash
 from mediamind.core.ingest import picture_hash
 from mediamind.store import fingerprints, inbox_writes
@@ -71,10 +72,14 @@ def _filed(gp, samples: int = MAX_SAMPLES) -> list[dict]:
 
 
 def _copies(gp) -> list[dict]:
+    """Undecided copies whose other file is there now. One on a drive that is away, or deleted
+    since, is left out; the first kind comes back by itself when the drive does."""
+    libs = {lib.id: lib for lib in LibraryRegistry().list()}
     return [{"id": r["id"], "kind": r["kind"], "library_id": r["library_id"], "path": r["path"],
              "other_path": r["other_path"], "other_library_id": r["other_library_id"],
              "other_folder": r["other_folder"], "at": r["at"]}
-            for r in gp.execute("SELECT * FROM arrival_copies WHERE resolved IS NULL ORDER BY at DESC, id DESC")]
+            for r in gp.execute("SELECT * FROM arrival_copies WHERE resolved IS NULL ORDER BY at DESC, id DESC").fetchall()
+            if r["size"] != 0 and confirmed(libs, r["other_path"], r["other_library_id"])]
 
 
 def _recent_arrivals(gp, watched) -> tuple[list[dict], list[dict]]:

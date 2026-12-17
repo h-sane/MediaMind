@@ -733,23 +733,19 @@ MediaMind keeps watching when you are not looking at it:
   explorer instead. Hovering the
   icon shows how many suggestions are waiting. Right-click it for **Open
   MediaMind**, **Suggestions** and **Quit**.
-- **A copy notifies you at once.** When a picture that is already in one of
-  your folders lands in a watched folder, Windows shows "Downloads: this
-  picture is already in BANDS\KESTREL". **Review** opens a small window with
-  both pictures side by side: **Remove this copy** (asks first, then sends the
-  new copy to the Recycle Bin; on a drive with no Recycle Bin it says the copy
-  will be deleted for good and asks separately), **Keep both**, or **Open
-  folder**. It removes nothing if either picture changed or the other copy is
-  gone since the check. More than
-  three copies at once give one notification that opens Suggestions.
-- **Everything else is summarised**, at most once every 30 seconds: "4
-  pictures: 2 filed to Kestrel, 1 file ready to move, 1 to check". Clicking it
-  opens MediaMind with Suggestions open.
-- **Notifications don't pile up.** Each one leaves Windows' notification list
-  by itself after a minute; what it was about stays on the Suggestions page
-  until you deal with it.
+- **It waits for a download to finish.** A file is checked for faces and
+  duplicates only once it is whole: it has stopped changing, no program is
+  still writing it, and the picture or video is complete. A paused download
+  is left alone until it resumes. (A file that is still incomplete and
+  untouched after a day, or ten minutes for a picture, is read as it is.)
+- **A duplicate of a file on a drive that is not connected** is matched and
+  kept quietly. It appears on Duplicates and Suggestions once the drive is
+  back and the other file is confirmed to still be on it.
+- **One notification.** Once nothing new has arrived for 30 minutes and the
+  scans are done, Windows shows how many files arrived, how many faces were
+  found in them and how many are duplicates. Clicking it opens Suggestions.
 
-All four are switches under **Settings → Watched folders → In the
+These are switches under **Settings → Watched folders → In the
 background**. If start at sign-in was turned off in Task Manager, the page
 says so, and it can only be turned back on there.
 
