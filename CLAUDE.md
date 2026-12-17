@@ -83,7 +83,7 @@ Four rules bind every UI change:
 - **Handoffs are proactive and extensive.** Context must survive session
   boundaries (the user works across many short sessions). After meaningful work,
   update `.claude/handoffs/` richly enough that the next session continues without
-  re-grilling.
+  re-grilling, then push it to the private repository (see "Two repositories").
 - **Frontend-design skill is mandatory, no exceptions.** Before writing or
   editing any frontend UI code — WinUI XAML, CSS, any visual
   surface — invoke the `frontend-design` skill first, even for a small,
@@ -136,7 +136,8 @@ Four rules bind every UI change:
 | Reuse | Nothing a scan read or worked out from a file may be worked out again (set 2026-12-11). Within one index: new per-file work needs a column or table and a case in `tests/test_no_repeat_work.py`; `store/renamed.py` finds a renamed file's old record. Sharing between folders comes only from the one index (ADR-0013); a folder index never reads another folder's index. |
 | `docs/WORK_SCHEDULING.md` | What runs, what waits, and how much of the machine it takes (s130). Long scans (`HEAVY_JOB_TYPES`, started with `where=`) queue in `core/jobs.py`: one per drive, one face scan app-wide, user before watcher, then FIFO; a waiting scan has state "queued", phase "waiting", and does not block other work on its folder. Short actions never queue in the engine; Who's who lines up one folder's moves and sorts in the app (`Utils/MediaMind/LibraryQueue.cs`), and every new caller of those routes goes through it. `core/drives.read_workers` sizes a scan's reader pools by drive (SSD 8, spinning/USB/unknown 2, network/vault 3); scans open videos through their own gate (`loaders.SCAN_VIDEO_OPENS`) so thumbnails never wait behind them. The engine runs at below-normal CPU priority (`__main__._below_the_app`). New long job types join `HEAVY_JOB_TYPES` and pass `where=`. Watched arrivals are read by a lane per drive for pictures and one for videos (`core/ingest_worker.py`); a video waits until it is whole (`core/video_file.py`). A file's hash kind never changes once recorded (`core/ingest.store_file_cache`; large videos are sampled), and removing a sampled-hash copy reads both files through (`hashing.same_bytes`). |
 | `docs/WATCHDOG_PLAN.md` | Plan for watched folders (arrivals: copy check across folders, faces, filing, background start, notifications) and Suggestions (now a page, see the Suggestions row). Decisions D1-D14, phases W1-W9; W1-W8 built and live-tested (s107). D14: each watched folder is copies-only unless its faces switch (`Library.watch_faces`) is on. D16: a source or destination kind (`role`, chosen in Settings → Watched folders) turns faces on. D17: a Move from all folders job per person (engine only since the Suggestions redo). The watch path (2026-12-14): `arrivals.run_batch` checks each new file against every folder's fingerprints (`fingerprints.find_copies`: exact by the `content_hash` index, look-alikes by `hamming` over all stored phashes kept in one numpy array, topped up by rowid and read ahead at start by `fingerprints.warm`; about 0.6 ms a file at 200,000 files, 2 ms at a million; a copy in the file's own folder is preferred) and folds same-folder copies, and copies or look-alikes arriving together, into the folder's latest dedupe groups (`store/duplicates.add_found`, a `watch-` scan if none), so Duplicates and Suggestions need no new check; ingest's own folder check uses the same array per folder (`ingest._PhashIndex`); `apply_teaching(only_file_ids=)` reads only the batch's faces. The result adds `duplicates`, `copies_elsewhere`, `ready`/`ready_for` and `no_faces` for the arrivals line and the notifier, whose notifications expire after a minute (`Lasts`). Tests: `tests/test_watch_flow.py`. Engine side: `core/watcher_settle.py`, `core/arrivals.py`, `core/example_cache.py`, `core/unknown_faces.py`, `store/fingerprints.py`, `api/routes/inbox.py`. |
-| `.claude/handoffs/` | Current session handoffs (session 09+, gitignored — internal continuity notes, not published). |
+| `.claude/handoffs/` | Current session handoffs (session 09+, gitignored here and kept in the private repository, see "Two repositories"). |
+| `scripts/private-sync.ps1` | Syncs this folder, git-ignored notes included, with the private repository; `-Pull` only fetches handoffs written elsewhere. |
 
 **Dev environment:** a Python 3.10+ venv with InsightFace/ONNX/OpenCV
 installed (see `backend/pyproject.toml` for exact dependencies).
@@ -246,9 +247,30 @@ point MediaMind at irreplaceable personal media.
 7. **Undo-friendly.** Prefer reversible operations; keep enough information to
    undo the last organization action.
 
+## Two repositories: check the private one for handoffs and dev notes
+
+| Repository | Holds |
+|---|---|
+| `h-sane/MediaMind` (public, remote `origin`) | The product: code, tests, user and developer docs, releases. |
+| `h-sane/MediaMind-private` (private) | Session handoffs (`.claude/handoffs/`), audits and other `.claude/` notes, local settings, and a copy of the code as of the last sync. No test media, datasets or build output. |
+
+Start every session by getting the latest handoffs, and push every new or changed
+handoff (and any other dev note) to the private repository before the session ends.
+
+- **Local session** (`C:\…\MediaMind`): `scripts\private-sync.ps1 -Pull` at the
+  start, `scripts\private-sync.ps1 -Message "Handoff s<NN>"` after writing one.
+  It uses its own git directory beside the project (`MediaMind-private.git`).
+- **Cloud session:** this clone has no handoffs. Attach and clone
+  `h-sane/MediaMind-private` outside this repository, read the newest file in its
+  `.claude/handoffs/` (highest date, then session number), write new ones there,
+  then commit and push to its `main`.
+- Never add the private repository as a remote of this one, and never copy its
+  contents into a commit here.
+
 ## Nothing private goes to GitHub (non-negotiable)
 
-This repository is public. No real person's name, and no name of a folder, file,
+This section is about the public repository; the private one may hold names, paths
+and secrets, though still no personal media. This repository is public. No real person's name, and no name of a folder, file,
 drive or account from the maintainer's computer, goes into anything pushed: code,
 tests, comments, docs, commit messages, branch and tag names, issues, release notes
 or release files. Use invented names in examples and fixtures, and never paste real
