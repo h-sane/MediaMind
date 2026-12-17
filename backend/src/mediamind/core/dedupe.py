@@ -26,7 +26,7 @@ from typing import Callable
 from mediamind.core.concurrency import TIMED_OUT, hash_timeout_for, run_with_timeout
 from mediamind.store.fingerprints import tells_apart
 from mediamind.core.drives import read_workers
-from mediamind.core.hashing import hash_bytes, hash_file
+from mediamind.core.hashing import EMPTY_HASH, hash_bytes, hash_file
 from mediamind.core.ingest import IN_MEMORY_MAX_BYTES, _hex_to_imagehash, lookup_file_cache, picture_facts, store_file_cache
 from mediamind.core import video_signature
 from mediamind.core.loaders import register_heif
@@ -314,7 +314,7 @@ def find_duplicates(
         if outcome is None:
             continue
         content_hash, width, height, phash, _ = outcome
-        if content_hash is None:
+        if content_hash is None or content_hash == EMPTY_HASH:
             # Per-file sentinel (not a shared ""): guarantees it can never
             # collide with another unhashed file in by_hash below, and always
             # compares unequal to every other hash in the near-edge

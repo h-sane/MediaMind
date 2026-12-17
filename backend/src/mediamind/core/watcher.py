@@ -378,6 +378,13 @@ class LibraryWatcher:
 
         self._flush_discovery()
 
+    def changing(self, within: float) -> bool:
+        """Whether files are arriving in a watched folder right now (or did in the last `within` seconds)."""
+        with self._native_lock:
+            if self._native_dirty:
+                return True
+        return self._settle.changing(within)
+
     def take_caught_up(self, paths: list[str]) -> set[str]:
         """Which of `paths` a catch-up found (normcased), forgotten as they are handed out."""
         with self._caught_up_lock:

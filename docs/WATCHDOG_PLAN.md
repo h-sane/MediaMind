@@ -153,12 +153,12 @@ the engine and the watcher run, and a tray icon shows it is there. Closing the w
 running in the tray (Quit from the tray menu ends it). Most work happens without being asked:
 copy check, faces, filing where allowed, questions queued in Suggestions for when he is free.
 
-**D11. Notifications and quick actions.** An exact copy arriving notifies at once (Windows
-notification: "Downloads: this picture is already in BANDS\KESTREL") with **Review**, which opens
-a small quick-action window for that file: both pictures side by side, **Remove this copy**
-(Recycle Bin, asks first), **Keep both**, **Open folder**. Other arrivals are summarised in at
-most one notification per few minutes ("4 new pictures: 2 filed to Kestrel, 1 question"),
-opening Suggestions. Notifications can be turned off per kind.
+**D11. Notifications.** One Windows notification for everything that arrived: files, faces found,
+duplicates. It is sent once nothing has arrived or been scanned for 30 minutes
+(`core/arrival_summary.py`, persisted across restarts), and can be turned off in Settings. (Until
+2026-12-17 each exact copy notified at once and the rest was summarised every 30 seconds; the
+maintainer asked for the single one.) The quick-action window for a copy opens from Compare on the
+Duplicates page.
 
 **D12. Quick access.** The tray icon opens a compact Suggestions window (the same cards as the
 panel) without opening the full explorer; its badge shows the count waiting.

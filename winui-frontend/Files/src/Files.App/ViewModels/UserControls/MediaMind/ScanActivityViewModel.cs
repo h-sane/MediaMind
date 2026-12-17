@@ -162,6 +162,10 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		private void OnJobUpdated(JobSnapshot job)
 		{
+			// Only a notification (MediaMindArrivalNotifier).
+			if (job.Type == "arrivals-summary")
+				return;
+
 			// A watched folder's arrivals have their own one-line summary, not a progress row.
 			if (job.Type == "arrivals")
 			{

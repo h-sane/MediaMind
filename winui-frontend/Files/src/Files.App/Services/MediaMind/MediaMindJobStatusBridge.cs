@@ -31,7 +31,7 @@ namespace Files.App.Services.MediaMind
 			if (job.State is not ("succeeded" or "failed" or "cancelled"))
 				return;
 			// Working out a plan changes nothing: no history entry for it.
-			if (job.Type == "people-move-plan")
+			if (job.Type is "people-move-plan" or "arrivals-summary")
 				return;
 
 			var finished = _statusCenter.AddItem(

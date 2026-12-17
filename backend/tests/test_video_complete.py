@@ -15,7 +15,8 @@ def _box(kind: bytes, body: int, declared: int | None = None) -> bytes:
 
 def test_a_download_that_pauses_is_not_settled(tmp_path, monkeypatch):
     looks = []
-    monkeypatch.setattr(watcher_settle, "is_truncated", lambda p: looks.append(p) or is_truncated(p))
+    real = watcher_settle.unfinished
+    monkeypatch.setattr(watcher_settle, "unfinished", lambda p: looks.append(p) or real(p))
     video = tmp_path / "clip.mp4"
     video.write_bytes(_box(b"ftyp", 8) + _box(b"mdat", 100, declared=5000))
     assert is_truncated(video)
@@ -30,7 +31,7 @@ def test_a_download_that_pauses_is_not_settled(tmp_path, monkeypatch):
     for clock[0] in (10.0, 60.0):
         assert tracker.release() == {}
     assert len(looks) == 1  # once for that size, however many passes
-    video.write_bytes(_box(b"ftyp", 8) + _box(b"mdat", 5000))
+    video.write_bytes(_box(b"ftyp", 8) + _box(b"mdat", 5000) + _box(b"moov", 40))
     assert not is_truncated(video)
     tracker.release()
     clock[0] = 70.0
@@ -44,7 +45,9 @@ def test_a_damaged_video_is_still_read_in_the_end(tmp_path):
     tracker = SettleTracker(settle_seconds=2, clock=lambda: clock[0])
     tracker.hold("lib", [str(video)])
     tracker.release()
-    clock[0] = 601.0
+    clock[0] = 6 * 3600.0
+    assert tracker.release() == {}  # a paused download is left alone for hours
+    clock[0] = 25 * 3600.0
     assert tracker.release() == {"lib": [str(video)]}
 
 

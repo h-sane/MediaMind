@@ -26,6 +26,8 @@ namespace Files.App.Views.People
 
 		private UIElement? keyRoot;
 		private KeyEventHandler? windowKeyDown;
+		// Copies on a drive that was away appear once it is back, with nothing to press
+		private DispatcherTimer? elsewhereTimer;
 
 		public DuplicatesPage()
 		{
@@ -165,6 +167,9 @@ namespace Files.App.Views.People
 			windowKeyDown ??= Window_KeyDown;
 			keyRoot.AddHandler(KeyDownEvent, windowKeyDown, true);
 			Utils.MediaMind.MediaMindWindows.CopyClosed += CopyWindow_Closed;
+			elsewhereTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+			elsewhereTimer.Tick += (_, _) => _ = ViewModel?.LoadElsewhereAsync();
+			elsewhereTimer.Start();
 		}
 
 		private void Page_Unloaded(object sender, RoutedEventArgs e)
@@ -172,6 +177,8 @@ namespace Files.App.Views.People
 			if (keyRoot is not null && windowKeyDown is not null)
 				keyRoot.RemoveHandler(KeyDownEvent, windowKeyDown);
 			keyRoot = null;
+			elsewhereTimer?.Stop();
+			elsewhereTimer = null;
 			Utils.MediaMind.MediaMindWindows.CopyClosed -= CopyWindow_Closed;
 		}
 

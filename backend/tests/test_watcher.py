@@ -15,6 +15,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from PIL import Image
+
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.watcher import LibraryWatcher, Observer, _DiscoveryHandler
 
@@ -97,7 +99,7 @@ def test_native_flush_debounces_before_delivering(tmp_path: Path) -> None:
     fired: list[tuple[str, list[str]]] = []
     w = LibraryWatcher(reg, on_change=lambda l, paths: fired.append((l.id, paths)), settle_seconds=0)
 
-    (lib_dir / "new.jpg").write_bytes(b"x")
+    Image.new("RGB", (8, 8)).save(lib_dir / "new.jpg")
     changed_path = str(lib_dir / "new.jpg")
     w._mark_dirty(lib.id, changed_path)
     w._flush_native()

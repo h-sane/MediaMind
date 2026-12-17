@@ -67,12 +67,25 @@ def _exists_check(registry) -> Callable[[str, str | None], bool | None]:
     return exists
 
 
+def confirmed(registry_or_libs, other_path: str, other_library_id: str | None) -> bool:
+    """Whether the file a new one copies is there to be seen right now. False while its drive is
+    away: that copy is not shown or counted until the drive is back and the file is still on it."""
+    get = registry_or_libs.get
+    lib = get(other_library_id) if other_library_id else None
+    if not is_root_reachable(lib.root if lib is not None else Path(other_path).parent):
+        return False
+    return os.path.isfile(other_path)
+
+
 def _record_copies(gp: sqlite3.Connection, registry, library_id: str, copies: list[fingerprints.Copy]) -> list[dict]:
     out = []
     now = time.time()
     for c in copies:
         a = c.arrival
-        row = gp.execute("SELECT id FROM arrival_copies WHERE path = ? AND resolved IS NULL", (a.path,)).fetchone()
+        row = gp.execute("SELECT id, content_hash FROM arrival_copies WHERE path = ? AND resolved IS NULL", (a.path,)).fetchone()
+        if row is not None and row["content_hash"] != a.content_hash:
+            inbox_writes.resolve_arrival_copy(gp, row["id"], "stale")  # it was about an older version of this file
+            row = None
         folder = other_folder(registry, c.other_path, c.other_library_id)
         if row is None:
             cid = inbox_writes.add_arrival_copy(
@@ -102,7 +115,8 @@ def _keeper(m: dict) -> tuple:
     return ((m["width"] or 0) * (m["height"] or 0), m["size"] or 0, not dedupe._is_generic_folder(folder), -(m["mtime"] or 0.0))
 
 
-def _show_duplicates(conn: sqlite3.Connection, root: Path, rows, copies: list[fingerprints.Copy]) -> int:
+def _show_duplicates(conn: sqlite3.Connection, root: Path, rows, copies: list[fingerprints.Copy],
+                     pairs: dict[str, str]) -> int:
     """New files that copy one already in this folder, or each other, go on the folder's
     Duplicates page at once (the latest check's groups), so neither it nor Suggestions waits for
     a new check. A copy in another folder stays an arrival copy only: that page lists one folder."""
@@ -123,7 +137,7 @@ def _show_duplicates(conn: sqlite3.Connection, root: Path, rows, copies: list[fi
     pictures: list[tuple[str, int]] = []
     copied = {c.arrival.path for c in copies}
     for r in rows:
-        if not r["content_hash"] or str(root / r["path"]) in copied:
+        if not r["content_hash"] or not r["size"] or str(root / r["path"]) in copied:
             continue
         if r["content_hash"] in first:
             new, old = _member(conn, root, r["path"]), _member(conn, root, first[r["content_hash"]])
@@ -144,6 +158,7 @@ def _show_duplicates(conn: sqlite3.Connection, root: Path, rows, copies: list[fi
                     found.append((new, old, "near"))
                 continue
         pictures.append((r["path"], target))
+    pairs.update({str(root / new["path"]): str(root / old["path"]) for new, old, _ in found})
     return duplicates_store.add_found(conn, found, _keeper)
 
 
@@ -178,6 +193,11 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
             _record_arrivals(conn, rels)
             rows = file_rows_for(conn, rels, "id, path, kind, size, content_hash, phash")
             result["new"] = len(rows)
+            found_faces = dict(conn.execute(
+                f"SELECT file_id, COUNT(*) FROM faces WHERE file_id IN ({','.join('?' * len(rows))}) GROUP BY file_id",
+                [r["id"] for r in rows]).fetchall()) if rows else {}
+            # For the one summary notification (core/arrival_summary.py); the job runner takes it out of the result.
+            result["_summary"] = {"files": {str(root / r["path"]): found_faces.get(r["id"], 0) for r in rows}, "copies": {}}
             if callable(faces):
                 face_ids = {r["id"] for r in rows if faces(str(root / r["path"]))}
                 looks = bool(face_ids)
@@ -190,12 +210,18 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
                         for r in rows if r["content_hash"]]
             copies = fingerprints.find_copies(gp, arrivals, _exists_check(registry))
             recorded = _record_copies(gp, registry, library_id, copies)
-            result["copies"] = len(recorded)
+            other_library = {c.arrival.path: c.other_library_id for c in copies}
+            there = [c for c in recorded if confirmed(registry, c["other_path"], other_library[c["path"]])]
+            result["copies"] = len(there)
             result["exact_copies"] = [{k: c[k] for k in ("id", "path", "other_path", "other_folder")}
-                                      for c in recorded if c["kind"] == "exact"][:MAX_EXACT_IN_RESULT]
+                                      for c in there if c["kind"] == "exact"][:MAX_EXACT_IN_RESULT]
             copy_paths = {c["path"] for c in recorded}
-            result["duplicates"] = _show_duplicates(conn, root, rows, copies)
-            result["copies_elsewhere"] = sum(1 for c in recorded if not placement.within(c["other_path"], str(root)))
+            pairs: dict[str, str] = {}
+            result["duplicates"] = _show_duplicates(conn, root, rows, copies, pairs)
+            result["copies_elsewhere"] = sum(1 for c in there if not placement.within(c["other_path"], str(root)))
+            summary_copies = result["_summary"]["copies"]
+            summary_copies.update({p: [o, library_id] for p, o in pairs.items()})
+            summary_copies.update({c["path"]: [c["other_path"], other_library[c["path"]]] for c in recorded})
             ids = [r["id"] for r in rows if r["id"] in face_ids and str(root / r["path"]) not in copy_paths]
             if not looks:
                 return result

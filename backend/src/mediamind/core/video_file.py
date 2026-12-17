@@ -1,4 +1,4 @@
-"""Is a video file all there? A download or copy still being written, or one that was cut off."""
+"""Is a media file all there? A download or copy still being written, or one that was cut off."""
 
 from __future__ import annotations
 
@@ -39,3 +39,91 @@ def is_truncated(path: Path | str) -> bool:
         return False
     except OSError:
         return False
+
+
+_EBML = {".mkv", ".webm"}
+_PICTURES = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+
+
+def unfinished(path: Path | str) -> str | None:
+    """Why `path` is not a whole media file (still downloading, or cut off), or None when it is
+    whole or its format gives no way to tell."""
+    ext = os.path.splitext(str(path))[1].lower()
+    try:
+        size = os.stat(path).st_size
+        if size == 0:
+            return "empty"
+        with open_shared(path, buffering=0) as f:
+            head = f.read(64)
+            if not any(head):
+                return "only zeros so far"
+            if ext in _BOXED:
+                if is_truncated(path):
+                    return "bytes still missing"
+                if head[4:8] in _FIRST_BOXES and not _has_box(f, size, b"moov"):
+                    return "its index is not written yet"
+            elif ext in _EBML and _ebml_short(head, size):
+                return "bytes still missing"
+            elif ext == ".avi" and head[:4] == b"RIFF" and int.from_bytes(head[4:8], "little") + 8 > size:
+                return "bytes still missing"
+            elif ext == ".gif":
+                f.seek(max(0, size - 64))
+                if b";" not in f.read(64):
+                    return "bytes still missing"
+            if ext in _PICTURES:
+                f.seek(0)
+                return _picture_unfinished(f)
+    except OSError:
+        return "cannot be read yet"
+    return None
+
+
+def _has_box(f, size: int, kind: bytes) -> bool:
+    offset = 0
+    while offset + 8 <= size:
+        f.seek(offset)
+        head = f.read(16)
+        if head[4:8] == kind:
+            return True
+        length = int.from_bytes(head[:4], "big")
+        if length == 1 and len(head) == 16:
+            length = int.from_bytes(head[8:16], "big")
+        if length < 8:
+            return False
+        offset += length
+    return False
+
+
+def _vint(data: bytes, at: int) -> tuple[int | None, int]:
+    """An EBML length at `at`: (value, or None for "unknown", offset after it)."""
+    if at >= len(data) or not data[at]:
+        return None, len(data)
+    width = 9 - data[at].bit_length()
+    raw = data[at:at + width]
+    if len(raw) < width:
+        return None, len(data)
+    value = int.from_bytes(raw, "big") & ((1 << (7 * width)) - 1)
+    return (None if value == (1 << (7 * width)) - 1 else value), at + width
+
+
+def _ebml_short(head: bytes, size: int) -> bool:
+    if head[:4] != b"\x1a\x45\xdf\xa3":
+        return False
+    length, at = _vint(head, 4)
+    if length is None or head[at + length:at + length + 4] != b"\x18\x53\x80\x67":
+        return False
+    segment, body = _vint(head, at + length + 4)
+    return segment is not None and body + segment > size
+
+
+def _picture_unfinished(f) -> str | None:
+    from PIL import Image
+
+    try:
+        with Image.open(f) as im:
+            im.load()
+    except Image.DecompressionBombError:
+        return None
+    except (OSError, SyntaxError, ValueError):
+        return "the picture stops part way"
+    return None
