@@ -75,8 +75,8 @@ def test_every_loose_file_in_the_folder_has_a_reason(tmp_path, monkeypatch):
             "confirm": 0,           # the Willow file there was named by the user: nothing to confirm
             "check": 1,             # Kestrel and a face nobody named
             "no_folder": 1,         # Yucca alone: no folder yet
-            "groups_waiting": 1,    # Kestrel and Yucca: a question
-            "groups_no_folder": 1,  # Yucca and Zinnia: nobody has a folder, never asked
+            "groups_waiting": 2,    # Kestrel and Yucca; Yucca and Zinnia, though neither has a folder
+            "groups_no_folder": 0,  # kept for the app: every group picture is a question
             "groups_kept": 1,       # Kestrel and Willow: "leave them here", remembered
             "added_no_move": 1,     # no face, added to Kestrel: tagged, never moved
             "unnamed": 1,           # a face nobody named

@@ -587,8 +587,9 @@ How the move behaves:
 ### Group pictures
 
 A picture with more than one named person can only live in one place, so
-MediaMind asks. Under **Group pictures**, choose for each one: a person's
-folder, an existing or new **group folder**, or **Leave it where it is**.
+MediaMind asks, also when none of them has a folder yet. Under **Group
+pictures**, choose for each one: a person's folder, an existing or new
+**group folder**, or **Leave it where it is**.
 Tick **Do the same for every picture of exactly these people** and the
 answer is remembered, including for new pictures later. The box starts
 unticked for every picture: without it, only that one picture is answered.

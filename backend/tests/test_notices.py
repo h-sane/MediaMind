@@ -36,7 +36,7 @@ def test_each_entry_says_what_who_s_who_shows(tmp_path, monkeypatch):
             assert e["person_id"] == p["person_id"] and e["library_name"] == "BANDS"
         assert got[f"person:{lib}:kestrel"]["sample_paths"][0] == str(bands / "PRISM" / "kestrel.jpg")
         groups = client.get(f"/v1/libraries/{lib}/teach/groups").json()
-        assert got[f"groups:{lib}"]["count"] == len(groups) == 1
+        assert got[f"groups:{lib}"]["count"] == len(groups) == 2
         # Yucca has no folder of her own: nothing to do about her files, so no entry.
         assert f"person:{lib}:yucca" not in got
 
@@ -46,7 +46,7 @@ def test_files_handled_outside_the_app_end_their_entries(tmp_path, monkeypatch):
     with TestClient(create_app()) as client:
         lib, bands = _setup(tmp_path, monkeypatch, client)
         assert _entries(client)
-        for name in ("kestrel", "willow", "kestrel_and_stranger", "kestrel_yucca"):
+        for name in ("kestrel", "willow", "kestrel_and_stranger", "kestrel_yucca", "yucca_zinnia"):
             (bands / "PRISM" / f"{name}.jpg").unlink()
         notices.forget_all()
         assert _entries(client) == {}
@@ -60,7 +60,8 @@ def test_an_answer_in_the_app_ends_the_entry_at_the_next_read(tmp_path, monkeypa
         res = client.post(f"/v1/libraries/{lib}/files/forget-missing")  # any write to the folder
         assert res.status_code == 200
         assert notices._last[lib][0] == float("-inf")
-        (bands / "PRISM" / "kestrel_yucca.jpg").unlink()
+        for name in ("kestrel_yucca", "yucca_zinnia"):
+            (bands / "PRISM" / f"{name}.jpg").unlink()
         placement.forget_named_files()
         notices.forget(lib)
         assert f"groups:{lib}" not in _entries(client)

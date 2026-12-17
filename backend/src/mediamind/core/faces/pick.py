@@ -36,6 +36,7 @@ class Scorer:
 
     def __init__(self, pool: dict[str, list[np.ndarray]], top_k: int = clf.TOP_K):
         self.keys = [k for k, v in pool.items() if len(v)]
+        pool = {k: clf.distinct(np.asarray(pool[k], dtype=np.float32).reshape(len(pool[k]), -1)) for k in self.keys}
         counts = np.asarray([len(pool[k]) for k in self.keys], dtype=np.int64)
         self._index = {k: j for j, k in enumerate(self.keys)}
         if not self.keys:

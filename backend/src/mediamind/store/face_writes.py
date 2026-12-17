@@ -99,9 +99,16 @@ def set_face_person(conn: sqlite3.Connection, face_id: int, person_id: int | Non
 
 
 def add_pending_match(conn: sqlite3.Connection, face_id: int, person_id: int, confidence: float,
-                      decision: str | None = None) -> None:
+                      decision: str | None = None) -> bool:
+    """False when nothing was asked: "is this Person_123?" is no question (only a named person
+    can be asked about), and neither is one about a person removed since the matching read them."""
+    if decision is None:
+        person = conn.execute("SELECT name FROM main.persons WHERE id = ?", (person_id,)).fetchone()
+        if person is None or not person[0]:
+            return False
     scoped.insert(conn, "pending_matches",
                   {"face_id": face_id, "person_id": person_id, "confidence": confidence, "decision": decision})
+    return True
 
 
 def drop_open_questions_on_face(conn: sqlite3.Connection, face_id: int, answered_person_id: int) -> None:

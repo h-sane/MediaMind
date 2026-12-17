@@ -45,16 +45,16 @@ def test_a_folder_with_work_left_gets_a_line_and_loses_it_when_done(tmp_path, mo
         lib, bands = _setup(tmp_path, monkeypatch, client)
         [line] = client.get("/v1/suggestions").json()["to_do"]
         # Kestrel alone and Willow alone are ready to move (into KESTREL, and Willow's own folder
-        # outside PRISM); Kestrel with a stranger, and Kestrel with Yucca, wait for an answer.
+        # outside PRISM); Kestrel with a stranger, Kestrel with Yucca, and Yucca with Zinnia wait for an answer.
         # KESTREL holds only Kestrel's own picture and sub only Yucca's (no folder): no lines.
         assert line == {"library_id": lib, "library_name": "BANDS", "under": "PRISM", "name": "PRISM",
-                        "path": str(bands / "PRISM"), "to_move": 2, "to_check": 2, "duplicates": 0}
+                        "path": str(bands / "PRISM"), "to_move": 2, "to_check": 3, "duplicates": 0}
 
-        # The four are dealt with (moved, answered): nothing left, so the line goes.
+        # All of them are dealt with (moved, answered): nothing left, so the line goes.
         conn = open_library_db(bands)
         gone = [r["id"] for r in conn.execute(
             "SELECT id FROM files WHERE path IN ('PRISM/kestrel.jpg', 'PRISM/willow.jpg', "
-            "'PRISM/kestrel_and_stranger.jpg', 'PRISM/kestrel_yucca.jpg')")]
+            "'PRISM/kestrel_and_stranger.jpg', 'PRISM/kestrel_yucca.jpg', 'PRISM/yucca_zinnia.jpg')")]
         conn.executemany("DELETE FROM main.faces WHERE file_id = ?", [(i,) for i in gone])
         conn.executemany("DELETE FROM main.files WHERE id = ?", [(i,) for i in gone])
         conn.commit()
@@ -85,7 +85,7 @@ def test_waiting_duplicate_sets_put_the_folder_on_the_list(tmp_path, monkeypatch
         suggestions.forget(lib)
         lines = _lines(client)
         # The folder's own line carries them: the Duplicates page is the folder's, not PRISM's.
-        assert ("", 0, 0, 1) in lines and ("PRISM", 2, 2, 0) in lines
+        assert ("", 0, 0, 1) in lines and ("PRISM", 2, 3, 0) in lines
 
 
 def test_a_folder_that_cant_be_reached_is_left_out(tmp_path, monkeypatch):

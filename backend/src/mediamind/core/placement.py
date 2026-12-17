@@ -459,7 +459,7 @@ def classify(files: list[NamedFile], primaries: dict[str, str], rules: dict[str,
              *, only_name: str | None = None, settled: set[str] | frozenset[str] = frozenset(),
              ) -> tuple[list[Placement], list[GroupQuestion]]:
     """Where each file goes. One named person (and no other face that needs the user): their primary folder. Two or more: the group's
-    rule, else a question — asked only when someone in it has a primary folder. Files already
+    rule, else a question, whether or not anyone in it has a folder yet. Files already
     in their destination (or in any of their people's folders, for a question) are left out,
     and so are group pictures the user already placed (`settled` content hashes)."""
     moves: list[Placement] = []
@@ -482,7 +482,7 @@ def classify(files: list[NamedFile], primaries: dict[str, str], rules: dict[str,
                 moves.append(Placement(f, rule.dest))
             continue
         mine = {k: primaries[k] for k in f.names if k in primaries}
-        if mine and not any(_under(f, d) for d in mine.values()):
+        if not any(_under(f, d) for d in mine.values()):
             questions.append(GroupQuestion(f, mine, default_group_parent(list(mine.values()), f.abs_path)))
     return moves, questions
 
@@ -590,7 +590,7 @@ def inbox_plan(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id
                     only_name=name_key(only_name) if only_name else None, settled=settled_groups(gp_conn))
 
 
-GROUP_STATES = ("waiting", "answered", "rule", "no_folder")
+GROUP_STATES = ("waiting", "answered", "rule", "no_folder")  # no_folder: always empty, kept for the app
 
 
 def group_state(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRule], settled: set[str]) -> str | None:
@@ -598,8 +598,7 @@ def group_state(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupR
     is already in one of their own folders (or in the folder their group's rule names):
       waiting    a question in Group pictures
       answered   the user answered it, or a rule they saved answered it: it stays where it is
-      rule       a saved rule moves it, with the next Move
-      no_folder  none of them has a folder: nothing asks about it"""
+      rule       a saved rule moves it, with the next Move"""
     if len(f.names) < 2:
         return None
     mine = [primaries[k] for k in f.names if k in primaries]
@@ -610,7 +609,7 @@ def group_state(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupR
         return "answered"
     if rule is not None:
         return "answered" if _under(f, rule.dest) else "rule"
-    return "waiting" if mine else "no_folder"
+    return "waiting"
 
 
 def ask_again(gp_conn: sqlite3.Connection, files: list[NamedFile]) -> tuple[int, int]:
@@ -634,7 +633,8 @@ def library_questions(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, lib
 # --- why files still lie in a folder ----------------------------------------------------------
 
 HERE_REASONS = ("home", "ready", "ready_elsewhere", "confirm", "check", "no_folder", "groups_waiting",
-                "groups_no_folder", "groups_kept", "added_no_move", "unnamed", "no_faces", "kept")
+                "groups_no_folder",  # always 0, kept for the app
+                "groups_kept", "added_no_move", "unnamed", "no_faces", "kept")
 
 
 def _why_here(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRule], settled: set[str],
@@ -661,7 +661,7 @@ def _why_here(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRul
         if _under(f, rule.dest):
             return "home"
         return "ready" if moves_to(rule.dest) else "ready_elsewhere"
-    return "groups_waiting" if mine else "groups_no_folder"
+    return "groups_waiting"
 
 
 def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id: str, root: Path,
@@ -678,7 +678,6 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
       check            another face in it needs the user first
       no_folder        its one person has no folder yet
       groups_waiting   a group picture waiting for the user's choice
-      groups_no_folder a group picture of people who all have no folder: nothing asks about it
       groups_kept      a group picture the user said to leave here (or answered already)
       added_no_move    no face; the user added it to a person, which labels it but doesn't move it
       unnamed          it has faces, nobody named

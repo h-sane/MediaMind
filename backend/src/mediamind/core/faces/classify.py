@@ -18,9 +18,10 @@ from typing import Hashable
 import numpy as np
 
 # Calibration knobs — measured on the bands library, not fixed laws.
-# AUTO_SIM from 1955 answered review questions (2026-10-12): scores 0.42-0.45 were a Yes 99.7% of
-# the time (759 asked), as sure as the 0.45+ band (99.0%); 0.40-0.42 drops to 96.8%.
-AUTO_SIM = 0.42
+# AUTO_SIM from a leave-one-file-out replay of the answered faces (2026-12-17), with each example
+# counted once (`distinct`): 0.40 files more than 0.42 did on the repeated pool, with fewer wrong.
+# The two belong together: re-measure if what counts as an example changes.
+AUTO_SIM = 0.40
 SUGGEST_SIM = 0.32
 MARGIN = 0.08
 TOP_K = 3
@@ -58,6 +59,16 @@ def _unit(x: np.ndarray) -> np.ndarray:
     return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
 
 
+def distinct(examples: np.ndarray) -> np.ndarray:
+    """Each example face once. A file inside nested registered folders reaches the pool once per
+    folder, and repeats would turn "the nearest TOP_K examples" into the nearest one, TOP_K times."""
+    e = np.ascontiguousarray(examples, dtype=np.float32)
+    if len(e) < 2:
+        return e
+    _, first = np.unique(e.view(np.dtype((np.void, e.shape[1] * 4))).ravel(), return_index=True)
+    return e[np.sort(first)]
+
+
 # Faces are scored per block: the block against everyone's examples in one product, which keeps
 # the table small (block x all examples) and reads each face once instead of once per person.
 _BLOCK = 2048
@@ -78,7 +89,7 @@ def person_scores(faces: np.ndarray, examples: dict[Hashable, np.ndarray], top_k
     out = np.empty((len(F), len(keys)), dtype=np.float32)
     if not keys or not len(F):
         return keys, out
-    units = [_unit(examples[k]) for k in keys]
+    units = [_unit(distinct(examples[k])) for k in keys]
     E = np.concatenate(units)
     centres = np.stack([_unit(e.mean(axis=0)) for e in units])
     bounds = np.cumsum([0] + [len(e) for e in units])

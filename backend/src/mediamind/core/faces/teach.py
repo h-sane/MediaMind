@@ -519,8 +519,7 @@ def apply_teaching(
                 face_writes.drop_cluster_assignments(conn, r["content_hash"], provider_id, r["person_id"], r["frame_no"])
             detached += 1
         if v.decision == clf.PENDING and not refused:
-            face_writes.add_pending_match(conn, r["id"], target, v.score)
-            pending += 1
+            pending += face_writes.add_pending_match(conn, r["id"], target, v.score)
 
     for key, pid in key_person.items():
         c = examples[key].mean(axis=0)
