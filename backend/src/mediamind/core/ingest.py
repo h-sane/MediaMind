@@ -389,8 +389,7 @@ def _match_faces_to_existing_persons(
         new_faces += 1
 
         if decision.pending_person_id is not None:
-            face_writes.add_pending_match(conn, face_id, decision.pending_person_id, sim)
-            pending_faces += 1
+            pending_faces += face_writes.add_pending_match(conn, face_id, decision.pending_person_id, sim)
         elif decision.record_assignment and decision.person_id is not None:
             face_assignments.record_assignment(
                 conn, content_hash, provider_id, f.bbox, decision.person_id, source="cluster", frame_no=f.frame_no,
