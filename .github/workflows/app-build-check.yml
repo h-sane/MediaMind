@@ -1,0 +1,25 @@
+name: App build check (temporary)
+on:
+  push:
+    branches: [ci/app-build-check]
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    defaults:
+      run:
+        working-directory: winui-frontend/Files
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: winui-frontend/Files/global.json
+      - name: Restore
+        shell: pwsh
+        run: msbuild Files.slnx -t:Restore -p:Platform=x64 -p:Configuration=Debug -v:quiet
+      - name: Build Files.App.Server
+        shell: pwsh
+        run: msbuild src/Files.App.Server/Files.App.Server.csproj -t:Build -p:Configuration=Debug -p:Platform=x64 -v:minimal
+      - name: Build Files.App
+        shell: pwsh
+        run: msbuild src/Files.App/Files.App.csproj -t:Build -p:Configuration=Debug -p:Platform=x64 -p:AppxBundle=Never -p:GenerateAppxPackageOnBuild=false -v:minimal -clp:ErrorsOnly
