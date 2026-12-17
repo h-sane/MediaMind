@@ -570,4 +570,21 @@ def apply_in_registry(registry, library_id: str, conn: sqlite3.Connection, provi
         on_progress(0, 0, "sorting", "")
     from mediamind.core.folder_role import is_inbox
 
-    return apply_teaching(conn, provider_id, foreign, display, inbox=is_inbox(registry, library_id))
+    result = apply_teaching(conn, provider_id, foreign, display, inbox=is_inbox(registry, library_id))
+    if reads_unified():
+        _drop_ghost_names()
+    return result
+
+
+def _drop_ghost_names() -> None:
+    from mediamind.store import ghost_names
+    from mediamind.store.unified_overview import app_wide
+
+    try:
+        conn = app_wide()
+        try:
+            ghost_names.remove(conn)
+        finally:
+            conn.close()
+    except Exception:  # tidying up: the sort itself has succeeded
+        logger.exception("removing names with no faces failed")

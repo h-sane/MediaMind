@@ -584,6 +584,10 @@ How the move behaves:
 - The index follows the files with their names, so the person's folder knows
   them at once (see Inboxes above).
 
+A name that no face carries any more (its pictures were deleted, say) is
+removed by itself at the next Sort, unless it has a folder, a file added to it
+by hand, or an answer of yours behind it.
+
 ### Group pictures
 
 A picture with more than one named person can only live in one place, so

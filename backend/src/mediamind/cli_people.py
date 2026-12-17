@@ -146,6 +146,20 @@ def cmd_export(args) -> int:
     return 1 if out.get("skipped") else 0
 
 
+def cmd_ghosts(args) -> int:
+    from mediamind.cli import _emit
+    from mediamind.store import ghost_names, unified_overview
+
+    with closing(unified_overview.app_wide()) as conn:
+        keep = not args.all
+        names = ghost_names.remove(conn, keep_answered=keep) if args.apply else [
+            g.name for g in ghost_names.find(conn, keep_answered=keep)]
+    for n in names:
+        logger.info("%s", n)
+    _emit({"names": len(names), "removed": bool(args.apply)}, args.json)
+    return 0
+
+
 def add_parsers(sub) -> list:
     from mediamind.core.people_hub import PARTS
 
@@ -170,4 +184,9 @@ def add_parsers(sub) -> list:
     ex.add_argument("--part", choices=PARTS, default="all")
     ex.add_argument("--together", action="store_true")
     ex.set_defaults(func=cmd_export)
-    return [ls, fl, tg, ex]
+    gh = people.add_parser("ghosts", help="names that no face carries any more (listed; --apply removes them)")
+    gh.add_argument("--apply", action="store_true", help="remove them (names only, never files)")
+    gh.add_argument("--all", action="store_true",
+                    help="also names that still have a saved answer or automatic match, but no face")
+    gh.set_defaults(func=cmd_ghosts)
+    return [ls, fl, tg, ex, gh]
