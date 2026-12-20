@@ -32,7 +32,10 @@ def forget_missing(conn: sqlite3.Connection, root: Path, only: list[str] | None 
                 and not os.path.lexists(os.path.join(root, r["path"]))]
         return _forget(conn, gone) if gone and root.is_dir() else 0
 
-    from mediamind.core.copies import names_in  # lists a folder again only once its date moved
+    from mediamind.core import copies
+
+    if copies.stand_aside():
+        return 0  # the next read, once the job has ended, drops them
 
     by_folder: dict[str, list[tuple[int, str]]] = defaultdict(list)
     for r in conn.execute("SELECT id, path FROM files"):
@@ -41,7 +44,7 @@ def forget_missing(conn: sqlite3.Connection, root: Path, only: list[str] | None 
 
     gone: list[int] = []
     for folder, files in by_folder.items():
-        present = names_in(str(root / folder))
+        present = copies.names_in(str(root / folder))  # lists a folder again only once its date moved
         # None: it can't be read. Empty: the whole folder is gone, if the library is still there.
         if present is None or (not present and not root.is_dir()):
             continue

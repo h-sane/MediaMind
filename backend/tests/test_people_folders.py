@@ -193,7 +193,7 @@ def test_cancelled_move_puts_everything_back(tmp_path, monkeypatch):
     progress = []
     gp = gp_store.open_global_db()
     result = placement.execute_moves(gp, registry, moves, label="test", on_progress=lambda d, t: progress.append(d),
-                                     should_cancel=lambda: len(progress) >= 2)
+                                     should_cancel=lambda: progress and progress[-1] >= 2)
     gp.close()
 
     assert result["cancelled"] and result["rolled_back"] == 2 and result["moved"] == 0, result

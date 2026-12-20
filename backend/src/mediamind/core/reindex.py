@@ -20,6 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from mediamind.core.faces.teach import _ensure_person
+from mediamind.core.reachability import same_drive_name
 from mediamind.store import face_assignments, face_writes, rejected_matches, scoped
 from mediamind.store.db import open_library_db
 from mediamind.store.duplicates import move_members, store_video_signatures
@@ -30,20 +31,34 @@ logger = logging.getLogger(__name__)
 
 @lru_cache(maxsize=4096)
 def _real_dir(folder: str) -> str:
-    """A folder resolved once (a vault's drive letter -> its network name), case kept."""
-    try:
-        return str(Path(folder).resolve())
-    except OSError:
-        return os.path.normpath(folder)
+    """A folder named once (a vault's drive letter -> its network name), case kept."""
+    return os.path.normpath(str(same_drive_name(Path(folder))))
 
 
 def _relpath(path: str, root: Path) -> str | None:
     """`path` relative to the library `root` (posix, as the index stores it), or None outside it."""
-    full = os.path.join(_real_dir(os.path.dirname(str(path))), os.path.basename(str(path)))
+    full = _full(path)
     r = _real_dir(str(root)).rstrip("\\/")
     if not os.path.normcase(full).startswith(os.path.normcase(r) + os.sep):
         return None
     return Path(full[len(r) + 1:]).as_posix()
+
+
+def _full(path: str) -> str:
+    return os.path.join(_real_dir(os.path.dirname(str(path))), os.path.basename(str(path)))
+
+
+def _near(roots: list[tuple], *paths: str) -> list:
+    """The libraries holding one of these paths: a move concerns no other. `roots`: (library, its
+    folder as compared)."""
+    full = tuple(os.path.normcase(_full(p)) for p in paths)
+    return [lib for lib, root in roots if any(f.startswith(root) for f in full)]
+
+
+def _embeddings(conn: sqlite3.Connection, content_hash: str) -> list[tuple]:
+    return [tuple(r) for r in conn.execute(
+        "SELECT provider_id, vector, dim, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2"
+        " FROM embeddings WHERE content_hash = ?", (content_hash,))]
 
 
 def _knowledge(conn: sqlite3.Connection, rel: str) -> dict | None:
@@ -64,9 +79,7 @@ def _knowledge(conn: sqlite3.Connection, rel: str) -> dict | None:
         "nos": [(r["provider_id"], (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), names[r["person_id"]], r["frame_no"])
                 for r in conn.execute("SELECT * FROM rejected_matches WHERE content_hash = ?", (h,))
                 if r["person_id"] in names],
-        "embeddings": [tuple(r) for r in conn.execute(
-            "SELECT provider_id, vector, dim, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2"
-            " FROM embeddings WHERE content_hash = ?", (h,))],
+        "embeddings": _embeddings(conn, h),
     }
 
 
@@ -113,19 +126,20 @@ def _relocated(libs, conn_of, src: str, dest: str, stats: dict, touched: set[str
                 yield lib, c, rel
 
     arrivals = list(holding(dest))
-    source = next(((lib, c, rel) for lib, c, rel in holding(src) if file_row_for(c, rel, "id")), None)
+    source = next(((lib, c, rel, row) for lib, c, rel in holding(src)
+                   if (row := file_row_for(c, rel, "id, content_hash"))), None)
     if not arrivals or source is None:
         return False
-    lib, c, old = source
-    known = _knowledge(c, old)
+    lib, c, old, row = source
+    h = row["content_hash"]
+    found = _embeddings(c, h) if h else []
     face_writes.relocate_file(c, old, arrivals[0][1], arrivals[0][2])
     c.commit()
     touched.add(lib.id)
     for there, to, _ in arrivals:
-        if known:  # the folder's own copy of the embeddings, so its next scan decodes nothing
-            h = known["file"]["content_hash"]
+        if found:  # the folder's own copy of the embeddings, so its next scan decodes nothing
             have = {r["provider_id"] for r in to.execute("SELECT DISTINCT provider_id FROM embeddings WHERE content_hash = ?", (h,))}
-            face_writes.add_embeddings(to, h, [e for e in known["embeddings"] if e[0] not in have])
+            face_writes.add_embeddings(to, h, [e for e in found if e[0] not in have])
             to.commit()
         touched.add(there.id)
     stats["renamed"] += 1
@@ -139,7 +153,7 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
     An unreachable library is skipped and logged; it catches up on its next scan."""
     from mediamind.core import example_cache
 
-    libs = registry.list()
+    roots = [(lib, os.path.normcase(_real_dir(str(lib.root)).rstrip("\\/")) + os.sep) for lib in registry.list()]
     stats = {"renamed": 0, "received": 0, "names": 0, "dropped": 0, "skipped_libraries": 0}
     if not pairs:
         return stats
@@ -161,6 +175,7 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
         for src, dest in pairs:
             known = None
             leaving = []
+            libs = _near(roots, src, dest)
             # Moved out of a folder, its set there ends; core/copies.py pairs it with what stayed.
             for lib in libs:
                 old, new = _relpath(src, lib.root), _relpath(dest, lib.root)

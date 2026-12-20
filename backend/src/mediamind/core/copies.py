@@ -87,6 +87,13 @@ _reading: dict[str, Future] = {}
 _listings_lock = threading.Lock()
 
 
+def stand_aside() -> bool:
+    """Whether a job is moving or removing the user's files now: a page then shows what its folders
+    held a moment ago and lists none (the app sets this). A vault serves one caller at a time: a
+    move of 30 files waited 12 minutes for one new folder behind these listings (2026-12-20)."""
+    return False
+
+
 def names_in(folder: str) -> frozenset[str] | None:
     """File names in `folder` (lower case), read again when the folder's date changed, and now and
     then anyway. Empty when the folder is gone, None when it can't be read."""
@@ -123,6 +130,10 @@ def _listing(root: str, folder: str, wait: float):
     """names_in, waited for at most `wait` seconds: past that what it said last time, or UNKNOWN,
     while the read goes on for the next question. Two reads at a time for each drive, so one that
     hangs holds nothing else up."""
+    if wait <= PAGE_WAIT_SECONDS and stand_aside():
+        with _listings_lock:
+            hit = _listings.get(folder)
+        return UNKNOWN if hit is None else hit[2]
     with _listings_lock:
         future = _reading.get(folder)
         if future is None:

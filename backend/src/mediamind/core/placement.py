@@ -914,10 +914,12 @@ def execute_moves(
             missing.append(str(p))
             p = p.parent
         created += [x for x in reversed(missing) if x not in created]
-    for m in moves:
-        Path(m.dest).mkdir(parents=True, exist_ok=True)
+    for d in {m.dest for m in moves}:
+        Path(d).mkdir(parents=True, exist_ok=True)
     manifest_path = global_moves_dir() / "manifests" / f"{time.strftime('%Y%m%d-%H%M%S')}_{label}.csv"
     t_files = time.perf_counter()
+    if on_progress is not None:
+        on_progress(0, len(ops))  # the first file may take a while on a slow drive
     report = safety_execute(ops, manifest_path=manifest_path, on_progress=on_progress, should_cancel=should_cancel)
     t_index = time.perf_counter()
 

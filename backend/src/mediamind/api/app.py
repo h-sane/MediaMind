@@ -197,7 +197,11 @@ async def _lifespan(app: FastAPI):
     app.state.watcher.start()
 
     from mediamind.api.routes.scans import build_rescan_runner
+    from mediamind.core import copies
     from mediamind.core.faces.rescan import Sweeper
+    from mediamind.core.jobs import FILE_JOB_TYPES
+
+    copies.stand_aside = lambda: any(j.type in FILE_JOB_TYPES for j in app.state.job_manager.active_jobs())
 
     def _scan_the_missed(lib, missed: list[str]) -> None:
         runner = build_rescan_runner(app.state, lib, missed)

@@ -58,7 +58,8 @@ class ExecutionReport:
 
 def unique_destination(folder: Path, src: Path) -> Path:
     """Collision-safe destination path inside `folder` (V0 `_uniq`)."""
-    folder.mkdir(parents=True, exist_ok=True)
+    if not folder.is_dir():
+        folder.mkdir(parents=True, exist_ok=True)
     dest = folder / src.name
     n = 1
     while dest.exists():
