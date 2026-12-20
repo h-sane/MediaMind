@@ -75,7 +75,9 @@ async def _lifespan(app: FastAPI):
     def compare_watched() -> None:
         app.state.copies_recheck.ask([lib.id for lib in app.state.registry.list() if lib.watched])
 
-    app.state.video_filler = video_copies.Filler(app.state.registry, app.state.job_manager, done=compare_watched)
+    app.state.video_filler = video_copies.Filler(
+        app.state.registry, app.state.job_manager, done=compare_watched, asked=lambda: _SlowRequestLog.open > 0,
+        busy=lambda: any(j.type != "video-fingerprints" for j in app.state.job_manager.active_jobs()))
     app.state.copies_recheck = copies.Recheck(app.state.registry, done=notices.forget_all)
     app.state.example_refresher = example_cache.Refresher(app.state.registry, on_startup=_backfill)
 
@@ -293,6 +295,8 @@ class _SlowRequestLog:
     """Logs every request that took longer than SLOW_REQUEST_SECONDS, with its duration, so a slow
     screen can be traced to the call behind it. Plain ASGI: no extra task per request."""
 
+    open = 0  # requests being answered now; only the event loop changes it
+
     def __init__(self, app) -> None:
         self.app = app
 
@@ -301,9 +305,11 @@ class _SlowRequestLog:
             await self.app(scope, receive, send)
             return
         start = time.perf_counter()
+        _SlowRequestLog.open += 1
         try:
             await self.app(scope, receive, send)
         finally:
+            _SlowRequestLog.open -= 1
             took = time.perf_counter() - start
             if took >= SLOW_REQUEST_SECONDS:
                 logger.info("slow request: %s %s took %.2f s", scope["method"], scope["path"], took)

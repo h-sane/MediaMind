@@ -476,16 +476,18 @@ def _with_stream(entry: DuplicateFile, sig: "video_signature.VideoSignature", co
 
 def video_signatures(conn: sqlite3.Connection, library_root: Path, files: list[tuple[str, int, float]],
                      progress: Callable[[int, int], None] | None = None,
-                     should_cancel: Callable[[], bool] | None = None) -> dict[str, "video_signature.VideoSignature"]:
+                     should_cancel: Callable[[], bool] | None = None,
+                     workers: int | None = None) -> dict[str, "video_signature.VideoSignature"]:
     """Fingerprints of these videos (relative path, size, mtime), taken and kept for those that have none."""
     entries = [DuplicateFile(library_root / rel, size, mtime, KIND_VIDEO, "") for rel, size, mtime in files]
-    got = _video_signatures(entries, conn, library_root, progress, should_cancel, threading.Semaphore(MAX_LEAKED_STALL_THREADS))
+    got = _video_signatures(entries, conn, library_root, progress, should_cancel, threading.Semaphore(MAX_LEAKED_STALL_THREADS), workers)
     return {files[i][0]: sig for i, sig in got.items()}
 
 
-def relabel_same_videos(conn: sqlite3.Connection, library_root: Path) -> int:
+def relabel_same_videos(conn: sqlite3.Connection, library_root: Path, seconds: float = 30.0) -> int:
     """Look-alike sets of the last check whose videos all carry the same data become exact copies,
-    without a new check. Returns how many."""
+    without a new check; on a slow drive as many as `seconds` allow, the rest next time. Returns how many."""
+    until = time.monotonic() + seconds
     scan = load_scan(conn)
     ids = []
     for group in scan.groups if scan else ():
@@ -499,7 +501,7 @@ def relabel_same_videos(conn: sqlite3.Connection, library_root: Path) -> int:
                 sig = video_signature.decode(text) if text and video_signature.slow_since(text) is None else None
             except (ValueError, IndexError):
                 sig = None
-            if sig is None or sigs and not video_signature.may_share_stream(sigs[0], sig):
+            if sig is None or sig.stream is None and time.monotonic() > until or sigs and not video_signature.may_share_stream(sigs[0], sig):
                 break
             entry = DuplicateFile(library_root / m.path, m.size, m.mtime, m.kind, "")
             sigs.append(_with_stream(entry, sig, conn, library_root, None))
@@ -581,6 +583,7 @@ def _video_signatures(
     progress: Callable[[int, int], None] | None,
     should_cancel: Callable[[], bool] | None,
     limiter: threading.Semaphore,
+    workers: int | None = None,
 ) -> dict[int, "video_signature.VideoSignature"]:
     """Fingerprint of every readable video in `entries`, by index. Cached in the library DB
     (lookups and writes on this thread only, like the hash cache above)."""
@@ -630,7 +633,7 @@ def _video_signatures(
         return outcome, "", ""
 
     stalled = 0
-    with ThreadPoolExecutor(max_workers=_workers(entries)) as pool:
+    with ThreadPoolExecutor(max_workers=workers or _workers(entries)) as pool:
         futures = {pool.submit(_one, i): i for i in todo}
         for done, fut in enumerate(as_completed(futures), 1):
             i = futures[fut]

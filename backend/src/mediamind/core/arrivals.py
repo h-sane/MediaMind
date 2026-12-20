@@ -211,7 +211,7 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
             if videos:
                 new_hashes = {os.path.normcase(str(root / r["path"])): r["content_hash"] for r in new_videos}
                 seen = {frozenset((os.path.normcase(c.arrival.path), os.path.normcase(c.other_path))) for c in copies}
-                copies += video_copies.find(registry, library_id, lambda p: os.path.normcase(p) in new_hashes, new_hashes, exists, seen)
+                copies += video_copies.find(registry, library_id, lambda key: key in new_hashes, new_hashes, exists, seen)
             recorded = record_copies(gp, registry, library_id, copies)
             result["copies"] = len({c["path"] for c in recorded})
             result["exact_copies"] = [{k: c[k] for k in ("id", "path", "other_path", "other_folder")}

@@ -45,7 +45,30 @@ LISTING_SECONDS = 30.0  # a folder whose own date did not change is listed again
 
 def under(path: str, folder: str) -> bool:
     """`path` is below `folder`, by name only: both come from the index, written the same way."""
-    return os.path.normcase(path).startswith(os.path.normcase(folder).rstrip("\\/") + os.sep)
+    return os.path.normcase(path).startswith(_prefix(folder))
+
+
+@lru_cache(maxsize=4096)
+def _prefix(folder: str) -> str:
+    return os.path.normcase(folder).rstrip("\\/") + os.sep
+
+
+class Roots:
+    """Which of some folders hold a file, found by walking up its own path: the time does not grow
+    with the number of folders."""
+
+    def __init__(self, folders) -> None:
+        self._known = {_prefix(f): f for f in folders}
+
+    def above(self, path: str) -> list[str]:
+        """The folders `path` is below, the innermost first."""
+        at, found = os.path.normcase(path), []
+        end = at.rfind(os.sep)
+        while end >= 0:
+            if (f := self._known.get(at[:end + 1])) is not None:
+                found.append(f)
+            end = at.rfind(os.sep, 0, end)
+        return found
 
 
 def relative(path: str, folder: str) -> str:
@@ -53,7 +76,8 @@ def relative(path: str, folder: str) -> str:
 
 
 PAGE_WAIT_SECONDS = 1.0  # what one read of a page may wait for drives, all its folders together
-JOB_WAIT_SECONDS = 120.0
+JOB_WAIT_SECONDS = 20.0  # what a job may wait for one drive, all its folders together
+MEASURE_SECONDS = 20.0  # what one check may spend reading the sizes of pictures
 
 UNKNOWN = object()  # a folder never listed yet, its drive still reading
 
@@ -111,17 +135,21 @@ class Presence:
     next read knows."""
 
     def __init__(self, libraries, patient: bool = False) -> None:
-        self._roots = sorted((str(lib.root) for lib in libraries), key=len)
+        self._roots = Roots(str(lib.root) for lib in libraries)
+        self._root: dict[str, str] = {}  # folder -> root_of
         self._up: dict[str, bool] = {}
         self._asked: set[str] = set()
         self._names: dict[str, object] = {}
         self._patient = patient
-        self._left = PAGE_WAIT_SECONDS
+        self._left: dict[str, float] = {}
 
     def root_of(self, path: str) -> str:
         """The outermost scanned folder holding `path` (a folder inside it may have been deleted,
         which is not the same as its drive being away), else the file's own folder."""
-        return next((r for r in self._roots if under(path, r)), os.path.dirname(path))
+        folder = os.path.dirname(path)
+        if folder not in self._root:
+            self._root[folder] = next(reversed(self._roots.above(path)), folder)
+        return self._root[folder]
 
     def state(self, path: str) -> str:
         root = self.root_of(path)
@@ -132,8 +160,11 @@ class Presence:
         folder = os.path.dirname(path)
         if folder not in self._names:
             started = time.monotonic()
-            self._names[folder] = _listing(root, folder, JOB_WAIT_SECONDS if self._patient else self._left)
-            self._left -= time.monotonic() - started
+            # A job waits for each drive; past that the index answers for it, as for one that is away.
+            drive, most = (root, JOB_WAIT_SECONDS) if self._patient else ("", PAGE_WAIT_SECONDS)
+            left = self._left.get(drive, most)
+            self._names[folder] = _listing(root, folder, left)
+            self._left[drive] = left - (time.monotonic() - started)
         names = self._names[folder]
         if names is None:
             return OFFLINE
@@ -183,10 +214,10 @@ def _facts(libraries, paths: list[str]) -> dict[str, dict]:
     """Size, date, pixels and length of these files from the index, so a file on a drive that is away
     still has them. Keyed by path as given."""
     by_root: dict[str, list[str]] = {}
-    innermost = sorted((str(lib.root) for lib in libraries), key=len, reverse=True)
+    roots = Roots(str(lib.root) for lib in libraries)
     for p in dict.fromkeys(paths):
-        if (root := next((r for r in innermost if under(p, r)), None)) is not None:
-            by_root.setdefault(root, []).append(p)
+        if above := roots.above(p):
+            by_root.setdefault(above[0], []).append(p)
     out: dict[str, dict] = {}
     for root, mine in by_root.items():
         try:
@@ -216,7 +247,7 @@ def video_facts(libraries) -> dict[str, tuple[int, int, float, int, float]]:
     from mediamind.core import whos_who_cache
 
     return whos_who_cache.memo(("video-facts",), lambda: {
-        os.path.normcase(v.path): (v.signature.width, v.signature.height, v.signature.duration, v.size, v.mtime)
+        v.key: (v.signature.width, v.signature.height, v.signature.duration, v.size, v.mtime)
         for v in video_prints.load(libraries)})
 
 
@@ -242,10 +273,11 @@ def pairs(registry, root: str, presence: Presence | None = None) -> list[Pair]:
             "SELECT * FROM arrival_copies WHERE resolved IS NULL AND size != 0 ORDER BY at DESC, id DESC")]
     finally:
         gp.close()
-    seen, live = set(), []
+    seen, live, inside = set(), [], _prefix(root)
     for r in rows:
-        key = frozenset((os.path.normcase(r["path"]), os.path.normcase(r["other_path"])))
-        if len(key) < 2 or key in seen or under(r["path"], root) == under(r["other_path"], root):
+        a, b = os.path.normcase(r["path"]), os.path.normcase(r["other_path"])
+        key = frozenset((a, b))
+        if a == b or key in seen or a.startswith(inside) == b.startswith(inside):
             continue
         r["states"] = presence.state(r["path"]), presence.state(r["other_path"])
         if GONE in r["states"]:
@@ -277,16 +309,17 @@ def settled(registry):
 
     gp = gp_store.open_global_db()
     try:
-        homes = list(primary_folders(gp).values())
+        homes = Roots(primary_folders(gp).values())
     finally:
         gp.close()
-    folders = sorted(((str(lib.root), lib.role) for lib in registry.list()), key=lambda f: len(f[0]), reverse=True)
+    roles = {str(lib.root): lib.role for lib in registry.list() if lib.role}
+    folders = Roots(roles)
     by_role = {folder_role.PEOPLE: 2, folder_role.INBOX: 0}
 
     def rank(path: str) -> int:
-        if any(under(path, home) for home in homes):
+        if homes.above(path):
             return 3
-        return by_role.get(next((role for root, role in folders if role and under(path, root)), None), 1)
+        return next((by_role.get(roles[f], 1) for f in folders.above(path)), 1)
 
     return rank
 
@@ -325,7 +358,7 @@ def record_folder(registry, library_id: str) -> int:
         known = {_pair_key(r["path"], r["other_path"]) for r in gp.execute(
             "SELECT path, other_path FROM arrival_copies WHERE resolved = 'kept' OR resolved IS NULL")}
         hashes = {os.path.normcase(str(lib.root / r["path"])): r["content_hash"] for r in rows if r["kind"] == KIND_VIDEO}
-        found += video_copies.find(registry, library_id, lambda p: under(p, str(lib.root)), hashes, exists,
+        found += video_copies.find(registry, library_id, lambda key: key.startswith(_prefix(str(lib.root))), hashes, exists,
                                    known | {_pair_key(c.arrival.path, c.other_path) for c in found})
         fresh = []
         for c in found:
@@ -344,21 +377,24 @@ def record_folder(registry, library_id: str) -> int:
 
 def _measure(registry, root: str) -> int:
     """Pictures of this folder's open pairs that were indexed before their size in pixels was kept:
-    read once from the file's header, so both sides of a comparison say it."""
+    read once from the file's header, so both sides of a comparison say it. What a slow drive leaves
+    over is read by the next check."""
     from mediamind.core.dedupe import _image_dimensions
 
     by_folder: dict[str, set[str]] = {}
-    innermost = sorted((str(lib.root) for lib in registry.list()), key=len, reverse=True)
+    roots = Roots(str(lib.root) for lib in registry.list())
     for p in pairs(registry, root, Presence(registry.list(), patient=True)):
         for s in (p.new, p.there):
             if not s.width and s.state == OK and s.kind == KIND_IMAGE:
-                if (folder := next((r for r in innermost if under(s.path, r)), None)) is not None:
-                    by_folder.setdefault(folder, set()).add(s.path)
-    done = 0
+                if above := roots.above(s.path):
+                    by_folder.setdefault(above[0], set()).add(s.path)
+    done, until = 0, time.monotonic() + MEASURE_SECONDS
     for folder, paths in by_folder.items():
         sizes = {}
         for path in paths:
-            got = run_with_timeout(lambda: _image_dimensions(Path(path)), 30.0)
+            if time.monotonic() > until:
+                break
+            got = run_with_timeout(lambda: _image_dimensions(Path(path)), 5.0)
             if isinstance(got, tuple) and got[0]:
                 sizes[path] = got
         try:

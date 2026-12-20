@@ -29,6 +29,7 @@ def bin_(monkeypatch):
         sent.append(str(p))
         os.unlink(p)
 
+    monkeypatch.setattr("mediamind.core.video_copies.CALM_SECONDS", 0.0)
     monkeypatch.setattr("mediamind.core.video_copies.Filler.start", lambda self: None)  # run by the test that is about it
     monkeypatch.setattr("send2trash.send2trash", send)
     monkeypatch.setattr("mediamind.core.safety.recycle_bin_supported", lambda p: True)
@@ -149,9 +150,57 @@ def test_missing_fingerprints_are_taken_in_the_background(client, tmp_path):
     conn = open_library_db(root)
     assert [v[0] for v in video_prints.videos_without(conn)] == ["a.mp4"]
     told = []
-    Filler(client.app.state.registry, client.app.state.job_manager, done=lambda: told.append(1))._run()
+    Filler(client.app.state.registry, client.app.state.job_manager, done=lambda: told.append(1)).round()
     assert video_prints.videos_without(conn) == [] and told == [1]
     conn.close()
+
+
+def test_a_drive_that_stalls_is_left_alone_for_a_while(client, tmp_path, monkeypatch):
+    from mediamind.core import video_copies
+
+    for name in ("KESTREL", "WILLOW"):
+        _register(client, tmp_path / name)
+        _index(tmp_path / name, _video(tmp_path / name / "a.mp4", 1))
+    asked = []
+
+    def stalls(root, files, ctx, give_way):
+        asked.append(root)
+        return {"videos": len(files), "fingerprinted": 0, "slow": len(files)}, []
+
+    monkeypatch.setattr(video_copies, "fingerprint", stalls)
+    filler = video_copies.Filler(client.app.state.registry, client.app.state.job_manager)
+    assert filler.round() and len(asked) == 1  # both folders are on one drive: the second is not tried
+
+
+def test_fingerprints_stop_for_another_job_and_go_on_after_it(client, tmp_path):
+    from mediamind.core import video_copies
+
+    folder = tmp_path / "KESTREL"
+    lib_id = _register(client, folder)
+    for n in range(4):
+        _index(folder, _video(folder / f"v{n}.mp4", n + 1))
+    looks = iter([False, False, True, False, False])  # calm, calm, then another job after the first video
+    seen = []
+
+    def busy():
+        seen.append(len(client.app.state.job_manager.active_jobs()))
+        return next(looks, False)
+
+    filler = video_copies.Filler(client.app.state.registry, client.app.state.job_manager, busy=busy)
+    assert filler.round() is False
+    assert filler._missing(client.app.state.registry.get(lib_id)) == []
+    jobs = [j for j in client.app.state.job_manager._jobs.values() if j.type == "video-fingerprints"]
+    assert [j.result["videos"] for j in jobs] == [1, 3]
+
+
+def test_roots_are_found_from_the_path(tmp_path):
+    from mediamind.core.copies import Roots
+
+    outer, inner = str(tmp_path / "A"), str(tmp_path / "A" / "B")
+    roots = Roots([outer, inner, str(tmp_path / "AB")])
+    assert roots.above(str(tmp_path / "A" / "B" / "c.png")) == [inner, outer]
+    assert roots.above(str(tmp_path / "A" / "BC" / "c.png")) == [outer]
+    assert roots.above(inner) == [outer] and roots.above(str(tmp_path / "x.png")) == []
 
 
 # --- every copy in one set -------------------------------------------------------------------
