@@ -214,6 +214,13 @@ Faces in one file also help each other. Once one face is known to be someone
 like it in the same file is filed under the same name. This happens as soon as
 you answer, with no sort needed.
 
+**Answering many at once.** When several questions are about the same person,
+**Select all (n) of (name)**, above the list, shows all those faces side by
+side. Look them over, click any wrong one to leave it out, then choose **Yes to
+all** (or press `Y`). The ones you left out stay in the list, to be answered
+one at a time. **Back to one at a time** (or `Esc`) changes nothing. You can
+also pick several rows in the list with `Ctrl` or `Shift`.
+
 Below the closest people, **People in this video** (or **picture**) shows a
 round face for everyone found in the file, named or not, one per person. The
 one with the ring is who the question is about. A face with no name has a red
@@ -271,6 +278,7 @@ blurry faces.
 | `I` | Ignore this face in this file (someone in the background, say). The file will not be linked to that person, even after a rescan |
 | `1` to `5` | It's the first to fifth person under **Or is it one of them?** |
 | `S` | Skip for now |
+| `A` | Select everyone asked about this person |
 | `D` or `Del` | Delete the file (asks first) |
 | `F` | Full screen |
 
@@ -429,8 +437,10 @@ you can remove the originals if you no longer want them.
 - **Merge** joins two entries that are the same person. **Remove** hides a
   person from People; your photos are not touched, and **Hidden** brings
   them back.
-- **Possible duplicates** flags two entries that may be one person. Answer
-  **Same person** or **Different people**.
+- **Possible duplicates** flags two entries that may be one person: their faces
+  look alike, or their names do ("Kestrel" and "Kestrel Vane", or two spellings of one
+  name). A shared surname alone is not enough. Answer **Same person** or
+  **Different people**.
 - Each tile says how many files the person is in: the ones in their own
   folder and every other picture or video their face was found in (a group
   picture, a wedding folder).

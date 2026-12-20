@@ -5460,6 +5460,24 @@
   <data name="MediaMind_ReviewYes" xml:space="preserve">
     <value>Yes (Y)</value>
   </data>
+  <data name="MediaMind_ReviewSelectAll" xml:space="preserve">
+    <value>Select all {0} of {1}</value>
+  </data>
+  <data name="MediaMind_ReviewClearSelection" xml:space="preserve">
+    <value>Back to one at a time</value>
+  </data>
+  <data name="MediaMind_ReviewManyQuestion" xml:space="preserve">
+    <value>All {0}?</value>
+  </data>
+  <data name="MediaMind_ReviewManyMixed" xml:space="preserve">
+    <value>Is each one who it says?</value>
+  </data>
+  <data name="MediaMind_ReviewManyHint" xml:space="preserve">
+    <value>Click a wrong face to leave it out</value>
+  </data>
+  <data name="MediaMind_ReviewLeaveOut" xml:space="preserve">
+    <value>Leave out {0}</value>
+  </data>
   <data name="MediaMind_ReviewYesMany" xml:space="preserve">
     <value>Yes to all {0}</value>
   </data>
@@ -5536,7 +5554,7 @@
     <value>That answer wasn't saved: {0}</value>
   </data>
   <data name="MediaMind_ReviewKeysHint" xml:space="preserve">
-    <value>Y yes, N no, I ignore this face, S skip, D delete the file, F full screen. Double-click the picture to open it in your player; pinch or Ctrl+scroll zooms. Select several faces to answer them together; every yes becomes one more example.</value>
+    <value>Y yes, N no, I ignore this face, S skip, D delete the file, A select everyone asked about this person, F full screen. Double-click the picture to open it in your player; pinch or Ctrl+scroll zooms. Select several faces to answer them together; every yes becomes one more example.</value>
   </data>
   <data name="MediaMind_ReviewDone" xml:space="preserve">
     <value>Nothing left to check. Your yes answers are now examples too, so sort again to use them.</value>

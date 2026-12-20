@@ -1512,6 +1512,7 @@
 				<Grid RowSpacing="8">
 					<Grid.RowDefinitions>
 						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
 						<RowDefinition Height="*" />
 					</Grid.RowDefinitions>
 					<TextBlock
@@ -1519,9 +1520,32 @@
 						Opacity="0.7"
 						Style="{StaticResource CaptionTextBlockStyle}"
 						Text="{x:Bind ViewModel.Review.CountText, Mode=OneWay}" />
+					<!--  Everyone asked about as this person, side by side, to answer together  -->
+					<Button
+						x:Name="ReviewSelectAllButton"
+						Grid.Row="1"
+						HorizontalAlignment="Stretch"
+						AutomationProperties.Name="{x:Bind ViewModel.Review.SelectAllText, Mode=OneWay}"
+						Click="ReviewSelectAll_Click"
+						ToolTipService.ToolTip="{x:Bind ViewModel.Review.SelectAllText, Mode=OneWay}"
+						Visibility="{x:Bind ViewModel.Review.SelectAllVisibility, Mode=OneWay}">
+						<Grid ColumnSpacing="8">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="*" />
+							</Grid.ColumnDefinitions>
+							<FontIcon FontSize="14" Glyph="&#xE762;" />
+							<TextBlock
+								x:Name="ReviewSelectAllLabel"
+								Grid.Column="1"
+								MaxLines="1"
+								Text="{x:Bind ViewModel.Review.SelectAllText, Mode=OneWay}"
+								TextTrimming="CharacterEllipsis" />
+						</Grid>
+					</Button>
 					<ListView
 						x:Name="ReviewList"
-						Grid.Row="1"
+						Grid.Row="2"
 						Padding="0,0,0,12"
 						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewTab}"
 						ContainerContentChanging="ReviewList_ContainerContentChanging"
@@ -1596,8 +1620,48 @@
 						<ColumnDefinition x:Name="ReviewAnswersColumn" Width="300" />
 					</Grid.ColumnDefinitions>
 
+					<!--  Several chosen: every face at one size; a click leaves that one out  -->
+					<GridView
+						x:Name="ChosenGrid"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewManyHint}"
+						ContainerContentChanging="ChosenGrid_ContainerContentChanging"
+						IsItemClickEnabled="True"
+						ItemClick="ChosenGrid_ItemClick"
+						ItemsSource="{x:Bind ViewModel.Review.Chosen, Mode=OneWay}"
+						SelectionMode="None"
+						Visibility="{x:Bind ViewModel.Review.ManyVisibility, Mode=OneWay}">
+						<GridView.ItemTemplate>
+							<DataTemplate x:DataType="vm:TeachReviewItemViewModel">
+								<StackPanel
+									Width="128"
+									Padding="0,4"
+									Spacing="4"
+									ToolTipService.ToolTip="{x:Bind FileName}">
+									<Grid
+										Width="128"
+										Height="128"
+										Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+										CornerRadius="{StaticResource ControlCornerRadius}">
+										<FontIcon
+											FontSize="28"
+											Glyph="&#xE77B;"
+											Opacity="0.35" />
+										<Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="UniformToFill" />
+									</Grid>
+									<TextBlock
+										HorizontalAlignment="Center"
+										MaxLines="1"
+										Style="{StaticResource CaptionTextBlockStyle}"
+										Text="{x:Bind Question, Mode=OneWay}"
+										TextTrimming="CharacterEllipsis" />
+								</StackPanel>
+							</DataTemplate>
+						</GridView.ItemTemplate>
+					</GridView>
+
 					<Grid
 						x:Name="PreviewFrame"
+						Visibility="{x:Bind ViewModel.Review.SingleVisibility, Mode=OneWay}"
 						BorderThickness="1"
 						Background="{ThemeResource SubtleFillColorSecondaryBrush}"
 						CornerRadius="{StaticResource OverlayCornerRadius}">
@@ -1822,6 +1886,7 @@
 					<!--  Everyone in this file; the ringed one is who the question is about  -->
 					<local:FileFacesStrip
 						x:Name="ReviewFileFaces"
+						Visibility="{x:Bind ViewModel.Review.SingleVisibility, Mode=OneWay}"
 						FaceClicked="ReviewFace_Clicked"
 						Model="{x:Bind ViewModel.Review.FileFaces, Mode=OneWay}" />
 

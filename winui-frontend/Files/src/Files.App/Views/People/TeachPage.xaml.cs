@@ -168,6 +168,12 @@ namespace Files.App.Views.People
 		private void Review_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
 		{
 			// After a decision the view model moves to the next face; mirror that in the list.
+			// A video must not play on behind the faces shown side by side.
+			if (e.PropertyName == nameof(TeachReviewViewModel.IsChoosingMany))
+			{
+				PlayCurrentVideo();
+				return;
+			}
 			if (e.PropertyName != nameof(TeachReviewViewModel.Current))
 				return;
 			PreviewMedia.ResetZoom(true);
@@ -295,7 +301,7 @@ namespace Files.App.Views.People
 		private void PlayCurrentVideo()
 		{
 			StopVideo();
-			if (ViewModel.Review.Current is not { IsVideo: true } item)
+			if (ViewModel.Review.IsChoosingMany || ViewModel.Review.Current is not { IsVideo: true } item)
 				return;
 			try
 			{
