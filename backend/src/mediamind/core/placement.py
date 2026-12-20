@@ -37,7 +37,9 @@ from mediamind.store import face_writes, fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import file_rows_for
+from mediamind.core.reachability import same_drive_name
 from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
+from mediamind.store.unprocessed import NO_POINT, REASONS, TRIES, list_unprocessed
 
 logger = logging.getLogger(__name__)
 
@@ -74,12 +76,17 @@ def file_stats(conn: sqlite3.Connection, under: str | None = None) -> dict:
 
 
 def no_face_files(conn: sqlite3.Connection, under: str | None = None) -> list[dict]:
-    """The pictures and videos in which the scan found no face (the "no faces" count) and that
-    the user hasn't answered yet: kept where they are, or added to a person."""
+    """The pictures and videos without a face (the "no faces" count) that the user hasn't answered
+    yet: kept where they are, or added to a person. `scanned`: the scan looked and found none (or
+    the user ignored those it found); False when it never got through the file, with the `reason`."""
     prefix = under.strip("/").replace("\\", "/") + "/" if under and under.strip("/") else None
     rows = conn.execute(
         """
-        SELECT fi.id, fi.path, fi.kind, fi.size FROM files fi
+        SELECT fi.id, fi.path, fi.kind, fi.size,
+               EXISTS (SELECT 1 FROM embeddings e WHERE e.content_hash = fi.content_hash) AS looked,
+               EXISTS (SELECT 1 FROM embeddings e WHERE e.content_hash = fi.content_hash AND e.dim > 0) AS found,
+               EXISTS (SELECT 1 FROM rejected_face_regions r WHERE r.content_hash = fi.content_hash) AS ignored
+        FROM files fi
         WHERE fi.kind IN ('image', 'video') AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.file_id = fi.id)
           AND NOT EXISTS (SELECT 1 FROM no_face_kept k WHERE k.path = fi.path)
           AND NOT EXISTS (SELECT 1 FROM manual_tags t WHERE t.path = fi.path)
@@ -87,8 +94,17 @@ def no_face_files(conn: sqlite3.Connection, under: str | None = None) -> list[di
         ORDER BY fi.path COLLATE NOCASE
         """
     ).fetchall()
-    return [{"file_id": r["id"], "path": r["path"], "kind": r["kind"], "size": r["size"]}
-            for r in rows if not prefix or r["path"].replace("\\", "/").startswith(prefix)]
+    notes = {u.path: u for u in list_unprocessed(conn)} if rows else {}
+    out = []
+    for r in rows:
+        if prefix and not r["path"].replace("\\", "/").startswith(prefix):
+            continue
+        scanned = bool(r["looked"]) and (not r["found"] or bool(r["ignored"]))
+        note = None if scanned else notes.get(r["path"])
+        out.append({"file_id": r["id"], "path": r["path"], "kind": r["kind"], "size": r["size"], "scanned": scanned,
+                    "reason": "" if scanned else note.message if note else REASONS["interrupted"] if r["looked"] else "",
+                    "retry": not scanned and (note is None or (note.reason not in NO_POINT and note.attempts < TRIES))})
+    return out
 
 
 def folder_owner(primaries: dict[str, str], abs_path: Path) -> str | None:
@@ -408,7 +424,7 @@ def _real(folder: str) -> str:
     """A folder resolved once (mapped drive -> UNC, symlinks), normalised for comparing.
     Resolving every file instead cost a network round-trip per picture on a NAS."""
     try:
-        folder = str(Path(folder).resolve())
+        folder = str(same_drive_name(Path(folder)))
     except OSError:
         pass
     return os.path.normcase(os.path.normpath(folder))
@@ -546,21 +562,20 @@ def waiting_confirm(moves: list[Placement], root: Path, confirmed: set[tuple[str
     return ok, waiting
 
 
+@lru_cache(maxsize=4096)
+def _spelled(folder: str) -> str:
+    """Like _real, but not case-folded: the names keep their own spelling."""
+    return os.path.normpath(str(same_drive_name(Path(folder))))
+
+
 def homes_in(root: Path, primaries: dict[str, str]) -> list[str]:
     """People's own folders strictly inside the folder `root`, library-relative with "/". The
     page leaves out what is in them: those files are already home, in another place on disk."""
-    def resolved(folder: str) -> str:
-        # As on disk, not case-folded like _real: the names keep their own spelling.
-        try:
-            return os.path.normpath(str(Path(folder).resolve()))
-        except OSError:
-            return os.path.normpath(folder)
-
-    base = resolved(str(root))
+    base = _spelled(str(root))
     out = set()
     for p in primaries.values():
         if inside(p, str(root)):
-            out.add(os.path.relpath(resolved(p), base).replace(os.sep, "/"))
+            out.add(os.path.relpath(_spelled(p), base).replace(os.sep, "/"))
     return sorted(out, key=str.casefold)
 
 
@@ -899,10 +914,12 @@ def execute_moves(
             missing.append(str(p))
             p = p.parent
         created += [x for x in reversed(missing) if x not in created]
-    for m in moves:
-        Path(m.dest).mkdir(parents=True, exist_ok=True)
+    for d in {m.dest for m in moves}:
+        Path(d).mkdir(parents=True, exist_ok=True)
     manifest_path = global_moves_dir() / "manifests" / f"{time.strftime('%Y%m%d-%H%M%S')}_{label}.csv"
     t_files = time.perf_counter()
+    if on_progress is not None:
+        on_progress(0, len(ops))  # the first file may take a while on a slow drive
     report = safety_execute(ops, manifest_path=manifest_path, on_progress=on_progress, should_cancel=should_cancel)
     t_index = time.perf_counter()
 

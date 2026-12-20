@@ -48,6 +48,7 @@ _opened: dict[str, float] = {}  # library id -> when Who's who last asked about 
 _warm: dict[tuple, tuple[Callable[[], Any], float]] = {}  # memo name -> (make, when last asked)
 _warm_timer: threading.Timer | None = None
 _last: dict[tuple, Any] = {}  # memo name -> its newest value, kept past forget (see `memo`'s stale_ok)
+_behind: set[tuple] = set()  # answers being worked out again behind one already shown
 _making: set[tuple] = set()  # memos being worked out right now
 _memo_locks: dict[tuple, threading.Lock] = {}  # one memo worked out at a time, each on its own
 _asked: dict[tuple, tuple[Callable[[], Any], Callable[[Any], bytes], str, float, int]] = {}
@@ -229,8 +230,36 @@ def answer(library_id: str, key: tuple, make: Callable[[], Any], dump: Callable[
             hit = _answers.get(full)
         if hit is not None and hit[0] == now:
             return Response(content=hit[1], media_type=hit[2])
+        if hit is not None and _only_index_moved(hit[0], now):
+            # Something in the background committed (a watched file, video prints). The user's own
+            # writes and finished jobs drop the answers (`forget`), so this one is good enough to
+            # show at once; the new one is worked out behind it for the next ask.
+            _work_out_behind(full, make, dump, media_type)
+            return Response(content=hit[1], media_type=hit[2])
     body, media_type = _work_out(full, make, dump, media_type)
     return Response(content=body, media_type=media_type)
+
+
+def _only_index_moved(then: tuple, now: tuple) -> bool:
+    return then[0] == now[0] and then[2:] == now[2:]
+
+
+def _work_out_behind(full: tuple, make: Callable[[], Any], dump: Callable[[Any], bytes], media_type: str) -> None:
+    with _lock:
+        if full in _behind:
+            return
+        _behind.add(full)
+
+    def run() -> None:
+        try:
+            _work_out(full, make, dump, media_type)
+        except Exception:  # a folder removed, the index busy: the next ask works it out
+            logger.debug("working out %s behind failed", full, exc_info=True)
+        finally:
+            with _lock:
+                _behind.discard(full)
+
+    threading.Thread(target=run, name="whos-who-behind", daemon=True).start()
 
 
 def _work_out(full: tuple, make: Callable[[], Any], dump: Callable[[Any], bytes],

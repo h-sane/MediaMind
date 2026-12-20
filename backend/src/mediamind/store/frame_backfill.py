@@ -25,10 +25,18 @@ def _box(r) -> tuple[float, float, float, float]:
     return (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
 
 
+_looked: dict[tuple, tuple] = {}
+
+
 def migrate(conn: sqlite3.Connection) -> None:
     for table, threshold in _TABLES:
         if "frame_no" not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN frame_no INTEGER")
+        # Sorting asks before every batch: the same records without a frame were looked at already.
+        seen_rows = conn.execute(f"SELECT COUNT(*), MAX(id) FROM {table} WHERE frame_no IS NULL").fetchone()
+        key = (conn.execute("PRAGMA database_list").fetchone()[2], getattr(conn, "folder_id", None), table)
+        if _looked.get(key) == tuple(seen_rows):
+            continue
         tied = copied = dropped = 0
         for row in conn.execute(f"SELECT * FROM {table} WHERE frame_no IS NULL").fetchall():
             faces = conn.execute(
@@ -58,6 +66,7 @@ def migrate(conn: sqlite3.Connection) -> None:
                 conn.execute(f"INSERT INTO {table} ({', '.join(copy)}) VALUES ({', '.join('?' * len(copy))})",
                              tuple(copy.values()))
                 copied += 1
+        _looked[key] = tuple(conn.execute(f"SELECT COUNT(*), MAX(id) FROM {table} WHERE frame_no IS NULL").fetchone())
         if tied:
             logger.info("%s: %d records tied to a video frame, %d more frames of the same face,"
                         " %d other faces no longer covered", table, tied, copied, dropped)

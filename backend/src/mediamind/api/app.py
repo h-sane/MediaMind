@@ -75,7 +75,9 @@ async def _lifespan(app: FastAPI):
     def compare_watched() -> None:
         app.state.copies_recheck.ask([lib.id for lib in app.state.registry.list() if lib.watched])
 
-    app.state.video_filler = video_copies.Filler(app.state.registry, app.state.job_manager, done=compare_watched)
+    app.state.video_filler = video_copies.Filler(
+        app.state.registry, app.state.job_manager, done=compare_watched, asked=lambda: _SlowRequestLog.open > 0,
+        busy=lambda: any(j.type != "video-fingerprints" for j in app.state.job_manager.active_jobs()))
     app.state.copies_recheck = copies.Recheck(app.state.registry, done=notices.forget_all)
     app.state.example_refresher = example_cache.Refresher(app.state.registry, on_startup=_backfill)
 
@@ -88,11 +90,14 @@ async def _lifespan(app: FastAPI):
             suggestions.forget_all()
             notices.forget_all()
             if job.type != "people-export":  # an export only reads
-                people_hub.forget()  # a finished scan or move shows on People at the next read
+                whos_who_cache.forget()
+                # What the watcher took in is picked up behind the People page (its snapshot sees
+                # the index move); only what the user started makes the page wait for a fresh one.
+                if job.triggered_by != "watcher":
+                    people_hub.forget()
             if job.state != "failed" and job.type in _CHANGES_FILES:
                 watched = [lib.id for lib in app.state.registry.list() if lib.watched]
                 app.state.copies_recheck.ask([job.library_id] if job.library_id in watched else [job.library_id, *watched])
-                whos_who_cache.forget()
         app.state.connection_manager.broadcast_job(job)
 
     app.state.job_manager.set_broadcast(_broadcast_job)
@@ -191,6 +196,23 @@ async def _lifespan(app: FastAPI):
     )
     app.state.watcher.start()
 
+    from mediamind.api.routes.scans import build_rescan_runner
+    from mediamind.core import copies
+    from mediamind.core.faces.rescan import Sweeper
+    from mediamind.core.jobs import FILE_JOB_TYPES
+
+    copies.stand_aside = lambda: any(j.type in FILE_JOB_TYPES for j in app.state.job_manager.active_jobs())
+
+    def _scan_the_missed(lib, missed: list[str]) -> None:
+        runner = build_rescan_runner(app.state, lib, missed)
+        if runner is not None and app.state.job_manager.running_for(lib.id, "faces") is None:
+            app.state.job_manager.start(lib.id, "faces", runner, triggered_by="watcher", where=Path(lib.path))
+
+    app.state.faces_sweeper = Sweeper(
+        app.state.registry, _scan_the_missed,
+        busy=lambda: any(j.type != "video-fingerprints" for j in app.state.job_manager.active_jobs()))
+    app.state.faces_sweeper.start()
+
     # One notification once the watched folders have been quiet for a while (the app shows it
     # when this job ends; core/arrival_summary.py).
     from mediamind.core import arrival_summary
@@ -222,6 +244,7 @@ async def _lifespan(app: FastAPI):
     detach_websocket_handler(log_handler)
     app.state.example_refresher.stop()
     app.state.video_filler.stop()
+    app.state.faces_sweeper.stop()
 
 
 # The People page's POSTs that only read: they must not throw its snapshot away.
@@ -293,6 +316,8 @@ class _SlowRequestLog:
     """Logs every request that took longer than SLOW_REQUEST_SECONDS, with its duration, so a slow
     screen can be traced to the call behind it. Plain ASGI: no extra task per request."""
 
+    open = 0  # requests being answered now; only the event loop changes it
+
     def __init__(self, app) -> None:
         self.app = app
 
@@ -301,9 +326,11 @@ class _SlowRequestLog:
             await self.app(scope, receive, send)
             return
         start = time.perf_counter()
+        _SlowRequestLog.open += 1
         try:
             await self.app(scope, receive, send)
         finally:
+            _SlowRequestLog.open -= 1
             took = time.perf_counter() - start
             if took >= SLOW_REQUEST_SECONDS:
                 logger.info("slow request: %s %s took %.2f s", scope["method"], scope["path"], took)

@@ -20,6 +20,26 @@ namespace Files.App.Views.People
 				item.EnsureThumbnail();
 		}
 
+		private void NoFaceSectionBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+		{
+			var at = sender.Items.IndexOf(sender.SelectedItem);
+			if (at >= 0 && at != ViewModel.NoFaceSection)
+				ViewModel.NoFaceSection = at;
+		}
+
+		// Ctrl or Shift picks several; the file on screen is the first of them.
+		private void NoFaceList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+			=> ViewModel.SelectedNoFaces = NoFaceList.SelectedItems.OfType<TeachNoFaceItem>().ToList();
+
+		private void NoFaceSelectAll_Click(object sender, RoutedEventArgs e)
+			=> NoFaceList.SelectAll();
+
+		private async void NoFaceScan_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.ScanNoFacesAsync(all: false);
+
+		private async void NoFaceScanAll_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.ScanNoFacesAsync(all: true);
+
 		private void NoFaceFullScreen_Click(object sender, RoutedEventArgs e)
 			=> SetFocusMode(!focusMode);
 
@@ -50,22 +70,24 @@ namespace Files.App.Views.People
 
 		private async void NoFaceMove_Click(object sender, RoutedEventArgs e)
 		{
-			if (ViewModel.CurrentNoFace is not { } item)
+			var items = ViewModel.SelectedNoFaces.ToList();
+			if (items.Count == 0)
 				return;
 			if (!Utils.MediaMind.FolderPicker.Pick(out var folder, ViewModel.WorkingFolder))
 				return;
 			// A playing file can't be moved.
 			StopNoFaceVideo();
-			await ViewModel.MoveNoFaceAsync(item, folder);
+			await ViewModel.MoveNoFacesAsync(items, folder);
 		}
 
 		// One click into a person's folder: it moves there and is added to them.
 		private async void NoFacePersonFolder_Click(object sender, RoutedEventArgs e)
 		{
-			if (ViewModel.CurrentNoFace is not { } item || (sender as FrameworkElement)?.DataContext is not GroupFolderOption folder)
+			if ((sender as FrameworkElement)?.DataContext is not GroupFolderOption folder)
 				return;
+			var items = ViewModel.SelectedNoFaces.ToList();
 			StopNoFaceVideo();
-			await ViewModel.MoveNoFaceAsync(item, folder.Path, folder.Name);
+			await ViewModel.MoveNoFacesAsync(items, folder.Path, folder.Name);
 		}
 
 		private async void NoFaceDelete_Click(object sender, RoutedEventArgs e)
@@ -74,14 +96,15 @@ namespace Files.App.Views.People
 		// The same confirmation and delete as Needs your check: the Recycle Bin where the drive has one.
 		private async Task DeleteNoFaceAsync()
 		{
-			if (ViewModel.CurrentNoFace is not { } item)
+			var items = ViewModel.SelectedNoFaces.ToList();
+			if (items.Count == 0)
 				return;
-			string[] paths = [item.File.AbsPath];
+			var paths = items.Select(i => i.File.AbsPath).ToArray();
 			if (!await ConfirmDeleteAsync(paths))
 				return;
 			StopNoFaceVideo();
 			if (await DeleteFilesAsync(paths))
-				await ViewModel.AfterNoFaceDeletedAsync(item);
+				await ViewModel.AfterNoFacesDeletedAsync(items);
 		}
 
 		// A video plays by itself (looping, with the video bar), streamed from the file.

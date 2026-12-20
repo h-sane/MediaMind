@@ -195,7 +195,7 @@ def test_a_slow_drive_holds_nothing_up_and_is_not_called_away(client, two, monke
     far, inbox, _, inbox_id = two
     _check(client, inbox_id)
     copies._listings.clear()
-    real = copies._names_in
+    real = copies.names_in
     slow = [1.5]
 
     def names_in(folder):
@@ -203,7 +203,7 @@ def test_a_slow_drive_holds_nothing_up_and_is_not_called_away(client, two, monke
             time.sleep(slow[0])
         return real(folder)
 
-    monkeypatch.setattr(copies, "_names_in", names_in)
+    monkeypatch.setattr(copies, "names_in", names_in)
     monkeypatch.setattr(copies, "PAGE_WAIT_SECONDS", 0.3)
     for f in far.rglob("*.png"):
         f.unlink()
@@ -214,3 +214,19 @@ def test_a_slow_drive_holds_nothing_up_and_is_not_called_away(client, two, monke
     slow[0] = 0
     time.sleep(1.6)
     assert _page(client, inbox_id)["groups"] == []
+
+
+def test_no_folder_is_listed_while_the_users_files_are_being_moved(client, two, monkeypatch):
+    """A vault serves one caller at a time: a move of 30 files waited 12 minutes behind these listings."""
+    from mediamind.store.db import open_library_db
+    from mediamind.store.missing_files import forget_missing
+    _, inbox, _, inbox_id = two
+    _check(client, inbox_id)
+    before = _page(client, inbox_id)["groups"]
+    (inbox / "new.png").unlink()
+    monkeypatch.setattr(copies, "stand_aside", lambda: True)
+    monkeypatch.setattr(copies, "names_in", lambda folder: pytest.fail("listed a folder"))
+    conn = open_library_db(inbox)
+    assert forget_missing(conn, inbox) == 0
+    conn.close()
+    assert len(_page(client, inbox_id)["groups"]) == len(before)

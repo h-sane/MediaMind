@@ -366,6 +366,10 @@ namespace Files.App.Services.MediaMind
 			public Task<JobSnapshot> StartAsync(string libraryId, string type = "dedupe", double nearThreshold = 5, string? providerId = null, CancellationToken ct = default, bool withDuplicates = false)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/scans", new ScanStartBody(type, nearThreshold, providerId, withDuplicates), MediaMindJsonContext.Default.ScanStartBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 
+			// Looks for faces again in these files (paths inside the library).
+			public Task<JobSnapshot> RescanFilesAsync(string libraryId, IReadOnlyList<string> paths, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/scans/files", new RescanFilesBody(paths), MediaMindJsonContext.Default.RescanFilesBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+
 			public Task<JobSnapshot> GetAsync(string libraryId, string jobId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/scans/{Q(jobId)}", MediaMindJsonContext.Default.JobSnapshot, ct);
 
@@ -872,9 +876,10 @@ namespace Files.App.Services.MediaMind
 			public Task<JobSnapshot> StartApplyAsync(string libraryId, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/apply-job", MediaMindJsonContext.Default.JobSnapshot, ct);
 
-			// Drops index rows of files that are gone from disk; never touches a file.
-			public Task<ForgetMissingResult> ForgetMissingAsync(string libraryId, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/files/forget-missing", MediaMindJsonContext.Default.ForgetMissingResult, ct);
+			// Drops index rows of files that are gone from disk; never touches a file. `paths` (absolute):
+			// the files an action just deleted or moved; without them every folder is listed.
+			public Task<ForgetMissingResult> ForgetMissingAsync(string libraryId, IReadOnlyList<string>? paths = null, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/files/forget-missing", new ForgetMissingBody(paths), MediaMindJsonContext.Default.ForgetMissingBody, MediaMindJsonContext.Default.ForgetMissingResult, ct);
 		}
 
 		public sealed class DuplicateFlagsApi(MediaMindApiClient c)

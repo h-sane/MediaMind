@@ -37,7 +37,9 @@ def make_gif(path: Path, color: tuple[int, int, int], frames: int = 4) -> Path:
 def _no_shared_named_files(monkeypatch):
     """Tests write straight to the index between reads; the app drops the shared answer at a write request."""
     from mediamind.core import placement
+    from mediamind.api.routes import notices
     monkeypatch.setattr(placement, "_NAMED_TTL_SECONDS", 0.0)
+    monkeypatch.setattr(notices, "WAIT_SECONDS", 30)  # a busy machine is not a slow folder
 
 
 @pytest.fixture(autouse=True)

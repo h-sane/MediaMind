@@ -26,6 +26,7 @@ from mediamind.api.models import (
     RecurringUnnamedOut,
 )
 from mediamind.core import face_pictures
+from mediamind.core import whos_who_cache as ww
 from mediamind.core.faces import corrections
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.organize_plan import safe_dest_folder_rel
@@ -188,6 +189,13 @@ def people_tree(library_id: str, request: Request):
 
 @router.get("/people-trees", response_model=list[FolderPeopleTreeOut])
 def people_trees(request: Request):
+    return ww.answer("", ("people-trees",), lambda: _people_trees(request), _TREES_JSON)
+
+
+_TREES_JSON = ww.model_json(list[FolderPeopleTreeOut])
+
+
+def _people_trees(request: Request) -> list[FolderPeopleTreeOut]:
     """Every folder's people tree in one request, for the People sidebar, which asked each folder
     in turn. With the one index the folders' people come from one pass (`folder_people`); with the
     folder indexes each is read as `people_tree` reads it. Folders with no face scan are left out."""

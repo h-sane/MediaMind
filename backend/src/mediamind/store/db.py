@@ -11,16 +11,20 @@ letting it be silently recreated empty.
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import sqlite3
 import threading
+import time
 from pathlib import Path
 from typing import Callable
 
 from mediamind.config import LIBRARY_DATA_DIRNAME, app_data_dir, library_index_db_path
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import legacy_scrub, unified_views
+
+logger = logging.getLogger("mediamind.store.db")
 
 SCHEMA_VERSION = 21
 BUSY_TIMEOUT_MS = 30000  # the tests lower it, so a connection that blocks itself fails fast
@@ -581,6 +585,23 @@ class IndexConn(sqlite3.Connection):
     folder_id: str | None = None
     folder_path: str = ""
     key_prefix: str = ""
+
+
+LOCK_WAITS = (2, 5, 10, 30, 60)  # seconds
+
+
+def when_free(conn: sqlite3.Connection, write):
+    """`write()`, tried again while another connection holds the index: what a scan worked out
+    for minutes is not thrown away because a save came at a busy moment."""
+    for wait in (*LOCK_WAITS, None):
+        try:
+            return write()
+        except sqlite3.OperationalError as exc:
+            if wait is None or not any(w in str(exc) for w in ("locked", "busy")):
+                raise
+            conn.rollback()
+            logger.warning("the index is busy (%s); saving again in %s s", exc, wait)
+            time.sleep(wait)
 
 
 def reads_unified() -> bool:

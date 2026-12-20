@@ -177,6 +177,43 @@ def cmd_faces_scan(args) -> int:
     return 0
 
 
+def cmd_faces_rescan(args) -> int:
+    """Who's who, No faces found: scan again, for the files the scan never got through (or `--all`,
+    those in which it found nobody too)."""
+    from contextlib import closing
+    from types import SimpleNamespace
+
+    from mediamind.api.routes.scans import build_rescan_runner
+    from mediamind.config import models_dir
+    from mediamind.core import placement
+    from mediamind.core.settings import SettingsStore
+    from mediamind.providers.manager import ProviderManager
+
+    registry = LibraryRegistry()
+    lib = registry.find(Path(args.folder).resolve())
+    if lib is None:
+        logger.error("This folder isn't in MediaMind yet: scan it first")
+        return 2
+    with closing(open_library_db(lib.root)) as conn:
+        files = placement.no_face_files(conn)
+    missed = [f["path"] for f in files if not f["scanned"]]
+    paths = [f["path"] for f in files] if args.all else missed
+    result = {"no_face_files": len(files), "not_scanned": len(missed)}
+    if paths and not args.dry_run:
+        state = SimpleNamespace(registry=registry, settings=SettingsStore(), providers=ProviderManager(models_dir()))
+        runner = build_rescan_runner(state, lib, paths)
+        if runner is None:
+            logger.error("No face model is installed; download one in the app first")
+            return 2
+        job = Job(id=f"cli-{uuid.uuid4().hex[:8]}", library_id=lib.id, type="faces", state="running", triggered_by="cli")
+        logger.info("Job %s started (type=faces again, %d files, library=%s, by=cli)", job.id, len(paths), lib.id)
+        started = time.monotonic()
+        result |= runner(JobContext(job, threading.Event(), None, None))
+        logger.info("Job %s succeeded in %.1fs: %s", job.id, time.monotonic() - started, result)
+    _emit(result, args.json)
+    return 0
+
+
 def _unchanged(root: Path, m: StoredMember) -> bool:
     try:
         st = (root / m.path).stat()
@@ -448,6 +485,12 @@ def build_parser() -> argparse.ArgumentParser:
     fs.add_argument("--watch", action="store_true", help="then watch the folder, faces included")
     fs.add_argument("--json", action="store_true")
     fs.set_defaults(func=cmd_faces_scan)
+    again = faces.add_parser("rescan", help="look for faces again in files the scan never got through")
+    again.add_argument("folder")
+    again.add_argument("--all", action="store_true", help="also in files where it found nobody")
+    again.add_argument("--dry-run", action="store_true", help="only count them")
+    again.add_argument("--json", action="store_true")
+    again.set_defaults(func=cmd_faces_rescan)
     from mediamind.cli_inbox import add_parsers as add_inbox_parsers
 
     inbox_cmds = add_inbox_parsers(sub, faces)

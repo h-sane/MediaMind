@@ -371,7 +371,7 @@ def resolve_copy(library_id: str, body: ResolveCopyIn, request: Request):
     gp = gp_store.open_global_db()
     try:
         allowed = [Path(x.path) for x in registry.list()] + [Path(f).parent for f in placement.primary_folders(gp).values()]
-        real_old = placement._real(str(old))
+        real_old = placement._real(str(old.resolve()))
         if (not new.resolve().is_relative_to(lib.root.resolve())
                 or not any(real_old.startswith(placement._real(str(a)).rstrip(os.sep) + os.sep) for a in allowed)):
             raise HTTPException(status_code=422, detail="That file is outside your folders.")
@@ -395,7 +395,7 @@ def resolve_copy(library_id: str, body: ResolveCopyIn, request: Request):
                 _remove(new, body.permanent)
                 _remove(old, body.permanent)
                 fingerprints.forget(gp, str(old))
-            forget_missing(conn, lib.root)
+            forget_missing(conn, lib.root, [str(new), str(old)])
         finally:
             conn.close()
     finally:
@@ -426,7 +426,7 @@ def remove_copies(library_id: str, body: RemoveCopiesIn, request: Request):
     report = fsops.delete_entries(paths, permanent=False) if paths else None
     conn = open_library_db(lib.root)
     try:
-        forget_missing(conn, lib.root)
+        forget_missing(conn, lib.root, [str(p) for p in paths])
     finally:
         conn.close()
     removed = report.handled if report else 0

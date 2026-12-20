@@ -53,7 +53,7 @@ router = APIRouter(tags=["notices"])
 logger = logging.getLogger(__name__)
 
 WORKERS = 8
-WAIT_SECONDS = 3      # a folder never read yet gets this long before the page is answered
+WAIT_SECONDS = 0.3    # a folder to be read again gets this long before the page is answered
 FRESH_SECONDS = 60    # files can change outside the app: read again after this long anyway
 SAMPLE = 4            # pictures shown with an entry
 
@@ -203,7 +203,7 @@ def get_notices(request: Request) -> dict:
             if fut is None or fut.done():
                 fut = _pool.submit(_read, lib)
                 _running[lib.id] = fut
-            waiting.append(fut)
+            waiting.append(fut)  # a folder read before shows that read when this one takes longer
     if waiting:
         wait(waiting, timeout=WAIT_SECONDS)
     entries: list[dict] = []

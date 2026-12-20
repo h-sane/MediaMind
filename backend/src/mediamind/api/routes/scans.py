@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 
-from mediamind.api.models import JobSnapshot, ScanIn
+from mediamind.api.models import JobSnapshot, RescanIn, ScanIn
 from mediamind.core import copies
 from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, find_duplicates, group_signature
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobContext, JobManager
@@ -264,6 +264,56 @@ def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFA
                             _duplicates_then_faces(_make_dedupe_runner(Path(lib.path), near_threshold, elsewhere), faces))
         return _planned(_PEOPLE_STEPS, faces)
     raise ValueError(f"Unknown scan type '{scan_type}'")
+
+
+_RESCAN_STEPS = [("faces", {"detecting": 90, "retrying": 5}), ("sort", {"sorting": 5})]
+
+
+def build_rescan_runner(app_state, lib, paths: list[str]):
+    """Look for faces again in these files (library-relative); None when no model is installed."""
+    from mediamind.core.faces.rescan import make_rescan_runner
+    from mediamind.core.faces.teach import apply_in_registry
+
+    pm = app_state.providers
+    entry = pm.default_entry(app_state.settings.active_provider_id)
+    if entry is None or not pm.is_installed(entry.id):
+        return None
+    return _planned(_RESCAN_STEPS, make_rescan_runner(
+        Path(lib.path), paths, lambda: pm.create(entry.id), entry.id,
+        teach_after=lambda conn: apply_in_registry(app_state.registry, lib.id, conn, entry.id,
+                                                   refresher=getattr(app_state, "example_refresher", None))))
+
+
+@router.post("/libraries/{library_id}/scans/files", response_model=JobSnapshot, status_code=202)
+def rescan_files(library_id: str, body: RescanIn, request: Request):
+    """Look for faces again in some of this folder's files: those named, or with no `paths` every
+    picture and video the scan never got through."""
+    from mediamind.core.faces.rescan import not_scanned
+
+    lib = _registry(request).get(library_id)
+    if lib is None:
+        raise HTTPException(status_code=404, detail="Unknown library")
+    jm = _job_manager(request)
+    if jm.running_for(library_id, "faces") is not None:
+        raise HTTPException(status_code=409, detail="A faces scan is already running for this library")
+    blocking = jm.running_for(library_id)
+    if blocking is not None and blocking.type in EXCLUSIVE_JOB_TYPES:
+        raise HTTPException(status_code=409, detail=f"A {blocking.type} operation is in progress — wait for it to finish")
+    conn = open_library_db(Path(lib.path))
+    try:
+        if body.paths is None:
+            paths = not_scanned(conn, body.under)
+        else:
+            known = {r["path"] for r in conn.execute("SELECT path FROM files")}
+            paths = [p for p in dict.fromkeys(body.paths) if p in known]
+    finally:
+        conn.close()
+    if not paths:
+        raise HTTPException(status_code=404, detail="None of these files are in this folder's index any more.")
+    runner = build_rescan_runner(request.app.state, lib, paths)
+    if runner is None:
+        raise HTTPException(status_code=422, detail="No face recognition provider installed — download one first")
+    return _snapshot(jm.start(library_id, "faces", runner, where=Path(lib.path)))
 
 
 @router.post("/libraries/{library_id}/scans", response_model=JobSnapshot, status_code=202)

@@ -10,6 +10,7 @@ import os
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from mediamind.core import video_signature
@@ -28,13 +29,30 @@ class VideoPrint:
     size: int
     mtime: float
     signature: video_signature.VideoSignature
+    key: str  # the path normcased, to look it up by
+    tails: str | None = None  # frames read of it already (store.duplicates.cached_tails)
+
+
+@lru_cache(maxsize=200_000)
+def _print(root: str, library_id: str, rel: str, size: int, mtime: float, text: str, tails: str | None) -> VideoPrint | None:
+    """One row read: kept, since the whole table is asked for again after every write to the index."""
+    if video_signature.slow_since(text) is not None:
+        return None
+    try:
+        sig = video_signature.decode(text)
+    except (ValueError, IndexError):
+        return None
+    if sig is None:
+        return None
+    path = str(Path(root) / rel)
+    return VideoPrint(path, library_id, root, rel, size, mtime, sig, os.path.normcase(path), tails)
 
 
 def load(libraries) -> list[VideoPrint]:
     """One entry a file: where nested folders each have one, the newest."""
     roots = {lib.id: str(lib.root) for lib in libraries}
     rows: list[tuple] = []
-    columns = "path, size, mtime, signature"
+    columns = "path, size, mtime, signature, tails"
     if reads_unified():
         with closing(open_index()) as conn:
             rows = [(r["folder_id"], *tuple(r)[1:]) for r in conn.execute(f"SELECT folder_id, {columns} FROM video_signatures")]
@@ -48,20 +66,11 @@ def load(libraries) -> list[VideoPrint]:
             except (LibraryOffline, OSError, sqlite3.Error):
                 logger.info("video fingerprints of one folder left out: its index can't be opened")
     out: dict[str, VideoPrint] = {}
-    for library_id, rel, size, mtime, text in rows:
+    for library_id, *row in rows:
         root = roots.get(library_id)
-        if root is None or video_signature.slow_since(text) is not None:
-            continue
-        try:
-            sig = video_signature.decode(text)
-        except (ValueError, IndexError):
-            continue
-        if sig is None:
-            continue
-        path = str(Path(root) / rel)
-        key = os.path.normcase(path)
-        if key not in out or out[key].mtime < mtime:
-            out[key] = VideoPrint(path, library_id, root, rel, size, mtime, sig)
+        p = _print(root, library_id, *row) if root is not None else None
+        if p is not None and (p.key not in out or out[p.key].mtime < p.mtime):
+            out[p.key] = p
     return list(out.values())
 
 

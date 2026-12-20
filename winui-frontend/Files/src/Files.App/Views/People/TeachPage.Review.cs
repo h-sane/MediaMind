@@ -402,6 +402,13 @@ namespace Files.App.Views.People
 			GroupsIntroText.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
 			NoFaceListColumn.Width = new GridLength(narrow ? 96 : 300);
 			NoFacesIntroText.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+			// The two lists' tabs do not fit above a thumbnail strip: they go across the page, the buttons beside them.
+			Grid.SetColumnSpan(NoFaceHeader, narrow ? 2 : 1);
+			Grid.SetRow(NoFaceListButtons, narrow ? 0 : 2);
+			Grid.SetColumn(NoFaceListButtons, narrow ? 1 : 0);
+			Grid.SetColumnSpan(NoFaceListButtons, narrow ? 1 : 2);
+			Grid.SetRow(NoFaceBody, narrow ? 1 : 0);
+			Grid.SetRowSpan(NoFaceBody, narrow ? 1 : 2);
 			NoFaceAnswersColumn.Width = new GridLength(width < 1400 ? 220 : 300);
 			LayoutPersonBar();
 			// The header's buttons go under the title when they would squeeze it (an inbox has three).

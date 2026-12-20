@@ -5581,7 +5581,7 @@
     <value>Delete {0} files?</value>
   </data>
   <data name="MediaMind_ReviewDeleteToBin" xml:space="preserve">
-    <value>It goes to the Recycle Bin, so you can restore it.</value>
+    <value>This goes to the Recycle Bin, so you can restore it.</value>
   </data>
   <data name="MediaMind_ReviewDeletePermanent" xml:space="preserve">
     <value>This drive has no Recycle Bin, so the file is deleted permanently and can't be restored.</value>
@@ -6426,7 +6426,55 @@
     <value>{0} pictures and videos</value>
   </data>
   <data name="MediaMind_NoFacesIntro" xml:space="preserve">
-    <value>Pictures and videos in which the scan found no face. Look at each one, then add it to the person whose folder it is in, keep it where it is, move it into a folder, or delete it.</value>
+    <value>The scan looked at these and found nobody. Scan them again, or add, keep, move, ignore or delete them.</value>
+  </data>
+  <data name="MediaMind_NoFaceNotScannedIntro" xml:space="preserve">
+    <value>The scan never got through these. It tries again by itself; you can also start it here.</value>
+  </data>
+  <data name="MediaMind_NoFaceNotScannedTab" xml:space="preserve">
+    <value>Not scanned ({0})</value>
+  </data>
+  <data name="MediaMind_NoFaceScannedTab" xml:space="preserve">
+    <value>No face ({0})</value>
+  </data>
+  <data name="MediaMind_NoFaceNotScannedYet" xml:space="preserve">
+    <value>Not scanned yet</value>
+  </data>
+  <data name="MediaMind_NoFaceScanAll" xml:space="preserve">
+    <value>Scan all {0} files</value>
+  </data>
+  <data name="MediaMind_NoFaceScanAllAgain" xml:space="preserve">
+    <value>Scan all {0} files again</value>
+  </data>
+  <data name="MediaMind_NoFaceScanPicked" xml:space="preserve">
+    <value>Scan {0} files again</value>
+  </data>
+  <data name="MediaMind_NoFaceScanOne" xml:space="preserve">
+    <value>Scan again</value>
+  </data>
+  <data name="MediaMind_NoFaceScanning" xml:space="preserve">
+    <value>Scanning…</value>
+  </data>
+  <data name="MediaMind_NoFaceSelectAll" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="MediaMind_NoFaceSelected" xml:space="preserve">
+    <value>{0} files selected</value>
+  </data>
+  <data name="MediaMind_NoFaceFileCount" xml:space="preserve">
+    <value>{0} files</value>
+  </data>
+  <data name="MediaMind_NoFaceScanDone" xml:space="preserve">
+    <value>Found faces in {0} of {1} files</value>
+  </data>
+  <data name="MediaMind_NoFaceScanNone" xml:space="preserve">
+    <value>Still no face in these {0} files</value>
+  </data>
+  <data name="MediaMind_NoFaceScanLeft" xml:space="preserve">
+    <value>{0} could not be scanned. The list says why.</value>
+  </data>
+  <data name="MediaMind_NoFaceScanFailed" xml:space="preserve">
+    <value>Could not scan these files</value>
   </data>
   <data name="MediaMind_NoFaceMove" xml:space="preserve">
     <value>Move to a folder…</value>
@@ -6456,7 +6504,7 @@
     <value>Video</value>
   </data>
   <data name="MediaMind_NoFaceKeysHint" xml:space="preserve">
-    <value>Up and Down move through the list. A adds it to the person whose folder it is in, K keeps it here. F shows it full screen, Esc goes back, 0 fits the picture again, Del deletes (asks first).</value>
+    <value>Up and Down move through the list; Ctrl or Shift picks several files. A adds it to the person whose folder it is in, K keeps it here. F shows it full screen, Esc goes back, 0 fits the picture again, Del deletes (asks first).</value>
   </data>
   <data name="MediaMind_NoFaceMoving" xml:space="preserve">
     <value>Moving {0}</value>

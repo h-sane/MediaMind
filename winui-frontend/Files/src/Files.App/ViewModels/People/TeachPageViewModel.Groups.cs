@@ -89,7 +89,7 @@ namespace Files.App.ViewModels.People
 		public Task AfterGroupDeletedAsync(TeachGroupItem item)
 			=> RunAsync(Strings.MediaMind_ActivityLoading.GetLocalizedResource(), async api =>
 			{
-				await api.Teach.ForgetMissingAsync(LibraryId);
+				await api.Teach.ForgetMissingAsync(LibraryId, [item.Question.AbsPath]);
 				ShowStatus(InfoBarSeverity.Success,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceDeletedTitle.GetLocalizedResource(), item.FileName), string.Empty);
 			}, optimistic: () => DropGroup(item));

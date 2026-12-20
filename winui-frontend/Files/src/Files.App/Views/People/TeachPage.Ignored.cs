@@ -36,7 +36,7 @@ namespace Files.App.Views.People
 		private async void NoFaceIgnoreFile_Click(object sender, RoutedEventArgs e)
 		{
 			StopNoFaceVideo();
-			await ViewModel.IgnoreCurrentNoFaceAsync();
+			await ViewModel.IgnoreNoFacesAsync();
 		}
 
 		private void IgnoredList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

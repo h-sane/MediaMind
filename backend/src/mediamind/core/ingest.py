@@ -42,6 +42,7 @@ from mediamind.store.fingerprints import tells_apart
 from mediamind.store.file_lookup import file_row_for
 from mediamind.store import face_assignments, face_writes, fingerprints
 from mediamind.store.duplicate_flags import flag_duplicate
+from mediamind.store.db import when_free
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
 from mediamind.store.persons import (
     SUGGEST_MATCH_THRESHOLD,
@@ -51,6 +52,7 @@ from mediamind.store.persons import (
 )
 from mediamind.store import rejected_matches
 from mediamind.store.rejected_faces import is_rejected, regions_for
+from mediamind.store.unprocessed import forget_unprocessed, note_unprocessed
 
 logger = logging.getLogger("mediamind.ingest")
 _SLOW_FILE_SECONDS = 10.0
@@ -419,7 +421,10 @@ def _detect_and_cache(
         CachedFace(frame_no=fr.frame_no, bbox=fr.bbox, embedding=fr.embedding) for fr in mf.faces
     ]
     if mf.decoded_ok:
-        put_cached_faces(conn, content_hash, provider_id, cached_faces)
+        when_free(conn, lambda: put_cached_faces(conn, content_hash, provider_id, cached_faces))
+        forget_unprocessed(conn, rel)
+    else:
+        note_unprocessed(conn, rel, scanned.kind, scanned.size, "decode_failed")
     try:
         upsert_file(conn, rel, scanned.kind, scanned.size, scanned.mtime, content_hash, mf.decoded_ok)
         conn.commit()
@@ -509,12 +514,17 @@ def ingest_file(
                 regions = regions_for(conn, cache.content_hash, provider_id)
                 faces = [cf for cf in faces if not is_rejected(regions, cf.bbox, cf.frame_no)]
             if faces:
-                new_faces, pending_faces = _match_faces_to_existing_persons(
+                new_faces, pending_faces = when_free(conn, lambda: _match_faces_to_existing_persons(
                     conn, cache.file_id, cache.content_hash, faces, provider_id
-                )
+                ))
         except Exception:
             conn.rollback()  # a file or person removed while it was read: keep none of its faces
             logger.warning("ingest: face step failed for %s", scanned.path, exc_info=True)
+            try:  # listed as not scanned, and tried again by itself (core/faces/rescan.py)
+                note_unprocessed(conn, rel, scanned.kind, scanned.size, "interrupted")
+            except sqlite3.Error:
+                conn.rollback()
+                logger.warning("ingest: could not note it as not scanned either", exc_info=True)
 
     faced = time.perf_counter()
     if warm_thumbnail and scanned.kind in (KIND_IMAGE, KIND_GIF, KIND_VIDEO):

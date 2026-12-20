@@ -33,13 +33,14 @@ from mediamind.core.hashing import hash_bytes
 from mediamind.core.ingest import IN_MEMORY_MAX_BYTES, content_hash_of, lookup_file_cache, picture_facts, store_file_cache
 from mediamind.core.jobs import JobContext
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile, scan_folder
+from mediamind.core.video_file import unfinished
 from mediamind.providers.base import FaceProvider
 from mediamind.store import face_writes, frame_backfill, renamed
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
 from mediamind.store.persons import FileFaces, file_ids_with_faces, persist_face_scan, upsert_file
 from mediamind.store.rejected_faces import is_rejected, regions_for
-from mediamind.store.unprocessed import list_unprocessed, replace_unprocessed
+from mediamind.store.unprocessed import NO_POINT, REASONS, list_unprocessed, replace_unprocessed
 
 logger = logging.getLogger("mediamind.faces.scan")
 
@@ -58,14 +59,6 @@ MAX_LEAKED_STALL_THREADS = 64
 # budget, inside an overall budget so a wedged drive cannot hold the scan for hours.
 SECOND_CHANCE_TIMEOUT_SECONDS = 600.0
 SECOND_CHANCE_TOTAL_BUDGET_SECONDS = 5400.0
-
-# Plain-language reasons shown to the user next to a file that was not scanned.
-_REASONS = {
-    "read_timeout": "The drive did not deliver this file in time.",
-    "decode_timeout": "Opening this video and sampling frames took too long.",
-    "read_error": "This file could not be read.",
-    "decode_failed": "This file could not be decoded as an image or video.",
-}
 
 # Hashing is I/O-bound (hash_file releases the GIL during reads), so
 # oversubscribing cores pays off — mirrors dedupe.py's find_duplicates()
@@ -91,6 +84,25 @@ SLOW_VIDEO_BYTES = 200 * 1024 * 1024
 # to decode the next files meanwhile: 3 measured 4.6x faster than one at a time on 84 real
 # files (Iris Xe, 2026-12-01). On the CPU alone the model already uses every core, so one.
 GPU_EXTRACT_WORKERS = 3
+
+
+def file_facts(scanned: ScannedFile) -> tuple[str, str | None, int, int]:
+    """(content hash, picture hash or None, width, height). The picture's facts are taken while the
+    file is at hand, from one read, so a later duplicate scan does not read every picture again."""
+    if scanned.kind != KIND_IMAGE:
+        return content_hash_of(scanned), None, 0, 0
+    if scanned.size <= IN_MEMORY_MAX_BYTES:
+        data = scanned.path.read_bytes()
+        width, height, phash = picture_facts(data)
+        return hash_bytes(data), phash, width, height
+    width, height, phash = picture_facts(scanned.path)
+    return content_hash_of(scanned), phash, width, height
+
+
+def why_not(path: Path) -> str:
+    """The reason to show for a file that was read but could not be decoded."""
+    why = unfinished(path)
+    return "empty" if why == "empty" else "incomplete" if why and why != "cannot be read yet" else "decode_failed"
 
 
 def extract_workers(provider: FaceProvider) -> int:
@@ -176,7 +188,8 @@ def make_face_scan_runner(
             existing_file_ids = file_ids_with_faces(conn, provider_id)
             # Failed to decode twice: not tried again until the file changes. Timeouts and read
             # errors are the drive's, so those are always tried again.
-            broken = {u.path for u in list_unprocessed(conn) if u.reason == "decode_failed" and u.attempts >= 2}
+            broken = {u.path: u.reason for u in list_unprocessed(conn)
+                      if u.reason in NO_POINT or (u.reason == "decode_failed" and u.attempts >= 2)}
             unchanged: set[int] = set()  # indexes of files known from before with this size and date
 
             file_ids: list[int | None] = []
@@ -199,21 +212,10 @@ def make_face_scan_runner(
                 safe to run from a worker thread. Returns TIMED_OUT,
                 (content hash, picture hash or None, width, height), or None (stat/hash failure)."""
 
-                def facts() -> tuple[str, str | None, int, int]:
-                    # The picture's facts are taken while the file is at hand, from one read,
-                    # so a later duplicate scan does not read every picture again.
-                    if scanned.kind != KIND_IMAGE:
-                        return content_hash_of(scanned), None, 0, 0
-                    if scanned.size <= IN_MEMORY_MAX_BYTES:
-                        data = scanned.path.read_bytes()
-                        width, height, phash = picture_facts(data)
-                        return hash_bytes(data), phash, width, height
-                    width, height, phash = picture_facts(scanned.path)
-                    return content_hash_of(scanned), phash, width, height
                 if timeout is None:
                     timeout = hash_timeout_for(scanned.size, floor=DEFAULT_HASH_TIMEOUT_SECONDS)
                 try:
-                    return run_with_timeout(facts, timeout, stall_limiter)
+                    return run_with_timeout(lambda: file_facts(scanned), timeout, stall_limiter)
                 except Exception as exc:
                     logger.warning("face scan: skipping %s - could not read it: %s", scanned.path, exc)
                     return None
@@ -331,7 +333,7 @@ def make_face_scan_runner(
                     return FileFaces(file_id=fid, content_hash=content_hash, decoded_ok=True, faces=kept)
 
                 if _given_up(i, rel):
-                    failures[i] = (scanned, "decode_failed")
+                    failures[i] = (scanned, broken[rel])
                     unreadable_files += 1
                     stats["unreadable"] += 1
                     return FileFaces(file_id=fid, content_hash=content_hash, decoded_ok=False, faces=[])
@@ -361,7 +363,7 @@ def make_face_scan_runner(
                 else:
                     mf = outcome
                     if not mf.decoded_ok:
-                        failures[i] = (scanned, "decode_failed")
+                        failures[i] = (scanned, why_not(scanned.path))
                 cached_faces: list[CachedFace] = [
                     CachedFace(frame_no=fr.frame_no, bbox=fr.bbox, embedding=fr.embedding)
                     for fr in mf.faces
@@ -582,7 +584,7 @@ def make_face_scan_runner(
                 replace_unprocessed(
                     conn,
                     [
-                        (sc.path.relative_to(library_root).as_posix(), sc.kind, sc.size, code, _REASONS[code])
+                        (sc.path.relative_to(library_root).as_posix(), sc.kind, sc.size, code, REASONS[code])
                         for sc, code in failures.values()
                     ],
                     ctx.job_id,

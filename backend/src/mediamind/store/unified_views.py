@@ -37,14 +37,28 @@ def _quote(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
-def _library(root: Path):
-    from mediamind.core.libraries import Library, LibraryRegistry  # imports modules that import the doors
+_registered: tuple | None = None  # (libraries.json and its file time, index key -> Library), read again when it changes
 
-    # ponytail: reads libraries.json on every open; cache by mtime if profiling shows it
+
+def _library(root: Path):
+    from mediamind.core.libraries import REGISTRY_FILENAME, Library, LibraryRegistry  # imports modules that import the doors
+
+    global _registered
     wanted = library_index_db_path(root)
-    for library in LibraryRegistry().list():
-        if library_index_db_path(library.root) == wanted:
-            return library
+    listed = app_data_dir() / REGISTRY_FILENAME
+    try:
+        at = (str(listed), listed.stat().st_mtime_ns)
+    except OSError:
+        at = None
+    known = _registered
+    if at is None or known is None or known[0] != at:
+        by_key: dict[str, Library] = {}
+        for library in LibraryRegistry().list():
+            by_key.setdefault(library_index_db_path(library.root).parent.name, library)
+        known = _registered = (at, by_key)
+    library = known[1].get(wanted.parent.name)
+    if library is not None:
+        return library
     # Not registered: its own entry, keyed like its folder index was, as opening one always created it.
     return Library(id=f"path:{wanted.parent.name}", path=str(root), name=root.name)
 

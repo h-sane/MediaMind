@@ -406,14 +406,15 @@ namespace Files.App.ViewModels.People
 		// reload only if something went.
 		private bool forgetting;
 
-		private async Task ForgetMissingAsync()
+		// `paths`: the files just deleted, so the engine looks at those alone and not through every folder.
+		private async Task ForgetMissingAsync(IReadOnlyList<string>? paths = null)
 		{
-			if (forgetting || LibraryId.Length == 0)
+			if (forgetting && paths is null || LibraryId.Length == 0)
 				return;
 			forgetting = true;
 			try
 			{
-				if (await ApiAsync() is { } api && (await api.Teach.ForgetMissingAsync(LibraryId)).Removed > 0)
+				if (await ApiAsync() is { } api && (await api.Teach.ForgetMissingAsync(LibraryId, paths)).Removed > 0)
 					await RefreshAsync();
 			}
 			// Best-effort: an offline drive keeps its index, and the page stays as it is.
@@ -559,6 +560,24 @@ namespace Files.App.ViewModels.People
 				var facesTask = Observed(Part(api.Teach.FacesAsync(LibraryId, null, unnamedOnly: false, includeBackground: true, limit: 20000), Strings.MediaMind_ActivityPartFaces.GetLocalizedResource()));
 				var peopleTask = Observed(Part(api.Teach.PeopleAsync(LibraryId), Strings.MediaMind_ActivityPartPeople.GetLocalizedResource()));
 				var pendingTask = Observed(Part(api.Pending.ListAsync(LibraryId), Strings.MediaMind_ActivityPartReview.GetLocalizedResource()));
+				// The page opens on these three. The rest is asked for once they are on screen: the engine
+				// works out one part at a time, and the first ones must not wait behind the others.
+				if (firstLoad)
+				{
+					var (firstFaces, firstPeople, firstPending) = (await facesTask, await peopleTask, await pendingTask);
+					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
+					{
+						ApplyFaces(firstFaces, firstPeople, firstPending);
+						BuildFolders();
+						LoadReview(keepOrder: !regroupReview);
+						regroupReview = false;
+						BuildFilters(firstPeople);
+						ApplyFilter(keepOrder: false);
+						ApplyFocus(last: false);
+						IsLoading = false;
+						OnPropertyChanged(nameof(CanSort));
+					});
+				}
 				var duplicatesTask = Observed(Part(api.Duplicates.ListAsync(LibraryId), Strings.MediaMind_ActivityPartCopies.GetLocalizedResource()));
 				var namesTask = Observed(api.Teach.NamesAsync(LibraryId));
 				var noFacesTask = Observed(Part(LoadNoFacesAsync(api), Strings.MediaMind_ActivityPartNoFaces.GetLocalizedResource()));
@@ -614,25 +633,19 @@ namespace Files.App.ViewModels.People
 						libraryName = library.Name;
 					}
 					allNames = names;
-
-					var keep = allFaces.ToDictionary(f => f.Face.FaceId);
-					backgroundNamedFiles = faces.Faces.Where(f => f.Background && !f.IsExample && !string.IsNullOrEmpty(f.PersonName)).Select(f => f.FileId).ToHashSet();
-					allFaces = faces.Faces.Where(f => !f.Background || f.IsExample)
-						.Select(f => keep.TryGetValue(f.FaceId, out var old) && old.IsSameFace(f) ? old.Update(f) : new TeachFaceTileViewModel(LibraryId, f)).ToList();
-					lastPeople = people;
-					lastPending = pending;
+					// On a first load they are on screen already, and may have been answered since.
+					if (!firstLoad)
+						ApplyFaces(faces, people, pending);
 					OnInboxChanged();
 					// After the faces: a group picture shows the faces of the people in it.
 					if (groups is not null)
 						SetGroups(groups);
-					if (firstLoad)
-						BuildFolders();
 					LoadReview(keepOrder: !regroupReview);
 					regroupReview = false;
-					BuildFilters(people);
-					ApplyFilter(keepOrder: !firstLoad);
+					BuildFilters(lastPeople);
+					ApplyFilter(keepOrder: true);
 					if (firstLoad)
-						ApplyFocus();
+						ApplyFocus(last: true);
 					OnPropertyChanged(nameof(CanSort));
 				});
 				if (firstLoad)
@@ -660,6 +673,16 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
+		private void ApplyFaces(TeachFacesResult faces, IReadOnlyList<TeachPerson> people, IReadOnlyList<PendingMatch> pending)
+		{
+			var keep = allFaces.ToDictionary(f => f.Face.FaceId);
+			backgroundNamedFiles = faces.Faces.Where(f => f.Background && !f.IsExample && !string.IsNullOrEmpty(f.PersonName)).Select(f => f.FileId).ToHashSet();
+			allFaces = faces.Faces.Where(f => !f.Background || f.IsExample)
+				.Select(f => keep.TryGetValue(f.FaceId, out var old) && old.IsSameFace(f) ? old.Update(f) : new TeachFaceTileViewModel(LibraryId, f)).ToList();
+			lastPeople = people;
+			lastPending = pending;
+		}
+
 		// A person's count beside their name: the files their page lists (group pictures of a
 		// member are answered in Group pictures, not on their page).
 		private int FilesOfPerson(TeachPerson p, long id, IEnumerable<TeachFaceTileViewModel> here)
@@ -672,17 +695,20 @@ namespace Files.App.ViewModels.People
 		// Opened from a Suggestions entry: show what it was about (Utils/MediaMind/WhosWhoFocus.cs).
 		private Utils.MediaMind.WhosWhoFocus.Focus? focus;
 
-		private void ApplyFocus()
+		// `last`: the whole page has arrived; before that a row may still be on its way.
+		private void ApplyFocus(bool last)
 		{
 			if (focus is not { } f)
 				return;
-			focus = null;
+			if (last)
+				focus = null;
 			var row = Filters.FirstOrDefault(r => !r.IsHeader && r.Key == f.FilterKey)
 				?? (f.Name.Length > 0
 					? Filters.FirstOrDefault(r => r.Kind == TeachFilterKind.Person && string.Equals(r.Name, f.Name, StringComparison.CurrentCultureIgnoreCase))
 					: null);
 			if (row is null)
 				return;
+			focus = null;
 			SelectedFilter = row;
 			if (f.Section > 0)
 				Section = f.Section;
@@ -695,8 +721,8 @@ namespace Files.App.ViewModels.People
 			var rows = new List<TeachFilterItem> { TeachFilterItem.ForReview(Review.Items.Count) };
 			if (Groups.Count > 0)
 				rows.Add(TeachFilterItem.ForGroups(Groups.Count));
-			if (NoFaceFiles.Count > 0)
-				rows.Add(TeachFilterItem.ForNoFaces(NoFaceFiles.Count));
+			if (allNoFaces.Count > 0)
+				rows.Add(TeachFilterItem.ForNoFaces(allNoFaces.Count));
 			if (IgnoredFiles.Count > 0)
 				rows.Add(TeachFilterItem.ForIgnored(IgnoredFiles.Count));
 			var sorted = SortedFiles();
@@ -817,7 +843,7 @@ namespace Files.App.ViewModels.People
 			reviewFilter?.SetCount(Review.Items.Count);
 			ApplyFilter(keepOrder: true);
 			// The file's other faces and questions leave the index too, so they are never asked.
-			_ = ForgetMissingAsync();
+			_ = ForgetMissingAsync([absPath]);
 		}
 
 		private void BuildFolders()

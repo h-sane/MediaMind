@@ -52,6 +52,10 @@ EXCLUSIVE_JOB_TYPES = {
     "faces-materialize-execute",
 }
 
+# Jobs that move or remove the user's files. Nothing else reads the drives to check what is there
+# while one runs (core/copies.stand_aside).
+FILE_JOB_TYPES = EXCLUSIVE_JOB_TYPES | {"inbox-remove-copies", "misplaced-move", "auto-file", "auto-file-undo", "global-move-execute"}
+
 # Long scans that read a whole folder and, for faces, run the model. They queue
 # (see _blocker); round-robin between two scans of one drive would interleave
 # their reads and slow both, so each runs to the end before the next starts.
