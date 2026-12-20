@@ -5581,7 +5581,7 @@
     <value>Delete {0} files?</value>
   </data>
   <data name="MediaMind_ReviewDeleteToBin" xml:space="preserve">
-    <value>It goes to the Recycle Bin, so you can restore it.</value>
+    <value>This goes to the Recycle Bin, so you can restore it.</value>
   </data>
   <data name="MediaMind_ReviewDeletePermanent" xml:space="preserve">
     <value>This drive has no Recycle Bin, so the file is deleted permanently and can't be restored.</value>
@@ -6466,6 +6466,9 @@
   </data>
   <data name="MediaMind_NoFaceScanDone" xml:space="preserve">
     <value>Found faces in {0} of {1} files</value>
+  </data>
+  <data name="MediaMind_NoFaceScanNone" xml:space="preserve">
+    <value>Still no face in these {0} files</value>
   </data>
   <data name="MediaMind_NoFaceScanLeft" xml:space="preserve">
     <value>{0} could not be scanned. The list says why.</value>

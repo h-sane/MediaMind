@@ -1175,13 +1175,24 @@
 					<ColumnDefinition x:Name="NoFaceListColumn" Width="300" />
 					<ColumnDefinition Width="*" />
 				</Grid.ColumnDefinitions>
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto" />
+					<RowDefinition Height="*" />
+				</Grid.RowDefinitions>
 
-				<Grid RowSpacing="8">
+				<!--  Above the list; across the page when the list is a narrow strip (ApplyColumns)  -->
+				<Grid
+					x:Name="NoFaceHeader"
+					Margin="0,0,0,8"
+					RowSpacing="8">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="Auto" />
+					</Grid.ColumnDefinitions>
 					<Grid.RowDefinitions>
 						<RowDefinition Height="Auto" />
 						<RowDefinition Height="Auto" />
 						<RowDefinition Height="Auto" />
-						<RowDefinition Height="*" />
 					</Grid.RowDefinitions>
 					<!--  Two lists: what the scan never got through, and what it looked at and found nobody in  -->
 					<SelectorBar
@@ -1191,7 +1202,6 @@
 						<SelectorBarItem x:Name="NotScannedItem" Text="{x:Bind ViewModel.NotScannedLabel, Mode=OneWay}" />
 						<SelectorBarItem
 							x:Name="ScannedNoFaceItem"
-							IsSelected="True"
 							Text="{x:Bind ViewModel.ScannedNoFaceLabel, Mode=OneWay}" />
 					</SelectorBar>
 					<TextBlock
@@ -1205,7 +1215,7 @@
 					<Grid
 						x:Name="NoFaceListButtons"
 						Grid.Row="2"
-						Margin="12,0,0,4"
+						Margin="12,0,0,0"
 						ColumnSpacing="8">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="*" />
@@ -1232,9 +1242,11 @@
 							<FontIcon FontSize="14" Glyph="&#xE8B3;" />
 						</Button>
 					</Grid>
+				</Grid>
+
+				<Grid Grid.Row="1">
 					<ListView
 						x:Name="NoFaceList"
-						Grid.Row="3"
 						Padding="0,0,0,12"
 						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_NoFacesTab}"
 						ContainerContentChanging="NoFaceList_ContainerContentChanging"
@@ -1279,6 +1291,8 @@
 				</Grid>
 
 				<Grid
+					x:Name="NoFaceBody"
+					Grid.RowSpan="2"
 					Grid.Column="1"
 					Padding="0,0,0,12"
 					ColumnSpacing="16"

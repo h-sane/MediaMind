@@ -72,6 +72,7 @@ namespace Files.App.ViewModels.People
 				.ToList();
 			PickNoFaceSection();
 			NoFaceFiles.SyncTo(allNoFaces.Where(f => f.File.Scanned != ShowingNotScanned).ToList(), f => f.File.FileId);
+			RaiseNoFaceSections();
 			CurrentNoFace = NoFaceFiles.FirstOrDefault(f => f.File.FileId == keepId)
 				?? (NoFaceFiles.Count > 0 ? NoFaceFiles[Math.Clamp(index, 0, NoFaceFiles.Count - 1)] : null);
 		}
@@ -303,6 +304,9 @@ namespace Files.App.ViewModels.People
 
 		// Why the scan never got through it; empty when it did, or when nothing is known.
 		public string Reason => File.Scanned || File.Reason.Length > 0 ? File.Reason : Strings.MediaMind_NoFaceNotScannedYet.GetLocalizedResource();
+
+		// What a screen reader says for the row.
+		public override string ToString() => FileName;
 
 		public Visibility ReasonVisibility => Reason.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 

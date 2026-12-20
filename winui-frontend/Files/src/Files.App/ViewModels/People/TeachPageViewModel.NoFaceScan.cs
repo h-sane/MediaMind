@@ -49,7 +49,6 @@ namespace Files.App.ViewModels.People
 				noFaceSection = 1;
 			else if (!ShowingNotScanned && missed == allNoFaces.Count && missed > 0)
 				noFaceSection = 0;
-			RaiseNoFaceSections();
 		}
 
 		public string NotScannedLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceNotScannedTab.GetLocalizedResource(), NotScannedCount);
@@ -141,7 +140,9 @@ namespace Files.App.ViewModels.People
 				int Count(string key) => job.Result is not null && job.Result.TryGetValue(key, out var v) && v is System.Text.Json.JsonElement e && e.TryGetInt32(out var n) ? n : 0;
 				if (job.State == "succeeded")
 					ShowStatus(InfoBarSeverity.Success,
-						Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceScanDone.GetLocalizedResource(), Count("found"), items.Count),
+						Count("found") == 0
+							? Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceScanNone.GetLocalizedResource(), items.Count)
+							: Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceScanDone.GetLocalizedResource(), Count("found"), items.Count),
 						Count("unreadable") > 0
 							? Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceScanLeft.GetLocalizedResource(), Count("unreadable"))
 							: string.Empty);
