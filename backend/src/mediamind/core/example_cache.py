@@ -119,7 +119,7 @@ def _read_app_examples(provider_id: str | None):
                 "SELECT f.id, fi.volume_id, fi.path_key FROM faces f JOIN files fi ON fi.id = f.file_id"
                 " WHERE f.id IN (SELECT value FROM json_each(?))", (json.dumps([e.face_id for e in examples]),))}
             for e in examples:
-                if not e.name:
+                if not e.name or e.face_id not in where:  # the face was removed between the two reads
                     continue
                 yield holding(*where[e.face_id]), provider, " ".join(e.name.split()), e.embedding
 

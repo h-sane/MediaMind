@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import logging
 from contextlib import closing
+from difflib import SequenceMatcher
+from itertools import combinations
 
 import numpy as np
 
@@ -18,10 +20,19 @@ from mediamind.store.unified_overview import app_wide
 logger = logging.getLogger("mediamind.same_person")
 
 
+def alike_names(a: str, b: str) -> bool:
+    """Two name keys that may be one person's: one is the other with words left out, or they are
+    a spelling apart. Sharing a word is not enough: it pairs everyone with one surname."""
+    words_a, words_b = set(a.split()), set(b.split())
+    return (words_a < words_b or words_b < words_a
+            or (min(len(a), len(b)) >= 5 and SequenceMatcher(None, a, b).ratio() >= 0.85))
+
+
 def pairs(entries: list, centroids: dict, examples: dict,
           not_same: set[frozenset[str]]) -> list[tuple[str, str, float]]:
-    """(entry id, entry id, similarity) for named people whose faces are very alike. Names
-    sharing a word lead, then the likeliest."""
+    """(entry id, entry id, similarity) for named people whose faces are very alike, or whose
+    names are (similarity 0 when the faces say nothing). Alike or shared-word names lead, then
+    the likeliest."""
     by_provider: dict[str, list[tuple]] = {}
     examples_of: dict[str, list[tuple[str, np.ndarray]]] = {}  # name key -> (provider, sum), read once
     for (provider, key), total in examples.items():
@@ -43,16 +54,32 @@ def pairs(entries: list, centroids: dict, examples: dict,
             length = np.linalg.norm(mean)
             if length:
                 by_provider.setdefault(provider, []).append((e.id, name_key(e.name), mean / length))
-    out: list[tuple[bool, float, str, str]] = []
+    named = [(e.id, name_key(e.name)) for e in entries if e.name]
+    keys = dict(named)
+    likeness: dict[tuple[str, str], float] = {}  # (entry, entry) -> face similarity
+
+    def apart(a: str, b: str) -> bool:
+        return keys[a] != keys[b] and frozenset((keys[a], keys[b])) not in not_same
+
     for people in by_provider.values():
         matrix = np.stack([p[2] for p in people])
         sims = matrix @ matrix.T
         for i, j in np.argwhere(np.triu(sims >= persons_store.MERGE_SUGGESTION_MIN_SIM, k=1)):
-            (a, key_a, _), (b, key_b, _) = people[i], people[j]
-            if key_a != key_b and frozenset((key_a, key_b)) not in not_same:
-                out.append((bool(set(key_a.split()) & set(key_b.split())), float(sims[i, j]), a, b))
-    out.sort(reverse=True)
-    return [(a, b, sim) for _, sim, a, b in out[: persons_store.MAX_MERGE_SUGGESTIONS]]
+            a, b = people[i][0], people[j][0]
+            if apart(a, b):
+                pair = tuple(sorted((a, b)))
+                likeness[pair] = max(float(sims[i, j]), likeness.get(pair, 0.0))
+    for (a, key_a), (b, key_b) in combinations(named, 2):
+        if apart(a, b) and alike_names(key_a, key_b):
+            likeness.setdefault(tuple(sorted((a, b))), 0.0)
+
+    def rank(item) -> tuple:
+        (a, b), similarity = item
+        close = bool(set(keys[a].split()) & set(keys[b].split())) or alike_names(keys[a], keys[b])
+        return close, similarity, a, b
+
+    best = sorted(likeness.items(), key=rank, reverse=True)[: persons_store.MAX_MERGE_SUGGESTIONS]
+    return [(a, b, sim) for (a, b), sim in best]
 
 
 def _named(conn, key: str) -> list[int]:

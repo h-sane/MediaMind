@@ -513,6 +513,7 @@ def ingest_file(
                     conn, cache.file_id, cache.content_hash, faces, provider_id
                 )
         except Exception:
+            conn.rollback()  # a file or person removed while it was read: keep none of its faces
             logger.warning("ingest: face step failed for %s", scanned.path, exc_info=True)
 
     faced = time.perf_counter()
