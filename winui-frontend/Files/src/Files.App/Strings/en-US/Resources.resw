@@ -6468,7 +6468,7 @@
     <value>Found faces in {0} of {1} files</value>
   </data>
   <data name="MediaMind_NoFaceScanNone" xml:space="preserve">
-    <value>Still no face in these {0} files</value>
+    <value>Still no face in {0} files</value>
   </data>
   <data name="MediaMind_NoFaceScanLeft" xml:space="preserve">
     <value>{0} could not be scanned. The list says why.</value>
