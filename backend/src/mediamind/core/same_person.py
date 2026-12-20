@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 from contextlib import closing
 from difflib import SequenceMatcher
+from functools import lru_cache
 from itertools import combinations
 
 import numpy as np
@@ -20,12 +21,18 @@ from mediamind.store.unified_overview import app_wide
 logger = logging.getLogger("mediamind.same_person")
 
 
+@lru_cache(maxsize=200_000)  # every pair of names is asked again at each refresh of People
 def alike_names(a: str, b: str) -> bool:
     """Two name keys that may be one person's: one is the other with words left out, or they are
     a spelling apart. Sharing a word is not enough: it pairs everyone with one surname."""
     words_a, words_b = set(a.split()), set(b.split())
     return (words_a < words_b or words_b < words_a
-            or (min(len(a), len(b)) >= 5 and SequenceMatcher(None, a, b).ratio() >= 0.85))
+            or (min(len(a), len(b)) >= 5 and _close_spelling(a, b)))
+
+
+def _close_spelling(a: str, b: str) -> bool:
+    match = SequenceMatcher(None, a, b)  # the two quick ones are upper bounds of the third
+    return match.real_quick_ratio() >= 0.85 and match.quick_ratio() >= 0.85 and match.ratio() >= 0.85
 
 
 def pairs(entries: list, centroids: dict, examples: dict,

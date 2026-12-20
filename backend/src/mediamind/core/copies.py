@@ -75,7 +75,7 @@ def relative(path: str, folder: str) -> str:
     return path[len(folder.rstrip("\\/")) + 1:].replace("\\", "/")
 
 
-PAGE_WAIT_SECONDS = 1.0  # what one read of a page may wait for drives, all its folders together
+PAGE_WAIT_SECONDS = 0.3  # what one read of a page may wait for drives, all its folders together
 JOB_WAIT_SECONDS = 20.0  # what a job may wait for one drive, all its folders together
 MEASURE_SECONDS = 20.0  # what one check may spend reading the sizes of pictures
 
@@ -87,7 +87,7 @@ _reading: dict[str, Future] = {}
 _listings_lock = threading.Lock()
 
 
-def _names_in(folder: str) -> frozenset[str] | None:
+def names_in(folder: str) -> frozenset[str] | None:
     """File names in `folder` (lower case), read again when the folder's date changed, and now and
     then anyway. Empty when the folder is gone, None when it can't be read."""
     try:
@@ -111,16 +111,26 @@ def _names_in(folder: str) -> frozenset[str] | None:
     return names
 
 
+def forget_listings(paths) -> None:
+    """Files deleted or moved by the app: their folders are listed again, also on a vault that does
+    not move a folder's date."""
+    with _listings_lock:
+        for folder in {os.path.dirname(str(p)) for p in paths}:
+            _listings.pop(folder, None)
+
+
 def _listing(root: str, folder: str, wait: float):
-    """_names_in, waited for at most `wait` seconds: past that what it said last time, or UNKNOWN,
+    """names_in, waited for at most `wait` seconds: past that what it said last time, or UNKNOWN,
     while the read goes on for the next question. Two reads at a time for each drive, so one that
     hangs holds nothing else up."""
     with _listings_lock:
         future = _reading.get(folder)
         if future is None:
             pool = _readers.get(root) or _readers.setdefault(root, ThreadPoolExecutor(2, thread_name_prefix="listing"))
-            future = _reading[folder] = pool.submit(_names_in, folder)
+            future = _reading[folder] = pool.submit(names_in, folder)
             future.add_done_callback(lambda _: _reading.pop(folder, None))
+        if wait <= PAGE_WAIT_SECONDS and folder in _listings:
+            wait = min(wait, 0.05)  # a page shows what the folder held a moment ago
     try:
         return future.result(timeout=max(0.0, wait))
     except FutureTimeout:

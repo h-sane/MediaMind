@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import os
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 APP_NAME = "MediaMind"
@@ -28,20 +29,34 @@ def app_data_dir() -> Path:
         base = Path.home() / "Library/Application Support" / APP_NAME
     else:
         base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / APP_NAME
-    base.mkdir(parents=True, exist_ok=True)
-    return base
+    return _made(base)
+
+
+_made_dirs: set[str] = set()
+
+
+def _made(folder: Path) -> Path:
+    """`folder`, created the first time this process asks for it: every open of the index asks."""
+    key = str(folder)
+    if key not in _made_dirs:
+        folder.mkdir(parents=True, exist_ok=True)
+        _made_dirs.add(key)
+    return folder
+
+
+@lru_cache(maxsize=4096)
+def _library_key(root: str) -> str:
+    return hashlib.sha1(os.path.normcase(root).encode("utf-8")).hexdigest()[:16]
 
 
 def models_dir() -> Path:
     d = app_data_dir() / "models"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return _made(d)
 
 
 def logs_dir() -> Path:
     d = app_data_dir() / "logs"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return _made(d)
 
 
 def thumbnail_cache_dir() -> Path:
@@ -53,8 +68,7 @@ def thumbnail_cache_dir() -> Path:
     `browse_index_db_path`: whole-filesystem browsing must never write to the
     folders it looks at. Rebuildable at any time (safe to delete)."""
     d = app_data_dir() / "thumb_cache"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return _made(d)
 
 
 def face_thumb_cache_dir() -> Path:
@@ -67,8 +81,7 @@ def face_thumb_cache_dir() -> Path:
     library by the caller so relative-path keys can't collide across libraries.
     Rebuildable at any time (safe to delete)."""
     d = app_data_dir() / "face_thumb_cache"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return _made(d)
 
 
 def library_data_dir(library_root: Path) -> Path:
@@ -76,8 +89,7 @@ def library_data_dir(library_root: Path) -> Path:
     nothing into the user's folders. Manifests written inside a folder by earlier versions stay
     where they are and are still found by the full path stored with each action."""
     d = library_index_db_path(library_root).parent
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return _made(d)
 
 
 def library_index_db_path(library_root: Path) -> Path:
@@ -93,8 +105,7 @@ def library_index_db_path(library_root: Path) -> Path:
     bindings) is NOT — so migration into this location is copy-then-delete and
     never fabricates an empty index while the drive is offline (see
     `store.db.open_library_db`)."""
-    key = hashlib.sha1(os.path.normcase(str(library_root)).encode("utf-8")).hexdigest()[:16]
-    return app_data_dir() / "library_index" / key / "index.db"
+    return app_data_dir() / "library_index" / _library_key(str(library_root)) / "index.db"
 
 
 def browse_index_db_path() -> Path:
@@ -162,8 +173,7 @@ def journals_dir() -> Path:
     exists only while a `safety.execute()` batch is mid-run; see
     `core/journal.py`."""
     d = app_data_dir() / "journals"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return _made(d)
 
 
 def global_moves_dir() -> Path:

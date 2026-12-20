@@ -195,7 +195,7 @@ def test_a_slow_drive_holds_nothing_up_and_is_not_called_away(client, two, monke
     far, inbox, _, inbox_id = two
     _check(client, inbox_id)
     copies._listings.clear()
-    real = copies._names_in
+    real = copies.names_in
     slow = [1.5]
 
     def names_in(folder):
@@ -203,7 +203,7 @@ def test_a_slow_drive_holds_nothing_up_and_is_not_called_away(client, two, monke
             time.sleep(slow[0])
         return real(folder)
 
-    monkeypatch.setattr(copies, "_names_in", names_in)
+    monkeypatch.setattr(copies, "names_in", names_in)
     monkeypatch.setattr(copies, "PAGE_WAIT_SECONDS", 0.3)
     for f in far.rglob("*.png"):
         f.unlink()

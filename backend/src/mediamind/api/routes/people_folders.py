@@ -31,7 +31,7 @@ from pydantic import BaseModel
 from mediamind.core import folder_role, placement
 from mediamind.core import whos_who_cache as ww
 from mediamind.core.organize_plan import safe_folder_name
-from mediamind.core.reachability import resolve_or_keep
+from mediamind.core.reachability import is_root_reachable, same_drive_name
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.unprocessed import tag_file
@@ -138,7 +138,7 @@ def _no_faces(root: Path, under: str | None) -> list[dict]:
     finally:
         conn.close()
     folders = _folders_here(root, local)
-    resolved = resolve_or_keep(root)
+    resolved = same_drive_name(root)
     out = []
     for f in files:
         owner = placement.folder_owner(folders, resolved / f["path"]) if folders else None
@@ -163,11 +163,11 @@ def _folders_here(root: Path, local: dict[str, tuple[int, str]]) -> dict[str, st
         primaries = placement.primary_folders(gp)
     finally:
         gp.close()
-    resolved = resolve_or_keep(root)
+    resolved = same_drive_name(root)
     out: dict[str, str] = {}
     for key in local:
         if key in primaries:
-            folder = resolve_or_keep(Path(primaries[key]))
+            folder = same_drive_name(Path(primaries[key]))
             if folder != resolved and folder.is_relative_to(resolved):
                 out[key] = str(folder)
     return out
@@ -214,7 +214,7 @@ def no_faces_folders(library_id: str, request: Request):
         return [{"name": local[k][1], "path": p} for k, p in _folders_here(root, local).items()]
 
     # Kept until the index changes; whether each folder is still on disk is asked every time.
-    folders = [f for f in ww.memo(("no-face-folders", library_id), folders_here) if os.path.isdir(f["path"])]
+    folders = [f for f in ww.memo(("no-face-folders", library_id), folders_here) if is_root_reachable(Path(f["path"]))]
     return sorted(folders, key=lambda f: f["name"].casefold())
 
 
@@ -224,14 +224,14 @@ def no_faces_moved(library_id: str, body: NoFaceMovedIn, request: Request):
     watcher indexing them there doesn't ask again. In someone's folder they are added to that
     person; anywhere else in this library they are kept. Works before the watcher has seen them."""
     root = Path(_library(request, library_id).path)
-    resolved = resolve_or_keep(root)
+    resolved = same_drive_name(root)
     conn = open_library_db(root)
     try:
         local = _local_names(conn)
         folders = _folders_here(root, local)
         added = False
         for dest in body.destinations:
-            target = resolve_or_keep(Path(dest))
+            target = same_drive_name(Path(dest))
             try:
                 rel = target.relative_to(resolved).as_posix()
             except ValueError:

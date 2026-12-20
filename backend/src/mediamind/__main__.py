@@ -91,7 +91,16 @@ def _release_stdout() -> None:
         os.dup2(devnull.fileno(), sys.stdout.fileno())
 
 
+def share_python_evenly() -> None:
+    """SQLite hands Python's lock back on every row it returns. A thread asking for it again waits
+    one switch interval (5 ms, and Windows rounds it up to a 15 ms tick) whenever another thread
+    is busy, so a 4,000-row question took 177 s beside two busy threads and 0.14 s without the
+    wait. Windows counts this wait in whole milliseconds: anything below one is no wait at all."""
+    sys.setswitchinterval(0.0002)
+
+
 def main() -> None:
+    share_python_evenly()
     configure_logging()
     _below_the_app()
     parser = argparse.ArgumentParser(prog="mediamind-server")

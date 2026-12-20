@@ -22,6 +22,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel
 from fastapi.responses import FileResponse
 
 from mediamind.api.models import (
@@ -440,15 +441,23 @@ def face_frame(
     return FileResponse(cache_path, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
 
 
+class ForgetMissingIn(BaseModel):
+    paths: list[str] | None = None  # absolute
+
+
 @router.post("/libraries/{library_id}/files/forget-missing")
-def forget_missing_files(library_id: str, request: Request) -> dict:
+def forget_missing_files(library_id: str, request: Request, body: ForgetMissingIn | None = None) -> dict:
     """Drop index rows (and their faces and review questions) of files that are gone from
-    disk, so no screen offers a deleted file. Never touches a file; see store/missing_files.py."""
+    disk, so no screen offers a deleted file. With `paths` only those are looked at, which is what
+    a delete or a move asks for. Never touches a file; see store/missing_files.py."""
     from mediamind.store.missing_files import forget_missing
 
     root = _library_root(request, library_id)
     conn = open_library_db(root)
     try:
-        return {"removed": forget_missing(conn, root)}
+        removed = forget_missing(conn, root, body.paths if body else None)
+        if removed:
+            ww.forget()  # a deleted file is never shown again, not even once
+        return {"removed": removed}
     finally:
         conn.close()

@@ -11,6 +11,7 @@ probe each root at most once per cache window, not once per call.
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from pathlib import Path
@@ -138,6 +139,20 @@ def resolve_or_keep(path: Path) -> Path:
         return path.resolve()
     except OSError:
         return path.absolute()
+
+
+def same_drive_name(path: Path) -> Path:
+    """`path` named the one way folders are compared, without a trip to a network drive: a mapped
+    letter becomes its share, a share stays as it is, and only a local path is resolved. Resolving
+    every person's folder through a vault took 47 s, with the rest of Who's who waiting behind it."""
+    from mediamind.core.volumes import _mapped_share
+
+    text = str(path)
+    if text.startswith("\\\\"):
+        return path
+    if sys.platform == "win32" and len(path.drive) == 2 and (share := _mapped_share(path.drive)):
+        return Path(share).joinpath(*path.parts[1:])
+    return resolve_or_keep(path)
 
 
 def mark_reachable(root: Path) -> None:

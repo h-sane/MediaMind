@@ -204,6 +204,9 @@ def delete_entries(paths: list[Path], permanent: bool, dry_run: bool = False) ->
     _write_manifest(manifest_path, report.entries)
     report.manifest_path = manifest_path
     if deleted:
+        from mediamind.core.copies import forget_listings
+
+        forget_listings(d["path"] for d in deleted)
         # Logged for the "Recent deletions" history panel (Phase P item 4)
         # only — `core/oplog.py::undo_last` deliberately has no case for
         # kind "delete" beyond a friendly "can't be undone here" message.

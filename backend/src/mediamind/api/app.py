@@ -90,11 +90,14 @@ async def _lifespan(app: FastAPI):
             suggestions.forget_all()
             notices.forget_all()
             if job.type != "people-export":  # an export only reads
-                people_hub.forget()  # a finished scan or move shows on People at the next read
+                whos_who_cache.forget()
+                # What the watcher took in is picked up behind the People page (its snapshot sees
+                # the index move); only what the user started makes the page wait for a fresh one.
+                if job.triggered_by != "watcher":
+                    people_hub.forget()
             if job.state != "failed" and job.type in _CHANGES_FILES:
                 watched = [lib.id for lib in app.state.registry.list() if lib.watched]
                 app.state.copies_recheck.ask([job.library_id] if job.library_id in watched else [job.library_id, *watched])
-                whos_who_cache.forget()
         app.state.connection_manager.broadcast_job(job)
 
     app.state.job_manager.set_broadcast(_broadcast_job)

@@ -37,6 +37,7 @@ from mediamind.store import face_writes, fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import file_rows_for
+from mediamind.core.reachability import same_drive_name
 from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
 
 logger = logging.getLogger(__name__)
@@ -408,7 +409,7 @@ def _real(folder: str) -> str:
     """A folder resolved once (mapped drive -> UNC, symlinks), normalised for comparing.
     Resolving every file instead cost a network round-trip per picture on a NAS."""
     try:
-        folder = str(Path(folder).resolve())
+        folder = str(same_drive_name(Path(folder)))
     except OSError:
         pass
     return os.path.normcase(os.path.normpath(folder))
@@ -546,21 +547,20 @@ def waiting_confirm(moves: list[Placement], root: Path, confirmed: set[tuple[str
     return ok, waiting
 
 
+@lru_cache(maxsize=4096)
+def _spelled(folder: str) -> str:
+    """Like _real, but not case-folded: the names keep their own spelling."""
+    return os.path.normpath(str(same_drive_name(Path(folder))))
+
+
 def homes_in(root: Path, primaries: dict[str, str]) -> list[str]:
     """People's own folders strictly inside the folder `root`, library-relative with "/". The
     page leaves out what is in them: those files are already home, in another place on disk."""
-    def resolved(folder: str) -> str:
-        # As on disk, not case-folded like _real: the names keep their own spelling.
-        try:
-            return os.path.normpath(str(Path(folder).resolve()))
-        except OSError:
-            return os.path.normpath(folder)
-
-    base = resolved(str(root))
+    base = _spelled(str(root))
     out = set()
     for p in primaries.values():
         if inside(p, str(root)):
-            out.add(os.path.relpath(resolved(p), base).replace(os.sep, "/"))
+            out.add(os.path.relpath(_spelled(p), base).replace(os.sep, "/"))
     return sorted(out, key=str.casefold)
 
 

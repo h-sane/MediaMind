@@ -5,7 +5,8 @@ by cascade. Names are keyed by content hash (face_assignments), so a file that c
 keeps them. Nothing on disk is touched.
 
 One directory listing per indexed folder, not one stat per file: on a network vault that is
-2 s instead of 37 s for a 1,000-file library. A folder that can't be listed (drive offline,
+2 s instead of 37 s for a 1,000-file library, and none for a folder whose date has not moved
+(20 s a folder on a busy vault, at every read of Suggestions). A folder that can't be listed (drive offline,
 unmounted, no permission) is skipped, so an unreachable library never loses its index.
 """
 
@@ -15,29 +16,38 @@ import os
 from mediamind.store import scoped
 import sqlite3
 from collections import defaultdict
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 
-def forget_missing(conn: sqlite3.Connection, root: Path) -> int:
-    """Delete files rows whose file no longer exists under `root`; returns how many."""
+def forget_missing(conn: sqlite3.Connection, root: Path, only: list[str] | None = None) -> int:
+    """Delete files rows whose file no longer exists under `root`; returns how many. `only`: absolute
+    paths, the files an action just deleted or moved, so no folder is listed for them."""
+    if only is not None:
+        wanted = {os.path.normcase(os.path.normpath(p)) for p in only}
+        gone = [r["id"] for r in conn.execute("SELECT id, path FROM files")
+                if os.path.normcase(os.path.normpath(os.path.join(root, r["path"]))) in wanted
+                and not os.path.lexists(os.path.join(root, r["path"]))]
+        return _forget(conn, gone) if gone and root.is_dir() else 0
+
+    from mediamind.core.copies import names_in  # lists a folder again only once its date moved
+
     by_folder: dict[str, list[tuple[int, str]]] = defaultdict(list)
     for r in conn.execute("SELECT id, path FROM files"):
-        p = PurePosixPath(r["path"].replace("\\", "/"))
-        by_folder[str(p.parent)].append((r["id"], p.name.lower()))
+        parent, _, name = r["path"].replace("\\", "/").rpartition("/")
+        by_folder[parent or "."].append((r["id"], name.casefold()))
 
     gone: list[int] = []
     for folder, files in by_folder.items():
-        try:
-            present = {e.name.lower() for e in os.scandir(root / folder)}
-        except FileNotFoundError:
-            # The whole folder is gone, but only if the library itself is still there.
-            if not root.is_dir():
-                continue
-            present = set()
-        except OSError:
+        present = names_in(str(root / folder))
+        # None: it can't be read. Empty: the whole folder is gone, if the library is still there.
+        if present is None or (not present and not root.is_dir()):
             continue
         gone += [fid for fid, name in files if name not in present]
 
+    return _forget(conn, gone) if gone else 0
+
+
+def _forget(conn: sqlite3.Connection, gone: list[int]) -> int:
     if gone:
         # Answers kept by path go too, so a person's pictures never list a file that isn't there.
         key = "volume_id, path_key" if scoped.folder_of(conn) else "path"
