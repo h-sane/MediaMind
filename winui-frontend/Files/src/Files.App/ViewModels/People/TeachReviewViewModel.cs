@@ -22,8 +22,76 @@ namespace Files.App.ViewModels.People
 		private readonly Action onWriting;
 		private readonly Action onWritten;
 		private long previewFaceId;
+		private bool removing;
 
 		public ObservableCollection<TeachReviewItemViewModel> Items { get; } = [];
+
+		// Two or more cards chosen: their faces side by side in place of the one picture, so a
+		// wrong one stands out and can be left out before the rest are answered together.
+		public ObservableCollection<TeachReviewItemViewModel> Chosen { get; } = [];
+
+		public bool IsChoosingMany => Chosen.Count > 1;
+
+		public Visibility ManyVisibility => IsChoosingMany ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility SingleVisibility => IsChoosingMany ? Visibility.Collapsed : Visibility.Visible;
+
+		// Every card asking about the person on the current one.
+		public IReadOnlyList<TeachReviewItemViewModel> SamePerson => Current is null
+			? []
+			: Items.Where(i => i.Match.PersonId == Current.Match.PersonId).ToList();
+
+		public string SelectAllText => IsChoosingMany
+			? Strings.MediaMind_ReviewClearSelection.GetLocalizedResource()
+			: Current is null
+				? string.Empty
+				: Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewSelectAll.GetLocalizedResource(), SamePerson.Count, Current.Match.PersonName);
+
+		public Visibility SelectAllVisibility => IsChoosingMany || SamePerson.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+		private void RaiseSelectAll()
+		{
+			OnPropertyChanged(nameof(SelectAllText));
+			OnPropertyChanged(nameof(SelectAllVisibility));
+		}
+
+		private void ShowChosen(IReadOnlyList<TeachReviewItemViewModel> items)
+		{
+			var wasMany = IsChoosingMany;
+			IReadOnlyList<TeachReviewItemViewModel> many = items.Count > 1 ? items : [];
+			foreach (var gone in Chosen.Except(many).ToList())
+				Chosen.Remove(gone);
+			foreach (var item in many.Except(Chosen).ToList())
+				Chosen.Add(item);
+			if (IsChoosingMany)
+				Picked = null;
+			if (wasMany != IsChoosingMany)
+			{
+				OnPropertyChanged(nameof(IsChoosingMany));
+				OnPropertyChanged(nameof(ManyVisibility));
+				OnPropertyChanged(nameof(SingleVisibility));
+			}
+			OnPropertyChanged(nameof(QuestionText));
+			OnPropertyChanged(nameof(DetailText));
+			RaiseSelectAll();
+		}
+
+		// Answered cards leave the queue one at a time, and the list reports a new selection after
+		// each; without this every one of them would be loaded as the card on screen.
+		private void Remove(IReadOnlyList<TeachReviewItemViewModel> cards)
+		{
+			removing = true;
+			try
+			{
+				foreach (var card in cards)
+					Items.Remove(card);
+			}
+			finally
+			{
+				removing = false;
+			}
+			OnPropertyChanged(nameof(CountText));
+		}
 
 		public ObservableCollection<TeachFaceTileViewModel> CandidateExamples { get; } = [];
 
@@ -127,6 +195,10 @@ namespace Files.App.ViewModels.People
 
 		public string QuestionText => Current is null
 			? string.Empty
+			: IsChoosingMany
+				? Chosen.All(i => i.Match.PersonId == Chosen[0].Match.PersonId)
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewManyQuestion.GetLocalizedResource(), Chosen[0].Match.PersonName)
+					: Strings.MediaMind_ReviewManyMixed.GetLocalizedResource()
 			: Picked is null
 				? Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewQuestion.GetLocalizedResource(), Current.Match.PersonName)
 				: Picked.Face.Name is { } named
@@ -157,6 +229,8 @@ namespace Files.App.ViewModels.People
 
 		public string DetailText => Current is null
 			? string.Empty
+			: IsChoosingMany
+				? Strings.MediaMind_ReviewManyHint.GetLocalizedResource()
 			: !Current.IsVideo
 				? Current.FileName
 				: Current.ExtraFrames > 0
@@ -193,6 +267,11 @@ namespace Files.App.ViewModels.People
 			Finder = new ClosestPeople(libraryId, examplesOf);
 			this.onDecided = onDecided;
 			this.onFileDeleted = onFileDeleted;
+			PropertyChanged += (_, e) =>
+			{
+				if (e.PropertyName is nameof(CountText) or nameof(Current))
+					RaiseSelectAll();
+			};
 		}
 
 		// One soft colour per person, so a run of the same name reads at a glance and the switch
@@ -290,7 +369,10 @@ namespace Files.App.ViewModels.People
 		// The page mirrors the queue list's selection here; the first selected item is previewed.
 		public void Select(IReadOnlyList<TeachReviewItemViewModel> items)
 		{
+			if (removing)
+				return;
 			selection = items;
+			ShowChosen(items);
 			OnPropertyChanged(nameof(YesText));
 			OnPropertyChanged(nameof(DeleteText));
 			var next = items.Count > 0 ? items[0] : null;
@@ -536,9 +618,7 @@ namespace Files.App.ViewModels.People
 			onWriting();
 			try
 			{
-				foreach (var g in gone)
-					Items.Remove(g);
-				OnPropertyChanged(nameof(CountText));
+				Remove(gone);
 				Select(next is null ? [] : [next]);
 
 				try
@@ -592,9 +672,7 @@ namespace Files.App.ViewModels.People
 				var positions = targets.Select(Items.IndexOf).ToList();
 				var next = Items.Skip(positions.Max() + 1).FirstOrDefault(i => !targets.Contains(i))
 					?? Items.FirstOrDefault(i => !targets.Contains(i));
-				foreach (var t in targets)
-					Items.Remove(t);
-				OnPropertyChanged(nameof(CountText));
+				Remove(targets);
 				Select(next is null ? [] : [next]);
 
 				var failed = new List<int>();
@@ -649,9 +727,7 @@ namespace Files.App.ViewModels.People
 			onWriting();
 			try
 			{
-				foreach (var g in gone)
-					Items.Remove(g);
-				OnPropertyChanged(nameof(CountText));
+				Remove(gone);
 				Select(next is null ? [] : [next]);
 				try
 				{
@@ -714,9 +790,7 @@ namespace Files.App.ViewModels.People
 			onWriting();
 			try
 			{
-				foreach (var g in gone)
-					Items.Remove(g);
-				OnPropertyChanged(nameof(CountText));
+				Remove(gone);
 				Select(next is null ? [] : [next]);
 
 				if (send is not null)
@@ -777,6 +851,9 @@ namespace Files.App.ViewModels.People
 
 		private readonly string libraryId;
 		private bool requested;
+
+		// What a screen reader calls the row.
+		public override string ToString() => $"{Question} {FileName}";
 
 		// This face plus the same person's face in other frames of the file, which the server folded in.
 		public IReadOnlyList<long> FaceIds => [Match.FaceId, .. Match.FoldedFaceIds ?? []];

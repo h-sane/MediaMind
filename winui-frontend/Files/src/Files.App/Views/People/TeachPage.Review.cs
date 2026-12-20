@@ -88,6 +88,11 @@ namespace Files.App.Views.People
 					e.Handled = true;
 					review.Skip();
 					break;
+				case VirtualKey.A when review.SelectAllVisibility == Visibility.Visible:
+				case VirtualKey.Escape when review.IsChoosingMany:
+					e.Handled = true;
+					ToggleSamePerson();
+					break;
 				case VirtualKey.I when review.CanDecide:
 					e.Handled = true;
 					await review.IgnoreAsync();
@@ -119,6 +124,42 @@ namespace Files.App.Views.People
 					break;
 				}
 			}
+		}
+
+		private void ReviewSelectAll_Click(object sender, RoutedEventArgs e)
+		{
+			ToggleSamePerson();
+			FocusQueue();
+		}
+
+		// All the cards about the current card's person, or back to just the current one. The
+		// list owns the selection; its SelectionChanged tells the view model.
+		private void ToggleSamePerson()
+		{
+			var review = ViewModel.Review;
+			if (review.IsChoosingMany)
+			{
+				foreach (var other in ReviewList.SelectedItems.OfType<TeachReviewItemViewModel>().Where(i => i != review.Current).ToList())
+					ReviewList.SelectedItems.Remove(other);
+				return;
+			}
+			foreach (var item in review.SamePerson)
+				if (!ReviewList.SelectedItems.Contains(item))
+					ReviewList.SelectedItems.Add(item);
+		}
+
+		private void ChosenGrid_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+		{
+			if (args.InRecycleQueue || args.Item is not TeachReviewItemViewModel item)
+				return;
+			item.EnsureThumbnail();
+			AutomationProperties.SetName(args.ItemContainer, Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewLeaveOut.GetLocalizedResource(), item.ToString()));
+		}
+
+		private void ChosenGrid_ItemClick(object sender, ItemClickEventArgs e)
+		{
+			ReviewList.SelectedItems.Remove(e.ClickedItem);
+			FocusQueue();
 		}
 
 		// 1-5 on the number row or the number pad: the closest row's first to fifth name; -1 otherwise.
@@ -349,6 +390,8 @@ namespace Files.App.Views.People
 			BodyGrid.ColumnSpacing = focusMode ? 0 : 16;
 			// Full screen gives the room to the picture: the queue keeps its width, it doesn't grow.
 			QueueColumn.Width = new GridLength(narrow ? 104 : 300);
+			// The thumbnail strip has room for the icon only; the tooltip says the rest.
+			ReviewSelectAllLabel.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
 			PreviewColumn.Width = new GridLength(1, GridUnitType.Star);
 			ReviewAnswersColumn.Width = new GridLength(width < 1400 ? 220 : 300);
 			// The viewer's names column gives the picture more room on smaller windows.
