@@ -228,6 +228,11 @@ Replaces parts of D1 and D14 and the copies part of §5:
   "offline"); only a file known to be gone drops out. Until 2026-12-20 it was hidden until the
   drive was back. Nothing of such a set is removed until both files can be compared again.
 - Suggestions covers watched folders only, the outermost ones, each with its subfolders.
+- A file the app moves keeps its place in its sets (`reindex_moved`, `duplicates.move_members`); moved to
+  another folder, it becomes a pair with what stayed.
+- A slow drive is not an away one: folders are listed in the background (`copies._listing`), a page waits
+  a second at most, and only the drive's own silence, twice in a row, reads as not connected. Listing one
+  vault folder of thousands was measured at up to 24 s.
 Rejected: caching the Duplicates answer by index version alone (a file deleted in Explorer changes
 no index, which is how sets with blank pictures stayed listed).
 
