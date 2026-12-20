@@ -215,6 +215,22 @@ Turning faces on later does not reach back to arrivals that came in copies-only;
 People does. Rejected: one global switch (the user wants both kinds at once), and a separate
 "duplicate watch" list (two lists of folders for one watcher).
 
+**D18. Watch checks the folder at once, and copies count across folders (the maintainer, 2026-12-20).**
+Replaces parts of D1 and D14 and the copies part of §5:
+- Pressing Watch (toolbar, Settings) turns faces on and starts one scan of what is already there,
+  copies then faces (`WatchedFolders.StartAsync`). Copies only is a choice in Settings afterwards.
+- A check of a folder (Check again, Scan for People, Watch) also compares its files with every
+  other folder in the index (`core/copies.record_folder`), not only with each other. At engine
+  start and after a job that changes files, every watched folder is compared again from the index.
+- The pairs found are sets on the folder's Duplicates page (`GET /libraries/{id}/duplicates`, group
+  id = minus the `arrival_copies` id), answered like any set. The separate strip is gone.
+- A copy whose other file is on a drive that is away is listed, with that reason (`state`
+  "offline"); only a file known to be gone drops out. Until 2026-12-20 it was hidden until the
+  drive was back. Nothing of such a set is removed until both files can be compared again.
+- Suggestions covers watched folders only, the outermost ones, each with its subfolders.
+Rejected: caching the Duplicates answer by index version alone (a file deleted in Explorer changes
+no index, which is how sets with blank pictures stayed listed).
+
 ## 5. The Suggestions panel: what it shows
 
 It is the inbox for everything that happened **without the user starting it**: arrivals in

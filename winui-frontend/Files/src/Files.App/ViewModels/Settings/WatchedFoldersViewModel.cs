@@ -110,7 +110,7 @@ namespace Files.App.ViewModels.Settings
 
 			try
 			{
-				await Utils.MediaMind.WatchedFolders.SetAsync(Utils.MediaMind.MediaMindPaths.Canonical(folderPath), true);
+				await Utils.MediaMind.WatchedFolders.StartAsync(Utils.MediaMind.MediaMindPaths.Canonical(folderPath));
 				await LoadAsync();
 			}
 			catch (Exception ex)
@@ -144,6 +144,7 @@ namespace Files.App.ViewModels.Settings
 			try
 			{
 				await api.Fs.Discovery.RegisterAsync(item.Folder);
+				await Utils.MediaMind.WatchedFolders.StartAsync(item.Folder);
 				Suggestions.Remove(item);
 				_ = LoadAsync();
 			}

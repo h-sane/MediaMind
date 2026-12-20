@@ -26,6 +26,30 @@ namespace Files.App.Utils.MediaMind
 			return status;
 		}
 
+		// The user pressed Watch: what is in the folder is checked now for copies and faces, and every
+		// new file from here on (D18). A folder checked before only has its new files read.
+		public static async Task<WatchStatus> StartAsync(string path)
+		{
+			var status = await SetAsync(path, true, faces: true);
+			var api = Ioc.Default.GetRequiredService<IMediaMindEngineService>().Api;
+			if (api is null || status.LibraryId is null)
+				return status;
+			try
+			{
+				await api.Scans.StartAsync(status.LibraryId, "faces", withDuplicates: true);
+			}
+			// Being checked already.
+			catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+			{
+			}
+			// No face model on this computer yet: copies can be checked without one.
+			catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.UnprocessableEntity)
+			{
+				await api.Scans.StartAsync(status.LibraryId, "dedupe");
+			}
+			return status;
+		}
+
 		// What turning watching on did: covered by a folder above, copies only, or copies and faces.
 		public static string StartedText(WatchStatus status)
 		{

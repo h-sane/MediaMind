@@ -518,7 +518,11 @@ namespace Files.App.ViewModels.People
 				var libraries = await api.Libraries.ListAsync();
 				var library = libraries.FirstOrDefault(l => l.Id == LibraryId);
 				if (library is not null)
+				{
 					libraryPath = library.Path;
+					// At once: the page may take long to load (a vault), and must say whose it is meanwhile.
+					Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachTitleFor.GetLocalizedResource(), library.Name);
+				}
 
 				// Each part says when it has arrived, so a slow one is named on the card.
 				var waiting = new List<string>();

@@ -6447,7 +6447,7 @@
     <value>Watch</value>
   </data>
   <data name="MediaMind_WatchCommandDescription" xml:space="preserve">
-    <value>Watch this folder and its subfolders: new pictures and videos are checked for copies as they arrive. Faces too, if you turn that on</value>
+    <value>Watch this folder and its subfolders: what's in it is checked now for copies and faces, and so is every new picture and video</value>
   </data>
   <data name="MediaMind_WatchAsk" xml:space="preserve">
     <value>Watch {0} for new pictures and videos? New files there and in its subfolders are checked for copies and faces as they arrive.</value>
@@ -6469,6 +6469,9 @@
   </data>
   <data name="MediaMind_WatchStarted" xml:space="preserve">
     <value>Watching {0}. New pictures and videos there are checked for copies and faces.</value>
+  </data>
+  <data name="MediaMind_WatchStartedChecking" xml:space="preserve">
+    <value>Watching {0} and its subfolders. What's in it is being checked now for copies and faces, and new files are checked as they arrive.</value>
   </data>
   <data name="MediaMind_WatchStartedCopies" xml:space="preserve">
     <value>Watching {0}. New pictures and videos there are checked for copies.</value>
@@ -7586,14 +7589,23 @@
   <data name="MediaMind_CopiesDone" xml:space="preserve">
     <value>All copies are sorted.</value>
   </data>
-  <data name="MediaMind_DupElsewhere" xml:space="preserve">
-    <value>Copies of files in other folders ({0})</value>
+  <data name="MediaMind_DupAlsoIn" xml:space="preserve">
+    <value>Also in {0}</value>
   </data>
-  <data name="MediaMind_DupElsewhereRow" xml:space="preserve">
-    <value>{0}, also in {1}</value>
+  <data name="MediaMind_DupOffline" xml:space="preserve">
+    <value>Its drive isn't connected. It shows here by itself once you connect it.</value>
   </data>
-  <data name="MediaMind_DupElsewhereCompare" xml:space="preserve">
-    <value>Compare</value>
+  <data name="MediaMind_DupOfflineNote" xml:space="preserve">
+    <value>One of them is on a drive that isn't connected, so nothing can be removed until you connect it.</value>
+  </data>
+  <data name="MediaMind_DupUnreadable" xml:space="preserve">
+    <value>This file is there, but it can't be read as a picture or video. It may be damaged.</value>
+  </data>
+  <data name="MediaMind_DupGone" xml:space="preserve">
+    <value>This file was moved or deleted.</value>
+  </data>
+  <data name="MediaMind_DupNoPicture" xml:space="preserve">
+    <value>No preview right now. Trying again.</value>
   </data>
   <data name="MediaMind_CopiesCompare" xml:space="preserve">
     <value>Compare {0} copies</value>

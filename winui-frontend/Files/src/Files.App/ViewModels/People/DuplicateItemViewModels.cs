@@ -19,7 +19,20 @@ namespace Files.App.ViewModels.People
 		// Videos of different lengths, the longer ones carrying on from the shorter ones.
 		public bool IsLonger => Group.Match == "longer";
 
-		public string Title => string.Format(
+		// A file here and its copy in another folder (docs: api/routes/duplicates.py, _pair_out).
+		public bool IsElsewhere => Group.Id < 0;
+
+		public long PairId => -Group.Id;
+
+		public bool HasOffline => Members.Any(m => m.IsOffline);
+
+		// The same files in the same state: what is on screen can stay.
+		public bool Shows(DuplicateGroup fresh)
+			=> fresh.Match == Group.Match && fresh.Files.SequenceEqual(Group.Files);
+
+		public string Title => IsElsewhere
+			? string.Format(Strings.MediaMind_DupAlsoIn.GetLocalizedResource(), Members.First(m => m.File.Folder is not null).Folder)
+			: string.Format(
 			(IsExact ? Strings.MediaMind_DupExactCount : IsLonger ? Strings.MediaMind_DupLongerCount : Strings.MediaMind_DupLookAlikeCount).GetLocalizedResource(), Members.Count);
 
 		public string Detail => string.Format(
@@ -37,7 +50,7 @@ namespace Files.App.ViewModels.People
 		public DuplicateGroupViewModel(string libraryId, string libraryRoot, DuplicateGroup group)
 		{
 			Group = group;
-			Members = group.Files.Select((f, i) => new DuplicateMemberViewModel(libraryId, libraryRoot, f, i + 1)).ToList();
+			Members = group.Files.Select((f, i) => new DuplicateMemberViewModel(libraryId, libraryRoot, f, i + 1, group.Id < 0 ? -group.Id : 0)).ToList();
 			var keeper = Members.FirstOrDefault(m => m.File.SuggestedKeep) ?? Members[0];
 			keeper.IsKeeper = true;
 			Members[0].PropertyChanged += (_, e) =>
@@ -63,6 +76,16 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(Detail));
 		}
 
+		// The copies the user ticked stay ticked when the set is read again.
+		public void KeepAsIn(DuplicateGroupViewModel before)
+		{
+			var kept = before.Members.Where(m => m.IsKeeper).Select(m => m.AbsPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			if (!Members.Any(m => kept.Contains(m.AbsPath)))
+				return;
+			foreach (var m in Members)
+				m.IsKeeper = kept.Contains(m.AbsPath);
+		}
+
 		public void EnsureThumbnail() => Members[0].EnsureThumbnail(128);
 	}
 
@@ -70,6 +93,7 @@ namespace Files.App.ViewModels.People
 	public sealed partial class DuplicateMemberViewModel : ObservableObject
 	{
 		private readonly string libraryId;
+		private readonly long pairId;
 
 		public DuplicateFile File { get; }
 
@@ -88,6 +112,8 @@ namespace Files.App.ViewModels.People
 		{
 			get
 			{
+				if (File.Folder is { Length: > 0 } elsewhere)
+					return elsewhere;
 				var folder = SystemIO.Path.GetDirectoryName(File.Path.Replace('/', '\\'));
 				return string.IsNullOrEmpty(folder) ? Strings.MediaMind_DupTopFolder.GetLocalizedResource() : folder;
 			}
@@ -97,8 +123,31 @@ namespace Files.App.ViewModels.People
 			? Utils.MediaMind.Counts.Format(Strings.MediaMind_DupFacts.GetLocalizedResource(), File.Width, File.Height, File.Size.ToSizeString())
 			: File.Size.ToSizeString();
 
-		public string Modified => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupModified.GetLocalizedResource(),
+		// No date is known for a file the index has not read itself (its drive away, say).
+		public string Modified => File.Mtime <= 0 ? string.Empty : Utils.MediaMind.Counts.Format(Strings.MediaMind_DupModified.GetLocalizedResource(),
 			DateTimeOffset.FromUnixTimeMilliseconds((long)(File.Mtime * 1000)).LocalDateTime.ToString("d MMM yyyy, HH:mm"));
+
+		public bool IsOffline => File.State == "offline";
+
+		// Why there is no picture, on the card itself. An offline copy says so even when an earlier
+		// preview still shows, since it can't be opened or removed until its drive is back.
+		private string problem = string.Empty;
+		public string Problem
+		{
+			get => problem;
+			private set
+			{
+				if (SetProperty(ref problem, value))
+				{
+					OnPropertyChanged(nameof(ProblemVisibility));
+					OnPropertyChanged(nameof(PlaceholderVisibility));
+				}
+			}
+		}
+
+		public Visibility ProblemVisibility => Problem.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility PlaceholderVisibility => Problem.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
 
 		public bool IsVideo => File.Kind == "video";
 
@@ -155,12 +204,15 @@ namespace Files.App.ViewModels.People
 
 		private int requestedSize;
 
-		public DuplicateMemberViewModel(string libraryId, string libraryRoot, DuplicateFile file, int number)
+		public DuplicateMemberViewModel(string libraryId, string libraryRoot, DuplicateFile file, int number, long pairId = 0)
 		{
+			this.pairId = pairId;
 			this.libraryId = libraryId;
 			File = file;
 			Number = number;
 			AbsPath = SystemIO.Path.Combine(libraryRoot, file.Path.Replace('/', '\\'));
+			if (IsOffline)
+				problem = Strings.MediaMind_DupOffline.GetLocalizedResource();
 		}
 
 		// Asks once per size; a bigger request replaces a smaller preview.
@@ -172,6 +224,25 @@ namespace Files.App.ViewModels.People
 			_ = LoadAsync(size);
 		}
 
+		// A pair's pictures come by the pair, a set's by its Duplicates record, and a picture with
+		// neither (sent from elsewhere in the app) by its path.
+		public Task<byte[]> FetchThumbnailAsync(MediaMindApiClient api, int size)
+			=> pairId > 0 ? api.Inbox.CopyThumbnailAsync(pairId, File.Side ?? "new", size)
+				: libraryId.Length == 0 ? api.Fs.ThumbnailAsync(AbsPath, size)
+				: api.Duplicates.ThumbnailAsync(libraryId, File.Id, size);
+
+		private int failedSize;
+
+		// Asks again for a picture that could not be had a moment ago (the drive answered late).
+		public void RetryThumbnail()
+		{
+			if (failedSize == 0)
+				return;
+			var size = failedSize;
+			failedSize = 0;
+			EnsureThumbnail(size);
+		}
+
 		private async Task LoadAsync(int size)
 		{
 			try
@@ -179,18 +250,35 @@ namespace Files.App.ViewModels.People
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 				if (engine.Api is null)
 					return;
-				// A picture sent from Suggestions has no Duplicates record: its thumbnail comes by path.
-				var bytes = libraryId.Length == 0
-					? await engine.Api.Fs.ThumbnailAsync(AbsPath, size)
-					: await engine.Api.Duplicates.ThumbnailAsync(libraryId, File.Id, size);
+				var bytes = await FetchThumbnailAsync(engine.Api, size);
 				var bitmap = await bytes.ToBitmapAsync();
 				if (bitmap is not null)
-					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() => Thumbnail = bitmap);
+					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
+					{
+						Thumbnail = bitmap;
+						if (!IsOffline)
+							Problem = string.Empty;
+					});
 			}
-			// Best-effort; the card keeps its placeholder.
-			catch (Exception)
+			catch (Exception ex)
 			{
 				requestedSize = 0;
+				// 422: the file is there and can't be read as a picture; asking again changes nothing.
+				var unreadable = ex is System.Net.Http.HttpRequestException { StatusCode: System.Net.HttpStatusCode.UnprocessableEntity };
+				var text = (ex as System.Net.Http.HttpRequestException)?.StatusCode switch
+				{
+					System.Net.HttpStatusCode.UnprocessableEntity => Strings.MediaMind_DupUnreadable,
+					System.Net.HttpStatusCode.ServiceUnavailable => Strings.MediaMind_DupOffline,
+					System.Net.HttpStatusCode.NotFound => Strings.MediaMind_DupGone,
+					_ => Strings.MediaMind_DupNoPicture,
+				};
+				if (!unreadable)
+					failedSize = size;
+				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
+				{
+					if (!IsOffline)
+						Problem = text.GetLocalizedResource();
+				});
 			}
 		}
 	}

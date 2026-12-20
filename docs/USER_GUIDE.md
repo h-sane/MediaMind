@@ -319,11 +319,21 @@ that has never been checked, the page checks it for duplicates by itself and
 shows how far along it is (with **Cancel**). Scan for People also looks for
 copies as its first step, and **Check again** re-runs the check.
 
-In a watched folder, new files are checked as they arrive and their copies
-show here without **Check again**. A new file that copies one in a different
-folder is listed at the top under **Copies of files in other folders**;
-**Compare** opens both side by side, with **Remove this copy** and **Keep
-both**.
+**Every folder counts, not only this one.** Each check compares the folder's
+files with every file in every folder MediaMind knows. A copy in another
+folder is a set like any other, titled "Also in Kestrel", with the folder of
+each copy under its name; keep either one, remove the other, or say they are
+not duplicates.
+
+**The page keeps itself up to date.** New files in a watched folder are
+checked as they arrive and their copies show here by themselves. A file that
+was moved or deleted leaves its set. Nothing needs **Check again** or a reload.
+
+**A copy on a drive that isn't connected** is listed too, because MediaMind
+remembers every file it has read. Its card says "Its drive isn't connected",
+and the picture appears by itself a few seconds after you connect the drive.
+Until then nothing in that set can be removed, since the two files have to be
+compared again first. A file that is there but can't be read says that instead.
 
 If you open Duplicates in a subfolder whose pictures are newer than the last
 check, or in a subfolder of a scanned folder that was never checked, the page
@@ -460,7 +470,8 @@ you can remove the originals if you no longer want them.
 ### Suggestions
 
 **Suggestions** (the button with the count on the toolbar) opens a page in its
-own tab that lists what still waits for you in your folders. It is a list of
+own tab that lists what still waits for you in the folders you watch
+(each with its subfolders). It is a list of
 reminders, not a place to work: each entry says what waits and has one
 button that opens the page where you deal with it.
 
@@ -634,21 +645,16 @@ they are identical. This runs in the background, so you can carry on
 while a slow drive is read.
 Scanning a folder does not watch it; you choose which folders to watch.
 
-Every watched folder is checked for **copies**. Looking for **faces** is a
-separate choice per folder, so you can catch duplicates everywhere and keep
-strangers' faces out of MediaMind:
+When you press **Watch**, what is already in the folder and its subfolders is
+checked once, for copies and then for faces (you can follow or cancel it in the
+bar at the bottom). From then on every new file goes through the same two checks:
 
-- **Copies only** (the start for a folder you watch from the toolbar
-  or Settings, unless it is an inbox): new files are checked against every
-  picture you already have. No faces are found, nothing is sorted or filed,
-  and nobody new is asked about.
-- **Copies and faces**: new pictures are also sorted against the people you
-  have named, faces you haven't named wait in Who's who under No one named yet, and
-  filing works if you turn it on. Watching from the prompt after Scan for
-  People starts here.
+- **Copies**: compared with every picture and video you already have.
+- **Faces**: sorted by the people you have named. Faces you haven't named wait
+  in Who's who under No one named yet, and filing works if you turn it on.
 
-A folder you marked as an **inbox** starts with faces on when you watch it, so
-what arrives is sorted and listed on its Who's who page.
+To watch a folder for copies only, untick **Look for faces** for it in
+**Settings → Watched folders**.
 
 Each watched folder in **Settings → Watched folders** has a **Kind of folder**:
 
@@ -664,9 +670,7 @@ Each watched folder in **Settings → Watched folders** has a **Kind of folder**
 Choosing either one turns **Look for faces** on for that folder. You can untick
 it again afterwards.
 
-To add faces, press **Look for faces too** on the line that says the folder is
-watched, or tick **Look for faces** for the folder in **Settings → Watched
-folders**. Unticking it there, or no longer watching the folder, stops looking
+Unticking **Look for faces**, or no longer watching the folder, stops looking
 for faces and drops that folder's waiting "who is this?" faces. Turning faces
 on later applies to pictures that arrive from then on; run Scan for People for
 the ones already there. A watched folder inside another watched folder keeps
@@ -708,10 +712,8 @@ that lands in a watched folder is checked within about a second:
   in the same folder joins that folder's Duplicates page at once, next to the
   sets already there, and the duplicates entry on Suggestions counts it (5
   duplicates become 6). Copies that land together pair with each other too. A
-  copy of a file in **another** folder counts toward the folder it landed in,
-  once: the same entry counts it, and the top of that folder's Duplicates page
-  lists it under **Copies of files in other folders**, where **Compare** opens
-  both side by side.
+  copy of a file in **another** folder is a set on the Duplicates page of the
+  folder it landed in, and the same entry counts it.
 - **Faces**, for a folder that looks for faces: a picture with only people you
   named is ready to move (Who's who, and the person's entry on Suggestions
   goes up by one), a picture with several named people is a group picture,
@@ -743,9 +745,8 @@ MediaMind keeps watching when you are not looking at it:
   still writing it, and the picture or video is complete. A paused download
   is left alone until it resumes. (A file that is still incomplete and
   untouched after a day, or ten minutes for a picture, is read as it is.)
-- **A duplicate of a file on a drive that is not connected** is matched and
-  kept quietly. It appears on Duplicates and Suggestions once the drive is
-  back and the other file is confirmed to still be on it.
+- **A duplicate of a file on a drive that is not connected** is flagged all the
+  same, on Duplicates and Suggestions, with a note that the drive is away.
 - **One notification.** Once nothing new has arrived for 30 minutes and the
   scans are done, Windows shows how many files arrived, how many faces were
   found in them and how many are duplicates. Clicking it opens Suggestions.

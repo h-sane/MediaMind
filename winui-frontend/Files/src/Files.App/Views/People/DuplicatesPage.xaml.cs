@@ -26,8 +26,8 @@ namespace Files.App.Views.People
 
 		private UIElement? keyRoot;
 		private KeyEventHandler? windowKeyDown;
-		// Copies on a drive that was away appear once it is back, with nothing to press
-		private DispatcherTimer? elsewhereTimer;
+		// New copies, files gone and drives connected or taken away show by themselves, with nothing to press
+		private DispatcherTimer? refreshTimer;
 
 		public DuplicatesPage()
 		{
@@ -58,8 +58,6 @@ namespace Files.App.Views.People
 					OnCurrentChanged();
 				else if (args.PropertyName == nameof(DuplicatesPageViewModel.ShowExact))
 					ModeBar.SelectedItem = ViewModel.ShowExact ? ExactModeItem : LookAlikeModeItem;
-				else if (args.PropertyName == nameof(DuplicatesPageViewModel.Elsewhere))
-					ShowElsewhere();
 			};
 			ModeBar.SelectedItem = ViewModel.ShowExact ? ExactModeItem : LookAlikeModeItem;
 			Bindings.Update();
@@ -167,9 +165,9 @@ namespace Files.App.Views.People
 			windowKeyDown ??= Window_KeyDown;
 			keyRoot.AddHandler(KeyDownEvent, windowKeyDown, true);
 			Utils.MediaMind.MediaMindWindows.CopyClosed += CopyWindow_Closed;
-			elsewhereTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-			elsewhereTimer.Tick += (_, _) => _ = ViewModel?.LoadElsewhereAsync();
-			elsewhereTimer.Start();
+			refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+			refreshTimer.Tick += (_, _) => _ = ViewModel?.RefreshAsync();
+			refreshTimer.Start();
 		}
 
 		private void Page_Unloaded(object sender, RoutedEventArgs e)
@@ -177,39 +175,14 @@ namespace Files.App.Views.People
 			if (keyRoot is not null && windowKeyDown is not null)
 				keyRoot.RemoveHandler(KeyDownEvent, windowKeyDown);
 			keyRoot = null;
-			elsewhereTimer?.Stop();
-			elsewhereTimer = null;
+			refreshTimer?.Stop();
+			refreshTimer = null;
 			Utils.MediaMind.MediaMindWindows.CopyClosed -= CopyWindow_Closed;
 		}
 
 		// A copy window closed (kept, removed or just closed): read the list again.
 		private void CopyWindow_Closed(object? sender, long copyId)
-			=> DispatcherQueue.TryEnqueue(() => _ = ViewModel?.LoadElsewhereAsync());
-
-		// One row per new file that copies a file in another folder: its name, where the other one
-		// is, and Compare, which opens both side by side.
-		private void ShowElsewhere()
-		{
-			ElsewhereList.Children.Clear();
-			foreach (var copy in ViewModel.Elsewhere.Take(20))
-			{
-				var row = new Grid { ColumnSpacing = 12 };
-				row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-				row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-				row.Children.Add(new TextBlock
-				{
-					VerticalAlignment = VerticalAlignment.Center,
-					Text = string.Format(Strings.MediaMind_DupElsewhereRow.GetLocalizedResource(), SystemIO.Path.GetFileName(copy.Path), copy.OtherFolder),
-					TextTrimming = TextTrimming.CharacterEllipsis,
-				});
-				var compare = new Button { Content = Strings.MediaMind_DupElsewhereCompare.GetLocalizedResource() };
-				var id = copy.Id;
-				compare.Click += async (_, _) => await Utils.MediaMind.MediaMindWindows.ShowCopyAsync(id);
-				Grid.SetColumn(compare, 1);
-				row.Children.Add(compare);
-				ElsewhereList.Children.Add(row);
-			}
-		}
+			=> DispatcherQueue.TryEnqueue(() => _ = ViewModel?.RefreshAsync());
 
 		// 1-9 = keep that copy, K = keep it and remove the others, N = not duplicates, S = skip,
 		// F = the kept copy full screen.
@@ -240,7 +213,7 @@ namespace Files.App.Views.People
 			}
 			switch (e.Key)
 			{
-				case VirtualKey.K when ViewModel.CanDecide:
+				case VirtualKey.K when ViewModel.CanRemove:
 					e.Handled = true;
 					await RemoveAsync(deleteAll: false);
 					break;
@@ -248,7 +221,7 @@ namespace Files.App.Views.People
 					e.Handled = true;
 					await ViewModel.NotDuplicatesAsync();
 					break;
-				case VirtualKey.D when ViewModel.CanDecide:
+				case VirtualKey.D when ViewModel.CanRemove:
 					e.Handled = true;
 					await RemoveAsync(deleteAll: true);
 					break;
@@ -385,6 +358,11 @@ namespace Files.App.Views.People
 
 		private void StartPlayer(UIElement card)
 		{
+			if (MemberOf(card) is { IsOffline: true })
+			{
+				StopPlayer(card);
+				return;
+			}
 			if (MemberOf(card) is { IsGif: true } gif)
 			{
 				StartGif(card, gif);

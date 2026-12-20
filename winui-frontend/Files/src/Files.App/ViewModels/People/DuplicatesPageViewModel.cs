@@ -52,46 +52,111 @@ namespace Files.App.ViewModels.People
 
 		public string LookAlikeLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupModeLookAlike.GetLocalizedResource(), allGroups.Count(g => !g.IsExact));
 
-		// New files that arrived here (a watched folder) and copy a file in another folder. This page
-		// lists one folder's sets, so each opens the copy window, which shows both sides.
-		private IReadOnlyList<InboxCopy> elsewhere = [];
-		public IReadOnlyList<InboxCopy> Elsewhere
+		// ---- Kept up to date while it shows ----
+
+		private string version = string.Empty;
+		private bool refreshing;
+		private int fullReads;
+		private DateTimeOffset nextRefresh;
+
+		// Sets answered here whose removal is still running: the engine still lists them meanwhile.
+		private readonly HashSet<long> answering = [];
+
+		// Asked every few seconds by the page: a new copy that arrived, a file deleted or moved outside
+		// the app, a drive connected or taken away. The engine answers "unchanged" unless something
+		// did, and only the sets that changed are replaced, so nothing on screen moves otherwise.
+		public async Task RefreshAsync()
 		{
-			get => elsewhere;
-			private set
-			{
-				if (SetProperty(ref elsewhere, value))
-				{
-					OnPropertyChanged(nameof(ElsewhereText));
-					OnPropertyChanged(nameof(ElsewhereVisibility));
-				}
-			}
-		}
-
-		public string ElsewhereText => Utils.MediaMind.Counts.Format(Strings.MediaMind_DupElsewhere.GetLocalizedResource(), Elsewhere.Count);
-
-		public Visibility ElsewhereVisibility => Elsewhere.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-		public async Task LoadElsewhereAsync()
-		{
-			if (LibraryId.Length == 0 || libraryRoot.Length == 0)
+			if (refreshing || IsLoading || FirstCheck || version.Length == 0 || BlockingText.Length > 0 || DateTimeOffset.UtcNow < nextRefresh)
 				return;
+			refreshing = true;
+			var reads = fullReads;
+			var asked = DateTimeOffset.UtcNow;
 			try
 			{
 				if (await ApiAsync() is not { } api)
 					return;
-				var inbox = await api.Inbox.GetAsync();
-				var found = inbox.Copies
-					.Where(c => c.LibraryId == LibraryId && !Utils.MediaMind.MediaMindPaths.IsUnder(c.OtherPath, libraryRoot))
-					.ToList();
-				if (!found.Select(c => c.Id).SequenceEqual(Elsewhere.Select(c => c.Id)))
-					Elsewhere = found;
+				var found = await api.Duplicates.ListAsync(LibraryId, under: under, known: version);
+				if (IsLoading || reads != fullReads)
+					return; // the page was read whole meanwhile, and that has the last word
+				if (!found.Unchanged)
+				{
+					version = found.Version;
+					Merge(found.Groups);
+				}
+				foreach (var g in Groups)
+					g.Members[0].RetryThumbnail();
+				foreach (var m in Current?.Members ?? [])
+					m.RetryThumbnail();
 			}
+			// The engine restarting, or a drive that stopped answering: what is shown stays, and the
+			// next round asks again.
 			catch (Exception ex)
 			{
-				App.Logger.LogWarning(ex, "MediaMind: the copies of files in other folders could not be read");
+				App.Logger.LogDebug(ex, "MediaMind: Duplicates could not be read again");
+			}
+			finally
+			{
+				refreshing = false;
+				// A slow vault is asked less often: never more than a tenth of the time.
+				nextRefresh = DateTimeOffset.UtcNow + (DateTimeOffset.UtcNow - asked) * 10;
 			}
 		}
+
+		private void Merge(IReadOnlyList<DuplicateGroup> found)
+		{
+			var shown = allGroups.ToDictionary(g => g.Group.Id);
+			var replaced = new Dictionary<DuplicateGroupViewModel, DuplicateGroupViewModel>();
+			var fresh = new List<DuplicateGroupViewModel>();
+			foreach (var group in found.Where(g => InScope(g) && !answering.Contains(g.Id)))
+			{
+				shown.TryGetValue(group.Id, out var was);
+				if (was is not null && was.Shows(group))
+				{
+					fresh.Add(was);
+					continue;
+				}
+				var now = new DuplicateGroupViewModel(LibraryId, libraryRoot, group);
+				if (was is not null)
+				{
+					now.KeepAsIn(was);
+					replaced[was] = now;
+				}
+				fresh.Add(now);
+			}
+
+			var wasEmpty = allGroups.Count == 0;
+			var at = Current is null ? 0 : Math.Max(0, Groups.IndexOf(Current));
+			var chosen = selection.Select(g => replaced.TryGetValue(g, out var now) ? now : g).Where(fresh.Contains).ToList();
+			allGroups = Sorted(fresh);
+			if (wasEmpty && allGroups.Count > 0 && allGroups.All(g => g.IsExact != ShowExact))
+			{
+				showExact = !ShowExact;
+				OnPropertyChanged(nameof(ShowExact));
+			}
+
+			var want = allGroups.Where(g => g.IsExact == ShowExact).ToList();
+			foreach (var gone in Groups.Except(want).ToList())
+				Groups.Remove(gone);
+			for (var i = 0; i < want.Count; i++)
+			{
+				var place = Groups.IndexOf(want[i]);
+				if (place < 0)
+					Groups.Insert(i, want[i]);
+				else if (place != i)
+					Groups.Move(place, i);
+			}
+			RefreshLabels();
+			chosen = chosen.Where(Groups.Contains).ToList();
+			if (chosen.Count == 0 && Groups.Count > 0)
+				chosen = [Groups[Math.Min(at, Groups.Count - 1)]];
+			if (!chosen.SequenceEqual(selection))
+				Select(chosen);
+		}
+
+		// Within each kind, the sets that free the most space first.
+		private static List<DuplicateGroupViewModel> Sorted(IEnumerable<DuplicateGroupViewModel> groups)
+			=> groups.OrderByDescending(g => g.Group.Files.Where(f => !f.SuggestedKeep).Sum(f => f.Size)).ThenBy(g => g.Group.Id).ToList();
 
 		// Exact copies can be cleared in bulk: identical files, nothing to judge.
 		public Visibility SelectAllVisibility => ShowExact && Groups.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -122,6 +187,7 @@ namespace Files.App.ViewModels.People
 			selection = groups;
 			Current = groups.Count > 0 ? groups[0] : null;
 			OnPropertyChanged(nameof(KeepText));
+			RaiseCanRemove();
 		}
 
 		private List<DuplicateGroupViewModel> Targets()
@@ -148,9 +214,17 @@ namespace Files.App.ViewModels.People
 
 		public bool CanDecide => Current is not null && !IsLoading;
 
+		// A copy on a drive that isn't connected can't be compared with the others byte for byte, so
+		// nothing of its set is removed until it is back. "Not duplicates" needs no file.
+		public bool CanRemove => CanDecide && !Targets().Any(g => g.HasOffline);
+
+		private void RaiseCanRemove()
+			=> OnPropertyChanged(nameof(CanRemove));
+
 		public string MatchText => Current is null
 			? string.Empty
-			: (Current.IsExact ? Strings.MediaMind_DupExactExplain : Current.IsLonger ? Strings.MediaMind_DupLongerExplain : Strings.MediaMind_DupLookAlikeExplain).GetLocalizedResource();
+			: (Current.IsExact ? Strings.MediaMind_DupExactExplain : Current.IsLonger ? Strings.MediaMind_DupLongerExplain : Strings.MediaMind_DupLookAlikeExplain).GetLocalizedResource()
+				+ (Current.HasOffline ? " " + Strings.MediaMind_DupOfflineNote.GetLocalizedResource() : string.Empty);
 
 		public string KeepText => Current is null
 			? string.Empty
@@ -168,7 +242,7 @@ namespace Files.App.ViewModels.People
 		public Visibility CompareVisibility => Current is null ? Visibility.Collapsed : Visibility.Visible;
 
 		// The Studio makes collages from pictures; a set with two or more of them can go there.
-		public Visibility StudioVisibility => Current is not null && Current.Members.Count(m => m.File.Kind == "image") >= 2
+		public Visibility StudioVisibility => Current is { IsElsewhere: false } && Current.Members.Count(m => m.File.Kind == "image") >= 2
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -193,6 +267,7 @@ namespace Files.App.ViewModels.People
 				if (SetProperty(ref isLoading, value))
 				{
 					OnPropertyChanged(nameof(CanDecide));
+					RaiseCanRemove();
 					OnPropertyChanged(nameof(IsWorking));
 					OnPropertyChanged(nameof(RingActive));
 					OnPropertyChanged(nameof(DoneVisibility));
@@ -435,6 +510,7 @@ namespace Files.App.ViewModels.People
 			}
 
 			IsLoading = true;
+			fullReads++;
 			try
 			{
 				var api = await ApiAsync();
@@ -447,7 +523,6 @@ namespace Files.App.ViewModels.People
 				if (library is not null)
 				{
 					libraryRoot = library.Path;
-					_ = LoadElsewhereAsync();
 					// Opened from a subfolder: the page shows that folder's sets, so it is named after it.
 					Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupTitleFor.GetLocalizedResource(), under.Length > 0 ? under.Split('/')[^1] : library.Name);
 				}
@@ -493,12 +568,10 @@ namespace Files.App.ViewModels.People
 
 				BlockingText = string.Empty;
 				FirstCheck = false;
-				// Within each kind, the sets that free the most space first.
-				allGroups = found.Groups
-					.Where(InScope)
-					.Select(g => new DuplicateGroupViewModel(LibraryId, libraryRoot, g))
-					.OrderByDescending(g => g.Frees)
-					.ToList();
+				version = found.Version;
+				allGroups = Sorted(found.Groups
+					.Where(g => InScope(g) && !answering.Contains(g.Id))
+					.Select(g => new DuplicateGroupViewModel(LibraryId, libraryRoot, g)));
 				var focus = allGroups.FirstOrDefault(g => g.Group.Id == focusGroupId);
 				showExact = focus?.IsExact ?? allGroups.Any(g => g.IsExact);
 				OnPropertyChanged(nameof(ShowExact));
@@ -763,7 +836,7 @@ namespace Files.App.ViewModels.People
 		public async Task KeepChosenAsync(Func<IReadOnlyList<string>, bool, Task<bool>> confirm, bool deleteAll = false)
 		{
 			var targets = Targets();
-			if (targets.Count == 0 || !CanDecide)
+			if (targets.Count == 0 || !CanRemove)
 				return;
 			var remove = targets.SelectMany(g => g.Members.Where(m => deleteAll || !m.IsKeeper)).ToList();
 			// Every copy ticked: nothing to remove, the set is simply not duplicates.
@@ -772,13 +845,20 @@ namespace Files.App.ViewModels.People
 				await NotDuplicatesAsync();
 				return;
 			}
-			if (!await confirm(remove.Select(m => m.AbsPath).ToList(), recycleBin))
+			// Each side of a pair is on its own drive; the question is the stricter one for the batch.
+			if (!await confirm(remove.Select(m => m.AbsPath).ToList(), remove.All(m => m.File.RecycleBin ?? recycleBin)))
 				return;
 
 			var positions = TakeOut(targets);
+			answering.UnionWith(targets.Select(g => g.Group.Id));
 			await removals.WaitAsync();
 			try
 			{
+				await RemovePairsAsync(targets.Where(g => g.IsElsewhere).ToList(), positions, deleteAll);
+				targets = targets.Where(g => !g.IsElsewhere).ToList();
+				remove = targets.SelectMany(g => g.Members.Where(m => deleteAll || !m.IsKeeper)).ToList();
+				if (remove.Count == 0)
+					return;
 				var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
 				await api.Duplicates.ResolveAsync(LibraryId, targets
 					.SelectMany(g => g.Members.Select(m => new DuplicateResolution(m.File.Id, m.IsKeeper && !deleteAll ? "keep" : "trash")))
@@ -829,6 +909,62 @@ namespace Files.App.ViewModels.People
 			finally
 			{
 				removals.Release();
+				answering.ExceptWith(positions.Keys.Select(g => g.Group.Id));
+			}
+		}
+
+		// A file here and its copy in another folder: the engine compares the two again and removes the
+		// side that isn't kept. One job for every side and kind of removal asked for; a pair that
+		// could not be removed comes back with the reason.
+		private async Task RemovePairsAsync(List<DuplicateGroupViewModel> pairs, Dictionary<DuplicateGroupViewModel, int> positions, bool deleteAll)
+		{
+			// Several sets answered at once, and both files of this one are ticked: it is simply kept.
+			foreach (var kept in pairs.Where(g => !deleteAll && g.KeeperCount == g.Members.Count).ToList())
+			{
+				pairs.Remove(kept);
+				if (await ApiAsync() is { } engine)
+					await engine.Inbox.KeepCopyAsync(kept.PairId);
+			}
+
+			var batches = pairs.GroupBy(g =>
+			{
+				var gone = g.Members.Where(m => deleteAll || !m.IsKeeper).ToList();
+				return (Side: gone.Count > 1 ? "both" : gone[0].File.Side ?? "new", Permanent: gone.Any(m => m.File.RecycleBin != true));
+			});
+			foreach (var batch in batches.ToList())
+			{
+				var failed = batch.ToList();
+				string? reason = null;
+				try
+				{
+					var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
+					var started = await api.Inbox.RemoveCopiesAsync(batch.Select(g => g.PairId).ToList(), batch.Key.Permanent, batch.Key.Side, LibraryId);
+					JobSnapshot job;
+					do
+					{
+						await Task.Delay(400);
+						job = await api.Scans.GetAsync(LibraryId, started.JobId ?? string.Empty);
+					}
+					while (job.State is not ("succeeded" or "failed" or "cancelled"));
+					if (job.State == "failed")
+						throw new InvalidOperationException(job.Error);
+					var skipped = new HashSet<long>();
+					if (job.Result is not null && job.Result.TryGetValue("skipped", out var left) && left is JsonElement list && list.ValueKind == JsonValueKind.Array)
+						foreach (var one in list.EnumerateArray())
+						{
+							skipped.Add(one.GetProperty("id").GetInt64());
+							reason ??= one.GetProperty("reason").GetString();
+						}
+					failed = batch.Where(g => skipped.Contains(g.PairId)).ToList();
+				}
+				catch (Exception ex)
+				{
+					reason = ex.Message;
+				}
+				if (failed.Count == 0)
+					continue;
+				PutBack(failed, positions);
+				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupRemoveFailed.GetLocalizedResource(), reason ?? string.Empty);
 			}
 		}
 
@@ -839,6 +975,7 @@ namespace Files.App.ViewModels.People
 			if (targets.Count == 0 || !CanDecide)
 				return;
 			var positions = TakeOut(targets);
+			answering.UnionWith(targets.Select(g => g.Group.Id));
 			var failed = new List<DuplicateGroupViewModel>();
 			var reason = string.Empty;
 			var api = await ApiAsync();
@@ -848,7 +985,10 @@ namespace Files.App.ViewModels.People
 				{
 					if (api is null)
 						throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
-					await api.Duplicates.DismissGroupAsync(LibraryId, group.Group.Id);
+					if (group.IsElsewhere)
+						await api.Inbox.KeepCopyAsync(group.PairId);
+					else
+						await api.Duplicates.DismissGroupAsync(LibraryId, group.Group.Id);
 				}
 				catch (Exception ex)
 				{
@@ -856,6 +996,7 @@ namespace Files.App.ViewModels.People
 					reason = ex.Message;
 				}
 			}
+			answering.ExceptWith(targets.Select(g => g.Group.Id));
 			if (failed.Count > 0)
 			{
 				PutBack(failed, positions);

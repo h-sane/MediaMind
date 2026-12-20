@@ -128,7 +128,7 @@ namespace Files.App.Views.People
 			{
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 				if (bitmap is null && engine.Api is not null)
-					bitmap = await (await engine.Api.Duplicates.ThumbnailAsync(ViewModel.LibraryId, member.File.Id, 1024)).ToBitmapAsync();
+					bitmap = await (await member.FetchThumbnailAsync(engine.Api, 1024)).ToBitmapAsync();
 			}
 			catch (Exception)
 			{

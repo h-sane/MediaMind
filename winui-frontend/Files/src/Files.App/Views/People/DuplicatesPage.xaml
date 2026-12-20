@@ -91,25 +91,6 @@
 			</StackPanel>
 		</Grid>
 
-		<!--  New files here that copy a file in another folder (watched folder): each opens the copy
-		      window, which shows both sides and offers Remove this copy / Keep both  -->
-		<Border
-			x:Name="ElsewherePanel"
-			Grid.Row="1"
-			Margin="24,0,24,8"
-			Padding="12,10"
-			Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-			CornerRadius="{StaticResource ControlCornerRadius}"
-			Visibility="{x:Bind ViewModel.ElsewhereVisibility, Mode=OneWay}">
-			<StackPanel Spacing="6">
-				<TextBlock
-					FontWeight="SemiBold"
-					Text="{x:Bind ViewModel.ElsewhereText, Mode=OneWay}"
-					TextWrapping="Wrap" />
-				<StackPanel x:Name="ElsewhereList" Spacing="4" />
-			</StackPanel>
-		</Border>
-
 		<!--  The first duplicate check of this folder, running: what it is doing and how far along  -->
 		<StackPanel
 			x:Name="CheckPanel"
@@ -380,7 +361,8 @@
 										<FontIcon
 											FontSize="24"
 											Glyph="&#xE8C8;"
-											Opacity="0.3" />
+											Opacity="0.3"
+											Visibility="{x:Bind PlaceholderVisibility, Mode=OneWay}" />
 										<Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="Uniform" />
 										<!--  A GIF animates here, from the file, over the still frame  -->
 										<Grid
@@ -395,6 +377,22 @@
 											AreTransportControlsEnabled="False"
 											Stretch="Uniform"
 											Visibility="Collapsed" />
+										<!--  Why there is no picture, or that its drive isn't connected, in plain words  -->
+										<Border
+											x:Name="CopyProblem"
+											MaxWidth="280"
+											Margin="16,56"
+											Padding="14,10"
+											HorizontalAlignment="Center"
+											VerticalAlignment="Center"
+											Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+											CornerRadius="{StaticResource ControlCornerRadius}"
+											Visibility="{x:Bind ProblemVisibility, Mode=OneWay}">
+											<TextBlock
+												Text="{x:Bind Problem, Mode=OneWay}"
+												TextAlignment="Center"
+												TextWrapping="Wrap" />
+										</Border>
 										<!--  Tick to keep it (several can be ticked), and its number (the key that picks it alone)  -->
 										<Border
 											Margin="10"
@@ -607,7 +605,7 @@
 							MinWidth="120"
 							AutomationProperties.Name="{x:Bind ViewModel.KeepText, Mode=OneWay}"
 							Click="KeepButton_Click"
-							IsEnabled="{x:Bind ViewModel.CanDecide, Mode=OneWay}">
+							IsEnabled="{x:Bind ViewModel.CanRemove, Mode=OneWay}">
 							<Button.Resources>
 								<ResourceDictionary>
 									<ResourceDictionary.ThemeDictionaries>
@@ -654,7 +652,7 @@
 						<Button
 							x:Name="DeleteAllButton"
 							Click="DeleteAllButton_Click"
-							IsEnabled="{x:Bind ViewModel.CanDecide, Mode=OneWay}"
+							IsEnabled="{x:Bind ViewModel.CanRemove, Mode=OneWay}"
 							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_DupDeleteAllTip}">
 							<StackPanel Orientation="Horizontal" Spacing="8">
 								<FontIcon FontSize="14" Glyph="&#xE74D;" />

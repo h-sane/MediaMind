@@ -81,8 +81,16 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("width")] int Width,
 		[property: JsonPropertyName("height")] int Height,
 		[property: JsonPropertyName("suggested_keep")] bool SuggestedKeep,
-		[property: JsonPropertyName("resolution")] string? Resolution);
+		[property: JsonPropertyName("resolution")] string? Resolution,
+		// "offline": its drive is not connected right now.
+		[property: JsonPropertyName("state")] string State = "ok",
+		// A file in another folder: Path is absolute and Folder names where it is. Side ("new" or
+		// "there") is what RemoveCopiesAsync calls it; both files of such a pair have one.
+		[property: JsonPropertyName("side")] string? Side = null,
+		[property: JsonPropertyName("folder")] string? Folder = null,
+		[property: JsonPropertyName("recycle_bin")] bool? RecycleBin = null);
 
+	// Id below zero: a file here and its copy in another folder; -Id is the pair's id in /inbox/copies.
 	public sealed record DuplicateGroup(
 		[property: JsonPropertyName("id")] long Id,
 		[property: JsonPropertyName("match")] string Match,
@@ -98,7 +106,10 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("scanned_at")] double? ScannedAt,
 		[property: JsonPropertyName("summary")] DuplicatesSummary Summary,
 		[property: JsonPropertyName("groups")] IReadOnlyList<DuplicateGroup> Groups,
-		[property: JsonPropertyName("checked_here")] bool CheckedHere = true);
+		[property: JsonPropertyName("checked_here")] bool CheckedHere = true,
+		// Sent back as `known`, the answer is only Unchanged (and no groups) while nothing changed.
+		[property: JsonPropertyName("version")] string Version = "",
+		[property: JsonPropertyName("unchanged")] bool Unchanged = false);
 
 	public sealed record ManifestEntry(
 		[property: JsonPropertyName("source")] string Source,
@@ -1391,7 +1402,9 @@ namespace Files.App.Services.MediaMind
 	public sealed record InboxCopyIdsBody(
 		[property: JsonPropertyName("ids")] IReadOnlyList<long> Ids,
 		[property: JsonPropertyName("permanent")] bool Permanent,
-		[property: JsonPropertyName("side")] string Side = "new");
+		[property: JsonPropertyName("side")] string Side = "new",
+		// The folder whose page asked: the job is listed under it.
+		[property: JsonPropertyName("library_id")] string LibraryId = "");
 
 	public sealed record InboxPathBody([property: JsonPropertyName("path")] string Path);
 

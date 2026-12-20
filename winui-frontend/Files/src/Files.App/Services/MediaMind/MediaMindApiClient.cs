@@ -393,8 +393,9 @@ namespace Files.App.Services.MediaMind
 		public sealed class DuplicatesApi(MediaMindApiClient c)
 		{
 			// `under` (a library-relative folder) only fills in CheckedHere; the sets are the whole library's.
-			public Task<DuplicatesOut> ListAsync(string libraryId, CancellationToken ct = default, string? under = null)
-				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/duplicates" + (string.IsNullOrEmpty(under) ? string.Empty : $"?under={Q(under)}"), MediaMindJsonContext.Default.DuplicatesOut, ct);
+			// `known`: the Version of the answer already shown.
+			public Task<DuplicatesOut> ListAsync(string libraryId, CancellationToken ct = default, string? under = null, string? known = null)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/duplicates?under={Q(under ?? string.Empty)}" + (string.IsNullOrEmpty(known) ? string.Empty : $"&known={Q(known)}"), MediaMindJsonContext.Default.DuplicatesOut, ct);
 
 			public Task<RecycleBinCheckResult> RecycleBinCheckAsync(string libraryId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/duplicates/recycle-bin-check", MediaMindJsonContext.Default.RecycleBinCheckResult, ct);
@@ -636,8 +637,8 @@ namespace Files.App.Services.MediaMind
 				=> c.PostAsync($"/v1/inbox/copies/{id}/remove-both?permanent={(permanent ? "true" : "false")}", MediaMindJsonContext.Default.InboxActionResult, ct);
 
 			// Many copies in one job, each checked like a single one. side: "new", "there" or "both". The caller asks first.
-			public Task<InboxActionResult> RemoveCopiesAsync(IReadOnlyList<long> ids, bool permanent, string side = "new", CancellationToken ct = default)
-				=> c.PostAsync("/v1/inbox/copies/remove", new InboxCopyIdsBody(ids, permanent, side), MediaMindJsonContext.Default.InboxCopyIdsBody, MediaMindJsonContext.Default.InboxActionResult, ct);
+			public Task<InboxActionResult> RemoveCopiesAsync(IReadOnlyList<long> ids, bool permanent, string side = "new", string libraryId = "", CancellationToken ct = default)
+				=> c.PostAsync("/v1/inbox/copies/remove", new InboxCopyIdsBody(ids, permanent, side, libraryId), MediaMindJsonContext.Default.InboxCopyIdsBody, MediaMindJsonContext.Default.InboxActionResult, ct);
 
 			// "Not this one": one face leaves a "who is this?" group.
 			public Task<InboxActionResult> DropUnknownFaceAsync(long groupId, InboxFaceRef face, CancellationToken ct = default)
@@ -652,6 +653,9 @@ namespace Files.App.Services.MediaMind
 
 			public Task<InboxActionResult> DismissFiledAsync(long id, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/inbox/filed/{id}/dismiss", MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			public Task<byte[]> CopyThumbnailAsync(long id, string side, int size, CancellationToken ct = default)
+				=> c.GetBytesAsync($"/v1/inbox/copies/{id}/thumbnail?side={Q(side)}&size={size}", ct);
 
 			public Task<InboxActionResult> KeepCopyAsync(long id, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/inbox/copies/{id}/keep", MediaMindJsonContext.Default.InboxActionResult, ct);

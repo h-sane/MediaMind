@@ -318,8 +318,12 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			}
 			try
 			{
-				var status = await Utils.MediaMind.WatchedFolders.SetAsync(path, watch, faces);
-				prompt.ShowDone(status, watch);
+				// From the prompt after a scan (faces is set) the folder has just been checked.
+				var check = watch && faces is null;
+				var status = check
+					? await Utils.MediaMind.WatchedFolders.StartAsync(path)
+					: await Utils.MediaMind.WatchedFolders.SetAsync(path, watch, faces);
+				prompt.ShowDone(status, watch, check);
 			}
 			catch (Exception ex)
 			{
@@ -903,10 +907,12 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			Text = F("MediaMind_WatchWorking", Utils.MediaMind.WatchedFolders.FolderName(Path));
 		}
 
-		public void ShowDone(WatchStatus status, bool watched)
+		public void ShowDone(WatchStatus status, bool watched, bool checking = false)
 		{
 			IsBusy = false;
-			Text = watched
+			Text = checking
+				? F("MediaMind_WatchStartedChecking", Utils.MediaMind.WatchedFolders.FolderName(status.Path))
+				: watched
 				? Utils.MediaMind.WatchedFolders.StartedText(status)
 				: F("MediaMind_WatchStopped", Utils.MediaMind.WatchedFolders.FolderName(status.Path));
 			CanAddFaces = watched && status.Watched && !status.Faces;
