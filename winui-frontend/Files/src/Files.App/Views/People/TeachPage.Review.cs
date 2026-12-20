@@ -148,6 +148,14 @@ namespace Files.App.Views.People
 					ReviewList.SelectedItems.Add(item);
 		}
 
+		private void ChosenGrid_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+		{
+			if (args.InRecycleQueue || args.Item is not TeachReviewItemViewModel item)
+				return;
+			item.EnsureThumbnail();
+			AutomationProperties.SetName(args.ItemContainer, Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewLeaveOut.GetLocalizedResource(), item.ToString()));
+		}
+
 		private void ChosenGrid_ItemClick(object sender, ItemClickEventArgs e)
 		{
 			ReviewList.SelectedItems.Remove(e.ClickedItem);

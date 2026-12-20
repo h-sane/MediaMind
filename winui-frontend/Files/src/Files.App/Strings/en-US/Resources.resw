@@ -5467,13 +5467,16 @@
     <value>Back to one at a time</value>
   </data>
   <data name="MediaMind_ReviewManyQuestion" xml:space="preserve">
-    <value>Are all of these {0}?</value>
+    <value>All {0}?</value>
   </data>
   <data name="MediaMind_ReviewManyMixed" xml:space="preserve">
     <value>Is each one who it says?</value>
   </data>
   <data name="MediaMind_ReviewManyHint" xml:space="preserve">
-    <value>Click a wrong face to leave it out. It stays in the list.</value>
+    <value>Click a wrong face to leave it out</value>
+  </data>
+  <data name="MediaMind_ReviewLeaveOut" xml:space="preserve">
+    <value>Leave out {0}</value>
   </data>
   <data name="MediaMind_ReviewYesMany" xml:space="preserve">
     <value>Yes to all {0}</value>

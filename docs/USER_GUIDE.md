@@ -438,7 +438,7 @@ you can remove the originals if you no longer want them.
   person from People; your photos are not touched, and **Hidden** brings
   them back.
 - **Possible duplicates** flags two entries that may be one person: their faces
-  look alike, or their names do ("Asha" and "Asha Rao", or two spellings of one
+  look alike, or their names do ("Kestrel" and "Kestrel Vane", or two spellings of one
   name). A shared surname alone is not enough. Answer **Same person** or
   **Different people**.
 - Each tile says how many files the person is in: the ones in their own

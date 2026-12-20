@@ -852,6 +852,9 @@ namespace Files.App.ViewModels.People
 		private readonly string libraryId;
 		private bool requested;
 
+		// What a screen reader calls the row.
+		public override string ToString() => $"{Question} {FileName}";
+
 		// This face plus the same person's face in other frames of the file, which the server folded in.
 		public IReadOnlyList<long> FaceIds => [Match.FaceId, .. Match.FoldedFaceIds ?? []];
 

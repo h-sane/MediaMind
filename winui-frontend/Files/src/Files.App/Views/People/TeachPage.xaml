@@ -1624,7 +1624,7 @@
 					<GridView
 						x:Name="ChosenGrid"
 						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewManyHint}"
-						ContainerContentChanging="ReviewList_ContainerContentChanging"
+						ContainerContentChanging="ChosenGrid_ContainerContentChanging"
 						IsItemClickEnabled="True"
 						ItemClick="ChosenGrid_ItemClick"
 						ItemsSource="{x:Bind ViewModel.Review.Chosen, Mode=OneWay}"
