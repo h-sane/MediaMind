@@ -7611,7 +7611,7 @@
     <value>Also in {0}</value>
   </data>
   <data name="MediaMind_DupOffline" xml:space="preserve">
-    <value>Its drive isn't connected. It shows here by itself once you connect it.</value>
+    <value>Its drive isn't connected. This clears by itself once you connect it.</value>
   </data>
   <data name="MediaMind_DupOfflineNote" xml:space="preserve">
     <value>One of them is on a drive that isn't connected, so nothing can be removed until you connect it.</value>
@@ -8070,7 +8070,7 @@
     <value>Open Duplicates for {0} in a new tab</value>
   </data>
   <data name="MediaMindNotice_Intro" xml:space="preserve">
-    <value>What still waits in your folders. Each entry opens the page where you deal with it, and goes away by itself once nothing is left there.</value>
+    <value>What still waits in the folders you watch. Each entry opens the page where you deal with it, and goes away by itself once nothing is left there.</value>
   </data>
   <data name="MediaMindNotice_Empty" xml:space="preserve">
     <value>Nothing waits in your folders. When a new file needs you, it shows up here until it's dealt with.</value>

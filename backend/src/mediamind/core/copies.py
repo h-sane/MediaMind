@@ -21,7 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from mediamind.core import folder_role
-from mediamind.core.reachability import reachable_now
+from mediamind.core.reachability import mark_reachable, reachable_now
 from mediamind.core.safety import recycle_bin_supported
 from mediamind.core.scanner import kind_of
 from mediamind.store import fingerprints
@@ -75,6 +75,7 @@ class Presence:
     def __init__(self, libraries) -> None:
         self._roots = sorted((str(lib.root) for lib in libraries), key=len)
         self._up: dict[str, bool] = {}
+        self._asked: set[str] = set()
 
     def root_of(self, path: str) -> str:
         """The outermost scanned folder holding `path` (a folder inside it may have been deleted,
@@ -90,7 +91,16 @@ class Presence:
         names = _names_in(os.path.dirname(path))
         if names is None:
             return OFFLINE
-        return OK if os.path.basename(path).casefold() in names else GONE
+        if os.path.basename(path).casefold() in names:
+            return OK
+        # Not there. That the drive is up may be an answer of seconds ago, and a drive just unplugged
+        # must not read as files deleted: ask it again, once, before calling anything gone.
+        if root not in self._asked:
+            self._asked.add(root)
+            self._up[root] = os.path.isdir(root)
+            if self._up[root]:
+                mark_reachable(Path(root))
+        return GONE if self._up[root] else OFFLINE
 
 
 @dataclass(frozen=True)

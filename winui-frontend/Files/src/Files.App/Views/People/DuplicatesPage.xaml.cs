@@ -59,6 +59,7 @@ namespace Files.App.Views.People
 				else if (args.PropertyName == nameof(DuplicatesPageViewModel.ShowExact))
 					ModeBar.SelectedItem = ViewModel.ShowExact ? ExactModeItem : LookAlikeModeItem;
 			};
+			ViewModel.ListChanging += (_, _) => KeepSelection();
 			ModeBar.SelectedItem = ViewModel.ShowExact ? ExactModeItem : LookAlikeModeItem;
 			Bindings.Update();
 			UpdateAskAgainLink();
@@ -100,6 +101,23 @@ namespace Files.App.Views.People
 		}
 
 		private bool syncingSelection;
+
+		// The page read itself again: what the user had selected stays selected.
+		private void KeepSelection()
+		{
+			syncingSelection = true;
+			Utils.MediaMind.ListSync.AfterSettled(GroupList, () =>
+			{
+				var want = ViewModel.Selection.Where(ViewModel.Groups.Contains).ToList();
+				if (GroupList.SelectedItems.Count != want.Count || want.Any(g => !GroupList.SelectedItems.Contains(g)))
+				{
+					GroupList.SelectedItems.Clear();
+					foreach (var group in want)
+						GroupList.SelectedItems.Add(group);
+				}
+				syncingSelection = false;
+			});
+		}
 
 		private void OnCurrentChanged()
 		{

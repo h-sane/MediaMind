@@ -144,3 +144,13 @@ def test_suggestions_are_about_watched_folders_only(client, two):
     from mediamind.api.routes import notices
     notices.forget(inbox_id)
     assert entries() == {}
+
+
+def test_a_drive_unplugged_a_moment_ago_is_away_not_emptied(client, two):
+    """The cached answer still says the drive is there; its files must not read as deleted."""
+    far, inbox, _, inbox_id = two
+    _check(client, inbox_id)
+    assert _page(client, inbox_id)["groups"][0]["files"][1]["state"] == "ok"
+    far.rename(far.with_name("away"))
+    groups = _page(client, inbox_id)["groups"]
+    assert [f["state"] for f in groups[0]["files"]] == ["ok", "offline"]

@@ -103,8 +103,15 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
+		// Raised before sets in the list are replaced: the list forgets a replaced item was selected,
+		// so the page puts Selection back once it has settled.
+		public event EventHandler? ListChanging;
+
+		public IReadOnlyList<DuplicateGroupViewModel> Selection => selection;
+
 		private void Merge(IReadOnlyList<DuplicateGroup> found)
 		{
+			ListChanging?.Invoke(this, EventArgs.Empty);
 			var shown = allGroups.ToDictionary(g => g.Group.Id);
 			var replaced = new Dictionary<DuplicateGroupViewModel, DuplicateGroupViewModel>();
 			var fresh = new List<DuplicateGroupViewModel>();
@@ -136,16 +143,7 @@ namespace Files.App.ViewModels.People
 			}
 
 			var want = allGroups.Where(g => g.IsExact == ShowExact).ToList();
-			foreach (var gone in Groups.Except(want).ToList())
-				Groups.Remove(gone);
-			for (var i = 0; i < want.Count; i++)
-			{
-				var place = Groups.IndexOf(want[i]);
-				if (place < 0)
-					Groups.Insert(i, want[i]);
-				else if (place != i)
-					Groups.Move(place, i);
-			}
+			Utils.MediaMind.ListSync.SyncTo(Groups, want, g => g);
 			RefreshLabels();
 			chosen = chosen.Where(Groups.Contains).ToList();
 			if (chosen.Count == 0 && Groups.Count > 0)
