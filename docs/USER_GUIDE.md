@@ -350,12 +350,13 @@ starts a check of a large parent folder without asking.
 
 There are two kinds, on two tabs:
 
-- **Exact** copies are identical byte for byte. Keeping any one loses
-  nothing.
+- **Exact** copies are the same file, or the same video saved twice. A chat
+  app that sends a video again writes a new date inside the file; the picture
+  and sound in it are the same data, so it counts as an exact copy. Keeping
+  any one loses nothing.
 - **Look alike** copies show the same picture or video at a different size
   or quality: a resized photo, a video forwarded through a chat app that
-  shrank it. Keep the best one; the suggested keeper is the one with the most
-  pixels. Videos count as look-alikes when they are the same length and the
+  shrank it. Keep the best one. Videos count as look-alikes when they are the same length and the
   frames at their start, middle and near their end match. The first check of
   a folder with many videos takes a few minutes for this; later checks reuse
   what it learned and only look at new or changed videos. A picture with nothing
@@ -369,6 +370,27 @@ There are two kinds, on two tabs:
   A version with something added before the start, or a clip cut from the
   middle, is not found. Two different videos that only begin the same way
   (the same intro) are not put together.
+
+**Every copy is in one set,** those in other folders too, whether they are the
+same, look alike or run longer. Each card names its folder and says its size
+in pixels.
+
+**Which copy is suggested to stay.** A copy that is clearly better stays,
+wherever it is: the longer video, the larger picture, the one much less
+compressed. When they are as good as each other (the same length, and size in
+pixels and file size within about a tenth), the one in the person's own folder
+stays and the one that just arrived is the one to remove. Example: a photo in
+your chat downloads that Kestrel's folder already has is suggested for removal;
+a one-minute video whose copy in Kestrel's folder has only the first 30 seconds
+is suggested to stay.
+
+Right before anything is removed from a set that reaches into another folder,
+the files are compared once more. If one of them changed, or no longer matches
+a copy you keep, the whole set stays and the page says why.
+
+After an update, MediaMind reads a few frames of every video it has not
+compared before, in the background ("Reading videos, to find their copies"),
+and their copies appear as it goes.
 
 Videos play on their cards, muted, and the copy under the pointer has sound.
 GIFs animate on their cards. When a set opens, all its videos and GIFs start
@@ -717,8 +739,8 @@ This is off until you turn it on for a folder.
 that lands in a watched folder is checked within about a second:
 
 - **Duplicates, against everything.** It is compared with every file in every
-  folder MediaMind knows (exact copies by their fingerprint, look-alikes by
-  their picture hash), not only with the folder it landed in. A copy of a file
+  folder MediaMind knows (exact copies by their fingerprint, look-alike pictures
+  and videos by what they show), not only with the folder it landed in. A copy of a file
   in the same folder joins that folder's Duplicates page at once, next to the
   sets already there, and the duplicates entry on Suggestions counts it (5
   duplicates become 6). Copies that land together pair with each other too. A

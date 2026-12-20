@@ -61,7 +61,7 @@ async def _lifespan(app: FastAPI):
     # Global indexes for watched-folder arrivals (docs/WATCHDOG_PLAN.md D3, D5): filled once per
     # start in the background (an offline vault is read from its off-drive index, never probed),
     # then kept fresh after every write request and finished job.
-    from mediamind.core import copies, example_cache
+    from mediamind.core import copies, example_cache, video_copies
     from mediamind.store import fingerprints
 
     def _backfill() -> None:
@@ -69,13 +69,18 @@ async def _lifespan(app: FastAPI):
         example_cache.refresh(app.state.registry)
         fingerprints.warm()
         # Pairs that came about while nothing compared them (a move, a scan of a full folder).
+        compare_watched()
+        app.state.video_filler.start()
+
+    def compare_watched() -> None:
         app.state.copies_recheck.ask([lib.id for lib in app.state.registry.list() if lib.watched])
 
+    app.state.video_filler = video_copies.Filler(app.state.registry, app.state.job_manager, done=compare_watched)
     app.state.copies_recheck = copies.Recheck(app.state.registry, done=notices.forget_all)
     app.state.example_refresher = example_cache.Refresher(app.state.registry, on_startup=_backfill)
 
     def _broadcast_job(job) -> None:
-        if job.state in ("succeeded", "failed", "cancelled"):
+        if job.state in ("succeeded", "failed", "cancelled") and job.type != "video-fingerprints":  # shows nothing by itself
             app.state.example_refresher.mark(job.library_id)
             # A job writes long after its request answered (a move changes several folders), so
             # what was read while it ran is dropped here.
@@ -216,6 +221,7 @@ async def _lifespan(app: FastAPI):
     # instance created (e.g. once per test in the test suite).
     detach_websocket_handler(log_handler)
     app.state.example_refresher.stop()
+    app.state.video_filler.stop()
 
 
 # The People page's POSTs that only read: they must not throw its snapshot away.

@@ -168,6 +168,13 @@ def load_scan(conn: sqlite3.Connection) -> StoredScan | None:
     return StoredScan(id=scan_id, scanned_at=row["started_at"], summary=summary, groups=groups)
 
 
+def set_match(conn: sqlite3.Connection, group_ids: list[int], match: str) -> None:
+    for group_id in group_ids:
+        conn.execute("UPDATE main.duplicate_groups SET match = ? WHERE id = ?", (match, group_id))
+    if group_ids:
+        conn.commit()
+
+
 def upsert_resolution(conn: sqlite3.Connection, file_id: int, action: str) -> bool:
     """Set resolution for a duplicate_members row. Returns False if row not found."""
     cur = conn.execute(
@@ -338,8 +345,9 @@ def add_found(conn: sqlite3.Connection, found: list[tuple[dict, dict, str]],
         if group_id is None:
             group_id = scoped.insert(conn, "duplicate_groups", {"scan_id": scan_id, "match": match}).lastrowid
             add(group_id, other)
-        elif match == "near":
-            conn.execute("UPDATE main.duplicate_groups SET match = 'near' WHERE id = ? AND match = 'exact'", (group_id,))
+        elif match != "exact":
+            conn.execute("UPDATE main.duplicate_groups SET match = ? WHERE id = ? AND (match = 'exact' OR ? = 'longer')",
+                         (match, group_id, match))
         add(group_id, new)
         touched.add(group_id)
         added += 1

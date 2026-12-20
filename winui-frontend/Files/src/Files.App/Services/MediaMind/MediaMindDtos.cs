@@ -84,13 +84,31 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("resolution")] string? Resolution,
 		// "offline": its drive is not connected right now.
 		[property: JsonPropertyName("state")] string State = "ok",
-		// A file in another folder: Path is absolute and Folder names where it is. Side ("new" or
-		// "there") is what RemoveCopiesAsync calls it; both files of such a pair have one.
+		// A file in another folder: Path is absolute and Folder names where it is. Pair and Side ("new"
+		// or "there") name a file that is in no set of the folder's own check.
 		[property: JsonPropertyName("side")] string? Side = null,
 		[property: JsonPropertyName("folder")] string? Folder = null,
-		[property: JsonPropertyName("recycle_bin")] bool? RecycleBin = null);
+		[property: JsonPropertyName("recycle_bin")] bool? RecycleBin = null,
+		[property: JsonPropertyName("pair")] long? Pair = null);
 
-	// Id below zero: a file here and its copy in another folder; -Id is the pair's id in /inbox/copies.
+	// One file of a set with a copy in another folder, as the page showed it: the engine leaves one
+	// that changed since alone.
+	public sealed record DuplicateSetFile(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("size")] long Size,
+		[property: JsonPropertyName("mtime")] double Mtime,
+		[property: JsonPropertyName("permanent")] bool Permanent);
+
+	public sealed record DuplicateSetAnswer(
+		[property: JsonPropertyName("id")] long Id,
+		[property: JsonPropertyName("keep")] IReadOnlyList<DuplicateSetFile> Keep,
+		[property: JsonPropertyName("remove")] IReadOnlyList<DuplicateSetFile> Remove);
+
+	public sealed record DuplicateSetAnswersBody([property: JsonPropertyName("sets")] IReadOnlyList<DuplicateSetAnswer> Sets);
+
+	public sealed record DuplicateSetKeepBody([property: JsonPropertyName("paths")] IReadOnlyList<string> Paths);
+
+	// Id below zero: a file here with copies only in other folders.
 	public sealed record DuplicateGroup(
 		[property: JsonPropertyName("id")] long Id,
 		[property: JsonPropertyName("match")] string Match,

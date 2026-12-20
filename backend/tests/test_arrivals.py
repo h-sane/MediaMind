@@ -343,7 +343,7 @@ def test_copy_remove_goes_to_the_recycle_bin_and_refuses_a_changed_file(tmp_path
         r = client.post(f"/v1/inbox/copies/{c2}/remove")
         assert r.status_code == 409 and trashed == [str(b / "c1.png")]
         assert client.post(f"/v1/inbox/copies/{c2}/keep").json() == {"status": "ok"}
-        assert client.get("/v1/inbox").json()["copies"] == []
+        assert not {c1, c2} & {c["id"] for c in client.get("/v1/inbox").json()["copies"]}
 
         (b / "c3.png").write_bytes((a / "orig.png").read_bytes())
         conn = open_library_db(b)

@@ -204,8 +204,10 @@ class DuplicateFileOut(BaseModel):
     suggested_keep: bool
     resolution: str | None  # None | "keep" | "trash" | "trashed"
     state: str = "ok"       # "offline": its drive is not connected right now
-    # A file in another folder (a pair, group id < 0): `path` is absolute, `folder` is where it
-    # is, and `side` ("new" | "there") is what POST /inbox/copies/remove calls it.
+    # A file in another folder: `path` is absolute and `folder` is where it is. `pair` and `side`
+    # ("new" | "there") name a file that is in no set of the folder's own check; its preview is
+    # GET /inbox/copies/{pair}/thumbnail?side=.
+    pair: int | None = None
     side: str | None = None
     folder: str | None = None
     recycle_bin: bool | None = None

@@ -222,8 +222,17 @@ Replaces parts of D1 and D14 and the copies part of §5:
 - A check of a folder (Check again, Scan for People, Watch) also compares its files with every
   other folder in the index (`core/copies.record_folder`), not only with each other. At engine
   start and after a job that changes files, every watched folder is compared again from the index.
-- The pairs found are sets on the folder's Duplicates page (`GET /libraries/{id}/duplicates`, group
-  id = minus the `arrival_copies` id), answered like any set. The separate strip is gone.
+- Every copy of a file is in one set on the folder's Duplicates page (`core/copy_sets.merged`, s167):
+  `arrival_copies` has a row for every pair (at most `MAX_COPIES` a file), an own set takes in the
+  outside copies of its files, and files here that share an exact copy outside are one set. Files are
+  never joined through a look-alike alone. Such sets are answered by their files
+  (`/duplicates/sets/remove`, `/sets/keep`); each file to go is compared, as it is now, with one that
+  stays. The separate strip is gone.
+- Videos are matched across folders by fingerprint (`core/video_copies.py`): kind "same" (the same
+  video data under another header, shown as exact), "lookalike" and "longer". Videos without a
+  fingerprint get one in the background after start (`Filler`, job `video-fingerprints`).
+- The copy suggested to stay is `core/keeper.py`'s everywhere: clearly better first, then the place
+  (a person's own folder, a folder of sorted people, any other, an inbox).
 - A copy whose other file is on a drive that is away is listed, with that reason (`state`
   "offline"); only a file known to be gone drops out. Until 2026-12-20 it was hidden until the
   drive was back. Nothing of such a set is removed until both files can be compared again.

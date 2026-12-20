@@ -4,7 +4,8 @@ A watched folder's new files are compared with every folder as they arrive (core
 a pair can also come about any other way: a scan of a folder that was already full, a move, a copy
 that landed on the other side later. `record_folder` finds those from the index alone (no drive is
 read for the comparison), after every duplicate check, after every finished job that moved files,
-and once at start for the watched folders. Pairs are kept in `arrival_copies`, one row a pair.
+and once at start for the watched folders. Pairs are kept in `arrival_copies`, one row a pair;
+`core/copy_sets.py` puts every copy of a file into one set for the page.
 
 `pairs` is what the Duplicates page and Suggestions show: the open pairs with one side in the
 folder. A file that is gone ends its pair; one on a drive that is away stays, marked "offline".
@@ -18,7 +19,7 @@ import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -26,15 +27,19 @@ from mediamind.core import folder_role
 from mediamind.core.concurrency import run_with_timeout
 from mediamind.core.reachability import mark_reachable, reachable_now
 from mediamind.core.safety import recycle_bin_supported
-from mediamind.core.scanner import kind_of
-from mediamind.store import fingerprints
+from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, kind_of
+from mediamind.store import fingerprints, video_prints
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import LibraryOffline, open_library_db
-from mediamind.store.file_lookup import file_rows_for
+from mediamind.store.file_lookup import file_id_for, file_rows_for
+from mediamind.store.persons import set_picture_size
 
 logger = logging.getLogger(__name__)
 
 OK, OFFLINE, GONE = "ok", "offline", "gone"
+# arrival_copies.kind -> how the Duplicates page groups it. "same": one video saved twice, so its
+# header differs and nothing else.
+MATCH = {"exact": "exact", "same": "exact", "lookalike": "near", "longer": "longer"}
 LISTING_SECONDS = 30.0  # a folder whose own date did not change is listed again after this anyway
 
 
@@ -157,15 +162,15 @@ class Side:
     height: int
     inside: bool  # in the folder asked about
     recycle_bin: bool
+    duration: float = 0.0  # seconds, 0: not a video or not known
 
 
 @dataclass(frozen=True)
 class Pair:
     id: int  # arrival_copies
-    match: str  # "exact" | "near"
+    match: str  # "exact" | "near" | "longer"
     new: Side  # the side recorded as the new one ("new" / "there" in api/routes/inbox.py)
     there: Side
-    keep_new: bool
     other_folder: str  # the folder outside, as the user knows it
 
 
@@ -175,8 +180,8 @@ def _bin_at(root: str) -> bool:
 
 
 def _facts(libraries, paths: list[str]) -> dict[str, dict]:
-    """Size, date and pixels of these files from the index, so a file on a drive that is away still
-    has them. Keyed by path as given."""
+    """Size, date, pixels and length of these files from the index, so a file on a drive that is away
+    still has them. Keyed by path as given."""
     by_root: dict[str, list[str]] = {}
     innermost = sorted((str(lib.root) for lib in libraries), key=len, reverse=True)
     for p in dict.fromkeys(paths):
@@ -197,7 +202,31 @@ def _facts(libraries, paths: list[str]) -> dict[str, dict]:
                         out[p] = dict(r)
         finally:
             conn.close()
+    videos = video_facts(libraries)
+    for p in paths:
+        if (v := videos.get(os.path.normcase(p))) is not None:
+            f = out.setdefault(p, {})
+            f["width"], f["height"], f["duration"], f["size"], f["mtime"] = v
     return out
+
+
+def video_facts(libraries) -> dict[str, tuple[int, int, float, int, float]]:
+    """Normcased path -> width, height, seconds, size and date of every fingerprinted video: the files
+    table has not the first three, and no row at all for a video no other file shares its size with."""
+    from mediamind.core import whos_who_cache
+
+    return whos_who_cache.memo(("video-facts",), lambda: {
+        os.path.normcase(v.path): (v.signature.width, v.signature.height, v.signature.duration, v.size, v.mtime)
+        for v in video_prints.load(libraries)})
+
+
+def _same_size(match: str, new: Side, there: Side) -> tuple[Side, Side]:
+    """Exact copies have one size in pixels: the side whose own was never recorded takes the other's."""
+    if match == "exact" and bool(new.width) != bool(there.width):
+        known = new if new.width else there
+        fill = lambda s: replace(s, width=known.width, height=known.height, duration=known.duration)
+        return (new, fill(there)) if known is new else (fill(new), there)
+    return new, there
 
 
 def pairs(registry, root: str, presence: Presence | None = None) -> list[Pair]:
@@ -229,31 +258,47 @@ def pairs(registry, root: str, presence: Presence | None = None) -> list[Pair]:
         f = facts.get(path, {})
         return Side(path, state, f.get("size") or size, f.get("mtime") or 0.0, f.get("kind") or kind_of(Path(path)),
                     f.get("width") or 0, f.get("height") or 0, under(path, root),
-                    state == OK and _bin_at(presence.root_of(path)))
+                    state == OK and _bin_at(presence.root_of(path)), f.get("duration") or 0.0)
 
     out = []
     for r in live:
         new, there = side(r["path"], r["states"][0], r["size"] or 0), side(r["other_path"], r["states"][1], r["size"] or 0)
         outside = there if new.inside else new
         lib_id = r["other_library_id"] if outside is there else r["library_id"]
-        out.append(Pair(r["id"], "exact" if r["kind"] == "exact" else "near", new, there,
-                        _keep_new(registry, r, new, there), other_folder(registry, outside.path, lib_id)))
+        match = MATCH.get(r["kind"], "near")
+        out.append(Pair(r["id"], match, *_same_size(match, new, there), other_folder(registry, outside.path, lib_id)))
     return out
 
 
-def _keep_new(registry, row: dict, new: Side, there: Side) -> bool:
-    """Which side is suggested to stay: the better picture, then the one already sorted into a
-    folder rather than the one still in an inbox, then the one that was there first."""
-    quality = lambda s: (s.width * s.height, s.size)
-    if row["kind"] != "exact" and quality(new) != quality(there):
-        return quality(new) > quality(there)
-    in_inbox = lambda lib_id: bool(lib_id) and folder_role.is_inbox(registry, lib_id)
-    return in_inbox(row["other_library_id"]) and not in_inbox(row["library_id"])
+def settled(registry):
+    """rank(path) for keeper.choose: 3 in someone's own folder, 2 in a folder of sorted people, 0 in
+    one that pictures arrive in, 1 anywhere else."""
+    from mediamind.core.placement import primary_folders
+
+    gp = gp_store.open_global_db()
+    try:
+        homes = list(primary_folders(gp).values())
+    finally:
+        gp.close()
+    folders = sorted(((str(lib.root), lib.role) for lib in registry.list()), key=lambda f: len(f[0]), reverse=True)
+    by_role = {folder_role.PEOPLE: 2, folder_role.INBOX: 0}
+
+    def rank(path: str) -> int:
+        if any(under(path, home) for home in homes):
+            return 3
+        return by_role.get(next((role for root, role in folders if role and under(path, root)), None), 1)
+
+    return rank
+
+
+def _pair_key(a: str, b: str) -> frozenset[str]:
+    return frozenset((os.path.normcase(a), os.path.normcase(b)))
 
 
 def record_folder(registry, library_id: str) -> int:
     """Find and keep every pair between this folder's files and other folders', from the index.
     Pairs the user said to keep are not asked about again. Returns how many are new."""
+    from mediamind.core import dedupe, video_copies
     from mediamind.core.arrivals import record_copies
 
     lib = registry.get(library_id)
@@ -263,35 +308,72 @@ def record_folder(registry, library_id: str) -> int:
     fingerprints.flush()
     conn = open_library_db(lib.root)
     try:
+        dedupe.relabel_same_videos(conn, Path(lib.root))
         # Every file of the folder is in the batch, and find_copies never pairs two of a batch:
         # what it finds is outside the folder.
-        arrivals = [fingerprints.Arrival(str(lib.root / r["path"]), r["content_hash"], r["size"] or 0, r["phash"], library_id)
-                    for r in conn.execute("SELECT path, content_hash, size, phash FROM files WHERE content_hash IS NOT NULL")]
+        rows = conn.execute("SELECT path, kind, content_hash, size, phash FROM files WHERE content_hash IS NOT NULL").fetchall()
     finally:
         conn.close()
+    arrivals = [fingerprints.Arrival(str(lib.root / r["path"]), r["content_hash"], r["size"] or 0, r["phash"], library_id)
+                for r in rows]
     gp = gp_store.open_global_db()
     try:
         exists = still_there(registry)
         found = fingerprints.find_copies(gp, arrivals, exists)
         gp.commit()
-        # ponytail: one counterpart a file; a file kept beside its first copy is not asked about a
-        # second one until that changes.
-        answered = {frozenset((os.path.normcase(r["path"]), os.path.normcase(r["other_path"]))) for r in gp.execute(
-            "SELECT path, other_path FROM arrival_copies WHERE resolved = 'kept'")}
-        waiting = {frozenset((os.path.normcase(r["path"]), os.path.normcase(r["other_path"]))) for r in gp.execute(
-            "SELECT path, other_path FROM arrival_copies WHERE resolved IS NULL")}
+        # Answered or waiting already: not asked about again, and nothing is read for it again.
+        known = {_pair_key(r["path"], r["other_path"]) for r in gp.execute(
+            "SELECT path, other_path FROM arrival_copies WHERE resolved = 'kept' OR resolved IS NULL")}
+        hashes = {os.path.normcase(str(lib.root / r["path"])): r["content_hash"] for r in rows if r["kind"] == KIND_VIDEO}
+        found += video_copies.find(registry, library_id, lambda p: under(p, str(lib.root)), hashes, exists,
+                                   known | {_pair_key(c.arrival.path, c.other_path) for c in found})
         fresh = []
         for c in found:
-            key = frozenset((os.path.normcase(c.arrival.path), os.path.normcase(c.other_path)))
-            if key not in answered and key not in waiting:
-                waiting.add(key)
+            key = _pair_key(c.arrival.path, c.other_path)
+            if key not in known:
+                known.add(key)
                 fresh.append(c)
         new = sum(c["added"] for c in record_copies(gp, registry, library_id, fresh))
     finally:
         gp.close()
-    logger.info("Copies in other folders: %d files of %s compared in %.1f s, %d have one, %d new",
-                len(arrivals), lib.name, time.monotonic() - started, len(found), new)
+    measured = _measure(registry, str(lib.root))
+    logger.info("Copies in other folders: %d files of %s compared in %.1f s, %d pairs, %d new, %d pictures measured",
+                len(arrivals), lib.name, time.monotonic() - started, len(found), new, measured)
     return new
+
+
+def _measure(registry, root: str) -> int:
+    """Pictures of this folder's open pairs that were indexed before their size in pixels was kept:
+    read once from the file's header, so both sides of a comparison say it."""
+    from mediamind.core.dedupe import _image_dimensions
+
+    by_folder: dict[str, set[str]] = {}
+    innermost = sorted((str(lib.root) for lib in registry.list()), key=len, reverse=True)
+    for p in pairs(registry, root, Presence(registry.list(), patient=True)):
+        for s in (p.new, p.there):
+            if not s.width and s.state == OK and s.kind == KIND_IMAGE:
+                if (folder := next((r for r in innermost if under(s.path, r)), None)) is not None:
+                    by_folder.setdefault(folder, set()).add(s.path)
+    done = 0
+    for folder, paths in by_folder.items():
+        sizes = {}
+        for path in paths:
+            got = run_with_timeout(lambda: _image_dimensions(Path(path)), 30.0)
+            if isinstance(got, tuple) and got[0]:
+                sizes[path] = got
+        try:
+            conn = open_library_db(Path(folder))
+        except (LibraryOffline, OSError):
+            continue
+        try:
+            for path, (width, height) in sizes.items():
+                if (file_id := file_id_for(conn, relative(path, folder))) is not None:
+                    set_picture_size(conn, file_id, width, height)
+                    done += 1
+            conn.commit()
+        finally:
+            conn.close()
+    return done
 
 
 def still_there(registry):

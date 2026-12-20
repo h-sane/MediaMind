@@ -352,7 +352,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			"people-move-plan" => "MediaMind_JobRunning_MovePlan".GetLocalizedResource(),
 			"teach-sort" => "MediaMind_JobRunning_Sort".GetLocalizedResource(),
 			"auto-file" => "MediaMind_JobRunning_AutoFile".GetLocalizedResource(),
-			"dedupe-execute" => "MediaMind_JobRunning_RemoveCopies".GetLocalizedResource(),
+			"dedupe-execute" or "inbox-remove-copies" => "MediaMind_JobRunning_RemoveCopies".GetLocalizedResource(),
+			"video-fingerprints" => "MediaMind_JobRunning_VideoFingerprints".GetLocalizedResource(),
 			"global-move-execute" => "MediaMind_JobRunning_PeopleMove".GetLocalizedResource(),
 			"people-export" => "MediaMind_JobRunning_PeopleExport".GetLocalizedResource(),
 			// Never a raw code on screen.

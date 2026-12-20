@@ -26,16 +26,26 @@ video is then read at the moments of the shorter one's other sample frames. On t
 13 true longer versions those frames differed by <= 6 bits, in the 16 that only
 share an intro by >= 14. A version with something added before the start, or a
 clip cut from the middle, is not found (that needs sliding alignment).
+
+The same video data in two files: an app that saves a video twice (a messenger forwarding it)
+writes a new creation date into the header, so the bytes differ although nothing was encoded
+again. `stream` is a digest of what the file carries: the codec settings, the size and time of
+every frame and sound packet (the table in the file's header) and three packets' own bytes. Equal
+digests on videos whose frames also match are the same video, an exact copy. It reads a few
+hundred KB, not the file.
 """
 
 from __future__ import annotations
 
+import hashlib
+import struct
 import time
 
 import bisect
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+from mediamind.core.shared_open import open_shared
 from mediamind.core.untrusted import VIDEO_FORMATS
 
 SAMPLE_POINTS = (0.0, 0.5, 0.9)
@@ -52,6 +62,7 @@ class VideoSignature:
     width: int  # as displayed (rotation applied)
     height: int
     frames: tuple[int | None, ...]  # one hash per SAMPLE_POINTS entry; None = one colour or unread
+    stream: str | None = None  # digest of the video data; "" = this file has no table to tell; None = not read yet
 
 
 def compute(path: Path) -> VideoSignature:
@@ -74,7 +85,52 @@ def compute(path: Path) -> VideoSignature:
             if turns % 2:
                 width, height = stream.codec_context.height, stream.codec_context.width
             frames.append(value)
-    return VideoSignature(duration, width, height, tuple(frames))
+        stream_digest = _stream_digest(container, path, duration)
+    return VideoSignature(duration, width, height, tuple(frames), stream_digest)
+
+
+def with_stream(path: Path, sig: VideoSignature) -> VideoSignature:
+    """`sig` with its `stream` read, for a fingerprint taken before there was one."""
+    container, _ = _open(path)
+    with container:
+        return replace(sig, stream=_stream_digest(container, path, sig.duration))
+
+
+def same_stream(a: VideoSignature, b: VideoSignature) -> bool:
+    return bool(a.stream) and a.stream == b.stream
+
+
+def may_share_stream(a: VideoSignature, b: VideoSignature) -> bool:
+    """Worth reading `stream` for: the same length and picture size."""
+    return abs(a.duration - b.duration) < 0.05 and (a.width, a.height) == (b.width, b.height)
+
+
+_MIN_DISTINCT_SIZES = 10  # fewer, and the table of frame sizes could be the same by chance
+
+
+def _stream_digest(container, path: Path, duration: float) -> str:
+    h = hashlib.blake2b(digest_size=16)
+    slices: list[tuple[int, int]] = []
+    for s in container.streams:
+        if s.type not in ("video", "audio"):
+            continue
+        entries = list(s.index_entries)
+        h.update(f"{s.type}:{s.codec_context.name}:{s.time_base}:{len(entries)}:".encode())
+        h.update(bytes(s.codec_context.extradata or b""))
+        for e in entries:
+            h.update(struct.pack("<qq", e.timestamp or 0, e.size))
+        if s.type == "video" and not slices:
+            # A table of part of the video (fragmented files) or without sizes proves nothing.
+            if len({e.size for e in entries}) < _MIN_DISTINCT_SIZES \
+                    or max(e.timestamp for e in entries) * float(s.time_base) < 0.9 * duration - 1:
+                return ""
+            slices = [(entries[int((len(entries) - 1) * p)].pos, entries[int((len(entries) - 1) * p)].size)
+                      for p in (0.1, 0.5, 0.9)]
+    with open_shared(path) as fh:
+        for pos, size in slices:
+            fh.seek(pos)
+            h.update(fh.read(size))
+    return h.hexdigest() if slices else ""
 
 
 def _open(path: Path):
@@ -120,7 +176,8 @@ def encode(sig: VideoSignature | None) -> str:
     if sig is None:
         return f"{_VERSION}:x"
     hashes = ",".join("-" if h is None else f"{h:016x}" for h in sig.frames)
-    return f"{_VERSION}:{sig.duration:.3f}:{sig.width}:{sig.height}:{hashes}"
+    text = f"{_VERSION}:{sig.duration:.3f}:{sig.width}:{sig.height}:{hashes}"
+    return text if sig.stream is None else f"{text}:{sig.stream}"
 
 
 def encode_slow() -> str:
@@ -149,7 +206,7 @@ def decode(text: str) -> VideoSignature | None:
     frames = tuple(None if h == "-" else int(h, 16) for h in parts[4].split(","))
     if len(frames) != len(SAMPLE_POINTS):
         raise ValueError("fingerprint with other sample points")
-    return VideoSignature(float(parts[1]), int(parts[2]), int(parts[3]), frames)
+    return VideoSignature(float(parts[1]), int(parts[2]), int(parts[3]), frames, parts[5] if len(parts) > 5 else None)
 
 
 def durations_close(a: float, b: float) -> bool:

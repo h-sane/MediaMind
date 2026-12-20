@@ -59,7 +59,8 @@ namespace Files.App.Services.MediaMind
 			"people-move" => Strings.MediaMind_JobType_PeopleMove.GetLocalizedResource(),
 			"auto-file" => Strings.MediaMind_JobType_AutoFile.GetLocalizedResource(),
 			"teach-sort" => Strings.MediaMind_JobType_Sort.GetLocalizedResource(),
-			"dedupe-execute" => Strings.MediaMind_JobType_RemoveCopies.GetLocalizedResource(),
+			"dedupe-execute" or "inbox-remove-copies" => Strings.MediaMind_JobType_RemoveCopies.GetLocalizedResource(),
+			"video-fingerprints" => Strings.MediaMind_JobRunning_VideoFingerprints.GetLocalizedResource(),
 			_ => Strings.MediaMind_JobType_Other.GetLocalizedResource(),
 		};
 	}

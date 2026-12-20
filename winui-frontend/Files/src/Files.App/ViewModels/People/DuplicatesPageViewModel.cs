@@ -166,11 +166,13 @@ namespace Files.App.ViewModels.People
 				Groups.Add(g);
 			OnPropertyChanged(nameof(CountText));
 			OnPropertyChanged(nameof(SelectAllVisibility));
+			OnPropertyChanged(nameof(DoneText));
 			Select(Groups.Count > 0 ? [Groups[0]] : []);
 		}
 
 		private void RefreshLabels()
 		{
+			OnPropertyChanged(nameof(DoneText));
 			OnPropertyChanged(nameof(ExactLabel));
 			OnPropertyChanged(nameof(LookAlikeLabel));
 			OnPropertyChanged(nameof(CountText));
@@ -206,6 +208,7 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(CompareVisibility));
 					OnPropertyChanged(nameof(StudioVisibility));
 					OnPropertyChanged(nameof(DoneVisibility));
+					OnPropertyChanged(nameof(DoneText));
 				}
 			}
 		}
@@ -240,7 +243,7 @@ namespace Files.App.ViewModels.People
 		public Visibility CompareVisibility => Current is null ? Visibility.Collapsed : Visibility.Visible;
 
 		// The Studio makes collages from pictures; a set with two or more of them can go there.
-		public Visibility StudioVisibility => Current is { IsElsewhere: false } && Current.Members.Count(m => m.File.Kind == "image") >= 2
+		public Visibility StudioVisibility => Current is { Group.Id: > 0 } && Current.Members.Count(m => m.File.Kind == "image" && m.File.Pair is null) >= 2
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -248,6 +251,11 @@ namespace Files.App.ViewModels.People
 
 		// "No duplicates left" only where a check has seen the files.
 		public Visibility DoneVisibility => Current is null && !IsLoading && !FirstCheck && !IsStale && string.IsNullOrEmpty(BlockingText) ? Visibility.Visible : Visibility.Collapsed;
+
+		// One kind is done while the other still has sets: say so, not that nothing is left.
+		public string DoneText => Current is not null || allGroups.Count == 0
+			? Strings.MediaMind_DupAllDone.GetLocalizedResource()
+			: string.Format((ShowExact ? Strings.MediaMind_DupExactDone : Strings.MediaMind_DupLookAlikeDone).GetLocalizedResource(), allGroups.Count);
 
 		private string title = Strings.MediaMind_DupTitle.GetLocalizedResource();
 		public string Title
@@ -843,7 +851,7 @@ namespace Files.App.ViewModels.People
 				await NotDuplicatesAsync();
 				return;
 			}
-			// Each side of a pair is on its own drive; the question is the stricter one for the batch.
+			// Copies of a set can be on several drives; the question is the stricter one for the batch.
 			if (!await confirm(remove.Select(m => m.AbsPath).ToList(), remove.All(m => m.File.RecycleBin ?? recycleBin)))
 				return;
 
@@ -852,7 +860,7 @@ namespace Files.App.ViewModels.People
 			await removals.WaitAsync();
 			try
 			{
-				await RemovePairsAsync(targets.Where(g => g.IsElsewhere).ToList(), positions, deleteAll);
+				await RemoveSetsAsync(targets.Where(g => g.IsElsewhere).ToList(), positions, deleteAll);
 				targets = targets.Where(g => !g.IsElsewhere).ToList();
 				remove = targets.SelectMany(g => g.Members.Where(m => deleteAll || !m.IsKeeper)).ToList();
 				if (remove.Count == 0)
@@ -911,59 +919,58 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
-		// A file here and its copy in another folder: the engine compares the two again and removes the
-		// side that isn't kept. One job for every side and kind of removal asked for; a pair that
-		// could not be removed comes back with the reason.
-		private async Task RemovePairsAsync(List<DuplicateGroupViewModel> pairs, Dictionary<DuplicateGroupViewModel, int> positions, bool deleteAll)
+		// Sets with a copy in another folder: the engine compares the files again and removes the ones
+		// that aren't kept, all sets in one job. A set that could not be removed comes back with the reason.
+		private async Task RemoveSetsAsync(List<DuplicateGroupViewModel> sets, Dictionary<DuplicateGroupViewModel, int> positions, bool deleteAll)
 		{
-			// Several sets answered at once, and both files of this one are ticked: it is simply kept.
-			foreach (var kept in pairs.Where(g => !deleteAll && g.KeeperCount == g.Members.Count).ToList())
+			if (sets.Count == 0)
+				return;
+			var failed = sets.ToList();
+			string? reason = null;
+			try
 			{
-				pairs.Remove(kept);
-				if (await ApiAsync() is { } engine)
-					await engine.Inbox.KeepCopyAsync(kept.PairId);
-			}
-
-			var batches = pairs.GroupBy(g =>
-			{
-				var gone = g.Members.Where(m => deleteAll || !m.IsKeeper).ToList();
-				return (Side: gone.Count > 1 ? "both" : gone[0].File.Side ?? "new", Permanent: gone.Any(m => m.File.RecycleBin != true));
-			});
-			foreach (var batch in batches.ToList())
-			{
-				var failed = batch.ToList();
-				string? reason = null;
-				try
+				var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
+				// Several sets answered at once, and every file of this one is ticked: it is simply kept.
+				foreach (var kept in sets.Where(g => !deleteAll && g.KeeperCount == g.Members.Count).ToList())
 				{
-					var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
-					var started = await api.Inbox.RemoveCopiesAsync(batch.Select(g => g.PairId).ToList(), batch.Key.Permanent, batch.Key.Side, LibraryId);
-					JobSnapshot job;
-					do
+					await api.Duplicates.KeepSetAsync(LibraryId, kept.Members.Select(m => m.AbsPath).ToList());
+					sets.Remove(kept);
+					failed.Remove(kept);
+				}
+				if (sets.Count == 0)
+					return;
+				DuplicateSetFile ToFile(DuplicateMemberViewModel m)
+					=> new(m.AbsPath, m.File.Size, m.File.Mtime, !(m.File.RecycleBin ?? recycleBin));
+				var started = await api.Duplicates.RemoveFromSetsAsync(LibraryId, sets.Select(g => new DuplicateSetAnswer(
+					g.Group.Id,
+					g.Members.Where(m => m.IsKeeper && !deleteAll).Select(ToFile).ToList(),
+					g.Members.Where(m => !m.IsKeeper || deleteAll).Select(ToFile).ToList())).ToList());
+				JobSnapshot job;
+				do
+				{
+					await Task.Delay(400);
+					job = await api.Scans.GetAsync(LibraryId, started.JobId ?? string.Empty);
+				}
+				while (job.State is not ("succeeded" or "failed" or "cancelled"));
+				if (job.State != "succeeded")
+					throw new InvalidOperationException(string.IsNullOrEmpty(job.Error) ? job.State : job.Error);
+				var skipped = new HashSet<long>();
+				if (job.Result is not null && job.Result.TryGetValue("skipped", out var left) && left is JsonElement list && list.ValueKind == JsonValueKind.Array)
+					foreach (var one in list.EnumerateArray())
 					{
-						await Task.Delay(400);
-						job = await api.Scans.GetAsync(LibraryId, started.JobId ?? string.Empty);
+						skipped.Add(one.GetProperty("id").GetInt64());
+						reason ??= one.GetProperty("reason").GetString();
 					}
-					while (job.State is not ("succeeded" or "failed" or "cancelled"));
-					if (job.State == "failed")
-						throw new InvalidOperationException(job.Error);
-					var skipped = new HashSet<long>();
-					if (job.Result is not null && job.Result.TryGetValue("skipped", out var left) && left is JsonElement list && list.ValueKind == JsonValueKind.Array)
-						foreach (var one in list.EnumerateArray())
-						{
-							skipped.Add(one.GetProperty("id").GetInt64());
-							reason ??= one.GetProperty("reason").GetString();
-						}
-					failed = batch.Where(g => skipped.Contains(g.PairId)).ToList();
-				}
-				catch (Exception ex)
-				{
-					reason = ex.Message;
-				}
-				if (failed.Count == 0)
-					continue;
-				PutBack(failed, positions);
-				ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupRemoveFailed.GetLocalizedResource(), reason ?? string.Empty);
+				failed = sets.Where(g => skipped.Contains(g.Group.Id)).ToList();
 			}
+			catch (Exception ex)
+			{
+				reason = ex.Message;
+			}
+			if (failed.Count == 0)
+				return;
+			PutBack(failed, positions);
+			ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupRemoveFailed.GetLocalizedResource(), reason ?? string.Empty);
 		}
 
 		// "Not duplicates" for every selected set: hidden now and after rescans unless the files change.
@@ -984,7 +991,7 @@ namespace Files.App.ViewModels.People
 					if (api is null)
 						throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
 					if (group.IsElsewhere)
-						await api.Inbox.KeepCopyAsync(group.PairId);
+						await api.Duplicates.KeepSetAsync(LibraryId, group.Members.Select(m => m.AbsPath).ToList());
 					else
 						await api.Duplicates.DismissGroupAsync(LibraryId, group.Group.Id);
 				}

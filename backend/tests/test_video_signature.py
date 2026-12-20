@@ -127,7 +127,7 @@ def test_videos_that_only_start_alike_stay_apart(tmp_path):
     _video(tmp_path / "copy_of_right.mp4", 5, frames=180, then_seed=8, bit_rate=300_000)
     groups = _groups(tmp_path)
     assert [sorted(f.path.name for f in g.files) for g in groups] == [["copy_of_right.mp4", "goes_right.mp4"]]
-    assert groups[0].match == "near"
+    assert groups[0].match == "exact"  # the encoder writes the same packets for both rates
 
 
 def test_longer_rule():

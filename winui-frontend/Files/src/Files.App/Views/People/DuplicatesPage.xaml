@@ -296,7 +296,7 @@
 					Opacity="0.6" />
 				<TextBlock
 					HorizontalAlignment="Center"
-					Text="{helpers:ResourceString Name=MediaMind_DupAllDone}"
+					Text="{x:Bind ViewModel.DoneText, Mode=OneWay}"
 					TextAlignment="Center"
 					TextWrapping="Wrap" />
 			</StackPanel>

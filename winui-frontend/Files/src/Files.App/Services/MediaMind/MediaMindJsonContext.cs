@@ -20,6 +20,8 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(DuplicateGroup))]
 	[JsonSerializable(typeof(DuplicatesSummary))]
 	[JsonSerializable(typeof(DuplicatesOut))]
+	[JsonSerializable(typeof(DuplicateSetAnswersBody))]
+	[JsonSerializable(typeof(DuplicateSetKeepBody))]
 	[JsonSerializable(typeof(ManifestEntry))]
 	[JsonSerializable(typeof(ExecutionReport))]
 	[JsonSerializable(typeof(DuplicateFlag))]

@@ -55,7 +55,7 @@ EXCLUSIVE_JOB_TYPES = {
 # Long scans that read a whole folder and, for faces, run the model. They queue
 # (see _blocker); round-robin between two scans of one drive would interleave
 # their reads and slow both, so each runs to the end before the next starts.
-HEAVY_JOB_TYPES = {"dedupe", "faces"}
+HEAVY_JOB_TYPES = {"dedupe", "faces", "video-fingerprints"}
 # phase of a heavy job still in the queue ("queued" alone also covers the
 # moment between start() and its thread picking it up).
 WAITING = "waiting"

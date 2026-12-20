@@ -164,6 +164,10 @@ def upsert_file(
     return file_id_for(conn, rel_path)
 
 
+def set_picture_size(conn: sqlite3.Connection, file_id: int, width: int, height: int) -> None:
+    conn.execute("UPDATE main.files SET width = ?, height = ? WHERE id = ?", (width, height, file_id))
+
+
 def load_person_centroids(conn: sqlite3.Connection, provider_id: str) -> dict[int, np.ndarray]:
     """person_id -> L2-normalized centroid, for every person with one."""
     rows = conn.execute(

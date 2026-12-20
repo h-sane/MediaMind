@@ -19,10 +19,8 @@ namespace Files.App.ViewModels.People
 		// Videos of different lengths, the longer ones carrying on from the shorter ones.
 		public bool IsLonger => Group.Match == "longer";
 
-		// A file here and its copy in another folder (docs: api/routes/duplicates.py, _pair_out).
-		public bool IsElsewhere => Group.Id < 0;
-
-		public long PairId => -Group.Id;
+		// At least one of the copies is in another folder (engine: core/copy_sets.py).
+		public bool IsElsewhere => Group.Files.Any(f => f.Folder is not null);
 
 		public bool HasOffline => Members.Any(m => m.IsOffline);
 
@@ -30,7 +28,7 @@ namespace Files.App.ViewModels.People
 		public bool Shows(DuplicateGroup fresh)
 			=> fresh.Match == Group.Match && fresh.Files.SequenceEqual(Group.Files);
 
-		public string Title => IsElsewhere
+		public string Title => IsElsewhere && Members.Count == 2
 			? string.Format(Strings.MediaMind_DupAlsoIn.GetLocalizedResource(), Members.First(m => m.File.Folder is not null).Folder)
 			: string.Format(
 			(IsExact ? Strings.MediaMind_DupExactCount : IsLonger ? Strings.MediaMind_DupLongerCount : Strings.MediaMind_DupLookAlikeCount).GetLocalizedResource(), Members.Count);
@@ -50,7 +48,7 @@ namespace Files.App.ViewModels.People
 		public DuplicateGroupViewModel(string libraryId, string libraryRoot, DuplicateGroup group)
 		{
 			Group = group;
-			Members = group.Files.Select((f, i) => new DuplicateMemberViewModel(libraryId, libraryRoot, f, i + 1, group.Id < 0 ? -group.Id : 0)).ToList();
+			Members = group.Files.Select((f, i) => new DuplicateMemberViewModel(libraryId, libraryRoot, f, i + 1)).ToList();
 			var keeper = Members.FirstOrDefault(m => m.File.SuggestedKeep) ?? Members[0];
 			keeper.IsKeeper = true;
 			Members[0].PropertyChanged += (_, e) =>
@@ -93,7 +91,6 @@ namespace Files.App.ViewModels.People
 	public sealed partial class DuplicateMemberViewModel : ObservableObject
 	{
 		private readonly string libraryId;
-		private readonly long pairId;
 
 		public DuplicateFile File { get; }
 
@@ -204,9 +201,8 @@ namespace Files.App.ViewModels.People
 
 		private int requestedSize;
 
-		public DuplicateMemberViewModel(string libraryId, string libraryRoot, DuplicateFile file, int number, long pairId = 0)
+		public DuplicateMemberViewModel(string libraryId, string libraryRoot, DuplicateFile file, int number)
 		{
-			this.pairId = pairId;
 			this.libraryId = libraryId;
 			File = file;
 			Number = number;
@@ -224,10 +220,10 @@ namespace Files.App.ViewModels.People
 			_ = LoadAsync(size);
 		}
 
-		// A pair's pictures come by the pair, a set's by its Duplicates record, and a picture with
+		// A copy in no set of this folder's check comes by its pair, one in a set by its record, and one with
 		// neither (sent from elsewhere in the app) by its path.
 		public Task<byte[]> FetchThumbnailAsync(MediaMindApiClient api, int size)
-			=> pairId > 0 ? api.Inbox.CopyThumbnailAsync(pairId, File.Side ?? "new", size)
+			=> File.Pair is { } pair ? api.Inbox.CopyThumbnailAsync(pair, File.Side ?? "new", size)
 				: libraryId.Length == 0 ? api.Fs.ThumbnailAsync(AbsPath, size)
 				: api.Duplicates.ThumbnailAsync(libraryId, File.Id, size);
 

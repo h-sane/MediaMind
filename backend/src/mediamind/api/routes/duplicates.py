@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import io
+import logging
+import os
 from pathlib import Path
 from typing import Callable
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 from mediamind.api.models import (
     ConfirmOut,
@@ -30,7 +33,7 @@ from mediamind.api.models import (
     ResolutionsIn,
 )
 from mediamind.config import library_data_dir
-from mediamind.core import copies
+from mediamind.core import copies, copy_sets, keeper
 from mediamind.core.dedupe import group_signature
 from mediamind.core.jobs import JobContext, JobManager
 from mediamind.core.libraries import LibraryRegistry
@@ -50,6 +53,7 @@ from mediamind.store.duplicates import (
 )
 
 router = APIRouter(tags=["duplicates"])
+logger = logging.getLogger(__name__)
 
 # Max per-file error entries embedded directly in a job's result payload —
 # broadcast over the WS to every connected client on completion, so this
@@ -99,9 +103,10 @@ def _snapshot(job) -> JobSnapshot:
 
 @router.get("/libraries/{library_id}/duplicates", response_model=DuplicatesOut)
 def list_duplicates(library_id: str, request: Request, under: str | None = None, known: str | None = None):
-    """The sets still to decide: the folder's own (two or more of its files), then the pairs whose
-    other file is in another folder (group id = minus the pair's id in /inbox/copies). Only files
-    that are there are listed; one on a drive that is away is listed with state "offline".
+    """The sets still to decide. Every copy of a file is in one set, those in other folders too
+    (core/copy_sets.py): such a set is answered through /duplicates/sets/remove and /keep. Its id is
+    the folder's own set's, or below zero when it has none. Only files that are there are listed;
+    one on a drive that is away is listed with state "offline".
     `known`: the `version` of an earlier answer; when nothing changed since, the answer is only
     `unchanged`, so an open page can ask every few seconds."""
     _, library_root = _get_library_and_root(request, library_id)
@@ -148,18 +153,49 @@ def own_sets(scan: StoredScan, library_root: Path, presence: copies.Presence) ->
     return groups
 
 
-def _pair_out(p: copies.Pair, library_root: str) -> DuplicateGroupOut:
-    def file(side: copies.Side, number: int, keep: bool) -> DuplicateFileOut:
-        return DuplicateFileOut(
-            id=number, path=copies.relative(side.path, library_root) if side.inside else side.path,
-            size=side.size, mtime=side.mtime, kind=side.kind, width=side.width, height=side.height,
-            suggested_keep=keep, resolution=None, state=side.state, side="new" if side is p.new else "there",
-            folder=None if side.inside else p.other_folder, recycle_bin=side.recycle_bin)
+def _side_out(side: copies.Side, pair: copies.Pair, number: int, library_root: str) -> DuplicateFileOut:
+    return DuplicateFileOut(
+        id=-number, path=copies.relative(side.path, library_root) if side.inside else side.path,
+        size=side.size, mtime=side.mtime, kind=side.kind, width=side.width, height=side.height,
+        suggested_keep=False, resolution=None, state=side.state, pair=pair.id, side="new" if side is pair.new else "there",
+        folder=None if side.inside else pair.other_folder, recycle_bin=side.recycle_bin)
 
-    # The file in this folder first, whichever side it was recorded as.
-    sides = sorted((p.new, p.there), key=lambda s: not s.inside)
-    return DuplicateGroupOut(id=-p.id, match=p.match, files=[
-        file(s, i, (s is p.new) == p.keep_new) for i, s in enumerate(sides, 1)])
+
+def _with_other_folders(own: list[DuplicateGroupOut], pairs: list[copies.Pair], library_root: str) -> list[DuplicateGroupOut]:
+    """The folder's own sets, and every file with copies in other folders as one set with all of them."""
+    absolute = lambda f: f.path if f.folder is not None else str(Path(library_root) / f.path)
+    by_id = {g.id: g for g in own}
+    sets, taken = copy_sets.merged({g.id: (g.match, [absolute(f) for f in g.files]) for g in own}, pairs)
+    groups = [g for g in own if g.id not in taken]
+    for s in sets:
+        files = list(by_id[s.own_id].files) if s.own_id is not None else []
+        pair_of = {side.path: p for p in s.pairs for side in (p.new, p.there)}
+        for side in s.inside.values():
+            files.append(_side_out(side, pair_of[side.path], len(files) + 1, library_root))
+        for side, pair in s.outside.values():
+            files.append(_side_out(side, pair, len(files) + 1, library_root))
+        groups.append(DuplicateGroupOut(id=s.own_id if s.own_id is not None else -min(p.id for p in s.pairs),
+                                        match=s.match, files=files))
+    return groups
+
+
+def _suggest(groups: list[DuplicateGroupOut], registry, library_root: str) -> None:
+    """The copy to keep, by one rule for every set (core/keeper.py). A set the user began to answer
+    keeps its answer. A video's size in pixels and length come from its fingerprint."""
+    rank = copies.settled(registry)
+    videos = copies.video_facts(registry.list())
+    for g in groups:
+        candidates = []
+        for f in g.files:
+            path = f.path if f.folder is not None else str(Path(library_root) / f.path)
+            width, height, seconds = videos.get(os.path.normcase(path), (0, 0, 0.0))[:3]
+            f.width, f.height = f.width or width, f.height or height
+            candidates.append(keeper.Candidate(path, f.width * f.height, f.size, f.mtime, seconds))
+        if any(f.resolution for f in g.files):
+            continue
+        best = keeper.choose(candidates, rank)
+        for i, f in enumerate(g.files):
+            f.suggested_keep = i == best
 
 
 def folder_duplicates(registry, library_id: str, library_root: Path, under: str | None = None) -> DuplicatesOut:
@@ -172,7 +208,8 @@ def folder_duplicates(registry, library_id: str, library_root: Path, under: str 
         raise HTTPException(status_code=404, detail="No duplicate scan found — run a scan first")
     presence = copies.Presence(registry.list())
     groups = own_sets(scan, library_root, presence)
-    groups += [_pair_out(p, str(library_root)) for p in copies.pairs(registry, str(library_root), presence)]
+    groups = _with_other_folders(groups, copies.pairs(registry, str(library_root), presence), str(library_root))
+    _suggest(groups, registry, str(library_root))
 
     out = DuplicatesOut(
         scan_id=scan.id,
@@ -294,6 +331,69 @@ def dismiss_duplicate_group(library_id: str, group_id: int, request: Request):
     if not found:
         raise HTTPException(status_code=404, detail="Unknown duplicate group")
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Sets with a copy in another folder (core/copy_sets.py)
+# ---------------------------------------------------------------------------
+
+class SetFileIn(BaseModel):
+    path: str  # absolute
+    size: int  # size and mtime as the page showed them: a file that changed since is left alone
+    mtime: float = 0.0
+    permanent: bool = False  # its drive has no Recycle Bin and the user agreed to delete it for good
+
+
+class SetAnswerIn(BaseModel):
+    id: int  # only named back in the result
+    keep: list[SetFileIn] = []
+    remove: list[SetFileIn]
+
+
+class SetAnswersIn(BaseModel):
+    sets: list[SetAnswerIn]
+
+
+class KeepSetIn(BaseModel):
+    paths: list[str]
+
+
+@router.post("/libraries/{library_id}/duplicates/sets/remove", status_code=202)
+def remove_from_sets(library_id: str, body: SetAnswersIn, request: Request) -> dict:
+    """Remove the copies not kept, in a job. Each set is checked against the files as they are now;
+    one that fails keeps all its files and is reported, the rest go on."""
+    _, library_root = _get_library_and_root(request, library_id)
+    if not body.sets:
+        raise HTTPException(status_code=422, detail="No sets given.")
+    target = lambda f: copy_sets.Target(f.path, f.size, f.mtime, f.permanent)
+
+    def runner(ctx: JobContext) -> dict:
+        removed, skipped = 0, []
+        for i, s in enumerate(body.sets):
+            if ctx.cancelled():
+                break
+            ctx.report_progress(i, len(body.sets), "removing")
+            try:
+                removed += copy_sets.remove(library_root, [target(f) for f in s.keep], [target(f) for f in s.remove])
+            except copy_sets.Refused as e:
+                logger.warning("copies: set %s not removed: %s", s.id, e)
+                skipped.append({"id": s.id, "reason": str(e)})
+            except Exception as e:  # one bad set never stops the rest
+                logger.exception("copies: set %s not removed", s.id)
+                skipped.append({"id": s.id, "reason": str(e)})
+        ctx.report_progress(len(body.sets), len(body.sets), "removing")
+        return {"planned": len(body.sets), "removed": removed, "skipped": skipped}
+
+    job = _job_manager(request).start(library_id, "inbox-remove-copies", runner)
+    return {"status": "started", "job_id": job.id}
+
+
+@router.post("/libraries/{library_id}/duplicates/sets/keep")
+def keep_set(library_id: str, body: KeepSetIn, request: Request) -> dict:
+    """"Not duplicates" for a set with a copy in another folder: not shown together again."""
+    _, library_root = _get_library_and_root(request, library_id)
+    copy_sets.keep(library_root, body.paths)
+    return {"status": "ok"}
 
 
 # ---------------------------------------------------------------------------

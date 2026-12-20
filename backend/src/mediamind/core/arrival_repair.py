@@ -8,7 +8,7 @@ import logging
 import os
 from pathlib import Path
 
-from mediamind.core import arrivals, placement
+from mediamind.core import arrivals, copies, placement
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import duplicates as duplicates_store
 from mediamind.store import fingerprints, inbox_writes
@@ -70,7 +70,7 @@ def clean(registry, dry_run: bool) -> dict:
                 except ValueError:
                     continue
                 if new and old and new["size"] and old["size"]:
-                    found.append((new, old, "exact" if r["kind"] == "exact" else "near"))
+                    found.append((new, old, copies.MATCH.get(r["kind"], "near")))
             if found:
                 out["real_copies_added_to_duplicates"] += len(found) if dry_run else duplicates_store.add_found(conn, found, arrivals._keeper)
         finally:

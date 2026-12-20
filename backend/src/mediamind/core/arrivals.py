@@ -25,9 +25,9 @@ from typing import Callable
 import numpy as np
 
 from mediamind.core import copies as copies_elsewhere
-from mediamind.core import dedupe, example_cache, folder_role, home_prompts, misplaced, placement, unknown_faces
+from mediamind.core import dedupe, example_cache, folder_role, home_prompts, keeper, misplaced, placement, unknown_faces, video_copies, video_signature
 from mediamind.core.faces import teach
-from mediamind.core.scanner import KIND_IMAGE
+from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO
 from mediamind.store import duplicates as duplicates_store
 from mediamind.store import face_writes, fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
@@ -59,16 +59,18 @@ def other_folder(registry, path: str, library_id: str | None) -> str:
 
 
 def record_copies(gp: sqlite3.Connection, registry, library_id: str, copies: list[fingerprints.Copy]) -> list[dict]:
-    """Keep each pair as an open row (one a file), and return them; `added` says which are new."""
+    """Keep each pair as an open row, and return them; `added` says which are new."""
     out = []
     now = time.time()
     presence = copies_elsewhere.Presence(registry.list())
     for c in copies:
         a = c.arrival
-        row = gp.execute("SELECT id, content_hash, other_path FROM arrival_copies WHERE path = ? AND resolved IS NULL", (a.path,)).fetchone()
-        if row is not None and (row["content_hash"] != a.content_hash or presence.state(row["other_path"]) == copies_elsewhere.GONE):
-            inbox_writes.resolve_arrival_copy(gp, row["id"], "stale")  # an older version of this file, or a copy gone since
-            row = None
+        row = None
+        for r in gp.execute("SELECT id, content_hash, other_path FROM arrival_copies WHERE path = ? AND resolved IS NULL", (a.path,)).fetchall():
+            if r["content_hash"] != a.content_hash or presence.state(r["other_path"]) == copies_elsewhere.GONE:
+                inbox_writes.resolve_arrival_copy(gp, r["id"], "stale")  # an older version of this file, or a copy gone since
+            elif os.path.normcase(r["other_path"]) == os.path.normcase(c.other_path):
+                row = r
         folder = other_folder(registry, c.other_path, c.other_library_id)
         if row is None:
             cid = inbox_writes.add_arrival_copy(
@@ -94,13 +96,13 @@ def _member(conn: sqlite3.Connection, root: Path, rel: str) -> dict | None:
 
 
 def _keeper(m: dict) -> tuple:
-    """Which copy the Duplicates page suggests keeping: the same order as a full check (dedupe.keeper_key)."""
+    """Which copy is marked to keep in the check's record; the page itself decides by core/keeper.py."""
     folder = Path(m["path"]).parent.name
-    return ((m["width"] or 0) * (m["height"] or 0), m["size"] or 0, not dedupe._is_generic_folder(folder), -(m["mtime"] or 0.0))
+    return ((m["width"] or 0) * (m["height"] or 0), m["size"] or 0, not keeper.is_generic_folder(folder), -(m["mtime"] or 0.0))
 
 
 def _show_duplicates(conn: sqlite3.Connection, root: Path, rows, copies: list[fingerprints.Copy],
-                     pairs: dict[str, str]) -> int:
+                     pairs: dict[str, str], videos: dict[str, video_signature.VideoSignature] = {}) -> int:
     """New files that copy one already in this folder, or each other, go on the folder's
     Duplicates page at once (the latest check's groups), so neither it nor Suggestions waits for
     a new check. A copy in another folder stays an arrival copy only: that page lists one folder."""
@@ -114,7 +116,7 @@ def _show_duplicates(conn: sqlite3.Connection, root: Path, rows, copies: list[fi
         rel = by_path.get(c.arrival.path)
         new, old = (_member(conn, root, rel) if rel else None), _member(conn, root, other)
         if new and old:
-            found.append((new, old, "exact" if c.kind == "exact" else "near"))
+            found.append((new, old, copies_elsewhere.MATCH[c.kind]))
     # Copies that arrived together: the first one stands for the rest; a lookalike of an earlier
     # picture of the batch joins that picture.
     first: dict[str, str] = {}
@@ -142,6 +144,15 @@ def _show_duplicates(conn: sqlite3.Connection, root: Path, rows, copies: list[fi
                     found.append((new, old, "near"))
                 continue
         pictures.append((r["path"], target))
+    # Videos of the batch, compared with each other by fingerprint.
+    rels = list(videos)
+    hashes = {r["path"]: r["content_hash"] for r in rows}
+    for i, j in video_signature.matching_pairs([videos[r] for r in rels]):
+        if hashes.get(rels[i]) == hashes.get(rels[j]):
+            continue
+        new, old = _member(conn, root, rels[j]), _member(conn, root, rels[i])
+        if new and old:
+            found.append((new, old, "exact" if video_signature.same_stream(videos[rels[i]], videos[rels[j]]) else "near"))
     pairs.update({str(root / new["path"]): str(root / old["path"]) for new, old, _ in found})
     return duplicates_store.add_found(conn, found, _keeper)
 
@@ -175,7 +186,7 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
         conn = open_library_db(root)
         try:
             _record_arrivals(conn, rels)
-            rows = file_rows_for(conn, rels, "id, path, kind, size, content_hash, phash")
+            rows = file_rows_for(conn, rels, "id, path, kind, size, mtime, content_hash, phash")
             result["new"] = len(rows)
             found_faces = dict(conn.execute(
                 f"SELECT file_id, COUNT(*) FROM faces WHERE file_id IN ({','.join('?' * len(rows))}) GROUP BY file_id",
@@ -192,19 +203,28 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
             step(1, 4 if looks else 1, "checking for copies")
             arrivals = [fingerprints.Arrival(str(root / r["path"]), r["content_hash"], r["size"] or 0, r["phash"], library_id)
                         for r in rows if r["content_hash"]]
-            copies = fingerprints.find_copies(gp, arrivals, copies_elsewhere.still_there(registry))
+            exists = copies_elsewhere.still_there(registry)
+            copies = fingerprints.find_copies(gp, arrivals, exists)
+            gp.commit()  # before the other connection writes: they share one file
+            new_videos = [r for r in rows if r["kind"] == KIND_VIDEO and r["content_hash"] and r["size"]]
+            videos = dedupe.video_signatures(conn, root, [(r["path"], r["size"], r["mtime"]) for r in new_videos]) if new_videos else {}
+            if videos:
+                new_hashes = {os.path.normcase(str(root / r["path"])): r["content_hash"] for r in new_videos}
+                seen = {frozenset((os.path.normcase(c.arrival.path), os.path.normcase(c.other_path))) for c in copies}
+                copies += video_copies.find(registry, library_id, lambda p: os.path.normcase(p) in new_hashes, new_hashes, exists, seen)
             recorded = record_copies(gp, registry, library_id, copies)
-            other_library = {c.arrival.path: c.other_library_id for c in copies}
-            result["copies"] = len(recorded)
+            result["copies"] = len({c["path"] for c in recorded})
             result["exact_copies"] = [{k: c[k] for k in ("id", "path", "other_path", "other_folder")}
                                       for c in recorded if c["kind"] == "exact"][:MAX_EXACT_IN_RESULT]
             copy_paths = {c["path"] for c in recorded}
             pairs: dict[str, str] = {}
-            result["duplicates"] = _show_duplicates(conn, root, rows, copies, pairs)
-            result["copies_elsewhere"] = sum(1 for c in recorded if not placement.within(c["other_path"], str(root)))
+            result["duplicates"] = _show_duplicates(conn, root, rows, copies, pairs, videos)
+            result["copies_elsewhere"] = sum(1 for other in {c["path"]: c["other_path"] for c in reversed(recorded)}.values()
+                                             if not placement.within(other, str(root)))  # by each file's closest copy
             summary_copies = result["_summary"]["copies"]
             summary_copies.update({p: [o, library_id] for p, o in pairs.items()})
-            summary_copies.update({c["path"]: [c["other_path"], other_library[c["path"]]] for c in recorded})
+            for c in reversed(copies):  # the first found of each file is its closest copy
+                summary_copies[c.arrival.path] = [c.other_path, c.other_library_id]
             ids = [r["id"] for r in rows if r["id"] in face_ids and str(root / r["path"]) not in copy_paths]
             if not looks:
                 return result

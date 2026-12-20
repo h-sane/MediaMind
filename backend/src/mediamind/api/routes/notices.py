@@ -92,7 +92,7 @@ def _duplicates(lib) -> tuple[int, int, list[str]]:
         shown = folder_duplicates(LibraryRegistry(), lib.id, Path(lib.root)).groups
     except HTTPException:  # never checked: the page has nothing yet
         return 0, 0, []
-    return (sum(len(g.files) - 1 for g in shown), sum(1 for g in shown if g.id < 0),
+    return (sum(len(g.files) - 1 for g in shown), sum(1 for g in shown if any(f.folder is not None for f in g.files)),
             [g.files[0].path for g in shown[:SAMPLE]])
 
 

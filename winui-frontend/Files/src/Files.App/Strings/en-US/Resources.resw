@@ -5659,7 +5659,7 @@
     <value>Modified {0}</value>
   </data>
   <data name="MediaMind_DupExactExplain" xml:space="preserve">
-    <value>Exact copies: these files are identical, byte for byte, so keeping any one of them loses nothing.</value>
+    <value>Exact copies: the same picture or video in every file, so keeping any one of them loses nothing.</value>
   </data>
   <data name="MediaMind_DupLookAlikeExplain" xml:space="preserve">
     <value>These look the same but aren't identical files (a different size or quality). Keep the best one.</value>
@@ -5738,6 +5738,15 @@
   </data>
   <data name="MediaMind_DupAllDone" xml:space="preserve">
     <value>No duplicates left here.</value>
+  </data>
+  <data name="MediaMind_DupExactDone" xml:space="preserve">
+    <value>No exact copies left. Sets that look alike: {0}</value>
+  </data>
+  <data name="MediaMind_DupLookAlikeDone" xml:space="preserve">
+    <value>No look-alikes left. Sets of exact copies: {0}</value>
+  </data>
+  <data name="MediaMind_JobRunning_VideoFingerprints" xml:space="preserve">
+    <value>Reading videos, to find their copies</value>
   </data>
   <data name="MediaMind_DupKeepBadge" xml:space="preserve">
     <value>Keep</value>

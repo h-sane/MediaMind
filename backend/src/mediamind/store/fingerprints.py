@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 # Mirrors core.dedupe.DEFAULT_NEAR_THRESHOLD (Hamming distance between 64-bit perceptual hashes).
 LOOKALIKE_DISTANCE = 5
 
+MAX_COPIES = 20  # of one file: past that it is a burst or a blank, not copies to go through
+
 SKIP = "skip"  # an `exists` answer: not a copy to count on, but nothing to forget either
 
 _FLUSH_ROWS = 500
@@ -174,7 +176,7 @@ class Arrival:
 @dataclass(frozen=True)
 class Copy:
     arrival: Arrival
-    kind: str  # "exact" | "lookalike"
+    kind: str  # "exact" | "lookalike"; for videos (core/video_copies.py) also "same" | "longer"
     other_path: str
     other_library_id: str | None
 
@@ -185,9 +187,10 @@ def _bits(phashes: list[str]) -> np.ndarray:
 
 def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
                 exists: Callable[[str, str | None], bool | None] | None = None) -> list[Copy]:
-    """Arrivals that already exist somewhere else: the same content hash (exact), or for pictures a
-    perceptual hash within LOOKALIKE_DISTANCE (look-alike), compared with every stored picture at
-    once. Other files of the same batch don't count, and an index row whose file is gone is
+    """Arrivals that already exist somewhere else, with every file they copy (at most MAX_COPIES):
+    the same content hash (exact), and for pictures a perceptual hash within LOOKALIKE_DISTANCE
+    (look-alike), compared with every stored picture at once. Exact ones first, then the nearest;
+    copies in the file's own folder before those elsewhere. Other files of the same batch don't count, and an index row whose file is gone is
     dropped on the way. `exists(path, library_id)` says whether the other file is still there
     (None: its drive is offline, trust the index; SKIP: offline, and the index no longer has it)."""
     exists = exists or (lambda path, _lib: os.path.isfile(path))
@@ -195,11 +198,11 @@ def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
     # (they are in one folder), so neither is reported as a copy of the other.
     batch = {a.path for a in arrivals}
     found: list[Copy] = []
-    rest: list[Arrival] = []
+    rest: list[tuple[Arrival, set[str]]] = []
     for a in arrivals:
         if not a.size:
             continue  # an empty file is no copy of anything
-        hit = None
+        hits: set[str] = set()
         rows = gp.execute("SELECT path, library_id, size FROM fingerprints WHERE content_hash = ?", (a.content_hash,)).fetchall()
         # A copy in the file's own folder first: that one goes on the folder's Duplicates page.
         for r in sorted(rows, key=lambda r: r["library_id"] != a.library_id):
@@ -211,37 +214,35 @@ def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
             if there is False:
                 forget(gp, r["path"])
                 continue
-            hit = r
-            break
-        if hit is not None:
-            found.append(Copy(a, "exact", hit["path"], hit["library_id"]))
-        elif a.phash and len(a.phash) == 16 and tells_apart(a.phash):
-            rest.append(a)
+            hits.add(r["path"])
+            found.append(Copy(a, "exact", r["path"], r["library_id"]))
+            if len(hits) >= MAX_COPIES:
+                break
+        if len(hits) < MAX_COPIES and a.phash and len(a.phash) == 16 and tells_apart(a.phash):
+            rest.append((a, hits))
     if not rest:
         return found
     rowids, hashes = _picture_hashes(gp)
     if not len(rowids):
         return found
-    for a in rest:
+    for a, hits in rest:
         target = int(a.phash, 16)
         dist = hamming(hashes, target)
         close = np.nonzero(dist <= LOOKALIKE_DISTANCE)[0]
-        best = None
+        alike = []
         for i in close[np.argsort(dist[close], kind="stable")]:
             # The cached hash may be older than the row: the row decides.
             r = gp.execute("SELECT path, library_id, phash FROM fingerprints WHERE rowid = ?", (int(rowids[i]),)).fetchone()
-            if r is None or r["path"] in batch or not _hash16(r["phash"]) \
+            if r is None or r["path"] in batch or r["path"] in hits or not _hash16(r["phash"]) \
                     or bin(int(r["phash"], 16) ^ target).count("1") > LOOKALIKE_DISTANCE:
                 continue
             if exists(r["path"], r["library_id"]) in (False, SKIP):
                 continue
-            if best is None:
-                best = r
-            if r["library_id"] == a.library_id:  # the nearest in its own folder, as for exact copies
-                best = r
+            hits.add(r["path"])
+            alike.append(Copy(a, "lookalike", r["path"], r["library_id"]))
+            if len(hits) >= MAX_COPIES:
                 break
-        if best is not None:
-            found.append(Copy(a, "lookalike", best["path"], best["library_id"]))
+        found += sorted(alike, key=lambda c: c.other_library_id != a.library_id)
     return found
 
 

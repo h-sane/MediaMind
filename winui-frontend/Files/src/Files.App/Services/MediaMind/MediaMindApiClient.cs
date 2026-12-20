@@ -414,6 +414,15 @@ namespace Files.App.Services.MediaMind
 			public Task<JobSnapshot> ExecuteJobAsync(string libraryId, int expectedTrashCount, bool permanent = false, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/duplicates/execute-job", new DuplicatesExecuteJobBody(expectedTrashCount, permanent), MediaMindJsonContext.Default.DuplicatesExecuteJobBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 
+			// Sets with a copy in another folder: the files not kept go, in one job, each compared with a
+			// kept one first. The job's result lists the sets left alone ("skipped": id, reason).
+			public Task<InboxActionResult> RemoveFromSetsAsync(string libraryId, IReadOnlyList<DuplicateSetAnswer> sets, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/duplicates/sets/remove", new DuplicateSetAnswersBody(sets), MediaMindJsonContext.Default.DuplicateSetAnswersBody, MediaMindJsonContext.Default.InboxActionResult, ct);
+
+			// "Not duplicates" for such a set.
+			public Task<InboxActionResult> KeepSetAsync(string libraryId, IReadOnlyList<string> paths, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/duplicates/sets/keep", new DuplicateSetKeepBody(paths), MediaMindJsonContext.Default.DuplicateSetKeepBody, MediaMindJsonContext.Default.InboxActionResult, ct);
+
 			// "Not duplicates" for one group; it stays hidden after rescans unless its files change.
 			public Task<OkResult> DismissGroupAsync(string libraryId, long groupId, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/duplicates/groups/{groupId}/dismiss", MediaMindJsonContext.Default.OkResult, ct);

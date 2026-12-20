@@ -1,7 +1,8 @@
 """Duplicate detection: exact (content hash) + near (perceptual hash).
 
-Detection is read-only. Exact matching covers every media kind; perceptual
-matching covers images only (PRD F1.2 â€” videos are byte-exact in V1).
+Detection is read-only. Exact matching covers every media kind; look-alikes are matched by
+perceptual hash for pictures and by core/video_signature.py for videos. Two videos that carry the
+same video data and differ only in the header (the creation date) count as exact.
 Groups are built with union-find so a file connected by either signal joins
 the same group.
 
@@ -19,7 +20,7 @@ import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -28,11 +29,11 @@ from mediamind.store.fingerprints import tells_apart
 from mediamind.core.drives import read_workers
 from mediamind.core.hashing import EMPTY_HASH, hash_bytes, hash_file
 from mediamind.core.ingest import IN_MEMORY_MAX_BYTES, _hex_to_imagehash, lookup_file_cache, picture_facts, store_file_cache
-from mediamind.core import video_signature
+from mediamind.core import keeper, video_signature
 from mediamind.core.loaders import register_heif
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile
 from mediamind.store import renamed
-from mediamind.store.duplicates import (cached_tails, cached_video_signature, store_tails,
+from mediamind.store.duplicates import (cached_tails, cached_video_signature, load_scan, set_match, store_tails,
                                         store_video_signatures)
 
 logger = logging.getLogger("mediamind.dedupe")
@@ -137,37 +138,18 @@ def _phash_bits(phash) -> int:
     return int(str(phash), 16)
 
 
-# Folder names that signal "not yet organized" â€” a named folder (a person's
-# or group's name) always outranks these when pixels/size are tied, since a
-# named folder reflects a deliberate choice and a generic one doesn't.
-_GENERIC_FOLDER_NAMES = {"unknown", "unnamed", "untitled", "new folder"}
-_GENERIC_FOLDER_PREFIXES = ("test", "temp")
-
-
-def _is_generic_folder(name: str) -> bool:
-    n = name.strip().lower()
-    if not n or n in _GENERIC_FOLDER_NAMES:
-        return True
-    return n.startswith(_GENERIC_FOLDER_PREFIXES)
-
-
 def keeper_key(f: DuplicateFile) -> tuple:
     """Higher is better: most pixels, then largest file, then a named folder
     over a generic one (TEST*/TEMP*/Unknown/Unnamed/...), then oldest (PRD F1.4)."""
-    named_folder = not _is_generic_folder(f.path.parent.name)
+    named_folder = not keeper.is_generic_folder(f.path.parent.name)
     return (f.pixels, f.size, named_folder, -f.mtime)
 
 
-def _pick_best(files: list[DuplicateFile], longest: bool = False) -> None:
-    """Mark the keeper (see keeper_key). With `longest`, only among the longest videos: a shorter
-    version, however sharp, lacks the rest of the video."""
-    pool = files
-    if longest:
-        top = max(f.duration for f in files)
-        pool = [f for f in files if video_signature.durations_close(f.duration, top)]
-    best = max(pool, key=keeper_key)
-    for f in files:
-        f.is_best = f is best
+def _pick_best(files: list[DuplicateFile]) -> None:
+    """Mark the keeper (core/keeper.py). A shorter version, however sharp, lacks the rest of the video."""
+    best = keeper.choose([keeper.Candidate(str(f.path), f.pixels, f.size, f.mtime, f.duration) for f in files])
+    for i, f in enumerate(files):
+        f.is_best = i == best
 
 
 def find_duplicates(
@@ -388,9 +370,15 @@ def find_duplicates(
     vidx = list(vsigs)
     for a, b in video_signature.matching_pairs([vsigs[i] for i in vidx]):
         i, j = vidx[a], vidx[b]
-        if entries[i].content_hash != entries[j].content_hash:
-            near_edge[i] = near_edge[j] = True
         uf.union(i, j)
+        if entries[i].content_hash == entries[j].content_hash:
+            continue
+        if video_signature.may_share_stream(vsigs[i], vsigs[j]):
+            for k in (i, j):
+                vsigs[k] = _with_stream(entries[k], vsigs[k], conn if caching else None, library_root, limiter)
+        # The same video data under another creation date is an exact copy, not a look-alike.
+        if not video_signature.same_stream(vsigs[i], vsigs[j]):
+            near_edge[i] = near_edge[j] = True
     for i, sig in vsigs.items():
         entries[i].width, entries[i].height = sig.width, sig.height
         entries[i].duration = sig.duration
@@ -436,7 +424,7 @@ def find_duplicates(
                     e.identity = f"phash:{phash}"
                 elif i in vsigs:
                     e.identity = "vhash:" + hashlib.blake2b(
-                        video_signature.encode(vsigs[i]).encode(), digest_size=16).hexdigest()
+                        video_signature.encode(replace(vsigs[i], stream=None)).encode(), digest_size=16).hexdigest()
                 else:
                     e.identity = e.content_hash
             else:
@@ -452,7 +440,7 @@ def find_duplicates(
                     if caching and e.width and not e.content_hash.startswith("\x00uniq:"):
                         store_file_cache(conn, library_root, by_path[e.path], e.content_hash, None,  # type: ignore[arg-type]
                                          e.width, e.height)
-        _pick_best(group_files, longest=is_longer)
+        _pick_best(group_files)
         match = "longer" if is_longer else "near" if any(near_edge[i] for i in idxs) else "exact"
         group_files.sort(key=lambda f: (not f.is_best, str(f.path)))
         groups.append(DuplicateGroup(files=group_files, match=match))
@@ -465,6 +453,64 @@ def find_duplicates(
 _VIDEO_SIGNATURE_TIMEOUT_SECONDS = 30.0  # a fingerprint reads three short slices, whatever the file size
 _STALLS_BEFORE_GIVING_UP = 8  # a drive that stalls this many videos in a row is not answering: stop asking it
 _SLOW_VIDEO_RETRY_SECONDS = 24 * 3600  # a video that timed out is not tried again for a day (or until it changes)
+
+
+def _with_stream(entry: DuplicateFile, sig: "video_signature.VideoSignature", conn: sqlite3.Connection | None,
+                 library_root: Path | None, limiter: threading.Semaphore | None) -> "video_signature.VideoSignature":
+    """`sig` with its stream digest, read and kept once. Unread when the file can't be read now."""
+    if sig.stream is not None:
+        return sig
+    try:
+        got = run_with_timeout(lambda: video_signature.with_stream(entry.path, sig), _VIDEO_SIGNATURE_TIMEOUT_SECONDS, limiter)
+    except Exception:
+        logger.warning("dedupe: cannot read the frame table of %s", entry.path, exc_info=True)
+        return sig
+    if got is TIMED_OUT:
+        return sig
+    if conn is not None:
+        rel = entry.path.relative_to(library_root).as_posix()  # type: ignore[arg-type]
+        tails = cached_tails(conn, rel, entry.size, entry.mtime)
+        store_tails(conn, rel, entry.size, entry.mtime, video_signature.encode(got), tails)
+    return got
+
+
+def video_signatures(conn: sqlite3.Connection, library_root: Path, files: list[tuple[str, int, float]],
+                     progress: Callable[[int, int], None] | None = None,
+                     should_cancel: Callable[[], bool] | None = None) -> dict[str, "video_signature.VideoSignature"]:
+    """Fingerprints of these videos (relative path, size, mtime), taken and kept for those that have none."""
+    entries = [DuplicateFile(library_root / rel, size, mtime, KIND_VIDEO, "") for rel, size, mtime in files]
+    got = _video_signatures(entries, conn, library_root, progress, should_cancel, threading.Semaphore(MAX_LEAKED_STALL_THREADS))
+    return {files[i][0]: sig for i, sig in got.items()}
+
+
+def relabel_same_videos(conn: sqlite3.Connection, library_root: Path) -> int:
+    """Look-alike sets of the last check whose videos all carry the same data become exact copies,
+    without a new check. Returns how many."""
+    scan = load_scan(conn)
+    ids = []
+    for group in scan.groups if scan else ():
+        files = [m for m in group.files if m.resolution != "trashed"]
+        if group.match != "near" or len(files) < 2 or any(m.kind != KIND_VIDEO for m in files):
+            continue
+        sigs = []
+        for m in files:
+            text = cached_video_signature(conn, m.path, m.size, m.mtime)
+            try:
+                sig = video_signature.decode(text) if text and video_signature.slow_since(text) is None else None
+            except (ValueError, IndexError):
+                sig = None
+            if sig is None or sigs and not video_signature.may_share_stream(sigs[0], sig):
+                break
+            entry = DuplicateFile(library_root / m.path, m.size, m.mtime, m.kind, "")
+            sigs.append(_with_stream(entry, sig, conn, library_root, None))
+            if not video_signature.same_stream(sigs[0], sigs[-1]):
+                break
+        else:
+            ids.append(group.id)
+    set_match(conn, ids, "exact")
+    if ids:
+        logger.info("dedupe: %d look-alike sets hold the same video saved twice; they are exact copies now", len(ids))
+    return len(ids)
 
 
 def _longer_pairs(
