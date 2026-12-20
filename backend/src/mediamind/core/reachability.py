@@ -85,6 +85,7 @@ def is_root_reachable(root: Path) -> bool:
 
 _REFRESH_SECONDS = 3.0
 _refreshing: set[str] = set()
+_slow: set[str] = set()  # timed out once just now
 
 
 def reachable_now(root: Path) -> bool:
@@ -118,6 +119,12 @@ def _refresh(root: Path) -> None:
         outcome = run_with_timeout(_probe, _PROBE_TIMEOUT_SECONDS, limiter=_probe_limiter)
         if outcome is TIMED_OUT and time.monotonic() - started < _PROBE_TIMEOUT_SECONDS / 2:
             return  # every probe slot is busy: nothing was asked (see is_root_reachable)
+        # One slow answer is a busy drive (a vault serving a scan); away is two in a row.
+        if outcome is TIMED_OUT and key not in _slow and _cache.get(key, (0, False))[1]:
+            _slow.add(key)
+            _cache[key] = (time.monotonic(), True)
+            return
+        _slow.discard(key)
         _cache[key] = (time.monotonic(), False if outcome is TIMED_OUT else bool(outcome))
     finally:
         with _locks_guard:

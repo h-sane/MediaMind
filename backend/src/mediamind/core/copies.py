@@ -16,12 +16,14 @@ import logging
 import os
 import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 from mediamind.core import folder_role
-from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
+from mediamind.core.concurrency import run_with_timeout
 from mediamind.core.reachability import mark_reachable, reachable_now
 from mediamind.core.safety import recycle_bin_supported
 from mediamind.core.scanner import kind_of
@@ -45,41 +47,71 @@ def relative(path: str, folder: str) -> str:
     return path[len(folder.rstrip("\\/")) + 1:].replace("\\", "/")
 
 
-READ_SECONDS = 5.0
-_reads = threading.Semaphore(16)  # how many calls a dead drive may be holding at once
+PAGE_WAIT_SECONDS = 1.0  # what one read of a page may wait for drives, all its folders together
+JOB_WAIT_SECONDS = 120.0
 
-_listings: dict[str, tuple[float, int, set[str]]] = {}
+UNKNOWN = object()  # a folder never listed yet, its drive still reading
+
+_listings: dict[str, tuple[float, int, frozenset[str], float]] = {}  # folder -> when, its date, names, seconds it took
+_readers: dict[str, ThreadPoolExecutor] = {}
+_reading: dict[str, Future] = {}
 _listings_lock = threading.Lock()
 
 
-def _names_in(folder: str) -> set[str] | None:
-    """File names in `folder` (lower case), read again only when the folder's date changed. Empty
-    when the folder is gone, None when it can't be read."""
+def _names_in(folder: str) -> frozenset[str] | None:
+    """File names in `folder` (lower case), read again when the folder's date changed, and now and
+    then anyway. Empty when the folder is gone, None when it can't be read."""
     try:
         stamp = os.stat(folder).st_mtime_ns
         with _listings_lock:
             hit = _listings.get(folder)
-        if hit is not None and hit[1] == stamp and time.monotonic() - hit[0] < LISTING_SECONDS:
+        # A vault can take half a minute over a folder of thousands: at most a twentieth of the time.
+        if hit is not None and hit[1] == stamp and time.monotonic() - hit[0] < max(LISTING_SECONDS, 20 * hit[3]):
             return hit[2]
-        names = {e.name.casefold() for e in os.scandir(folder)}
+        started = time.monotonic()
+        names = frozenset(e.name.casefold() for e in os.scandir(folder))
+        took = time.monotonic() - started
     except FileNotFoundError:
-        return set()
+        return frozenset()
     except OSError:
         return None
     with _listings_lock:
         if len(_listings) > 2000:
             _listings.clear()
-        _listings[folder] = (time.monotonic(), stamp, names)
+        _listings[folder] = (time.monotonic(), stamp, names, took)
     return names
 
 
-class Presence:
-    """Whether files are there to be seen, for one read of a page: each drive asked once."""
+def _listing(root: str, folder: str, wait: float):
+    """_names_in, waited for at most `wait` seconds: past that what it said last time, or UNKNOWN,
+    while the read goes on for the next question. Two reads at a time for each drive, so one that
+    hangs holds nothing else up."""
+    with _listings_lock:
+        future = _reading.get(folder)
+        if future is None:
+            pool = _readers.get(root) or _readers.setdefault(root, ThreadPoolExecutor(2, thread_name_prefix="listing"))
+            future = _reading[folder] = pool.submit(_names_in, folder)
+            future.add_done_callback(lambda _: _reading.pop(folder, None))
+    try:
+        return future.result(timeout=max(0.0, wait))
+    except FutureTimeout:
+        with _listings_lock:
+            hit = _listings.get(folder)
+        return UNKNOWN if hit is None else hit[2]
 
-    def __init__(self, libraries) -> None:
+
+class Presence:
+    """Whether files are there to be seen, for one read of a page: each drive asked once. `patient`
+    for a job, which waits for a slow drive; a page shows a file it can't tell about yet, and the
+    next read knows."""
+
+    def __init__(self, libraries, patient: bool = False) -> None:
         self._roots = sorted((str(lib.root) for lib in libraries), key=len)
         self._up: dict[str, bool] = {}
         self._asked: set[str] = set()
+        self._names: dict[str, object] = {}
+        self._patient = patient
+        self._left = PAGE_WAIT_SECONDS
 
     def root_of(self, path: str) -> str:
         """The outermost scanned folder holding `path` (a folder inside it may have been deleted,
@@ -92,28 +124,26 @@ class Presence:
             self._up[root] = reachable_now(Path(root))
         if not self._up[root]:
             return OFFLINE
-        names = self._bounded(root, lambda: _names_in(os.path.dirname(path)))
+        folder = os.path.dirname(path)
+        if folder not in self._names:
+            started = time.monotonic()
+            self._names[folder] = _listing(root, folder, JOB_WAIT_SECONDS if self._patient else self._left)
+            self._left -= time.monotonic() - started
+        names = self._names[folder]
         if names is None:
             return OFFLINE
+        if names is UNKNOWN:
+            return OFFLINE if self._patient else OK
         if os.path.basename(path).casefold() in names:
             return OK
         # Not there. That the drive is up may be an answer of seconds ago, and a drive just unplugged
         # must not read as files deleted: ask it again, once, before calling anything gone.
         if root not in self._asked:
             self._asked.add(root)
-            self._up[root] = bool(self._bounded(root, lambda: os.path.isdir(root)))
+            self._up[root] = run_with_timeout(lambda: os.path.isdir(root), 5.0) is True
             if self._up[root]:
                 mark_reachable(Path(root))
         return GONE if self._up[root] else OFFLINE
-
-    def _bounded(self, root: str, read):
-        """`read()`, or None once it takes longer than READ_SECONDS: a dead network drive or a vault
-        closing can hold a call for tens of seconds, and nothing else of it is asked then."""
-        answer = run_with_timeout(read, READ_SECONDS, _reads)
-        if answer is TIMED_OUT:
-            self._up[root] = False
-            return None
-        return answer
 
 
 @dataclass(frozen=True)
@@ -267,7 +297,7 @@ def record_folder(registry, library_id: str) -> int:
 def still_there(registry):
     """exists(path, library_id) for fingerprints.find_copies. A drive that is away is answered from
     the index, which drops a file once it is seen to be gone; the fingerprints alone do not."""
-    presence = Presence(registry.list())
+    presence = Presence(registry.list(), patient=True)
     indexed: dict[str, set[str]] = {}
 
     def in_index(path: str, library_id: str | None) -> bool:

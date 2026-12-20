@@ -188,22 +188,29 @@ def test_a_set_follows_a_file_moved_by_the_app(client, tmp_path):
     assert [Path(f["path"]).name for f in groups[0]["files"]] == ["b.png", "a.png"]
 
 
-def test_a_drive_that_hangs_is_away_and_is_asked_once(client, two, monkeypatch):
+def test_a_slow_drive_holds_nothing_up_and_is_not_called_away(client, two, monkeypatch):
+    """A vault can take half a minute to list a big folder: the page answers at once, says nothing
+    untrue about it, and knows once the listing is in."""
     import time
     far, inbox, _, inbox_id = two
     _check(client, inbox_id)
+    copies._listings.clear()
     real = copies._names_in
-    asked = []
+    slow = [1.5]
 
-    def slow(folder):
-        if copies.under(folder, str(far)) or Path(folder) == far:
-            asked.append(folder)
-            time.sleep(2)
+    def names_in(folder):
+        if Path(folder) == far or copies.under(folder, str(far)):
+            time.sleep(slow[0])
         return real(folder)
 
-    monkeypatch.setattr(copies, "_names_in", slow)
-    monkeypatch.setattr(copies, "READ_SECONDS", 0.2)
+    monkeypatch.setattr(copies, "_names_in", names_in)
+    monkeypatch.setattr(copies, "PAGE_WAIT_SECONDS", 0.3)
+    for f in far.rglob("*.png"):
+        f.unlink()
     started = time.monotonic()
     groups = _page(client, inbox_id)["groups"]
-    assert time.monotonic() - started < 1.5 and len(asked) == 1
-    assert [f["state"] for f in groups[0]["files"]] == ["ok", "offline"]
+    assert time.monotonic() - started < 1.2
+    assert [f["state"] for f in groups[0]["files"]] == ["ok", "ok"]
+    slow[0] = 0
+    time.sleep(1.6)
+    assert _page(client, inbox_id)["groups"] == []
