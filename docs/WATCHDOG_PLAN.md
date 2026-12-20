@@ -230,7 +230,9 @@ Replaces parts of D1 and D14 and the copies part of §5:
   stays. The separate strip is gone.
 - Videos are matched across folders by fingerprint (`core/video_copies.py`): kind "same" (the same
   video data under another header, shown as exact), "lookalike" and "longer". Videos without a
-  fingerprint get one in the background after start (`Filler`, job `video-fingerprints`).
+  fingerprint get one in the background after start (`Filler`, job `video-fingerprints`): one at a
+  time, only while no other job runs and no page waits, and a drive that stops answering is left
+  alone for 15 minutes. A comparison waits for a slow drive for seconds only, then trusts the index.
 - The copy suggested to stay is `core/keeper.py`'s everywhere: clearly better first, then the place
   (a person's own folder, a folder of sorted people, any other, an inbox).
 - A copy whose other file is on a drive that is away is listed, with that reason (`state`
