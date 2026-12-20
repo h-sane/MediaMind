@@ -23,7 +23,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
-from mediamind.core import folder_role
+from mediamind.core import folder_role, foreground
 from mediamind.core.concurrency import run_with_timeout
 from mediamind.core.reachability import mark_reachable, reachable_now
 from mediamind.core.safety import recycle_bin_supported
@@ -488,6 +488,9 @@ class Recheck:
                     self._running = False
                     return
                 library_id = self._wanted.pop()
+            while stand_aside():  # the next move needs the drive more; this runs again after it
+                time.sleep(1)
+            foreground.wait_for_pages()
             try:
                 if record_folder(self._registry, library_id):
                     self._done()

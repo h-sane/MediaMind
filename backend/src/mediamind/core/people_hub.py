@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mediamind.config import app_data_dir, people_layout_path
-from mediamind.core import people_files, placement
+from mediamind.core import foreground, people_files, placement
 from mediamind.core.faces.teach import name_key
 from mediamind.core.libraries import REGISTRY_FILENAME, LibraryRegistry
 from mediamind.core.people_overview import Entry, load_overview
@@ -122,7 +122,10 @@ def snapshot(registry: LibraryRegistry, layout: PeopleLayoutStore) -> Snapshot:
                 _refresh_aside(registry, layout)
             return snap
         _dirty = False
-    with _building:
+    with foreground.turn(), _building:
+        with _lock:  # another request may have built it while this one waited
+            if _snapshot is not None and _snapshot is not snap and _snapshot.stamp == _stamp():
+                return _snapshot
         snap = _build(registry, layout)
         with _lock:
             _snapshot = snap
@@ -140,7 +143,7 @@ def _refresh_aside(registry: LibraryRegistry, layout: PeopleLayoutStore) -> None
     def run() -> None:
         global _snapshot
         try:
-            with _building:
+            with foreground.behind_pages(), _building:
                 snap = _build(registry, layout)
             with _lock:
                 if _snapshot is None or snap.built_at > _snapshot.built_at:
