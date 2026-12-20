@@ -402,6 +402,8 @@ namespace Files.App.Views.People
 			GroupsIntroText.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
 			NoFaceListColumn.Width = new GridLength(narrow ? 96 : 300);
 			NoFacesIntroText.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+			// A thumbnail strip: the buttons in the column beside the picture are enough there.
+			NoFaceListButtons.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
 			NoFaceAnswersColumn.Width = new GridLength(width < 1400 ? 220 : 300);
 			LayoutPersonBar();
 			// The header's buttons go under the title when they would squeeze it (an inbox has three).

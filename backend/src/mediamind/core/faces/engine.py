@@ -37,6 +37,7 @@ DEFAULT_MIN_FACE_SIZE = 40
 #                       nobody new (a frame with zero faces counts as "nobody").
 #   VIDEO_MIN_FRAMES    never exit before sampling this many frames, so a person
 #                       who only appears a couple of frames in still gets a look.
+#   Until somebody is found every sampled frame is looked at.
 VIDEO_DISTINCT_SIM = 0.5
 VIDEO_EARLY_EXIT_PATIENCE = 2
 VIDEO_MIN_FRAMES = 3
@@ -137,7 +138,9 @@ def extract_file_faces(
             if is_video:
                 frames_seen += 1
                 stale = 0 if added_new else stale + 1
-                if frames_seen >= VIDEO_MIN_FRAMES and stale >= VIDEO_EARLY_EXIT_PATIENCE:
+                # Never before someone was found: an opening without people says nothing about the
+                # rest (17 of 29 real videos listed as faceless had faces after the third frame).
+                if distinct and frames_seen >= VIDEO_MIN_FRAMES and stale >= VIDEO_EARLY_EXIT_PATIENCE:
                     break  # cast has settled — skip the remaining sampled frames
     except Exception:
         result.decoded_ok = False

@@ -81,10 +81,22 @@ namespace Files.App.ViewModels.People
 				ApplyFilter(keepOrder: true);
 			});
 
-		public Task<bool> IgnoreCurrentNoFaceAsync()
-			=> CurrentNoFace is { } item
-				? IgnoreFileAsync(item.File.Path, item.File.AbsPath, () => DropNoFaces([item]))
-				: Task.FromResult(false);
+		// The files picked in No faces found, together.
+		public Task<bool> IgnoreNoFacesAsync()
+		{
+			var items = SelectedNoFaces.ToList();
+			return items.Count switch
+			{
+				0 => Task.FromResult(false),
+				1 => IgnoreFileAsync(items[0].File.Path, items[0].File.AbsPath, () => DropNoFaces(items)),
+				_ => RunAsync(Strings.MediaMind_ActivityLoading.GetLocalizedResource(), async api =>
+				{
+					await api.Teach.IgnoreFilesAsync(LibraryId, items.Select(i => i.File.Path).ToList());
+					ShowStatus(InfoBarSeverity.Success, Utils.MediaMind.Counts.Format(Strings.MediaMind_IgnoredFileTitle.GetLocalizedResource(),
+						Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceFileCount.GetLocalizedResource(), items.Count)), string.Empty);
+				}, optimistic: () => DropNoFaces(items)),
+			};
+		}
 
 		public Task<bool> IgnoreCurrentGroupAsync()
 			=> CurrentGroup is { } item
@@ -133,7 +145,7 @@ namespace Files.App.ViewModels.People
 				{
 					var report = await api.FsOps.MoveAsync(items.Select(i => i.File.AbsPath).ToList(), folder);
 					// Its old place leaves the index now, also for the files that did move when some didn't.
-					await api.Teach.ForgetMissingAsync(LibraryId);
+					await api.Teach.ForgetMissingAsync(LibraryId, items.Select(i => i.File.AbsPath).ToList());
 					if (!report.Ok)
 						throw new InvalidOperationException(report.Entries.FirstOrDefault(e => !string.IsNullOrEmpty(e.Error))?.Error ?? string.Empty);
 					ShowStatus(InfoBarSeverity.Success,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from mediamind.core.loaders import is_video_inside
 from mediamind.core.shared_open import open_shared
 
 _BOXED = {".mp4", ".mov", ".m4v", ".3gp"}
@@ -71,6 +72,8 @@ def unfinished(path: Path | str) -> str | None:
                 if b";" not in f.read(64):
                     return "bytes still missing"
             if ext in _PICTURES:
+                if is_video_inside(Path(path)):
+                    return None if _has_box(f, size, b"moov") else "its index is not written yet"
                 f.seek(0)
                 return _picture_unfinished(f)
     except OSError:

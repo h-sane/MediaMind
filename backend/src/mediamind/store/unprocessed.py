@@ -14,6 +14,20 @@ import time
 from dataclasses import dataclass
 
 
+# Plain-language reasons shown to the user next to a file that was not scanned.
+REASONS = {
+    "read_timeout": "The drive did not deliver this file in time.",
+    "decode_timeout": "Opening this video and sampling frames took too long.",
+    "read_error": "This file could not be read.",
+    "decode_failed": "This file could not be decoded as an image or video.",
+    "incomplete": "Only part of this file is here: its download or copy never finished.",
+    "empty": "This file is empty.",
+    "interrupted": "The scan was interrupted before this file's faces were saved.",
+}
+NO_POINT = ("incomplete", "empty")  # trying again changes nothing until the file itself changes
+TRIES = 3  # what is tried again by itself, before it is left to the user
+
+
 @dataclass(frozen=True)
 class Unprocessed:
     path: str
@@ -44,6 +58,28 @@ def replace_unprocessed(
             "path": p, "kind": k, "size": sz, "reason": reason, "message": msg,
             "attempts": previous.get(p, 0) + 1, "last_scan_id": scan_id, "failed_at": now})
     conn.commit()
+
+
+def note_unprocessed(conn: sqlite3.Connection, path: str, kind: str, size: int, reason: str) -> None:
+    """One file that could not be scanned now; an earlier note about it counts as one attempt more."""
+    row = conn.execute("SELECT attempts FROM unprocessed_files WHERE path = ?", (path,)).fetchone()
+    _drop(conn, path)
+    scoped.insert(conn, "unprocessed_files", {
+        "path": path, "kind": kind, "size": size, "reason": reason, "message": REASONS[reason],
+        "attempts": (row["attempts"] if row else 0) + 1, "last_scan_id": "", "failed_at": time.time()})
+    conn.commit()
+
+
+def forget_unprocessed(conn: sqlite3.Connection, path: str) -> None:
+    """It was scanned after all."""
+    if conn.execute("SELECT 1 FROM unprocessed_files WHERE path = ?", (path,)).fetchone():
+        _drop(conn, path)
+        conn.commit()
+
+
+def _drop(conn: sqlite3.Connection, path: str) -> None:
+    where, args = scoped.here(conn)
+    conn.execute(f"DELETE FROM main.unprocessed_files WHERE path = ?{where}", (path, *args))
 
 
 def list_unprocessed(conn: sqlite3.Connection, under: str | None = None) -> list[Unprocessed]:

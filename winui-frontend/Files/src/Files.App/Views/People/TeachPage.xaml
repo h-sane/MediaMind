@@ -1179,24 +1179,69 @@
 				<Grid RowSpacing="8">
 					<Grid.RowDefinitions>
 						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
 						<RowDefinition Height="*" />
 					</Grid.RowDefinitions>
+					<!--  Two lists: what the scan never got through, and what it looked at and found nobody in  -->
+					<SelectorBar
+						x:Name="NoFaceSectionBar"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_NoFacesTab}"
+						SelectionChanged="NoFaceSectionBar_SelectionChanged">
+						<SelectorBarItem x:Name="NotScannedItem" Text="{x:Bind ViewModel.NotScannedLabel, Mode=OneWay}" />
+						<SelectorBarItem
+							x:Name="ScannedNoFaceItem"
+							IsSelected="True"
+							Text="{x:Bind ViewModel.ScannedNoFaceLabel, Mode=OneWay}" />
+					</SelectorBar>
 					<TextBlock
 						x:Name="NoFacesIntroText"
-						Margin="12,4,0,0"
+						Grid.Row="1"
+						Margin="12,0,0,0"
 						Opacity="0.7"
 						Style="{StaticResource CaptionTextBlockStyle}"
-						Text="{helpers:ResourceString Name=MediaMind_NoFacesIntro}"
+						Text="{x:Bind ViewModel.NoFacesIntro, Mode=OneWay}"
 						TextWrapping="Wrap" />
+					<Grid
+						x:Name="NoFaceListButtons"
+						Grid.Row="2"
+						Margin="12,0,0,4"
+						ColumnSpacing="8">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="*" />
+							<ColumnDefinition Width="Auto" />
+						</Grid.ColumnDefinitions>
+						<Button
+							x:Name="NoFaceScanAllButton"
+							HorizontalAlignment="Stretch"
+							AutomationProperties.Name="{x:Bind ViewModel.ScanAllAgainLabel, Mode=OneWay}"
+							Click="NoFaceScanAll_Click"
+							IsEnabled="{x:Bind ViewModel.CanScanNoFaces, Mode=OneWay}"
+							ToolTipService.ToolTip="{x:Bind ViewModel.ScanAllAgainLabel, Mode=OneWay}">
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<FontIcon FontSize="14" Glyph="&#xE72C;" />
+								<TextBlock Text="{x:Bind ViewModel.ScanAllAgainLabel, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+							</StackPanel>
+						</Button>
+						<Button
+							x:Name="NoFaceSelectAllButton"
+							Grid.Column="1"
+							AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_NoFaceSelectAll}"
+							Click="NoFaceSelectAll_Click"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_NoFaceSelectAll}">
+							<FontIcon FontSize="14" Glyph="&#xE8B3;" />
+						</Button>
+					</Grid>
 					<ListView
 						x:Name="NoFaceList"
-						Grid.Row="1"
+						Grid.Row="3"
 						Padding="0,0,0,12"
 						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_NoFacesTab}"
 						ContainerContentChanging="NoFaceList_ContainerContentChanging"
 						ItemsSource="{x:Bind ViewModel.NoFaceFiles, Mode=OneWay}"
 						SelectedItem="{x:Bind ViewModel.CurrentNoFace, Mode=TwoWay}"
-						SelectionMode="Single">
+						SelectionChanged="NoFaceList_SelectionChanged"
+						SelectionMode="Extended">
 						<ListView.ItemTemplate>
 							<DataTemplate x:DataType="vm:TeachNoFaceItem">
 								<Grid Padding="0,6" ColumnSpacing="12">
@@ -1211,14 +1256,22 @@
 										CornerRadius="{StaticResource ControlCornerRadius}">
 										<Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="UniformToFill" />
 									</Grid>
-									<TextBlock
-										Grid.Column="1"
-										VerticalAlignment="Center"
-										MaxLines="2"
-										Text="{x:Bind FileName}"
-										TextTrimming="CharacterEllipsis"
-										TextWrapping="Wrap"
-										ToolTipService.ToolTip="{x:Bind File.AbsPath}" />
+									<StackPanel Grid.Column="1" VerticalAlignment="Center">
+										<TextBlock
+											MaxLines="2"
+											Text="{x:Bind FileName}"
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="Wrap"
+											ToolTipService.ToolTip="{x:Bind File.AbsPath}" />
+										<TextBlock
+											Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+											MaxLines="1"
+											Style="{StaticResource CaptionTextBlockStyle}"
+											Text="{x:Bind Reason}"
+											TextTrimming="CharacterEllipsis"
+											ToolTipService.ToolTip="{x:Bind Reason}"
+											Visibility="{x:Bind ReasonVisibility}" />
+									</StackPanel>
 								</Grid>
 							</DataTemplate>
 						</ListView.ItemTemplate>
@@ -1279,17 +1332,35 @@
 							<TextBlock
 								Style="{StaticResource BodyStrongTextBlockStyle}"
 								MaxLines="1"
-								Text="{x:Bind ViewModel.NoFaceFileName, Mode=OneWay}"
+								Text="{x:Bind ViewModel.NoFaceTitle, Mode=OneWay}"
 								TextTrimming="CharacterEllipsis"
-								ToolTipService.ToolTip="{x:Bind ViewModel.NoFaceFileName, Mode=OneWay}" />
+								ToolTipService.ToolTip="{x:Bind ViewModel.NoFaceTitle, Mode=OneWay}" />
 							<TextBlock
-								Margin="0,0,0,8"
 								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 								Style="{StaticResource CaptionTextBlockStyle}"
 								MaxLines="1"
 								Text="{x:Bind ViewModel.NoFaceDetail, Mode=OneWay}"
 								TextTrimming="CharacterEllipsis"
 								ToolTipService.ToolTip="{x:Bind ViewModel.NoFaceDetail, Mode=OneWay}" />
+							<TextBlock
+								x:Name="NoFaceReasonText"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{x:Bind ViewModel.NoFaceReason, Mode=OneWay}"
+								TextWrapping="Wrap"
+								Visibility="{x:Bind ViewModel.NoFaceReasonVisibility, Mode=OneWay}" />
+							<Button
+								x:Name="NoFaceScanButton"
+								Margin="0,8,0,0"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Left"
+								AutomationProperties.Name="{x:Bind ViewModel.ScanPickedLabel, Mode=OneWay}"
+								Click="NoFaceScan_Click"
+								IsEnabled="{x:Bind ViewModel.CanScanNoFaces, Mode=OneWay}">
+								<StackPanel Orientation="Horizontal" Spacing="10">
+									<FontIcon FontSize="14" Glyph="&#xE72C;" />
+									<TextBlock Text="{x:Bind ViewModel.ScanPickedLabel, Mode=OneWay}" />
+								</StackPanel>
+							</Button>
 							<Button
 								x:Name="NoFaceAddButton"
 								HorizontalAlignment="Stretch"

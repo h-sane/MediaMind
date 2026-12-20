@@ -71,7 +71,22 @@ def load_image(path: Path) -> np.ndarray | None:
                 img = np.ascontiguousarray(np.array(im.convert("RGB"))[:, :, ::-1])
         except Exception:
             img = None
+    if img is None and is_video_inside(path):
+        img = next((frame for _, frame in sample_keyframes(path, 3)), None)
     return img
+
+
+_PICTURE_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"mif1", b"msf1", b"avif", b"avis"}
+
+
+def is_video_inside(path: Path) -> bool:
+    """An MP4 saved under a picture's name, as messengers do with short clips."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(12)
+    except OSError:
+        return False
+    return head[4:8] == b"ftyp" and head[8:12] not in _PICTURE_BRANDS
 
 
 def sample_gif_frames(path: Path, n: int) -> Iterator[np.ndarray]:

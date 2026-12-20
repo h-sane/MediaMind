@@ -43,6 +43,11 @@ class ScanIn(BaseModel):
     with_duplicates: bool = False
 
 
+class RescanIn(BaseModel):
+    paths: list[str] | None = None  # library-relative; None = every file the scan never got through
+    under: str | None = None
+
+
 # ---------------------------------------------------------------------------
 # Library file browser (live, filesystem-first)
 # ---------------------------------------------------------------------------

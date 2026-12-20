@@ -196,6 +196,19 @@ async def _lifespan(app: FastAPI):
     )
     app.state.watcher.start()
 
+    from mediamind.api.routes.scans import build_rescan_runner
+    from mediamind.core.faces.rescan import Sweeper
+
+    def _scan_the_missed(lib, missed: list[str]) -> None:
+        runner = build_rescan_runner(app.state, lib, missed)
+        if runner is not None and app.state.job_manager.running_for(lib.id, "faces") is None:
+            app.state.job_manager.start(lib.id, "faces", runner, triggered_by="watcher", where=Path(lib.path))
+
+    app.state.faces_sweeper = Sweeper(
+        app.state.registry, _scan_the_missed,
+        busy=lambda: any(j.type != "video-fingerprints" for j in app.state.job_manager.active_jobs()))
+    app.state.faces_sweeper.start()
+
     # One notification once the watched folders have been quiet for a while (the app shows it
     # when this job ends; core/arrival_summary.py).
     from mediamind.core import arrival_summary
@@ -227,6 +240,7 @@ async def _lifespan(app: FastAPI):
     detach_websocket_handler(log_handler)
     app.state.example_refresher.stop()
     app.state.video_filler.stop()
+    app.state.faces_sweeper.stop()
 
 
 # The People page's POSTs that only read: they must not throw its snapshot away.

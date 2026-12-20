@@ -205,6 +205,11 @@ namespace Files.App.Views.People
 				GuestPartBar.SelectedItem = GuestPartBar.Items[ViewModel.GuestPart];
 				return;
 			}
+			if (e.PropertyName == nameof(TeachPageViewModel.NoFaceSection))
+			{
+				NoFaceSectionBar.SelectedItem = NoFaceSectionBar.Items[ViewModel.NoFaceSection];
+				return;
+			}
 			if (e.PropertyName == nameof(TeachPageViewModel.CurrentNoFace))
 			{
 				OnCurrentNoFaceChanged();

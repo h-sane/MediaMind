@@ -603,7 +603,16 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("abs_path")] string AbsPath,
 		[property: JsonPropertyName("kind")] string Kind,
 		[property: JsonPropertyName("size")] long Size,
-		[property: JsonPropertyName("folder_person")] string? FolderPerson = null);
+		[property: JsonPropertyName("folder_person")] string? FolderPerson = null,
+		// False: the scan never got through it, and `reason` says why when that is known.
+		[property: JsonPropertyName("scanned")] bool Scanned = true,
+		[property: JsonPropertyName("reason")] string Reason = "");
+
+	public sealed record RescanFilesBody(
+		[property: JsonPropertyName("paths")] IReadOnlyList<string> Paths);
+
+	public sealed record ForgetMissingBody(
+		[property: JsonPropertyName("paths")] IReadOnlyList<string>? Paths);
 
 	public sealed record NoFaceAnswerBody(
 		[property: JsonPropertyName("paths")] List<string> Paths,

@@ -39,6 +39,7 @@ from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import file_rows_for
 from mediamind.core.reachability import same_drive_name
 from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
+from mediamind.store.unprocessed import NO_POINT, REASONS, TRIES, list_unprocessed
 
 logger = logging.getLogger(__name__)
 
@@ -75,12 +76,17 @@ def file_stats(conn: sqlite3.Connection, under: str | None = None) -> dict:
 
 
 def no_face_files(conn: sqlite3.Connection, under: str | None = None) -> list[dict]:
-    """The pictures and videos in which the scan found no face (the "no faces" count) and that
-    the user hasn't answered yet: kept where they are, or added to a person."""
+    """The pictures and videos without a face (the "no faces" count) that the user hasn't answered
+    yet: kept where they are, or added to a person. `scanned`: the scan looked and found none (or
+    the user ignored those it found); False when it never got through the file, with the `reason`."""
     prefix = under.strip("/").replace("\\", "/") + "/" if under and under.strip("/") else None
     rows = conn.execute(
         """
-        SELECT fi.id, fi.path, fi.kind, fi.size FROM files fi
+        SELECT fi.id, fi.path, fi.kind, fi.size,
+               EXISTS (SELECT 1 FROM embeddings e WHERE e.content_hash = fi.content_hash) AS looked,
+               EXISTS (SELECT 1 FROM embeddings e WHERE e.content_hash = fi.content_hash AND e.dim > 0) AS found,
+               EXISTS (SELECT 1 FROM rejected_face_regions r WHERE r.content_hash = fi.content_hash) AS ignored
+        FROM files fi
         WHERE fi.kind IN ('image', 'video') AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.file_id = fi.id)
           AND NOT EXISTS (SELECT 1 FROM no_face_kept k WHERE k.path = fi.path)
           AND NOT EXISTS (SELECT 1 FROM manual_tags t WHERE t.path = fi.path)
@@ -88,8 +94,17 @@ def no_face_files(conn: sqlite3.Connection, under: str | None = None) -> list[di
         ORDER BY fi.path COLLATE NOCASE
         """
     ).fetchall()
-    return [{"file_id": r["id"], "path": r["path"], "kind": r["kind"], "size": r["size"]}
-            for r in rows if not prefix or r["path"].replace("\\", "/").startswith(prefix)]
+    notes = {u.path: u for u in list_unprocessed(conn)} if rows else {}
+    out = []
+    for r in rows:
+        if prefix and not r["path"].replace("\\", "/").startswith(prefix):
+            continue
+        scanned = bool(r["looked"]) and (not r["found"] or bool(r["ignored"]))
+        note = None if scanned else notes.get(r["path"])
+        out.append({"file_id": r["id"], "path": r["path"], "kind": r["kind"], "size": r["size"], "scanned": scanned,
+                    "reason": "" if scanned else note.message if note else REASONS["interrupted"] if r["looked"] else "",
+                    "retry": not scanned and (note is None or (note.reason not in NO_POINT and note.attempts < TRIES))})
+    return out
 
 
 def folder_owner(primaries: dict[str, str], abs_path: Path) -> str | None:

@@ -184,6 +184,8 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(PersonMoveBody))]
 	[JsonSerializable(typeof(List<GroupQuestion>))]
 	[JsonSerializable(typeof(List<NoFaceFile>))]
+	[JsonSerializable(typeof(RescanFilesBody))]
+	[JsonSerializable(typeof(ForgetMissingBody))]
 	[JsonSerializable(typeof(List<IgnoredFile>))]
 	[JsonSerializable(typeof(IgnoredFilesBody))]
 	[JsonSerializable(typeof(IgnoredFilesResult))]

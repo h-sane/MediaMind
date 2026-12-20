@@ -23,6 +23,9 @@ def forget_missing(conn: sqlite3.Connection, root: Path, only: list[str] | None 
     """Delete files rows whose file no longer exists under `root`; returns how many. `only`: absolute
     paths, the files an action just deleted or moved, so no folder is listed for them."""
     if only is not None:
+        from mediamind.core.copies import forget_listings
+
+        forget_listings(only)
         wanted = {os.path.normcase(os.path.normpath(p)) for p in only}
         gone = [r["id"] for r in conn.execute("SELECT id, path FROM files")
                 if os.path.normcase(os.path.normpath(os.path.join(root, r["path"]))) in wanted
