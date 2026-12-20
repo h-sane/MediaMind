@@ -86,7 +86,7 @@ async def _lifespan(app: FastAPI):
                 people_hub.forget()  # a finished scan or move shows on People at the next read
             if job.state != "failed" and job.type in _CHANGES_FILES:
                 watched = [lib.id for lib in app.state.registry.list() if lib.watched]
-                app.state.copies_recheck.ask([job.library_id] if job.library_id in watched else watched)
+                app.state.copies_recheck.ask([job.library_id] if job.library_id in watched else [job.library_id, *watched])
                 whos_who_cache.forget()
         app.state.connection_manager.broadcast_job(job)
 

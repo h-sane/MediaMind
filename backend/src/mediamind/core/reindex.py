@@ -22,7 +22,7 @@ from pathlib import Path
 from mediamind.core.faces.teach import _ensure_person
 from mediamind.store import face_assignments, face_writes, rejected_matches, scoped
 from mediamind.store.db import open_library_db
-from mediamind.store.duplicates import store_video_signatures
+from mediamind.store.duplicates import move_members, store_video_signatures
 from mediamind.store.file_lookup import file_row_for
 
 logger = logging.getLogger(__name__)
@@ -161,6 +161,12 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
         for src, dest in pairs:
             known = None
             leaving = []
+            # Moved out of a folder, its set there ends; core/copies.py pairs it with what stayed.
+            for lib in libs:
+                old, new = _relpath(src, lib.root), _relpath(dest, lib.root)
+                if old is not None and new is not None and (c := conn_of(lib)) is not None:
+                    move_members(c, old, new)
+                    c.commit()
             if _relocated(libs, conn_of, src, dest, stats, touched):
                 continue
             for lib in libs:

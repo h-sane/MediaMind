@@ -178,6 +178,13 @@ def upsert_resolution(conn: sqlite3.Connection, file_id: int, action: str) -> bo
     return cur.rowcount > 0
 
 
+def move_members(conn: sqlite3.Connection, old: str, new: str) -> int:
+    """A file moved inside this folder: its sets follow it, or it would read as deleted."""
+    return conn.execute(
+        "UPDATE main.duplicate_members SET path = ? WHERE id IN (SELECT id FROM duplicate_members WHERE path = ?)",
+        (new, old)).rowcount
+
+
 def get_trash_set(conn: sqlite3.Connection) -> list[tuple[int, str]]:
     """Return (member_id, relative_path) for all members resolved as 'trash'."""
     rows = conn.execute(

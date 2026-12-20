@@ -21,6 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from mediamind.core import folder_role
+from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
 from mediamind.core.reachability import mark_reachable, reachable_now
 from mediamind.core.safety import recycle_bin_supported
 from mediamind.core.scanner import kind_of
@@ -43,6 +44,9 @@ def under(path: str, folder: str) -> bool:
 def relative(path: str, folder: str) -> str:
     return path[len(folder.rstrip("\\/")) + 1:].replace("\\", "/")
 
+
+READ_SECONDS = 5.0
+_reads = threading.Semaphore(16)  # how many calls a dead drive may be holding at once
 
 _listings: dict[str, tuple[float, int, set[str]]] = {}
 _listings_lock = threading.Lock()
@@ -88,7 +92,7 @@ class Presence:
             self._up[root] = reachable_now(Path(root))
         if not self._up[root]:
             return OFFLINE
-        names = _names_in(os.path.dirname(path))
+        names = self._bounded(root, lambda: _names_in(os.path.dirname(path)))
         if names is None:
             return OFFLINE
         if os.path.basename(path).casefold() in names:
@@ -97,10 +101,19 @@ class Presence:
         # must not read as files deleted: ask it again, once, before calling anything gone.
         if root not in self._asked:
             self._asked.add(root)
-            self._up[root] = os.path.isdir(root)
+            self._up[root] = bool(self._bounded(root, lambda: os.path.isdir(root)))
             if self._up[root]:
                 mark_reachable(Path(root))
         return GONE if self._up[root] else OFFLINE
+
+    def _bounded(self, root: str, read):
+        """`read()`, or None once it takes longer than READ_SECONDS: a dead network drive or a vault
+        closing can hold a call for tens of seconds, and nothing else of it is asked then."""
+        answer = run_with_timeout(read, READ_SECONDS, _reads)
+        if answer is TIMED_OUT:
+            self._up[root] = False
+            return None
+        return answer
 
 
 @dataclass(frozen=True)

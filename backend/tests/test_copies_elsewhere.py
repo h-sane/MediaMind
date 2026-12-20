@@ -154,3 +154,56 @@ def test_a_drive_unplugged_a_moment_ago_is_away_not_emptied(client, two):
     far.rename(far.with_name("away"))
     groups = _page(client, inbox_id)["groups"]
     assert [f["state"] for f in groups[0]["files"]] == ["ok", "offline"]
+
+
+def test_a_set_follows_a_file_moved_by_the_app(client, tmp_path):
+    """Moved deeper into the same folder the set stays whole; moved to another folder it is a pair."""
+    inbox, far = tmp_path / "INBOX", tmp_path / "ARCHIVE"
+    (inbox / "KESTREL").mkdir(parents=True)
+    inbox_id, _ = _register(client, inbox), _register(client, far)
+    a = _picture(inbox / "a.png", 1)
+    shutil.copy(a, inbox / "b.png")
+    _check(client, inbox_id)
+    from mediamind.core import copies as core_copies
+    from mediamind.core.reindex import reindex_moved
+    from mediamind.store import fingerprints
+    from mediamind.store import global_people as gp_store
+    registry = client.app.state.registry
+
+    def move(src, dest):
+        shutil.move(src, dest)
+        reindex_moved(registry, [(str(src), str(dest))])  # as placement.execute_moves does
+        gp = gp_store.open_global_db()
+        fingerprints.move_paths(gp, [(str(src), str(dest))], registry.list())
+        gp.commit()
+        gp.close()
+
+    move(a, inbox / "KESTREL" / "a.png")
+    files = _page(client, inbox_id)["groups"][0]["files"]
+    assert sorted(f["path"] for f in files) == ["KESTREL/a.png", "b.png"]
+    move(inbox / "KESTREL" / "a.png", far / "a.png")
+    core_copies.record_folder(registry, inbox_id)
+    groups = _page(client, inbox_id)["groups"]
+    assert [g["id"] < 0 for g in groups] == [True]
+    assert [Path(f["path"]).name for f in groups[0]["files"]] == ["b.png", "a.png"]
+
+
+def test_a_drive_that_hangs_is_away_and_is_asked_once(client, two, monkeypatch):
+    import time
+    far, inbox, _, inbox_id = two
+    _check(client, inbox_id)
+    real = copies._names_in
+    asked = []
+
+    def slow(folder):
+        if copies.under(folder, str(far)) or Path(folder) == far:
+            asked.append(folder)
+            time.sleep(2)
+        return real(folder)
+
+    monkeypatch.setattr(copies, "_names_in", slow)
+    monkeypatch.setattr(copies, "READ_SECONDS", 0.2)
+    started = time.monotonic()
+    groups = _page(client, inbox_id)["groups"]
+    assert time.monotonic() - started < 1.5 and len(asked) == 1
+    assert [f["state"] for f in groups[0]["files"]] == ["ok", "offline"]
