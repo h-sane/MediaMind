@@ -23,7 +23,7 @@ from mediamind.core.folder_stats import FolderStatsIndex
 from mediamind.api.routes import notices, ready_everywhere, suggestions
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
-from mediamind.core import people_hub, placement, whos_who_cache
+from mediamind.core import foreground, people_hub, placement, whos_who_cache
 from mediamind.core.media_index import MediaIndex
 from mediamind.core.quick_access import QuickAccessStore
 from mediamind.core.recent import RecentFilesStore
@@ -65,9 +65,11 @@ async def _lifespan(app: FastAPI):
     from mediamind.store import fingerprints
 
     def _backfill() -> None:
-        fingerprints.backfill(app.state.registry.list())
+        with foreground.behind_pages():
+            fingerprints.backfill(app.state.registry.list())
         example_cache.refresh(app.state.registry)
-        fingerprints.warm()
+        with foreground.behind_pages():
+            fingerprints.warm()
         # Pairs that came about while nothing compared them (a move, a scan of a full folder).
         compare_watched()
         app.state.video_filler.start()
@@ -326,11 +328,16 @@ class _SlowRequestLog:
             await self.app(scope, receive, send)
             return
         start = time.perf_counter()
+        page = foreground.is_page(scope["path"])
         _SlowRequestLog.open += 1
+        if page:
+            foreground.opened()
         try:
             await self.app(scope, receive, send)
         finally:
             _SlowRequestLog.open -= 1
+            if page:
+                foreground.closed()
             took = time.perf_counter() - start
             if took >= SLOW_REQUEST_SECONDS:
                 logger.info("slow request: %s %s took %.2f s", scope["method"], scope["path"], took)

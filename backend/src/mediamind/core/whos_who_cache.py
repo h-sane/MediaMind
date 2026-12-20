@@ -6,8 +6,8 @@ side they slowed each other down many times over: Python runs one of them at a t
 row SQLite hands back passes that turn around (20,000 files: 9 s one after another, 60 s at once).
 
 So here:
-  - one answer is worked out at a time (`_one_at_a_time`), which is as fast as side by side
-    could ever be, and much faster than the queue they made;
+  - one answer is worked out at a time, in the app's one queue for heavy reads (core/foreground),
+    which is as fast as side by side could ever be, and what is on screen goes first;
   - an answer is kept, as the bytes sent, until the index changes: `PRAGMA data_version` on one
     kept connection (store/unified_views.index_version) changes whenever anything commits, a
     scan, a sort, the watcher or another program; the folder list (role, kind) by its file time;
@@ -35,12 +35,13 @@ from typing import Any, Callable
 from fastapi import Response
 
 from mediamind.config import app_data_dir
+from mediamind.core import foreground
 from mediamind.core.libraries import REGISTRY_FILENAME
 from mediamind.store import unified_views
 from mediamind.store.db import reads_unified
 
 _lock = threading.Lock()  # guards the dicts below; never held while working something out
-_one_at_a_time = threading.RLock()  # an answer may ask for a memo, on the same thread
+_ON_SCREEN = {"faces", "people", "pending"}  # what Who's who shows first; the rest follows
 _answers: dict[tuple, tuple[tuple, bytes, str]] = {}  # key -> (stamp, body, media type)
 _memos: dict[tuple, tuple[tuple, Any]] = {}
 _epoch = 0
@@ -114,7 +115,8 @@ def _warm_answers(data: str) -> None:
                 _asked.pop(key, None)
             continue
         try:
-            _work_out(key, make, dump, media_type)
+            with foreground.behind_pages():
+                _work_out(key, make, dump, media_type)
         except Exception:  # a folder removed, the index busy: the next ask works it out
             logger.debug("warming %s failed", key, exc_info=True)
 
@@ -127,7 +129,8 @@ def _warm_up(data: str) -> None:
         if str(app_data_dir()) != data:  # another data folder since (tests switch between them)
             return
         try:
-            memo(name, make)
+            with foreground.behind_pages():
+                memo(name, make)
         except Exception:  # a folder removed, the index busy: the next ask works it out
             logger.debug("warming %s failed", name, exc_info=True)
 
@@ -252,7 +255,8 @@ def _work_out_behind(full: tuple, make: Callable[[], Any], dump: Callable[[Any],
 
     def run() -> None:
         try:
-            _work_out(full, make, dump, media_type)
+            with foreground.behind_pages():
+                _work_out(full, make, dump, media_type)
         except Exception:  # a folder removed, the index busy: the next ask works it out
             logger.debug("working out %s behind failed", full, exc_info=True)
         finally:
@@ -264,7 +268,7 @@ def _work_out_behind(full: tuple, make: Callable[[], Any], dump: Callable[[Any],
 
 def _work_out(full: tuple, make: Callable[[], Any], dump: Callable[[Any], bytes],
               media_type: str) -> tuple[bytes, str]:
-    with _one_at_a_time:
+    with foreground.turn(foreground.ON_SCREEN if full[1] in _ON_SCREEN else foreground.REST):
         # Another request (or the warm-up) may have worked it out while this one waited.
         now = stamp()
         if now is not None:

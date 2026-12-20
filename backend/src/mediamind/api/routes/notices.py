@@ -42,7 +42,7 @@ from fastapi import APIRouter, HTTPException, Request
 from mediamind.api.routes import folder_inbox
 from mediamind.api.routes.duplicates import folder_duplicates
 from mediamind.api.routes.pending import pending_matches
-from mediamind.core import copies, misplaced, placement
+from mediamind.core import copies, foreground, misplaced, placement
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
@@ -52,7 +52,7 @@ from mediamind.store.missing_files import forget_missing
 router = APIRouter(tags=["notices"])
 logger = logging.getLogger(__name__)
 
-WORKERS = 8
+WORKERS = 3           # their heavy reads take turns anyway; more only helps while a vault lists
 WAIT_SECONDS = 0.3    # a folder to be read again gets this long before the page is answered
 FRESH_SECONDS = 60    # files can change outside the app: read again after this long anyway
 SAMPLE = 4            # pictures shown with an entry
@@ -108,6 +108,7 @@ def folder_part(lib) -> dict:
     root = Path(lib.root)
     if not is_root_reachable(root):
         return {"unreachable": True, "entries": []}
+    foreground.wait_for_pages()
     conn = open_library_db(root)
     try:
         try:
@@ -118,15 +119,20 @@ def folder_part(lib) -> dict:
             logger.info("Notices: %s is busy; gone files are dropped later", lib.name)
         gp = gp_store.open_global_db()
         try:
-            questions = placement.library_questions(gp, conn, lib.id, root)
-            wrong_folder = _misplaced(gp, conn, lib, root)
+            with foreground.behind_pages():
+                questions = placement.library_questions(gp, conn, lib.id, root)
+            with foreground.behind_pages():
+                wrong_folder = _misplaced(gp, conn, lib, root)
         finally:
             gp.close()
     finally:
         conn.close()
-    duplicates, elsewhere, duplicate_sample = _duplicates(lib)
-    review = pending_matches(root, arrived=False)
-    ready = folder_inbox.ready_for(lib)
+    with foreground.behind_pages():
+        duplicates, elsewhere, duplicate_sample = _duplicates(lib)
+    with foreground.behind_pages():
+        review = pending_matches(root, arrived=False)
+    with foreground.behind_pages():
+        ready = folder_inbox.ready_for(lib)
 
     base = {"library_id": lib.id, "library_name": lib.name, "path": str(root)}
     entries: list[dict] = []
