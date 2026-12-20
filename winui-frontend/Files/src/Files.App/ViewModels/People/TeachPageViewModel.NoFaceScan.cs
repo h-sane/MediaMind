@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Services.MediaMind;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 

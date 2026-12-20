@@ -302,7 +302,20 @@ by itself: choose **Sort people now** when you want the new examples applied.
 
 ### No faces found
 
-Pictures and videos in which the scan found no face. Look at each one, then:
+Two lists, with the number of files in each:
+
+- **Not scanned**: the scan never got through these. The line under a file's
+  name says why, for example a video that never finished downloading. MediaMind
+  tries them again by itself while the folder is watched with faces on, up to
+  three times. A file that is incomplete or empty has to be downloaded again.
+- **No face**: the scan looked at these and found nobody.
+
+**Scan all files again** above the list looks for faces in the whole list, and
+**Scan again** on the right does it for the files you picked. Pick several with
+**Ctrl** or **Shift**, or with **Select all**. The page stays usable meanwhile.
+Files in which a face is found leave the list and show up with the other faces.
+
+Every button on the right answers for all the files you picked:
 
 - **Add to (name)**: shown when the file is inside someone's folder (the one
   you chose with **Choose folder…**). It then appears in that person's
@@ -902,6 +915,10 @@ while it is minimised). Only programs running as you can use it.
 runs the same scan as the toolbar button and sorts the faces against everyone
 you have named; open the folder's Who's who to see the result. Add `--watch`
 to watch the folder afterwards, faces included.
+
+**Scan files with no face again from the terminal.** `mediamind faces rescan
+"D:\Inbox"` looks again at the files the scan never got through. Add `--all` for
+those in which it found no face too, and `--dry-run` to see the list only.
 
 **Empty an inbox from the terminal.** `mediamind folder role "D:\Inbox"` says
 whether a folder is an inbox or a people folder (and why); add `inbox`,

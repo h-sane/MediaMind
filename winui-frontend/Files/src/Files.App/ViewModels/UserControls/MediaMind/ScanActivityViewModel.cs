@@ -174,7 +174,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			}
 
 			// Every scan the user ran, wherever it was shown, ends with the offer to watch the folder.
-			if (job.State == "succeeded" && job.Type is "faces" or "dedupe" && job.TriggeredBy != "watcher" && offeredJobs.Add(job.Id))
+			// A few files scanned again (No faces found) is not a scan of the folder.
+			if (job.State == "succeeded" && job.Type is "faces" or "dedupe" && job.TriggeredBy != "watcher" && !ScanJobRowViewModel.ResultTrue(job, "rescan") && offeredJobs.Add(job.Id))
 				_ = OfferWatchAsync(job.LibraryId);
 
 			var row = Rows.FirstOrDefault(r => r.JobId == job.Id);
@@ -580,7 +581,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			=> job.Result is not null && job.Result.TryGetValue(key, out var value) && value is JsonElement element
 				&& element.TryGetInt32(out var n) ? n : 0;
 
-		private static bool ResultTrue(JobSnapshot job, string key)
+		internal static bool ResultTrue(JobSnapshot job, string key)
 			=> job.Result is not null && job.Result.TryGetValue(key, out var value) && value is JsonElement { ValueKind: JsonValueKind.True };
 
 		// What the job did, in its own words: a removal never reports "0 faces found" (2026-09-28).
@@ -589,6 +590,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			string F(string key, params object[] args) => Utils.MediaMind.Counts.Format(key.GetLocalizedResource(), args);
 			return job.Type switch
 			{
+				"faces" when ResultTrue(job, "rescan") => F("MediaMind_NoFaceScanDone", ResultInt(job, "found"), ResultInt(job, "files")),
 				"faces" => F("MediaMind_ScanFinished", stats?.GetValueOrDefault("files") ?? 0, stats?.GetValueOrDefault("faces") ?? 0, stats?.GetValueOrDefault("unreadable") ?? 0),
 				"dedupe" => F("MediaMind_JobDoneDuplicates", ResultInt(job, "groups")),
 				"people-export" => F("MediaMind_JobDoneExported", ResultInt(job, "files")),

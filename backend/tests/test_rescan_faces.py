@@ -130,8 +130,8 @@ def test_a_file_lost_to_a_busy_index_is_noted_and_swept_up(root, monkeypatch):
     from conftest import insert
 
     conn = open_library_db(root)
-    insert(conn, "INSERT INTO scans (id, type, started_at, finished_at, params, summary) VALUES (?, ?, ?, ?, ?, ?)",
-           ("s1", "faces", 1.0, 2.0, "{}", "{}"))
+    insert(conn, "INSERT INTO scans (id, type, state, started_at, finished_at, params, summary) VALUES (?, ?, ?, ?, ?, ?, ?)",
+           ("s1", "faces", "succeeded", 1.0, 2.0, "{}", "{}"))
     conn.commit()
     conn.close()
     sweeper.round()
