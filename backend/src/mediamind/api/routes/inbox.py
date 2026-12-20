@@ -20,18 +20,20 @@ import time
 from itertools import islice
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from mediamind.api.routes.duplicates import thumbnail_response
 from mediamind.api.routes.pending import ARRIVAL_WINDOW_SECONDS
 from mediamind.config import fs_ops_dir
-from mediamind.core import home_prompts, placement, safety, unknown_faces
-from mediamind.core.arrivals import AUTO_FILE_LABEL, confirmed
+from mediamind.core import copies, home_prompts, placement, safety, unknown_faces
+from mediamind.core.arrivals import AUTO_FILE_LABEL
 from mediamind.core.faces import teach
 from mediamind.core.global_people import execute_undo, plan_undo
-from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_hash
 from mediamind.core.ingest import picture_hash
+from mediamind.core.libraries import LibraryRegistry
+from mediamind.core.scanner import kind_of
 from mediamind.store import fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store import unified_overview
@@ -72,14 +74,14 @@ def _filed(gp, samples: int = MAX_SAMPLES) -> list[dict]:
 
 
 def _copies(gp) -> list[dict]:
-    """Undecided copies whose other file is there now. One on a drive that is away, or deleted
-    since, is left out; the first kind comes back by itself when the drive does."""
-    libs = {lib.id: lib for lib in LibraryRegistry().list()}
+    """Undecided copies whose other file was not deleted since. `other_state` is "offline" while its
+    drive is away: the match comes from the index, so it is shown all the same."""
+    presence = copies.Presence(LibraryRegistry().list())
     return [{"id": r["id"], "kind": r["kind"], "library_id": r["library_id"], "path": r["path"],
              "other_path": r["other_path"], "other_library_id": r["other_library_id"],
-             "other_folder": r["other_folder"], "at": r["at"]}
+             "other_folder": r["other_folder"], "at": r["at"], "other_state": state}
             for r in gp.execute("SELECT * FROM arrival_copies WHERE resolved IS NULL ORDER BY at DESC, id DESC").fetchall()
-            if r["size"] != 0 and confirmed(libs, r["other_path"], r["other_library_id"])]
+            if r["size"] != 0 and (state := presence.state(r["other_path"])) != copies.GONE]
 
 
 def _recent_arrivals(gp, watched) -> tuple[list[dict], list[dict]]:
@@ -200,6 +202,21 @@ def _copy_row(gp, copy_id: int):
 def _resolve(gp, copy_id: int, how: str) -> None:
     inbox_writes.resolve_arrival_copy(gp, copy_id, how)
     gp.commit()
+
+
+@router.get("/inbox/copies/{copy_id}/thumbnail")
+def copy_thumbnail(copy_id: int, side: str = "new", size: int = Query(default=256, ge=64, le=1024)):
+    """A preview of one side of a pair ("new" or "there"). Kept by content, so one made before
+    still shows while the file's drive is away."""
+    gp = gp_store.open_global_db()
+    try:
+        row = _copy_row(gp, copy_id)
+        path = row["path"] if side == "new" else row["other_path"]
+        known = gp.execute("SELECT content_hash FROM fingerprints WHERE path = ?", (path,)).fetchone()
+    finally:
+        gp.close()
+    content_hash = known["content_hash"] if known else row["content_hash"] if side == "new" or row["kind"] == "exact" else None
+    return thumbnail_response(Path(path), kind_of(Path(path)), size, content_hash)
 
 
 @router.post("/inbox/copies/{copy_id}/keep")
@@ -355,6 +372,7 @@ class CopyIdsIn(BaseModel):
     ids: list[int]
     permanent: bool = False
     side: str = "new"  # "new", "there" or "both" (see _remove_side)
+    library_id: str = ""  # the folder whose page asked: the job is listed under it
 
 
 @router.post("/inbox/copies/remove")
@@ -389,7 +407,7 @@ def remove_copies(body: CopyIdsIn, request: Request) -> dict:
             g.close()
         return {"planned": len(ids), "removed": removed, "skipped": skipped}
 
-    job = request.app.state.job_manager.start("", "inbox-remove-copies", runner)
+    job = request.app.state.job_manager.start(body.library_id, "inbox-remove-copies", runner)
     return {"status": "started", "job_id": job.id}
 
 

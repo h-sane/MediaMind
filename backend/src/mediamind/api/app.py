@@ -20,7 +20,7 @@ from mediamind.api.ws import ConnectionManager
 from mediamind.config import browse_index_db_path, discovery_db_path, folder_stats_db_path, journals_dir, models_dir
 from mediamind.logging_setup import attach_websocket_handler, detach_websocket_handler
 from mediamind.core.folder_stats import FolderStatsIndex
-from mediamind.api.routes import notices, suggestions
+from mediamind.api.routes import notices, ready_everywhere, suggestions
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
 from mediamind.core import people_hub, placement, whos_who_cache
@@ -39,6 +39,11 @@ logger = logging.getLogger("mediamind.api")
 
 _ARRIVALS_WAIT_FOR_BACKFILL_S = 300
 
+# Finished, one of these may have made a copy of a watched folder's file in another folder, or left
+# one behind: the watched folder is compared again (core/copies.py). A duplicate check does it itself.
+_CHANGES_FILES = {"faces", "people-move", "organize-execute", "global-move-execute", "misplaced-move",
+                  "auto-file-undo", "faces-merge-execute", "faces-materialize-execute", ready_everywhere.JOB_TYPE}
+
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
@@ -56,14 +61,17 @@ async def _lifespan(app: FastAPI):
     # Global indexes for watched-folder arrivals (docs/WATCHDOG_PLAN.md D3, D5): filled once per
     # start in the background (an offline vault is read from its off-drive index, never probed),
     # then kept fresh after every write request and finished job.
-    from mediamind.core import example_cache
+    from mediamind.core import copies, example_cache
     from mediamind.store import fingerprints
 
     def _backfill() -> None:
         fingerprints.backfill(app.state.registry.list())
         example_cache.refresh(app.state.registry)
         fingerprints.warm()
+        # Pairs that came about while nothing compared them (a move, a scan of a full folder).
+        app.state.copies_recheck.ask([lib.id for lib in app.state.registry.list() if lib.watched])
 
+    app.state.copies_recheck = copies.Recheck(app.state.registry, done=notices.forget_all)
     app.state.example_refresher = example_cache.Refresher(app.state.registry, on_startup=_backfill)
 
     def _broadcast_job(job) -> None:
@@ -76,6 +84,9 @@ async def _lifespan(app: FastAPI):
             notices.forget_all()
             if job.type != "people-export":  # an export only reads
                 people_hub.forget()  # a finished scan or move shows on People at the next read
+            if job.state != "failed" and job.type in _CHANGES_FILES:
+                watched = [lib.id for lib in app.state.registry.list() if lib.watched]
+                app.state.copies_recheck.ask([job.library_id] if job.library_id in watched else watched)
                 whos_who_cache.forget()
         app.state.connection_manager.broadcast_job(job)
 
@@ -178,7 +189,7 @@ async def _lifespan(app: FastAPI):
     # One notification once the watched folders have been quiet for a while (the app shows it
     # when this job ends; core/arrival_summary.py).
     from mediamind.core import arrival_summary
-    from mediamind.core.arrivals import confirmed
+    from mediamind.core import copies
     from mediamind.config import app_data_dir
 
     summary = app.state.arrival_summary = arrival_summary.ArrivalSummary(app_data_dir() / "arrival_summary.json")
@@ -186,7 +197,7 @@ async def _lifespan(app: FastAPI):
 
     def _announce() -> None:
         def runner(_ctx) -> dict:
-            return summary.take(lambda other, lib_id: confirmed(app.state.registry, other, lib_id))
+            return summary.take(lambda other, _lib_id: copies.Presence(app.state.registry.list()).state(other) != copies.GONE)
 
         app.state.job_manager.run_sync("", "arrivals-summary", runner, triggered_by="watcher")
 
@@ -428,7 +439,7 @@ def create_app(
     from mediamind.api.routes import inbox
     from mediamind.api.routes import suggestions
     from mediamind.api.routes import studio
-    from mediamind.api.routes import folder_inbox, index, misplaced, ready_everywhere
+    from mediamind.api.routes import folder_inbox, index, misplaced
 
     app.include_router(libraries.router, prefix="/v1")
     app.include_router(files.router, prefix="/v1")

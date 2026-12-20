@@ -83,6 +83,47 @@ def is_root_reachable(root: Path) -> bool:
         return reachable
 
 
+_REFRESH_SECONDS = 3.0
+_refreshing: set[str] = set()
+
+
+def reachable_now(root: Path) -> bool:
+    """`is_root_reachable` for a page that asks every few seconds and must see a drive come back
+    at once: the last answer, never waited for, while one older than _REFRESH_SECONDS is asked
+    again in the background for the next question. Only the first question ever waits."""
+    key = str(root)
+    cached = _cache.get(key)
+    if cached is None:
+        return is_root_reachable(root)
+    if time.monotonic() - cached[0] >= _REFRESH_SECONDS:
+        with _locks_guard:
+            start = key not in _refreshing
+            _refreshing.add(key)
+        if start:
+            threading.Thread(target=_refresh, args=(root,), name="reachability", daemon=True).start()
+    return cached[1]
+
+
+def _refresh(root: Path) -> None:
+    key = str(root)
+
+    def _probe() -> bool:
+        try:
+            return root.is_dir()
+        except OSError:
+            return False
+
+    try:
+        started = time.monotonic()
+        outcome = run_with_timeout(_probe, _PROBE_TIMEOUT_SECONDS, limiter=_probe_limiter)
+        if outcome is TIMED_OUT and time.monotonic() - started < _PROBE_TIMEOUT_SECONDS / 2:
+            return  # every probe slot is busy: nothing was asked (see is_root_reachable)
+        _cache[key] = (time.monotonic(), False if outcome is TIMED_OUT else bool(outcome))
+    finally:
+        with _locks_guard:
+            _refreshing.discard(key)
+
+
 def resolve_or_keep(path: Path) -> Path:
     """`path.resolve()`, or `path` made absolute when its drive won't answer: a locked vault raises
     WinError 1326, which `resolve()` lets through, and a list must not fail over one such path."""

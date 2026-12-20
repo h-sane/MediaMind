@@ -16,7 +16,14 @@ from mediamind.api.routes import notices
 from mediamind.core import placement
 from mediamind.store.db import open_library_db
 from conftest import insert
-from test_loose_here import _setup
+from test_loose_here import _setup as _bands
+
+
+def _setup(tmp_path, monkeypatch, client):
+    """Suggestions are about watched folders, so BANDS is one."""
+    lib, bands = _bands(tmp_path, monkeypatch, client)
+    client.app.state.registry.set_watched(lib, True, True)
+    return lib, bands
 
 
 def _entries(client):

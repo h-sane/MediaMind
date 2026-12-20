@@ -126,9 +126,16 @@ def cmd_scan(args) -> int:
     job = Job(id=f"cli-{uuid.uuid4().hex[:8]}", library_id="", type="dedupe", state="running", triggered_by="cli")
     logger.info("Job %s started (dedupe scan from the command line)", job.id)
     started = time.monotonic()
-    result = _make_dedupe_runner(root, DEFAULT_NEAR_THRESHOLD)(JobContext(job, threading.Event(), None, None))
+    from mediamind.core import copies
+
+    registry = LibraryRegistry()
+    lib = next((x for x in registry.list() if Path(x.root) == root), None)
+    elsewhere = (lambda: copies.record_folder(registry, lib.id)) if lib is not None else None
+    result = _make_dedupe_runner(root, DEFAULT_NEAR_THRESHOLD, elsewhere)(JobContext(job, threading.Event(), None, None))
     logger.info("Job %s finished in %.1fs: %s", job.id, time.monotonic() - started, result)
-    _emit(_summary(_load(root), root), args.json)
+    out = _summary(_load(root), root)
+    out["copies_in_other_folders"] = len(copies.pairs(registry, str(lib.root))) if lib is not None else 0
+    _emit(out, args.json)
     return 0
 
 

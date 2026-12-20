@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import JobSnapshot, ScanIn
+from mediamind.core import copies
 from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, find_duplicates, group_signature
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobContext, JobManager
 from mediamind.core.libraries import LibraryRegistry
@@ -72,8 +73,9 @@ def _planned(steps, runner):
     return run
 
 
-def _make_dedupe_runner(library_root: Path, threshold: int):
-    """Return a runner function closed over the library path and threshold."""
+def _make_dedupe_runner(library_root: Path, threshold: int, elsewhere=None):
+    """Return a runner function closed over the library path and threshold. `elsewhere` (no arguments)
+    then finds the copies of this folder's files in other folders."""
 
     def runner(ctx: JobContext) -> dict:
         started_at = time.time()
@@ -177,6 +179,11 @@ def _make_dedupe_runner(library_root: Path, threshold: int):
             "Dedupe scan complete: %d groups, %d files, %d bytes reclaimable",
             summary["groups"], summary["files"], summary["reclaimable_bytes"],
         )
+        if elsewhere is not None:
+            try:
+                summary["elsewhere"] = elsewhere()
+            except Exception:  # the folder's own sets are saved and stand
+                logger.exception("Dedupe scan: copies in other folders could not be looked for")
         return summary
 
     return runner
@@ -229,8 +236,9 @@ def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFA
     None for "faces" when no provider is installed (the route turns that into a
     422; the watcher just skips faces). Raises ValueError for an unknown type.
     """
+    elsewhere = lambda: copies.record_folder(app_state.registry, lib.id)
     if scan_type == "dedupe":
-        return _planned(_DEDUPE_STEPS, _make_dedupe_runner(Path(lib.path), near_threshold))
+        return _planned(_DEDUPE_STEPS, _make_dedupe_runner(Path(lib.path), near_threshold, elsewhere))
     if scan_type == "faces":
         from mediamind.core.faces.scan import make_face_scan_runner
         from mediamind.core.faces.teach import apply_in_registry
@@ -253,7 +261,7 @@ def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFA
         )
         if with_duplicates:
             return _planned(_COPIES_STEPS + _PEOPLE_STEPS,
-                            _duplicates_then_faces(_make_dedupe_runner(Path(lib.path), near_threshold), faces))
+                            _duplicates_then_faces(_make_dedupe_runner(Path(lib.path), near_threshold, elsewhere), faces))
         return _planned(_PEOPLE_STEPS, faces)
     raise ValueError(f"Unknown scan type '{scan_type}'")
 

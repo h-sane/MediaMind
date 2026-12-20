@@ -203,6 +203,12 @@ class DuplicateFileOut(BaseModel):
     height: int
     suggested_keep: bool
     resolution: str | None  # None | "keep" | "trash" | "trashed"
+    state: str = "ok"       # "offline": its drive is not connected right now
+    # A file in another folder (a pair, group id < 0): `path` is absolute, `folder` is where it
+    # is, and `side` ("new" | "there") is what POST /inbox/copies/remove calls it.
+    side: str | None = None
+    folder: str | None = None
+    recycle_bin: bool | None = None
 
 
 class DuplicateGroupOut(BaseModel):
@@ -225,6 +231,8 @@ class DuplicatesOut(BaseModel):
     # False when the folder asked about (`under`) has no file the check has seen: it was made or
     # filled after the last check, which can't know its copies.
     checked_here: bool = True
+    version: str = ""        # changes with anything above; send it back as `known`
+    unchanged: bool = False  # the same as the version asked with: `groups` is left empty
 
 
 # ---------------------------------------------------------------------------

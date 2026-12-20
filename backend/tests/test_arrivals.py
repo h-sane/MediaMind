@@ -166,7 +166,7 @@ def test_batch_reads_examples_from_the_cache_not_from_offline_libraries(tmp_path
 
         probed = []
         monkeypatch.setattr("mediamind.store.db.is_root_reachable", lambda root: probed.append(root) or False)
-        monkeypatch.setattr("mediamind.core.arrivals.is_root_reachable", lambda root: probed.append(root) or False)
+        monkeypatch.setattr("mediamind.core.copies.reachable_now", lambda root: probed.append(root) or False)
         monkeypatch.setattr(teach, "pool_foreign_examples", lambda *a, **k: pytest.fail("opened other libraries"))
         started = time.monotonic()
         arrivals.run_batch(client.app.state.registry, d_id, [str(downloads / "a.png")], P)

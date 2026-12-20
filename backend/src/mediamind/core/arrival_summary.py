@@ -62,7 +62,7 @@ class ArrivalSummary:
             return bool(self._files) and self._clock() - self._last >= self.quiet
 
     def take(self, is_there: Callable[[str, str | None], bool]) -> dict:
-        """The totals, and a clean slate. A copy counts only if its other file is there now."""
+        """The totals, and a clean slate. A copy whose other file was deleted since does not count."""
         with self._lock:
             files, copies = self._files, self._copies
             self._files, self._copies = {}, {}

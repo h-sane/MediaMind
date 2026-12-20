@@ -7,6 +7,7 @@ editing the execute endpoint.
 
 from __future__ import annotations
 
+import hashlib
 import io
 from pathlib import Path
 from typing import Callable
@@ -29,12 +30,14 @@ from mediamind.api.models import (
     ResolutionsIn,
 )
 from mediamind.config import library_data_dir
+from mediamind.core import copies
 from mediamind.core.dedupe import group_signature
 from mediamind.core.jobs import JobContext, JobManager
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.safety import ExecutionReport, new_manifest_path, recycle_bin_supported, trash
 from mediamind.store.db import open_library_db
 from mediamind.store.duplicates import (
+    StoredScan,
     add_dismissals,
     clear_dismissals,
     dismiss_group,
@@ -95,75 +98,95 @@ def _snapshot(job) -> JobSnapshot:
 # ---------------------------------------------------------------------------
 
 @router.get("/libraries/{library_id}/duplicates", response_model=DuplicatesOut)
-def list_duplicates(library_id: str, request: Request, under: str | None = None):
-    from mediamind.core import whos_who_cache as ww
-
+def list_duplicates(library_id: str, request: Request, under: str | None = None, known: str | None = None):
+    """The sets still to decide: the folder's own (two or more of its files), then the pairs whose
+    other file is in another folder (group id = minus the pair's id in /inbox/copies). Only files
+    that are there are listed; one on a drive that is away is listed with state "offline".
+    `known`: the `version` of an earlier answer; when nothing changed since, the answer is only
+    `unchanged`, so an open page can ask every few seconds."""
     _, library_root = _get_library_and_root(request, library_id)
-    return ww.answer(library_id, ("duplicates", under), lambda: _duplicates(library_root, under),
-                     ww.model_json(DuplicatesOut))
+    out = folder_duplicates(_registry(request), library_id, library_root, under)
+    if known is not None and known == out.version:
+        return out.model_copy(update={"unchanged": True, "groups": []})
+    return out
 
 
-def _duplicates(library_root, under: str | None) -> DuplicatesOut:
+def _scan_of(library_root: Path, under: str | None) -> tuple[StoredScan | None, bool]:
     conn = _open_library_db(library_root)
     try:
         scan = load_scan(conn)
-        checked_here = True
         prefix = under.strip("/").replace("\\", "/") if under else ""
-        if scan is not None and prefix:
-            # Every file a check reads gets a files row (core.ingest.store_file_cache).
-            checked_here = conn.execute(
-                r"SELECT 1 FROM files WHERE replace(path, '\', '/') LIKE ? ESCAPE '!' LIMIT 1",
-                (prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "/%",),
-            ).fetchone() is not None
+        if scan is None or not prefix:
+            return scan, True
+        # Every file a check reads gets a files row (core.ingest.store_file_cache).
+        return scan, conn.execute(
+            r"SELECT 1 FROM files WHERE replace(path, '\', '/') LIKE ? ESCAPE '!' LIMIT 1",
+            (prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "/%",),
+        ).fetchone() is not None
     finally:
         conn.close()
 
+
+def own_sets(scan: StoredScan, library_root: Path, presence: copies.Presence) -> list[DuplicateGroupOut]:
+    """The folder's own sets as the page shows them. A file deleted or moved since the check is left
+    out (the check's record of it stays), and a set down to one file is over."""
+    groups = []
+    for g in scan.groups:
+        files = []
+        for m in g.files:
+            # Already-executed files are gone from disk: a re-click on one would only report
+            # a confusing "already deleted" error.
+            if m.resolution == "trashed":
+                continue
+            state = presence.state(str(library_root / m.path))
+            if state != copies.GONE:
+                files.append(DuplicateFileOut(
+                    id=m.id, path=m.path, size=m.size, mtime=m.mtime, kind=m.kind, width=m.width, height=m.height,
+                    suggested_keep=m.suggested_keep, resolution=m.resolution, state=state))
+        if len(files) >= 2:
+            groups.append(DuplicateGroupOut(id=g.id, match=g.match, files=files))
+    return groups
+
+
+def _pair_out(p: copies.Pair, library_root: str) -> DuplicateGroupOut:
+    def file(side: copies.Side, number: int, keep: bool) -> DuplicateFileOut:
+        return DuplicateFileOut(
+            id=number, path=copies.relative(side.path, library_root) if side.inside else side.path,
+            size=side.size, mtime=side.mtime, kind=side.kind, width=side.width, height=side.height,
+            suggested_keep=keep, resolution=None, state=side.state, side="new" if side is p.new else "there",
+            folder=None if side.inside else p.other_folder, recycle_bin=side.recycle_bin)
+
+    # The file in this folder first, whichever side it was recorded as.
+    sides = sorted((p.new, p.there), key=lambda s: not s.inside)
+    return DuplicateGroupOut(id=-p.id, match=p.match, files=[
+        file(s, i, (s is p.new) == p.keep_new) for i, s in enumerate(sides, 1)])
+
+
+def folder_duplicates(registry, library_id: str, library_root: Path, under: str | None = None) -> DuplicatesOut:
+    from mediamind.core import whos_who_cache as ww
+
+    # What was found is kept until the index changes; whether each file is there is asked every time,
+    # since a file deleted in Explorer or a drive plugged in changes no index.
+    scan, checked_here = ww.memo(("duplicates", library_id, str(library_root), under), lambda: _scan_of(library_root, under))
     if scan is None:
         raise HTTPException(status_code=404, detail="No duplicate scan found — run a scan first")
+    presence = copies.Presence(registry.list())
+    groups = own_sets(scan, library_root, presence)
+    groups += [_pair_out(p, str(library_root)) for p in copies.pairs(registry, str(library_root), presence)]
 
-    groups = [
-        DuplicateGroupOut(
-            id=g.id,
-            match=g.match,
-            files=[
-                DuplicateFileOut(
-                    id=m.id,
-                    path=m.path,
-                    size=m.size,
-                    mtime=m.mtime,
-                    kind=m.kind,
-                    width=m.width,
-                    height=m.height,
-                    suggested_keep=m.suggested_keep,
-                    resolution=m.resolution,
-                )
-                for m in g.files
-                # Already-executed files are gone from disk — never show them
-                # again, or a re-click on a "gone" tile reports a confusing
-                # "already deleted" error from the execute endpoint.
-                if m.resolution != "trashed"
-            ],
-        )
-        for g in scan.groups
-    ]
-    # A group needs 2+ files to still be a "duplicate" — once execute() has
-    # trashed enough members that only the keeper (or nothing) is left, the
-    # group is resolved and drops out of the review list entirely.
-    groups = [g for g in groups if len(g.files) >= 2]
-
-    summary = DuplicatesSummary(
-        groups=len(groups),
-        files=sum(len(g.files) for g in groups),
-        reclaimable_bytes=sum(f.size for g in groups for f in g.files if not f.suggested_keep),
-    )
-
-    return DuplicatesOut(
+    out = DuplicatesOut(
         scan_id=scan.id,
         scanned_at=scan.scanned_at,
-        summary=summary,
+        summary=DuplicatesSummary(
+            groups=len(groups),
+            files=sum(len(g.files) for g in groups),
+            reclaimable_bytes=sum(f.size for g in groups for f in g.files if not f.suggested_keep),
+        ),
         groups=groups,
         checked_here=checked_here,
     )
+    out.version = hashlib.sha1(out.model_dump_json().encode("utf-8")).hexdigest()
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -552,10 +575,21 @@ def get_thumbnail(
 
     abs_path = library_root / row["path"]
 
+    return thumbnail_response(abs_path, row["kind"] or "image", size, row["content_hash"])
+
+
+def thumbnail_response(path: Path, kind: str, size: int, content_hash: str | None) -> StreamingResponse:
+    """The preview, or why there is none: 404 the file is gone, 503 its drive is away, 422 it is
+    there but can't be read as a picture or video."""
     from mediamind.core.thumbnails import media_thumbnail_jpeg
 
-    jpeg_bytes = media_thumbnail_jpeg(abs_path, row["kind"] or "image", size, content_hash=row["content_hash"])
+    jpeg_bytes = media_thumbnail_jpeg(path, kind, size, content_hash=content_hash)
     if jpeg_bytes is None:
+        state = copies.Presence(LibraryRegistry().list()).state(str(path))
+        if state == copies.GONE:
+            raise HTTPException(status_code=404, detail="The file is no longer there")
+        if state == copies.OFFLINE:
+            raise HTTPException(status_code=503, detail="The file's drive is not connected")
         raise HTTPException(status_code=422, detail="Cannot decode file")
 
     # Same reasoning as the /fs thumbnail: let the browser reuse tiles across

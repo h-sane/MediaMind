@@ -1,4 +1,4 @@
-"""The one notification about new files, copies shown only once they can be confirmed, and the repair."""
+"""The one notification about new files, copies flagged even while a drive is away, and the repair."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from mediamind.api.app import create_app
-from mediamind.core import arrivals
+from mediamind.core import arrivals, copies
 from mediamind.core.arrival_repair import clean
 from mediamind.core.arrival_summary import ArrivalSummary
 from mediamind.core.ingest import ingest_path
@@ -75,7 +75,7 @@ def _register(client, root: Path) -> str:
     return client.post("/v1/libraries", json={"path": str(root)}).json()["id"]
 
 
-def test_a_copy_of_a_file_on_a_drive_that_is_away_shows_only_once_the_drive_is_back(client, tmp_path, monkeypatch):
+def test_a_copy_of_a_file_on_a_drive_that_is_away_is_shown_at_once_and_says_so(client, tmp_path, monkeypatch):
     far, inbox = tmp_path / "far", tmp_path / "inbox"
     _register(client, far)
     inbox_id = _register(client, inbox)
@@ -85,16 +85,17 @@ def test_a_copy_of_a_file_on_a_drive_that_is_away_shows_only_once_the_drive_is_b
 
     away = {str(far)}
     probe = lambda root: str(Path(root).resolve()) not in {str(Path(p).resolve()) for p in away}
-    monkeypatch.setattr(arrivals, "is_root_reachable", probe)
+    monkeypatch.setattr(copies, "reachable_now", probe)
     res = arrivals.run_batch(client.app.state.registry, inbox_id, [str(new)], None)
-    assert res["copies"] == 0 and res["copies_elsewhere"] == 0  # matched and kept, not announced
-    assert client.get("/v1/inbox").json()["copies"] == []
+    assert res["copies"] == 1 and res["copies_elsewhere"] == 1
+    shown = lambda: [(c["path"], c["other_state"]) for c in client.get("/v1/inbox").json()["copies"]]
+    assert shown() == [(str(new), "offline")]
 
     away.clear()  # the drive is plugged in
-    assert [c["path"] for c in client.get("/v1/inbox").json()["copies"]] == [str(new)]
+    assert shown() == [(str(new), "ok")]
 
     (far / "old.png").unlink()  # it had been deleted elsewhere meanwhile
-    assert client.get("/v1/inbox").json()["copies"] == []
+    assert shown() == []
 
 
 def test_a_match_about_an_older_version_of_the_file_is_replaced(client, tmp_path):

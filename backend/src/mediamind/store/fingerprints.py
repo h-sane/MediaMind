@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 # Mirrors core.dedupe.DEFAULT_NEAR_THRESHOLD (Hamming distance between 64-bit perceptual hashes).
 LOOKALIKE_DISTANCE = 5
 
+SKIP = "skip"  # an `exists` answer: not a copy to count on, but nothing to forget either
+
 _FLUSH_ROWS = 500
 _FLUSH_SECONDS = 5.0
 
@@ -187,7 +189,7 @@ def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
     perceptual hash within LOOKALIKE_DISTANCE (look-alike), compared with every stored picture at
     once. Other files of the same batch don't count, and an index row whose file is gone is
     dropped on the way. `exists(path, library_id)` says whether the other file is still there
-    (None: its drive is offline, trust the index)."""
+    (None: its drive is offline, trust the index; SKIP: offline, and the index no longer has it)."""
     exists = exists or (lambda path, _lib: os.path.isfile(path))
     # Files of one batch are not checked against each other here: core.arrivals pairs those
     # (they are in one folder), so neither is reported as a copy of the other.
@@ -204,6 +206,8 @@ def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
             if r["path"] in batch or (r["size"] is not None and a.size and r["size"] != a.size):
                 continue
             there = exists(r["path"], r["library_id"])
+            if there == SKIP:
+                continue
             if there is False:
                 forget(gp, r["path"])
                 continue
@@ -229,7 +233,7 @@ def find_copies(gp: sqlite3.Connection, arrivals: list[Arrival],
             if r is None or r["path"] in batch or not _hash16(r["phash"]) \
                     or bin(int(r["phash"], 16) ^ target).count("1") > LOOKALIKE_DISTANCE:
                 continue
-            if exists(r["path"], r["library_id"]) is False:
+            if exists(r["path"], r["library_id"]) in (False, SKIP):
                 continue
             if best is None:
                 best = r

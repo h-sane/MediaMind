@@ -2,7 +2,8 @@
 
   GET /v1/notices
 
-Suggestions is the list of notifications that are still open: one entry per thing that waits in a
+Only watched folders, each with its subfolders: the folder an entry names is the one its page opens
+on. Suggestions is the list of notifications that are still open: one entry per thing that waits in a
 folder, each opening the page where it is done (Who's who on that person, its "Needs your check"
 or Group pictures, or Duplicates). An entry is never stored. Every read works it out again from
 the same functions those pages use, so it goes away by itself as soon as the page has nothing
@@ -12,8 +13,8 @@ left to do there:
               to confirm. People with no folder of their own are not listed (nothing to do).
   review      Who's who "Needs your check": pending_matches(arrived=False).
   groups      Who's who "Group pictures": placement.library_questions.
-  duplicates  The Duplicates page: its copies still on disk, one of each set left out (a watched
-              folder adds new ones to it as they land, core/arrivals.py).
+  duplicates  The Duplicates page (duplicates.folder_duplicates), one file of each set left out:
+              the folder's own sets and the pairs whose other file is in another folder.
   misplaced   New pictures that arrived in one person's own folder but name only other people
               (core/misplaced.py, recorded on arrival), one entry per person's folder, opening that
               folder. Counted again from the index on every read: a file moved or deleted, or one
@@ -30,24 +31,22 @@ last read and read again on the next request.
 from __future__ import annotations
 
 import logging
-import os
 import sqlite3
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.routes import folder_inbox
+from mediamind.api.routes.duplicates import folder_duplicates
 from mediamind.api.routes.pending import pending_matches
-from mediamind.core import misplaced, placement
-from mediamind.core.arrivals import confirmed
+from mediamind.core import copies, misplaced, placement
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
-from mediamind.store.duplicates import load_scan
 from mediamind.store.missing_files import forget_missing
 
 router = APIRouter(tags=["notices"])
@@ -81,53 +80,27 @@ def forget(library_id: str) -> None:
             _last[library_id] = (float("-inf"), _last[library_id][1])
 
 
-def _present(root: Path, paths: list[str]) -> set[str]:
-    """Which of these library-relative paths are still on disk: one listing per folder."""
-    by_folder: dict[str, list[str]] = {}
-    for p in paths:
-        by_folder.setdefault(os.path.dirname(p.replace("\\", "/")), []).append(p)
-    found: set[str] = set()
-    for folder, files in by_folder.items():
-        try:
-            names = {e.name.casefold() for e in os.scandir(root / folder)}
-        except OSError:
-            continue
-        found.update(p for p in files if os.path.basename(p.replace("\\", "/")).casefold() in names)
-    return found
-
-
 def _abs(root: Path, paths) -> list[str]:
     return [str(root / p) for p in paths]
 
 
-def _duplicates(root: Path, conn: sqlite3.Connection) -> tuple[int, list[str]]:
-    """Duplicates the Duplicates page still shows: in each set of two or more files not sent to the
-    Recycle Bin, not set aside and still on disk, every file but one (a copy deleted in Explorer
-    ends its set). Five pairs are 5; a third copy of one makes 6."""
-    scan = load_scan(conn)
-    if scan is None:
-        return 0, []
-    sets = [[m.path for m in g.files if m.resolution != "trashed"] for g in scan.groups]
-    sets = [s for s in sets if len(s) >= 2]
-    there = _present(root, [p for s in sets for p in s])
-    sets = [[p for p in s if p in there] for s in sets]
-    sets = [s for s in sets if len(s) >= 2]
-    return sum(len(s) - 1 for s in sets), [s[0] for s in sets[:SAMPLE]]
+def _duplicates(lib) -> tuple[int, int, list[str]]:
+    """(duplicates, how many of them copy a file in another folder, a few of their paths): what the
+    folder's Duplicates page shows. Every file of a set but one, so five pairs are 5 and a third
+    copy of one makes 6."""
+    try:
+        shown = folder_duplicates(LibraryRegistry(), lib.id, Path(lib.root)).groups
+    except HTTPException:  # never checked: the page has nothing yet
+        return 0, 0, []
+    return (sum(len(g.files) - 1 for g in shown), sum(1 for g in shown if g.id < 0),
+            [g.files[0].path for g in shown[:SAMPLE]])
 
 
-def _copies_elsewhere(gp: sqlite3.Connection, library_id: str, root: Path) -> list[str]:
-    """New files that arrived in this folder and copy a file in another folder, still undecided and
-    both still on disk: they count toward this folder's duplicates (where the new file landed, so
-    one copy is counted once), and its Duplicates page lists them above its own sets."""
-    out = []
-    libs = {lib.id: lib for lib in LibraryRegistry().list()}
-    for r in gp.execute("SELECT path, other_path, other_library_id FROM arrival_copies WHERE resolved IS NULL AND size != 0 AND library_id = ?"
-                        " ORDER BY at DESC, id DESC", (library_id,)):
-        if placement.within(r["other_path"], str(root)):
-            continue  # on the Duplicates page's own sets
-        if confirmed(libs, r["other_path"], r["other_library_id"]) and os.path.isfile(r["path"]):
-            out.append(r["path"])
-    return out
+def watched_folders(libraries) -> list:
+    """Suggestions are about watched folders only, and each covers its subfolders: a folder watched
+    inside another watched one is part of that one's entries, so nothing is listed twice."""
+    watched = [lib for lib in libraries if lib.watched]
+    return [lib for lib in watched if not any(copies.under(str(lib.root), str(o.root)) for o in watched if o is not lib)]
 
 
 def folder_part(lib) -> dict:
@@ -143,16 +116,15 @@ def folder_part(lib) -> dict:
         except sqlite3.OperationalError:
             # A scan is writing: the files gone from disk are dropped on a later read.
             logger.info("Notices: %s is busy; gone files are dropped later", lib.name)
-        duplicates, duplicate_sample = _duplicates(root, conn)
         gp = gp_store.open_global_db()
         try:
-            elsewhere = _copies_elsewhere(gp, lib.id, root)
             questions = placement.library_questions(gp, conn, lib.id, root)
             wrong_folder = _misplaced(gp, conn, lib, root)
         finally:
             gp.close()
     finally:
         conn.close()
+    duplicates, elsewhere, duplicate_sample = _duplicates(lib)
     review = pending_matches(root, arrived=False)
     ready = folder_inbox.ready_for(lib)
 
@@ -174,9 +146,9 @@ def folder_part(lib) -> dict:
     if questions:
         entries.append({**base, "kind": "groups", "key": f"groups:{lib.id}", "count": len(questions),
                         "sample_paths": _abs(root, [q.file.path for q in questions[:SAMPLE]])})
-    if duplicates or elsewhere:
-        entries.append({**base, "kind": "duplicates", "key": f"duplicates:{lib.id}", "count": duplicates + len(elsewhere),
-                        "elsewhere": len(elsewhere), "sample_paths": (_abs(root, duplicate_sample) + elsewhere)[:SAMPLE]})
+    if duplicates:
+        entries.append({**base, "kind": "duplicates", "key": f"duplicates:{lib.id}", "count": duplicates,
+                        "elsewhere": elsewhere, "sample_paths": _abs(root, duplicate_sample)})
     for owner, (name, folder, paths) in wrong_folder.items():
         entries.append({**base, "folder": folder, "kind": "misplaced", "key": f"misplaced:{lib.id}:{owner}",
                         "name": name, "count": len(paths), "sample_paths": paths[:SAMPLE]})
@@ -220,7 +192,7 @@ def _read(lib) -> dict:
 @router.get("/notices")
 def get_notices(request: Request) -> dict:
     started = time.monotonic()
-    libraries = request.app.state.registry.list()
+    libraries = watched_folders(request.app.state.registry.list())
     waiting: list[Future] = []
     with _lock:
         for lib in libraries:
