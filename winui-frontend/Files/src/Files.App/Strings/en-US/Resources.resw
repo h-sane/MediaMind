@@ -7350,7 +7350,7 @@
     <value>Choose a folder for them first</value>
   </data>
   <data name="MediaMind_InboxPersonReady" xml:space="preserve">
-    <value>{0} here, going to {1}</value>
+    <value>{0} ready, {1} here, going to {2}</value>
   </data>
   <data name="MediaMind_InboxPersonNoFolder" xml:space="preserve">
     <value>{0} here, no folder yet</value>

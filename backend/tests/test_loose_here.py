@@ -13,6 +13,7 @@ from mediamind.api.app import create_app
 from mediamind.core import placement
 from mediamind.core.faces import teach
 from mediamind.store import global_people as gp_store
+from mediamind.store import rejected_matches
 from mediamind.store.db import open_library_db
 from test_people_folders import _face, _file
 
@@ -147,3 +148,23 @@ def test_the_command_line_says_the_same(tmp_path, monkeypatch, capsys):
     import json
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert {k: out[k] for k in api} == api
+
+
+def test_the_header_counts_a_name_answered_no_as_unnamed(tmp_path, monkeypatch):
+    """The header said 964 of 1,057 were sorted while the people's lists held 869: a file whose only
+    name had been answered No still counted as sorted. Both now use one rule."""
+    with TestClient(create_app()) as client:
+        lib, bands = _setup(tmp_path, monkeypatch, client)
+        conn = open_library_db(bands)
+        before = placement.file_stats(conn, "PRISM")
+        row = conn.execute("SELECT f.provider_id, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, f.person_id, fi.content_hash"
+                           " FROM faces f JOIN files fi ON fi.id = f.file_id WHERE fi.path = 'PRISM/kestrel.jpg'").fetchone()
+        rejected_matches.record(conn, row["content_hash"], row["provider_id"],
+                                (row["bbox_x1"], row["bbox_y1"], row["bbox_x2"], row["bbox_y2"]), row["person_id"])
+        # Named by the sort, not by the user: the user's own naming would outweigh the No.
+        conn.execute("DELETE FROM main.face_assignments WHERE content_hash = ? AND person_id = ?",
+                     (row["content_hash"], row["person_id"]))
+        conn.commit()
+        after = placement.file_stats(conn, "PRISM")
+        conn.close()
+        assert (after["sorted"], after["unsorted"]) == (before["sorted"] - 1, before["unsorted"] + 1)

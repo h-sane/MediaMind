@@ -717,7 +717,6 @@ namespace Files.App.ViewModels.People
 		private void BuildFilters(IReadOnlyList<TeachPerson> people)
 		{
 			var previous = SelectedFilter;
-			var shown = Filters.ToList();
 			var rows = new List<TeachFilterItem> { TeachFilterItem.ForReview(Review.Items.Count) };
 			if (Groups.Count > 0)
 				rows.Add(TeachFilterItem.ForGroups(Groups.Count));
@@ -736,7 +735,7 @@ namespace Files.App.ViewModels.People
 				: 0;
 			TeachFilterItem ForPerson(TeachPerson p) => TeachFilterItem.ForPerson(p, FilesOf(p));
 			if (IsInbox)
-				AddInboxPeople(rows, shown, people, ForPerson);
+				AddInboxPeople(rows, people, ForPerson);
 			else
 				foreach (var p in people.Where(p => !p.Guest))
 					rows.Add(ForPerson(p));

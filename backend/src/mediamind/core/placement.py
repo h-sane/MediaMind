@@ -45,6 +45,14 @@ logger = logging.getLogger(__name__)
 
 MEDIA_KINDS = ("image", "video")
 
+# A person the user said No to in a file (and did not also name there) does not count in it.
+# For queries over `files fi` and `persons p`.
+NOT_ANSWERED_NO = """NOT (EXISTS (SELECT 1 FROM rejected_matches rm
+                                WHERE rm.content_hash = fi.content_hash AND rm.person_id = p.id)
+                        AND NOT EXISTS (SELECT 1 FROM face_assignments fa
+                                        WHERE fa.content_hash = fi.content_hash AND fa.person_id = p.id
+                                          AND fa.source = 'user'))"""
+
 # A scanned file listed with faces in it: every one was answered "not a face" earlier.
 MARKED_REASON = "Faces were found here, but they were marked \"not a face\". Scan again to bring them back."
 
@@ -59,7 +67,7 @@ def file_stats(conn: sqlite3.Connection, under: str | None = None) -> dict:
         """
         SELECT fi.path,
                EXISTS(SELECT 1 FROM faces f JOIN persons p ON p.id = f.person_id
-                      WHERE f.file_id = fi.id AND p.name IS NOT NULL)
+                      WHERE f.file_id = fi.id AND p.name IS NOT NULL AND """ + NOT_ANSWERED_NO + """)
                OR EXISTS(SELECT 1 FROM manual_tags t WHERE t.path = fi.path) AS named,
                EXISTS(SELECT 1 FROM faces f WHERE f.file_id = fi.id) AS has_faces
         FROM files fi WHERE fi.kind IN ('image', 'video')
@@ -395,12 +403,7 @@ def _read_named_files(conn: sqlite3.Connection, library_id: str, root: Path, fil
     # them in it. The same rule the review uses to settle a file for a person.
     sql = """SELECT fi.id, fi.path, fi.size, fi.content_hash, fi.kind, p.name FROM files fi
              JOIN faces f ON f.file_id = fi.id JOIN persons p ON p.id = f.person_id
-             WHERE p.name IS NOT NULL
-               AND NOT (EXISTS (SELECT 1 FROM rejected_matches rm
-                                WHERE rm.content_hash = fi.content_hash AND rm.person_id = p.id)
-                        AND NOT EXISTS (SELECT 1 FROM face_assignments fa
-                                        WHERE fa.content_hash = fi.content_hash AND fa.person_id = p.id
-                                          AND fa.source = 'user'))"""
+             WHERE p.name IS NOT NULL AND """ + NOT_ANSWERED_NO
     if file_ids is None:
         queries = [(sql, ())]
     else:  # chunked: a big import must stay under SQLite's limit on query parameters

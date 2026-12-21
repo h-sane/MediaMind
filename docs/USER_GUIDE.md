@@ -571,8 +571,10 @@ to each person's own folder. Other folders are where people's pictures **live**
   one). Answer once; change it later from the **Inbox** / **People folder**
   button at the top. Changing it never moves a file.
 - In an inbox the list on the left shows **Ready to move** (people who have a
-  folder: "12 here, going to LARCH") and **Needs a folder** (choose one for them
-  first). There are no Guests and no Belongs to this folder switch, and
+  folder: "9 ready, 12 here, going to LARCH") and **Needs a folder** (choose one for them
+  first). Each list starts with the person who has the most files ready to move
+  (the others by files here), so the biggest moves come first; the order follows
+  the counts as files move. There are no Guests and no Belongs to this folder switch, and
   everyone in the inbox is sorted alike.
 - A person's page shows **one tile per file** and counts files, not faces. Three
   tabs sort those files so the safe ones can be skimmed first: **Ready** (only

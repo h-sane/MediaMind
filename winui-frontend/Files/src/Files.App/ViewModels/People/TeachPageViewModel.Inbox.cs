@@ -229,19 +229,14 @@ namespace Files.App.ViewModels.People
 
 		// The left list in an inbox: who can move now, then who needs a folder first. People only
 		// named elsewhere, with nothing here, are left out: there is nothing of theirs to sort.
-		private void AddInboxPeople(List<TeachFilterItem> rows, List<TeachFilterItem> shown,
-			IReadOnlyList<TeachPerson> people, Func<TeachPerson, TeachFilterItem> row)
+		// Each list runs from the most files ready to move down, so the biggest moves come first.
+		private void AddInboxPeople(List<TeachFilterItem> rows, IReadOnlyList<TeachPerson> people, Func<TeachPerson, TeachFilterItem> row)
 		{
-			// Someone already listed keeps their place; counts changing must not reshuffle the list.
-			int Place(TeachPerson p)
-			{
-				var at = shown.FindIndex(f => f.PersonId == p.PersonId);
-				return at < 0 ? int.MaxValue : at;
-			}
+			var by = StringComparer.CurrentCultureIgnoreCase;
 			var here = (inboxReady?.People ?? []).ToDictionary(p => p.Name, StringComparer.CurrentCultureIgnoreCase);
 			var listed = people.Where(p => p.PersonId is not null && here.ContainsKey(p.Name)).ToList();
-			var ready = listed.Where(p => here[p.Name].Folder is not null).OrderBy(Place).ThenByDescending(p => here[p.Name].Ready).ToList();
-			var homeless = listed.Where(p => here[p.Name].Folder is null).OrderBy(Place).ThenByDescending(p => here[p.Name].FilesHere).ToList();
+			var ready = listed.Where(p => here[p.Name].Folder is not null).OrderByDescending(p => here[p.Name].Ready).ThenByDescending(p => here[p.Name].FilesHere).ThenBy(p => p.Name, by).ToList();
+			var homeless = listed.Where(p => here[p.Name].Folder is null).OrderByDescending(p => here[p.Name].FilesHere).ThenBy(p => p.Name, by).ToList();
 			if (ready.Count > 0)
 			{
 				rows.Add(TeachFilterItem.Header(Strings.MediaMind_InboxReadyHeader.GetLocalizedResource(), Strings.MediaMind_InboxReadyDetail.GetLocalizedResource()));
@@ -258,7 +253,7 @@ namespace Files.App.ViewModels.People
 
 		private static string InboxDetail(InboxPerson p)
 			=> p.Folder is { } folder
-				? Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxPersonReady.GetLocalizedResource(), p.FilesHere, SystemIO.Path.GetFileName(folder.TrimEnd('\\')))
+				? Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxPersonReady.GetLocalizedResource(), p.Ready, p.FilesHere, SystemIO.Path.GetFileName(folder.TrimEnd('\\')))
 				: Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxPersonNoFolder.GetLocalizedResource(), p.FilesHere);
 
 		public string? SelectedPersonName => SelectedFilter is { Kind: TeachFilterKind.Person } f ? f.Name : null;
