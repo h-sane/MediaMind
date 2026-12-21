@@ -79,6 +79,24 @@ def _apply_cpu_budget() -> None:
 FACE_DEVICE_ENV = "MEDIAMIND_FACE_DEVICE"
 
 
+# The closer look (get_faces_hard). Measured on files the usual pass found nothing in: faces of
+# 23-44 px scored 0.79-0.90, and large ones scored 0.3-0.5 at the usual grid and 0.6-0.7 at 1280.
+HARD_THRESHOLD = 0.3
+HARD_DET_SIZE = 1280
+HARD_MIN_FACE = 20
+SMALL_FACE = 40
+SMALL_FACE_MIN_SCORE = 0.6
+
+
+def _overlap(a: np.ndarray, b: np.ndarray) -> float:
+    """Intersection over union of two boxes (x1, y1, x2, y2)."""
+    iw, ih = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    if iw <= 0 or ih <= 0:
+        return 0.0
+    inter = iw * ih
+    return float(inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter))
+
+
 class _OpenVinoSession:
     """Stands in for an ONNX Runtime session inside InsightFace's models: the same run() call
     with OpenVINO underneath. An input of another shape than it was compiled for, and any
@@ -178,6 +196,7 @@ class InsightFaceProvider:
         self._det_size = det_size
         self._root = root  # model weights directory; None = InsightFace default (~/.insightface)
         self._app = None
+        self._hard_lock = threading.Lock()
         self.device = "onnx-cpu"
 
     def prepare(self) -> None:
@@ -193,6 +212,42 @@ class InsightFaceProvider:
         self._app.prepare(ctx_id=self._ctx_id, det_size=(self._det_size, self._det_size))
         if self._ctx_id < 0 and self._root is not None:
             self.device = _use_openvino(self._app, self._det_size, Path(self._root) / "openvino_cache") or "onnx-cpu"
+
+    def get_faces_hard(self, frame_bgr: np.ndarray) -> list[DetectedFace]:
+        """A closer look for a frame the usual pass found nobody in: a lower confidence cutoff, the
+        detector run again on a finer grid (small and far-away faces), and faces down to
+        HARD_MIN_FACE px, those under SMALL_FACE px only when the detector is sure. Swaps the
+        detector's cutoff while it runs, so one thread at a time per provider (a rescan job's own)."""
+        assert self._app is not None, "prepare() must be called first"
+        from insightface.app.common import Face
+
+        det, found = self._app.det_model, []
+        with self._hard_lock:
+            cutoff = det.det_thresh
+            det.det_thresh = HARD_THRESHOLD
+            try:
+                for size in (self._det_size, HARD_DET_SIZE):
+                    boxes, points = det.detect(frame_bgr, input_size=(size, size), max_num=0, metric="default")
+                    if boxes is None or points is None:
+                        continue
+                    found += [(float(b[4]), b[:4].astype(float), p) for b, p in zip(boxes, points)]
+            finally:
+                det.det_thresh = cutoff
+        kept: list[tuple[float, np.ndarray, np.ndarray]] = []
+        for score, box, pts in sorted(found, key=lambda f: -f[0]):
+            side = min(box[2] - box[0], box[3] - box[1])
+            if side < HARD_MIN_FACE or (side < SMALL_FACE and score < SMALL_FACE_MIN_SCORE):
+                continue
+            if any(_overlap(box, k[1]) > 0.4 for k in kept):
+                continue
+            kept.append((score, box, pts))
+        faces = []
+        for score, box, pts in kept:
+            face = Face(bbox=box, kps=pts, det_score=score)
+            self._app.models["recognition"].get(frame_bgr, face)
+            if face.normed_embedding is not None:
+                faces.append(DetectedFace(bbox=tuple(float(v) for v in box), embedding=face.normed_embedding))
+        return faces
 
     def get_faces(self, frame_bgr: np.ndarray) -> list[DetectedFace]:
         assert self._app is not None, "prepare() must be called first"

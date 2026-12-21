@@ -114,6 +114,25 @@ def test_faces_marked_not_a_face_are_said_so_and_come_back_when_scanned_by_hand(
     assert listed(root) == {}
 
 
+class HardOnly(FakeColorProvider):
+    """Misses the face on the usual pass, finds it on the closer look."""
+
+    def get_faces(self, frame):
+        return []
+
+    def get_faces_hard(self, frame):
+        return FakeColorProvider.get_faces(self, frame)
+
+
+def test_scanning_by_hand_takes_the_closer_look(root):
+    take_in(root, "red.jpg", HardOnly())  # the usual pass stored "no face"
+    assert listed(root)["red.jpg"]["scanned"] is True
+    usual = rescan.make_rescan_runner(root, ["red.jpg"], HardOnly, PROVIDER)(ctx())
+    assert usual["found"] == 0
+    hard = rescan.make_rescan_runner(root, ["red.jpg"], HardOnly, PROVIDER, thorough=True)(ctx())
+    assert hard["found"] == 1 and listed(root) == {}
+
+
 def test_a_busy_index_is_waited_for(root, monkeypatch):
     real, calls = ingest.put_cached_faces, []
 

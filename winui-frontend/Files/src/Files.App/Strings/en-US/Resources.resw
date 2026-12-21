@@ -6468,7 +6468,7 @@
     <value>Found faces in {0} of {1} files</value>
   </data>
   <data name="MediaMind_NoFaceScanNone" xml:space="preserve">
-    <value>Still no face in {0} files</value>
+    <value>Still no face in {0} files, even after a closer look</value>
   </data>
   <data name="MediaMind_NoFaceScanRestored" xml:space="preserve">
     <value>{0} files had faces marked "not a face". They are back in Who's who to check.</value>

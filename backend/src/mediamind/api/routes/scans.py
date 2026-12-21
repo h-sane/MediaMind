@@ -269,7 +269,7 @@ def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFA
 _RESCAN_STEPS = [("faces", {"detecting": 90, "retrying": 5}), ("sort", {"sorting": 5})]
 
 
-def build_rescan_runner(app_state, lib, paths: list[str], restore_ignored: bool = False):
+def build_rescan_runner(app_state, lib, paths: list[str], by_hand: bool = False):
     """Look for faces again in these files (library-relative); None when no model is installed."""
     from mediamind.core.faces.rescan import make_rescan_runner
     from mediamind.core.faces.teach import apply_in_registry
@@ -282,7 +282,7 @@ def build_rescan_runner(app_state, lib, paths: list[str], restore_ignored: bool 
         Path(lib.path), paths, lambda: pm.create(entry.id), entry.id,
         teach_after=lambda conn: apply_in_registry(app_state.registry, lib.id, conn, entry.id,
                                                    refresher=getattr(app_state, "example_refresher", None)),
-        restore_ignored=restore_ignored))
+        restore_ignored=by_hand, thorough=by_hand))
 
 
 @router.post("/libraries/{library_id}/scans/files", response_model=JobSnapshot, status_code=202)
@@ -311,7 +311,7 @@ def rescan_files(library_id: str, body: RescanIn, request: Request):
         conn.close()
     if not paths:
         raise HTTPException(status_code=404, detail="None of these files are in this folder's index any more.")
-    runner = build_rescan_runner(request.app.state, lib, paths, restore_ignored=bool(body.paths))
+    runner = build_rescan_runner(request.app.state, lib, paths, by_hand=bool(body.paths))
     if runner is None:
         raise HTTPException(status_code=422, detail="No face recognition provider installed — download one first")
     return _snapshot(jm.start(library_id, "faces", runner, where=Path(lib.path)))

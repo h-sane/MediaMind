@@ -108,8 +108,10 @@ def extract_file_faces(
     video_frames: int = DEFAULT_VIDEO_FRAMES,
     gif_frames: int = DEFAULT_GIF_FRAMES,
     min_face_size: int = DEFAULT_MIN_FACE_SIZE,
+    hard: bool = False,
 ) -> MediaFaces:
-    """Extract faces from a single media file.
+    """Extract faces from a single media file. `hard`: the provider's closer look, when it has one
+    (it then also decides which small faces count, so pass a small `min_face_size`).
 
     Per-file fault isolation: on any exception, decoded_ok=False and faces=[].
     """
@@ -118,13 +120,14 @@ def extract_file_faces(
     distinct: list[np.ndarray] = []   # one embedding per distinct person seen so far
     stale = 0                         # consecutive frames that added nobody new
     frames_seen = 0
+    get_faces = getattr(provider, "get_faces_hard", provider.get_faces) if hard else provider.get_faces
     try:
         for frame_no, frame in _numbered_frames(file, video_frames, gif_frames):
             if frame is None:
                 continue
             result.decoded_ok = True
             added_new = False
-            for face in provider.get_faces(frame):
+            for face in get_faces(frame):
                 w = face.bbox[2] - face.bbox[0]
                 h = face.bbox[3] - face.bbox[1]
                 if w < min_face_size or h < min_face_size:

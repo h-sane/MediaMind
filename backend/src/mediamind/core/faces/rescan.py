@@ -30,6 +30,8 @@ from mediamind.store.unprocessed import forget_unprocessed, note_unprocessed
 
 logger = logging.getLogger("mediamind.faces.rescan")
 
+HARD_MIN_FACE_SIZE = 20  # the closer look's own rules decide below the usual 40 px
+
 SWEEP_FIRST_SECONDS = 180.0  # after the start, when the watcher has caught up
 SWEEP_EVERY_SECONDS = 1800.0
 
@@ -42,11 +44,13 @@ def not_scanned(conn: sqlite3.Connection, under: str | None = None, retry_only: 
 
 def make_rescan_runner(library_root: Path, paths: list[str], provider_factory: Callable[[], FaceProvider],
                        provider_id: str, teach_after: Callable[[sqlite3.Connection], object] | None = None,
-                       restore_ignored: bool = False):
+                       restore_ignored: bool = False, thorough: bool = False):
     """A job runner over `paths` (library-relative). A file that takes too long goes to the end of
     the line and gets one long, patient try there. `restore_ignored`: files the user picked by hand
     whose every face was once answered "not a face" get those answers taken back, so the faces
-    come to review again; otherwise they stay answered and are counted as `ignored`."""
+    come to review again; otherwise they stay answered and are counted as `ignored`. `thorough`: a file
+    with no stored faces gets the provider's closer look instead of the usual pass (a file picked by hand
+    has already had the usual pass and found nobody)."""
 
     def runner(ctx) -> dict:
         stats = {"files": len(paths), "found": 0, "faces": 0, "no_face": 0, "unreadable": 0,
@@ -79,7 +83,10 @@ def make_rescan_runner(library_root: Path, paths: list[str], provider_factory: C
                 if provider is None:
                     provider = provider_factory()
                     provider.prepare()
-                found = run_with_timeout(lambda: extract_file_faces(scanned, provider), timeout, limiter)
+                found = run_with_timeout(
+                    lambda: extract_file_faces(scanned, provider, hard=thorough,
+                                               **({"min_face_size": HARD_MIN_FACE_SIZE} if thorough else {})),
+                    timeout, limiter)
                 if found is TIMED_OUT:
                     return "decode_timeout"
                 if not found.decoded_ok:

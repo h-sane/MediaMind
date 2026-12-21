@@ -315,6 +315,15 @@ Two lists, with the number of files in each:
 **Ctrl** or **Shift**, or with **Select all**. The page stays usable meanwhile.
 Files in which a face is found leave the list and show up with the other faces.
 
+Scanning again by hand takes a closer look than the first scan: the detector
+accepts fainter faces, looks again on a finer grid for small and distant ones,
+and counts faces down to 20 pixels wide. That takes about a second per picture
+and a few seconds per video. If you once answered "not a face" for every face
+in a file, scanning it again takes those answers back and the faces return to
+Who's who for you to check. A file that still has no face after this has none
+the detector can see, for example a drawing, a heavily turned head or a face
+hidden behind something.
+
 Every button on the right answers for all the files you picked:
 
 - **Add to (name)**: shown when the file is inside someone's folder (the one
