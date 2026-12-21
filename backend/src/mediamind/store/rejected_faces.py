@@ -59,6 +59,13 @@ def regions_for(conn: sqlite3.Connection, content_hash: str, provider_id: str) -
     return [((r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), r["frame_no"]) for r in rows]
 
 
+def clear_regions(conn: sqlite3.Connection, content_hash: str, provider_id: str) -> None:
+    """Take back every "not a face" answer for this file's content: its faces count again."""
+    conn.execute("DELETE FROM main.rejected_face_regions WHERE content_hash = ? AND provider_id = ?",
+                 (content_hash, provider_id))
+    conn.commit()
+
+
 def is_rejected(regions: list[tuple[BBox, int | None]], bbox: BBox, frame_no: int | None = None) -> bool:
     if WHOLE_FILE in regions:
         return True

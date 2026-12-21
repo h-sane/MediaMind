@@ -45,6 +45,9 @@ logger = logging.getLogger(__name__)
 
 MEDIA_KINDS = ("image", "video")
 
+# A scanned file listed with faces in it: every one was answered "not a face" earlier.
+MARKED_REASON = "Faces were found here, but they were marked \"not a face\". Scan again to bring them back."
+
 
 # --- counts ---------------------------------------------------------------------------------
 
@@ -102,7 +105,8 @@ def no_face_files(conn: sqlite3.Connection, under: str | None = None) -> list[di
         scanned = bool(r["looked"]) and (not r["found"] or bool(r["ignored"]))
         note = None if scanned else notes.get(r["path"])
         out.append({"file_id": r["id"], "path": r["path"], "kind": r["kind"], "size": r["size"], "scanned": scanned,
-                    "reason": "" if scanned else note.message if note else REASONS["interrupted"] if r["looked"] else "",
+                    "reason": MARKED_REASON if scanned and r["found"] else "" if scanned
+                    else note.message if note else REASONS["interrupted"] if r["looked"] else "",
                     "retry": not scanned and (note is None or (note.reason not in NO_POINT and note.attempts < TRIES))})
     return out
 

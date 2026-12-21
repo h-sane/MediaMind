@@ -25,7 +25,7 @@ from mediamind.core.scanner import ScannedFile, kind_of
 from mediamind.providers.base import FaceProvider
 from mediamind.store.db import library_index_exists, open_library_db, when_free
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
-from mediamind.store.rejected_faces import is_rejected, regions_for
+from mediamind.store.rejected_faces import WHOLE_FILE, clear_regions, is_rejected, regions_for
 from mediamind.store.unprocessed import forget_unprocessed, note_unprocessed
 
 logger = logging.getLogger("mediamind.faces.rescan")
@@ -41,12 +41,16 @@ def not_scanned(conn: sqlite3.Connection, under: str | None = None, retry_only: 
 
 
 def make_rescan_runner(library_root: Path, paths: list[str], provider_factory: Callable[[], FaceProvider],
-                       provider_id: str, teach_after: Callable[[sqlite3.Connection], object] | None = None):
+                       provider_id: str, teach_after: Callable[[sqlite3.Connection], object] | None = None,
+                       restore_ignored: bool = False):
     """A job runner over `paths` (library-relative). A file that takes too long goes to the end of
-    the line and gets one long, patient try there."""
+    the line and gets one long, patient try there. `restore_ignored`: files the user picked by hand
+    whose every face was once answered "not a face" get those answers taken back, so the faces
+    come to review again; otherwise they stay answered and are counted as `ignored`."""
 
     def runner(ctx) -> dict:
-        stats = {"files": len(paths), "found": 0, "faces": 0, "no_face": 0, "unreadable": 0}
+        stats = {"files": len(paths), "found": 0, "faces": 0, "no_face": 0, "unreadable": 0,
+                 "ignored": 0, "restored": 0}
         limiter = threading.Semaphore(MAX_LEAKED_STALL_THREADS)
         provider: FaceProvider | None = None
         new_faces = 0
@@ -84,6 +88,13 @@ def make_rescan_runner(library_root: Path, paths: list[str], provider_factory: C
                 when_free(conn, lambda: put_cached_faces(conn, content_hash, provider_id, faces))
             regions = regions_for(conn, content_hash, provider_id)
             kept = [f for f in faces if not is_rejected(regions, f.bbox, f.frame_no)]
+            if not kept and faces and WHOLE_FILE not in regions:
+                if restore_ignored:
+                    when_free(conn, lambda: clear_regions(conn, content_hash, provider_id))
+                    kept = faces
+                    stats["restored"] += 1
+                else:
+                    stats["ignored"] += 1
             if kept:
                 added, _ = when_free(conn, lambda: _match_faces_to_existing_persons(
                     conn, file_id, content_hash, kept, provider_id))

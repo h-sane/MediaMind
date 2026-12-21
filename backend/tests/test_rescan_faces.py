@@ -18,6 +18,7 @@ from mediamind.providers.fake import FakeColorProvider
 from mediamind.store import db
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import put_cached_faces
+from mediamind.store.rejected_faces import reject_face
 from mediamind.store.unprocessed import list_unprocessed
 
 PROVIDER = "fake-color"
@@ -92,6 +93,24 @@ def test_faces_already_found_are_kept_not_looked_for_again(root):
         raise AssertionError("the model must not run")
 
     assert rescan.make_rescan_runner(root, ["red.jpg"], never, PROVIDER)(ctx())["found"] == 1
+    assert listed(root) == {}
+
+
+def test_faces_marked_not_a_face_are_said_so_and_come_back_when_scanned_by_hand(root):
+    take_in(root, "red.jpg", FakeColorProvider())
+    conn = open_library_db(root)
+    for row in conn.execute("SELECT id FROM faces").fetchall():
+        reject_face(conn, row["id"])
+    conn.close()
+    assert listed(root)["red.jpg"]["scanned"] is True and listed(root)["red.jpg"]["reason"] == placement.MARKED_REASON
+
+    def never():
+        raise AssertionError("the model must not run")
+
+    left = rescan.make_rescan_runner(root, ["red.jpg"], never, PROVIDER)(ctx())
+    assert left["found"] == 0 and left["ignored"] == 1 and left["restored"] == 0
+    back = rescan.make_rescan_runner(root, ["red.jpg"], never, PROVIDER, restore_ignored=True)(ctx())
+    assert back["found"] == 1 and back["restored"] == 1
     assert listed(root) == {}
 
 

@@ -145,7 +145,9 @@ namespace Files.App.ViewModels.People
 							: Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceScanDone.GetLocalizedResource(), Count("found"), items.Count),
 						Count("unreadable") > 0
 							? Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceScanLeft.GetLocalizedResource(), Count("unreadable"))
-							: string.Empty);
+							: Count("restored") > 0
+								? Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceScanRestored.GetLocalizedResource(), Count("restored"))
+								: string.Empty);
 			}
 			catch (Exception ex)
 			{
