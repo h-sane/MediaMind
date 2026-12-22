@@ -94,12 +94,23 @@ class ScannedFile:
         return self.kind in MEDIA_KINDS
 
 
+def _is_gif(path: Path) -> bool:
+    """False only for a .gif that holds something else: chat apps save their "GIFs" as MP4 videos.
+    A file that can't be read yet, or is still empty, stays a GIF."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4)
+    except OSError:
+        return True
+    return len(head) < 4 or head.startswith(b"GIF8")
+
+
 def kind_of(path: Path) -> str:
     ext = path.suffix.lower()
     if ext in IMAGE_EXTS:
         return KIND_IMAGE
     if ext in GIF_EXTS:
-        return KIND_GIF
+        return KIND_GIF if _is_gif(path) else KIND_VIDEO
     if ext in VIDEO_EXTS:
         return KIND_VIDEO
     return KIND_OTHER

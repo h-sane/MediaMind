@@ -302,6 +302,12 @@ by itself: choose **Sort people now** when you want the new examples applied.
 
 ### No faces found
 
+GIFs are listed here and scanned like pictures and videos: a few frames of each
+are checked for faces, identical copies show up in Duplicates, and a new GIF
+in a watched folder is checked as it arrives. Chat apps often save a "GIF" as
+a short MP4 video under a .gif name; MediaMind recognises it by what is inside
+the file and handles it as a video.
+
 Two lists, with the number of files in each:
 
 - **Not scanned**: the scan never got through these. The line under a file's

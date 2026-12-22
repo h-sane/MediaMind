@@ -90,7 +90,8 @@ def is_video_inside(path: Path) -> bool:
 
 
 def sample_gif_frames(path: Path, n: int) -> Iterator[np.ndarray]:
-    """Yield up to `n` evenly spaced BGR frames from a GIF."""
+    """Yield up to `n` evenly spaced BGR frames from a GIF. Chat apps save their "GIFs" as short
+    MP4 videos under a .gif name: what Pillow cannot open is read as the video it is."""
     try:
         from PIL import Image
 
@@ -102,6 +103,7 @@ def sample_gif_frames(path: Path, n: int) -> Iterator[np.ndarray]:
                 im.seek(i)
                 frames.append(im.convert("RGB"))
     except Exception:
+        yield from sample_video_frames(path, n, SCAN_VIDEO_OPENS)
         return
     for frame in frames:
         yield np.ascontiguousarray(np.array(frame)[:, :, ::-1])
