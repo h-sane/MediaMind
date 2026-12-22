@@ -33,6 +33,7 @@ from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_ha
 from mediamind.core.oplog import append_op_log
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.safety import FileOp, is_junction, execute as safety_execute
+from mediamind.core.scanner import MEDIA_KINDS
 from mediamind.store import face_writes, fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
@@ -43,7 +44,9 @@ from mediamind.store.unprocessed import NO_POINT, REASONS, TRIES, list_unprocess
 
 logger = logging.getLogger(__name__)
 
-MEDIA_KINDS = ("image", "video")
+# What the app counts as media: everything the scanner reads for faces and copies (pictures, GIFs, videos).
+# SQL below spells it with MEDIA_IN so a kind the scanner learns is never left out of a list.
+MEDIA_IN = "(" + ", ".join(f"'{k}'" for k in MEDIA_KINDS) + ")"
 
 # A person the user said No to in a file (and did not also name there) does not count in it.
 # For queries over `files fi` and `persons p`.
@@ -70,7 +73,7 @@ def file_stats(conn: sqlite3.Connection, under: str | None = None) -> dict:
                       WHERE f.file_id = fi.id AND p.name IS NOT NULL AND """ + NOT_ANSWERED_NO + """)
                OR EXISTS(SELECT 1 FROM manual_tags t WHERE t.path = fi.path) AS named,
                EXISTS(SELECT 1 FROM faces f WHERE f.file_id = fi.id) AS has_faces
-        FROM files fi WHERE fi.kind IN ('image', 'video')
+        FROM files fi WHERE fi.kind IN """ + MEDIA_IN + """
           AND NOT EXISTS (SELECT 1 FROM ignored_files ig WHERE ig.content_hash = fi.content_hash)
         """
     ).fetchall()
@@ -98,7 +101,7 @@ def no_face_files(conn: sqlite3.Connection, under: str | None = None) -> list[di
                EXISTS (SELECT 1 FROM embeddings e WHERE e.content_hash = fi.content_hash AND e.dim > 0) AS found,
                EXISTS (SELECT 1 FROM rejected_face_regions r WHERE r.content_hash = fi.content_hash) AS ignored
         FROM files fi
-        WHERE fi.kind IN ('image', 'video') AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.file_id = fi.id)
+        WHERE fi.kind IN """ + MEDIA_IN + """ AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.file_id = fi.id)
           AND NOT EXISTS (SELECT 1 FROM no_face_kept k WHERE k.path = fi.path)
           AND NOT EXISTS (SELECT 1 FROM manual_tags t WHERE t.path = fi.path)
           AND NOT EXISTS (SELECT 1 FROM ignored_files ig WHERE ig.content_hash = fi.content_hash)
@@ -715,7 +718,7 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
                   EXISTS(SELECT 1 FROM faces f WHERE f.file_id = fi.id) AS has_faces,
                   EXISTS(SELECT 1 FROM manual_tags t WHERE t.path = fi.path) AS tagged,
                   EXISTS(SELECT 1 FROM no_face_kept k WHERE k.path = fi.path) AS kept
-           FROM files fi WHERE fi.kind IN ('image', 'video')""") if lies_here(r["path"])]
+           FROM files fi WHERE fi.kind IN """ + MEDIA_IN) if lies_here(r["path"])]
     out = {"files": len(rows)} | dict.fromkeys(HERE_REASONS, 0)
     if not rows:
         return out
@@ -752,7 +755,7 @@ def loose_by_folder(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, libra
                   EXISTS(SELECT 1 FROM faces f WHERE f.file_id = fi.id) AS has_faces,
                   EXISTS(SELECT 1 FROM manual_tags t WHERE t.path = fi.path) AS tagged,
                   EXISTS(SELECT 1 FROM no_face_kept k WHERE k.path = fi.path) AS kept
-           FROM files fi WHERE fi.kind IN ('image', 'video')""").fetchall()
+           FROM files fi WHERE fi.kind IN """ + MEDIA_IN).fetchall()
     if not rows:
         return {}
     primaries, rules, settled = primary_folders(gp_conn), group_rules(gp_conn), settled_groups(gp_conn)
