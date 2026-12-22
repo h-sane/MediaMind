@@ -10,8 +10,7 @@ namespace Files.App.Utils.MediaMind
 {
 	// MediaMind's own pages are opened by an address, not a folder: "teach:{library}:{under}"
 	// (Who's who), "duplicates:{library}:{group}:{under}", "studio:{library}:{group}:{under}" (a
-	// set's pictures in the Studio), "group:…", "pending:{library}:{person}" (Review these),
-	// "suggestions:" and "People". The shell
+	// set's pictures in the Studio), "group:…", "suggestions:" and "People". The shell
 	// treated those as folders wherever it only had the address: a restored tab opened
 	// "teach:…" as a drive ("Drive unplugged"), the tab showed the address itself, and Home did
 	// nothing because these pages share the Home working directory (2026-09-27).
@@ -150,8 +149,6 @@ namespace Files.App.Utils.MediaMind
 				return typeof(StudioPage);
 			if (path.StartsWith("group:", StringComparison.Ordinal))
 				return typeof(PeopleGroupPage);
-			if (path.StartsWith("pending:", StringComparison.Ordinal))
-				return typeof(PendingReviewPage);
 			if (path.StartsWith(SuggestionsNavigation.Address, StringComparison.Ordinal))
 				return typeof(Views.MediaMind.SuggestionsPage);
 			if (path == "People")
@@ -164,8 +161,6 @@ namespace Files.App.Utils.MediaMind
 		{
 			if (path == "People")
 				return Strings.People.GetLocalizedResource();
-			if (path.StartsWith("pending:", StringComparison.Ordinal))
-				return Strings.MediaMind_ReviewMatches.GetLocalizedResource();
 			if (path.StartsWith(SuggestionsNavigation.Address, StringComparison.Ordinal))
 				return Strings.MediaMind_Suggestions.GetLocalizedResource();
 			// group:{id}:{path}: the group's folder, or the library itself

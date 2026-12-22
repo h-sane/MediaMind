@@ -4968,30 +4968,6 @@
     <value>{0} more photos or videos to check</value>
     <comment>Suggestions card subtext for a group of uncertain face matches against one existing person — {0} is how many pending matches are in the group.</comment>
   </data>
-  <data name="MediaMind_ReviewMatches" xml:space="preserve">
-    <value>Review these</value>
-    <comment>Suggestions card action for a pending-match group — opens the full bulk-review gallery in the main content frame. Also used as PendingReviewPage's breadcrumb title.</comment>
-  </data>
-  <data name="MediaMind_PendingReviewSubtitle" xml:space="preserve">
-    <value>Select the ones that are the same person, then confirm.</value>
-    <comment>PendingReviewPage subtitle, under the person's name.</comment>
-  </data>
-  <data name="MediaMind_SelectAll" xml:space="preserve">
-    <value>Select all</value>
-    <comment>PendingReviewPage checkbox that toggles selection on every candidate tile at once.</comment>
-  </data>
-  <data name="MediaMind_ConfirmSelected" xml:space="preserve">
-    <value>Confirm selected</value>
-    <comment>PendingReviewPage action — the checked candidates join the person's cluster.</comment>
-  </data>
-  <data name="MediaMind_RejectSelected" xml:space="preserve">
-    <value>Reject selected</value>
-    <comment>PendingReviewPage action — the checked candidates are dismissed, not added to the person.</comment>
-  </data>
-  <data name="MediaMind_PendingReviewDoneTitle" xml:space="preserve">
-    <value>All caught up</value>
-    <comment>PendingReviewPage empty state, shown once every candidate for this person has been confirmed or rejected.</comment>
-  </data>
   <data name="MediaMind_PersonNamePlaceholder" xml:space="preserve">
     <value>Enter a name</value>
     <comment>Placeholder text in the name-a-person input dialog opened from the Suggestions inbox.</comment>
