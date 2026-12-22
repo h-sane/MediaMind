@@ -178,11 +178,13 @@ The packaged MSIX engine does not bundle `openvino` yet.
   `pip install -e backend --no-deps` in the venv after adding an entry point.
 - **Dev loop (set 2026-12-11):** The maintainer does his real work and testing in
   "Files - Dev" on his own data (`%APPDATA%\MediaMind`, which "MediaMind (stable)" from
-  `scripts\promote-stable.ps1` reads too; run one at a time). Anything an agent runs on its
-  own uses test data only: after a build, `scripts\test-app.ps1` registers "MediaMind (test)",
-  which runs beside his app with its data in `%USERPROFILE%\MediaMind-Test\data` (drive it with
+  `scripts\promote-stable.ps1` reads too; run one at a time). Agents test there too (set 2026-12-22), since real data shows
+  the real problems: no screenshots, file and folder names masked in everything read, and nothing
+  that moves or deletes his files or answers a question for him. Destructive logic and invented
+  people go to "MediaMind (test)": after a build, `scripts\test-app.ps1` registers it beside his
+  app with its data in `%USERPROFILE%\MediaMind-Test\data` (drive it with
   `mediamind app <command> --app MediaMindTest`; set `MEDIAMIND_DATA_DIR` to that folder for CLI
-  runs). Touch his data only when he says so. `MEDIAMIND_DEV_RELOAD=1` (user env) makes the dev engine exit on a
+  runs). `MEDIAMIND_DEV_RELOAD=1` (user env) makes the dev engine exit on a
   `.py` change and the app restarts it (MediaMindEngineService restarts an engine
   that exits after 10 s or more). Screen changes: build only the app with
   `-p:BuildProjectReferences=false` (about 4 min). Before rebuilding, check the
@@ -208,7 +210,8 @@ mentioned in the V0 handoff is obsolete for current environments.
 Every process MediaMind runs is logged, so a session can watch it live and fix
 bugs and slow spots from evidence. Logs live in the app data `logs` folder
 (`%APPDATA%\MediaMind\logs`): `engine.log` for the app's engine, `cli.log` for
-the `mediamind` command.
+the `mediamind` command. `frozen-engine.log` / `frozen-cli.log` hold every thread's stack when Python
+stood still for 2 minutes (`logging_setup.watch_for_freeze`); empty means it never did.
 
 - Every job logs its start, each phase change, a progress line at least every
   10 seconds (done/total), and its end with state, elapsed time and result.

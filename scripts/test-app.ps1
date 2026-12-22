@@ -7,10 +7,11 @@
 $ErrorActionPreference = "Stop"
 $repo = Split-Path $PSScriptRoot -Parent
 $build = Join-Path $repo "winui-frontend\Files\src\Files.App\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64"
-$app = Join-Path $env:USERPROFILE "MediaMind-Test\app"
+# A new folder every time: files of the last one can't be removed while "Files - Dev" runs from the same links.
+$home_ = Join-Path $env:USERPROFILE "MediaMind-Test"
+$app = Join-Path $home_ ("app-" + (Get-Date -Format "yyyyMMddHHmmss"))
 
-Get-Process Files -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app*" } | Stop-Process -Confirm:$false -PassThru | Wait-Process -Timeout 20
-if (Test-Path $app) { Remove-Item -LiteralPath $app -Recurse -Force }
+Get-Process Files -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$home_\app*" } | Stop-Process -Confirm:$false -PassThru | Wait-Process -Timeout 20
 foreach ($file in Get-ChildItem -LiteralPath $build -Recurse -File) {
     $to = Join-Path $app $file.FullName.Substring($build.Length + 1)
     New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
@@ -31,4 +32,6 @@ $xml = $xml -replace '(<uap5:StartupTask[^>]*?Enabled=")true(")', '${1}false${2}
 $manifest = Join-Path $app "AppxManifest.xml"
 [IO.File]::WriteAllText($manifest, $xml, (New-Object Text.UTF8Encoding($false)))
 Add-AppxPackage -Register $manifest -ForceApplicationShutdown
+Get-ChildItem -LiteralPath $home_ -Directory -Filter "app*" | Where-Object { $_.FullName -ne $app } |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 "Registered MediaMindTest $version"
