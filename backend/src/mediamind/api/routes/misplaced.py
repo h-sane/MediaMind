@@ -103,6 +103,6 @@ def move(item_id: int, request: Request) -> dict:
         finally:
             g.close()
 
-    job = jm.start(row["library_id"], "misplaced-move", runner)
+    job = jm.start(row["library_id"], "misplaced-move", runner, folder=plan.file.abs_path.parent)
     logger.info("misplaced %d: moving to %s", item_id, plan.dest)
     return {"status": "started", "job_id": job.id}

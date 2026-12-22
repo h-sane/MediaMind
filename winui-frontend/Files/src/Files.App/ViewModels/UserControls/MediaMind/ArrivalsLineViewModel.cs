@@ -38,6 +38,16 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			private set => SetProperty(ref text, value);
 		}
 
+		// The watched folder, as a path; the whole of it on hover.
+		private string whereText = string.Empty;
+		public string WhereText
+		{
+			get => whereText;
+			private set => SetProperty(ref whereText, value);
+		}
+
+		public string WhereTip { get; private set; } = string.Empty;
+
 		private bool isRunning = true;
 		public bool IsRunning
 		{
@@ -96,6 +106,13 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// folderName: the watched folder's name as far as it is known now (may be empty).
 		public void Update(JobSnapshot job, string folderName)
 		{
+			if (!string.IsNullOrEmpty(job.Folder) && WhereTip.Length == 0)
+			{
+				WhereTip = Utils.MediaMind.MediaMindPaths.OnMappedDrive(job.Folder);
+				OnPropertyChanged(nameof(WhereTip));
+				WhereText = Utils.MediaMind.MediaMindPaths.Short(job.Folder, 90);
+			}
+
 			var name = string.IsNullOrEmpty(folderName) ? "MediaMindInbox_ArrivalsFolderFallback".GetLocalizedResource() : folderName;
 
 			if (job.State == "succeeded")

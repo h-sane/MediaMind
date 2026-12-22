@@ -333,7 +333,7 @@ def start_move_plan(library_id: str, person_id: int, request: Request):
 
     name, _ = _person(request, library_id, person_id)
     registry, lib = request.app.state.registry, _library(request, library_id)
-    job = request.app.state.job_manager.start(library_id, "people-move-plan", lambda ctx: _plan(registry, lib, name, ctx)[1])
+    job = request.app.state.job_manager.start(library_id, "people-move-plan", lambda ctx: _plan(registry, lib, name, ctx)[1], person=name)
     return _snapshot(job)
 
 
@@ -363,7 +363,7 @@ def move_person_files(library_id: str, person_id: int, body: MoveIn, request: Re
         finally:
             gp.close()
 
-    job = jm.start(library_id, "people-move", runner)
+    job = jm.start(library_id, "people-move", runner, person=name)
     _invalidate_people_cache()
     return _snapshot(job)
 

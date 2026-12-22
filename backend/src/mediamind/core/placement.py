@@ -26,15 +26,16 @@ from pathlib import Path
 from typing import Callable
 
 from mediamind.config import LIBRARY_DATA_DIRNAME, global_moves_dir
+from mediamind.core import own_moves
 from mediamind.core.faces.in_file import is_background
 from mediamind.core.faces.teach import name_key
 from mediamind.core.fsops import FsOpError, validate_leaf_name
-from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_hash
+from mediamind.core.hashing import hash_file, is_sampled, same_bytes, same_slices, sampled_hash
 from mediamind.core.oplog import append_op_log
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.safety import FileOp, is_junction, execute as safety_execute
 from mediamind.core.scanner import MEDIA_KINDS
-from mediamind.store import face_writes, fingerprints, inbox_writes
+from mediamind.store import face_writes, fingerprints, inbox_writes, missing_files
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import file_rows_for
@@ -413,9 +414,12 @@ def _read_named_files(conn: sqlite3.Connection, library_id: str, root: Path, fil
         queries = [(sql + " AND fi.id IN (%s)" % ",".join("?" * len(part)), tuple(part))
                    for part in (file_ids[i:i + 900] for i in range(0, len(file_ids), 900))]
     by_file: dict[int, NamedFile] = {}
+    away = missing_files.waiting.get(str(root), ())
     shown: dict[str, tuple[str, str]] = {}  # name as stored -> (name key, name as shown): a few hundred names, 40,000 rows
     for q, params in queries:
         for r in conn.execute(q, params):
+            if away and (r["id"], r["path"]) in away:
+                continue
             nf = by_file.get(r["id"])
             if nf is None:
                 nf = by_file[r["id"]] = NamedFile(library_id, root, r["id"], r["path"], {}, r["size"] or 0,
@@ -827,6 +831,13 @@ def _same_content(path: str, f: NamedFile) -> bool:
         return False
 
 
+def _same_slices(path: str, f: NamedFile) -> bool:
+    try:
+        return f.abs_path.stat().st_size == f.size and same_slices(Path(path), f.abs_path, f.size)
+    except OSError:
+        return False
+
+
 def unchanged(f: NamedFile) -> bool:
     """The file on disk still holds the bytes the index recorded (checked before deleting it)."""
     try:
@@ -837,13 +848,11 @@ def unchanged(f: NamedFile) -> bool:
 
 def safe_to_remove(p: Placement, deadline: float | None = None,
                    listings: dict[str, dict[int, list[str]]] | None = None) -> bool:
-    """`p`'s file is unchanged and a copy of it is in its destination, byte for byte. A sampled
-    hash is no proof, so both files are read through. TimeoutError past `deadline`."""
+    """`p`'s file is unchanged and a copy of it is in its destination, byte for byte: both files are read
+    through (already_there only compared slices). TimeoutError past `deadline`."""
     f = p.file
     if not unchanged(f):
         return False
-    if not is_sampled(f.content_hash):
-        return True
     try:
         listings = {} if listings is None else listings
         if p.dest not in listings:
@@ -859,24 +868,32 @@ def already_there(moves: list[Placement], on_progress: Progress | None = None,
                   ) -> tuple[list[Placement], list[Placement]]:
     """Split off the moves whose identical file (same size, same content) is already somewhere
     in the destination folder: moving them would only make a second copy there. They stay where
-    they are; removing copies is the duplicate finder's job. Only same-size files are read."""
+    they are; removing copies is the duplicate finder's job. Only same-size files are read, and of
+    those only slices: a file wrongly left behind is shown to the user next to its twin."""
     by_dest: dict[str, list[Placement]] = {}
     for m in moves:
         by_dest.setdefault(m.dest, []).append(m)
     keep: list[Placement] = []
     there: list[Placement] = []
-    done = 0
-    for dest, ms in by_dest.items():
-        sizes = _sizes_under(dest)
-        for m in ms:
-            done += 1
+    started = time.perf_counter()
+    # Listings and slices are short waits on a slow drive, and those overlap.
+    with ThreadPoolExecutor(8) as pool:
+        sizes = dict(zip(by_dest, pool.map(_sizes_under, by_dest)))
+        listed = time.perf_counter()
+
+        def twin(m: Placement) -> str | None:
+            return next((p for p in sizes[m.dest].get(m.file.size, ()) if _same_slices(p, m.file)), None) if m.file.size > 0 else None
+
+        order = [m for ms in by_dest.values() for m in ms]
+        for done, (m, same) in enumerate(zip(order, pool.map(twin, order)), 1):
             if on_progress is not None:
                 on_progress(done, len(moves), Path(m.file.path).name)
-            same = next((p for p in sizes.get(m.file.size, ()) if _same_content(p, m.file)), None) if m.file.size > 0 else None
             if same is None:
                 keep.append(m)
             else:
                 there.append(replace(m, existing=same))
+    logger.info("already there: %d of %d file(s); %d folder(s) listed in %.2f s, compared in %.2f s", len(there), len(moves),
+                len(by_dest), listed - started, time.perf_counter() - listed)
     return keep, there
 
 
@@ -897,6 +914,9 @@ def plan_hash(moves: list[Placement]) -> str:
     return h.hexdigest()
 
 
+INDEX_EVERY_S = 10.0  # how far the index may be behind the files during a move (every commit makes pages read again)
+
+
 def execute_moves(
     gp_conn: sqlite3.Connection,
     registry,
@@ -906,15 +926,18 @@ def execute_moves(
     on_progress: Callable[[int, int], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
 ) -> dict:
-    """Move the files (copy-then-delete, manifest), then fix the index (core/reindex.py): a file
+    """Move the files (copy-then-delete, manifest), the index following
+    within seconds (core/reindex.py): a file
     that stayed inside its library keeps its row (and faces) at the new path; one that left takes
     its names along to the library it arrived in, which indexes it at once. Recorded as one
     undoable move.
 
     Cancelled part-way, it puts back what it already moved (the same copy-then-delete, with its
-    own manifest), removes the folders it created if they are empty again, and leaves the index
-    as it was: a cancel never leaves a half-done move behind. A file that can't go back (its old
+    own manifest), the index with it, and removes the folders it created if they are empty again:
+    a cancel never leaves a half-done move behind. A file that can't go back (its old
     place taken, the drive gone) stays where it arrived, indexed there, and is reported."""
+    from mediamind.core.reindex import reindex_moved
+
     ops = [FileOp(source=m.file.abs_path, dest_folder=Path(m.dest), mode="move") for m in moves]
     created: list[str] = []  # every folder this makes, parents first, to remove again on a cancel
     for d in sorted({m.dest for m in moves}):
@@ -930,8 +953,50 @@ def execute_moves(
     t_files = time.perf_counter()
     if on_progress is not None:
         on_progress(0, len(ops))  # the first file may take a while on a slow drive
-    report = safety_execute(ops, manifest_path=manifest_path, on_progress=on_progress, should_cancel=should_cancel)
-    t_index = time.perf_counter()
+    index_s = 0.0
+    waiting: list[tuple[str, str]] = []  # moved, and not yet in the index at their new place
+    looked = time.perf_counter()
+    places: list[Path] = []
+
+    def expect(path: Path) -> None:
+        places.append(path)
+        own_moves.expect(path)
+
+    def follow(pairs: list[tuple[str, str]], tries: int = 4) -> None:
+        """The index and the fingerprints follow these files. A background job holding the index
+        delays that, never fails it: the files are already where they go."""
+        nonlocal index_s
+        started = time.perf_counter()
+        for attempt in range(tries):
+            try:
+                reindex_moved(registry, pairs)
+                fingerprints.move_paths(gp_conn, pairs, registry.list())
+                break
+            except sqlite3.OperationalError as e:
+                if "locked" not in str(e) or attempt == tries - 1:
+                    if tries > 1:
+                        own_moves.forget(d for _, d in pairs)  # the watcher takes them in instead
+                    raise
+                logger.warning("Index busy after moving %d file(s); trying again (%d/%d)", len(pairs), attempt + 1, tries - 1)
+        index_s += time.perf_counter() - started
+
+    def landed(source: str, dest: str) -> None:
+        nonlocal looked
+        waiting.append((source, dest))
+        if time.perf_counter() - looked < INDEX_EVERY_S:
+            return
+        try:
+            follow(waiting, tries=1)
+            waiting.clear()
+        except Exception:  # the move goes on; the end tries again and says so if it can't
+            gp_conn.rollback()
+            logger.warning("Index not updated during a move; %d file(s) follow a little later", len(waiting), exc_info=True)
+        looked = time.perf_counter()
+
+    report = safety_execute(ops, manifest_path=manifest_path, on_progress=on_progress, should_cancel=should_cancel,
+                            on_place=expect, on_moved=landed)
+    if waiting:
+        follow(waiting)
 
     by_source = {os.path.normcase(str(m.file.abs_path)): m for m in moves}
     arrived = {os.path.normcase(e.source): e.destination for e in report.entries if e.action == "moved"}
@@ -942,7 +1007,8 @@ def execute_moves(
     if cancelled and arrived:
         back_ops = [FileOp(source=Path(dest), dest_folder=Path(src).parent, mode="move") for src, dest in
                     ((by_source[k].file.abs_path, d) for k, d in arrived.items() if k in by_source)]
-        back = safety_execute(back_ops, manifest_path=manifest_path.with_name(manifest_path.stem + "_cancelled.csv"))
+        back = safety_execute(back_ops, manifest_path=manifest_path.with_name(manifest_path.stem + "_cancelled.csv"),
+                              on_place=expect)
         returned = {os.path.normcase(e.source): e.destination for e in back.entries if e.action == "moved"}
         rollback_errors = [e.error for e in back.entries if e.action == "error"][:5]
         for k, dest in list(arrived.items()):
@@ -954,27 +1020,16 @@ def execute_moves(
                 del arrived[k]  # back exactly where it was: its index row never changed
             else:
                 arrived[k] = home  # back in its folder under another name (its old one was taken)
+        follow([(e.source, e.destination) for e in back.entries if e.action == "moved"])
         for d in reversed(created):
             try:
                 Path(d).rmdir()  # only succeeds when empty again
             except OSError:
                 pass
 
-    from mediamind.core.reindex import reindex_moved
-
-    # The files are already where they go: a background job holding the index for over the busy
-    # timeout must delay the index update, never fail it and leave the index behind the disk.
-    for attempt in range(4):
-        try:
-            reindex_moved(registry, [(str(by_source[k].file.abs_path), d) for k, d in arrived.items() if k in by_source])
-            break
-        except sqlite3.OperationalError as e:
-            if "locked" not in str(e) or attempt == 3:
-                raise
-            logger.warning("Index busy after moving %d file(s); trying again (%d/3)", len(arrived), attempt + 1)
-    fingerprints.move_paths(gp_conn, [(str(by_source[k].file.abs_path), d) for k, d in arrived.items() if k in by_source],
-                            registry.list())
-    logger.info("move timing: %d file(s): files %.2f s, index %.2f s", len(moves), t_index - t_files, time.perf_counter() - t_index)
+    stayed = {os.path.normcase(d) for d in arrived.values()}
+    own_moves.forget(p for p in places if os.path.normcase(str(p)) not in stayed and not p.exists())
+    logger.info("move timing: %d file(s): files %.2f s, index %.2f s", len(moves), time.perf_counter() - t_files - index_s, index_s)
     moved = arrived_count - rolled_back
     if moved:
         gp_store.record_move_action(

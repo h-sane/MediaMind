@@ -110,6 +110,7 @@ def _refresh_aside(key: tuple, provider_id: str | None) -> None:
 
 def _read_app_examples(provider_id: str | None):
     with closing(app_wide()) as conn:
+        conn.execute("BEGIN")  # one moment of the index: a file moved between two reads failed an arrivals job
         holding = folders_holding(conn)
         providers = [provider_id] if provider_id else [r["provider_id"] for r in conn.execute(
             "SELECT DISTINCT provider_id FROM face_assignments WHERE source = 'user'")]
@@ -129,6 +130,7 @@ def examples_of(key: str) -> list[tuple[str, dict]]:
     pass: (id of a folder holding the face's file, the face row with its path inside that folder).
     A face in nested folders comes once for each, as asking each folder in turn gave it."""
     with closing(app_wide()) as conn:
+        conn.execute("BEGIN")
         persons = [(r["id"], r["provider_id"]) for r in conn.execute(
             "SELECT id, name, provider_id FROM persons WHERE name IS NOT NULL") if teach.name_key(r["name"]) == key]
         if not persons:

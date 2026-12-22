@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import (
+    job_snapshot,
     JobSnapshot,
     LicenseOut,
     ProviderDownloadIn,
@@ -22,20 +23,7 @@ def _pm(request: Request) -> ProviderManager:
     return request.app.state.providers
 
 
-def _snapshot(job) -> JobSnapshot:
-    return JobSnapshot(
-        id=job.id,
-        library_id=job.library_id,
-        type=job.type,
-        state=job.state,
-        phase=job.phase,
-        done=job.done,
-        total=job.total,
-        error=job.error,
-        result=job.result,
-        created_at=job.created_at,
-        finished_at=job.finished_at,
-    )
+_snapshot = job_snapshot
 
 
 @router.get("/providers", response_model=list[ProviderOut])

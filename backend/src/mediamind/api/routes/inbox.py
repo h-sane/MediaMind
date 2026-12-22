@@ -176,7 +176,8 @@ def undo_filed(move_id: int, request: Request) -> dict:
         finally:
             g.close()
 
-    job = jm.start(row["library_id"] or "", "auto-file-undo", runner)
+    job = jm.start(row["library_id"] or "", "auto-file-undo", runner,
+                   folder=plan.ops[0].dest_folder if plan.ops else "")
     return {"status": "started", "job_id": job.id}
 
 
@@ -394,7 +395,10 @@ def remove_copies(body: CopyIdsIn, request: Request) -> dict:
                     break
                 ctx.report_progress(i, len(ids), "removing")
                 try:
-                    _remove_side(g, _copy_row(g, copy_id), side, permanent, "inbox-remove-copies", budget=None)
+                    row = _copy_row(g, copy_id)
+                    gone = Path(row["other_path"] if side == "there" else row["path"])
+                    ctx.report_progress(i, len(ids), "removing", gone.name, folder=str(gone.parent))
+                    _remove_side(g, row, side, permanent, "inbox-remove-copies", budget=None)
                     removed += 1
                 except HTTPException as e:
                     logger.info("Copy %s not removed: %s", copy_id, e.detail)
@@ -488,7 +492,7 @@ def name_unknown_group(group_id: int, body: NameIn, request: Request) -> dict:
             ids = {lib.id for lib in registry.list()}
             for i, library_id in enumerate(touched):
                 lib = registry.get(library_id)
-                ctx.report_progress(i, len(touched), "sorting", lib.name if lib else "")
+                ctx.report_progress(i, len(touched), "sorting", folder=lib.path if lib else "")
                 if lib is None:
                     continue
                 conn = open_library_db(lib.root)

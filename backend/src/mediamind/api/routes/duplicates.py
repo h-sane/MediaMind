@@ -19,6 +19,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from mediamind.api.models import (
+    job_snapshot,
     ConfirmOut,
     DuplicateFileOut,
     DuplicateGroupOut,
@@ -81,20 +82,7 @@ def _open_library_db(library_root: Path):
     return open_library_db(library_root)
 
 
-def _snapshot(job) -> JobSnapshot:
-    return JobSnapshot(
-        id=job.id,
-        library_id=job.library_id,
-        type=job.type,
-        state=job.state,
-        phase=job.phase,
-        done=job.done,
-        total=job.total,
-        error=job.error,
-        result=job.result,
-        created_at=job.created_at,
-        finished_at=job.finished_at,
-    )
+_snapshot = job_snapshot
 
 
 # ---------------------------------------------------------------------------
@@ -366,15 +354,17 @@ def remove_from_sets(library_id: str, body: SetAnswersIn, request: Request) -> d
     if not body.sets:
         raise HTTPException(status_code=422, detail="No sets given.")
     target = lambda f: copy_sets.Target(f.path, f.size, f.mtime, f.permanent)
+    roots = [lib.path for lib in request.app.state.registry.list()]
 
     def runner(ctx: JobContext) -> dict:
         removed, skipped = 0, []
         for i, s in enumerate(body.sets):
             if ctx.cancelled():
                 break
-            ctx.report_progress(i, len(body.sets), "removing")
+            first = Path(s.remove[0].path) if s.remove else library_root
+            ctx.report_progress(i, len(body.sets), "removing", first.name, folder=str(first.parent if s.remove else first))
             try:
-                removed += copy_sets.remove(library_root, [target(f) for f in s.keep], [target(f) for f in s.remove])
+                removed += copy_sets.remove(library_root, [target(f) for f in s.keep], [target(f) for f in s.remove], roots)
             except copy_sets.Refused as e:
                 logger.warning("copies: set %s not removed: %s", s.id, e)
                 skipped.append({"id": s.id, "reason": str(e)})

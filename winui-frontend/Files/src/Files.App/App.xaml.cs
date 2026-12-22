@@ -198,6 +198,7 @@ namespace Files.App
 				// Hook events for the window
 				MainWindow.Instance.Closed += Window_Closed;
 				MainWindow.Instance.Activated += Window_Activated;
+				UiStallLog.Start(MainWindow.Instance.DispatcherQueue);
 
 				Logger.LogInformation($"App launched. Launch args type: {appActivationArguments.Data.GetType().Name}");
 

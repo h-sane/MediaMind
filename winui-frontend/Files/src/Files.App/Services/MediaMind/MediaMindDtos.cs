@@ -70,7 +70,10 @@ namespace Files.App.Services.MediaMind
 		// A long scan's whole plan: what it will do, which step is running, and how far the job is.
 		[property: JsonPropertyName("steps")] List<string>? Steps = null,
 		[property: JsonPropertyName("step")] long Step = 0,
-		[property: JsonPropertyName("percent")] double Percent = 0);
+		[property: JsonPropertyName("percent")] double Percent = 0,
+		// Where it works (an absolute path, moving on with the job) and who it is for, when about one person.
+		[property: JsonPropertyName("folder")] string? Folder = null,
+		[property: JsonPropertyName("person")] string? Person = null);
 
 	public sealed record DuplicateFile(
 		[property: JsonPropertyName("id")] long Id,

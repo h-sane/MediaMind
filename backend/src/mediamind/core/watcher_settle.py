@@ -73,6 +73,10 @@ class SettleTracker:
         with self._lock:
             return any(now - e[1] < within for held in self._held.values() for e in held.values())
 
+    def held(self) -> list[str]:
+        with self._lock:
+            return [path for held in self._held.values() for path in held]
+
     def drop(self, lib_id: str) -> None:
         with self._lock:
             self._held.pop(lib_id, None)

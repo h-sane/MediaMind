@@ -5,6 +5,7 @@ files, the Folders view, tags and the zip export. Every answer comes from the sn
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from contextlib import closing
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -147,5 +148,6 @@ def export(body: PeopleExportIn, request: Request):
     with closing(unified_overview.app_wide()) as conn:
         paths = people_files.paths(conn, ids)
     logger.info("Export of %d files asked (%d people, folder: %s)", len(paths), len(body.people), bool(body.folder))
-    job = request.app.state.job_manager.start("", "people-export", lambda ctx: people_export.write_zip(paths, dest, ctx))
+    job = request.app.state.job_manager.start("", "people-export", lambda ctx: people_export.write_zip(paths, dest, ctx),
+                                              folder=Path(dest).parent, person=", ".join(map(str, body.people)))
     return _snapshot(job)

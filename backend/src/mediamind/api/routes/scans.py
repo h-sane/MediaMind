@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 
-from mediamind.api.models import JobSnapshot, RescanIn, ScanIn
+from mediamind.api.models import JobSnapshot, RescanIn, ScanIn, job_snapshot
 from mediamind.core import copies
 from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, find_duplicates, group_signature
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobContext, JobManager
@@ -35,25 +35,7 @@ def _job_manager(request: Request) -> JobManager:
     return request.app.state.job_manager
 
 
-def _snapshot(job) -> JobSnapshot:
-    return JobSnapshot(
-        id=job.id,
-        library_id=job.library_id,
-        type=job.type,
-        state=job.state,
-        phase=job.phase,
-        done=job.done,
-        total=job.total,
-        error=job.error,
-        result=job.result,
-        created_at=job.created_at,
-        finished_at=job.finished_at,
-        detail=job.detail,
-        stats=job.stats,
-        steps=job.steps,
-        step=job.step,
-        percent=job.percent,
-    )
+_snapshot = job_snapshot
 
 
 # What each kind of scan does, in order, and roughly how long each part takes against the others.

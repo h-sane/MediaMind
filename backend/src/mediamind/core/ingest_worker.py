@@ -64,6 +64,7 @@ class IngestWorker:
         ingest_fn: Callable[..., object] | None = None,
         on_batch_done: Callable[..., None] | None = None,
         on_hashed: Callable[[str, list[str]], object] | None = None,
+        only_new: Callable[[str, list[str]], list[str]] | None = None,
     ) -> None:
         self._registry = registry
         self._jm = job_manager
@@ -72,6 +73,7 @@ class IngestWorker:
         self._enabled = enabled
         self._ingest_fn = ingest_fn  # injectable for tests; lazily resolved otherwise
         self._on_batch_done = on_batch_done
+        self._only_new = only_new  # drops the files the index already knows from where they were before
         self._on_hashed = on_hashed  # its result is handed to on_batch_done as a third argument
 
         self._lock = threading.Lock()
@@ -83,6 +85,7 @@ class IngestWorker:
         self._done_lock = threading.Lock()  # arrivals are handled one batch at a time
         self.dropped_count = 0
         self._batches = 0  # running now
+        self._working: list[list[str]] = []  # their files
 
         self._provider_lock = threading.Lock()
         self._provider: FaceProvider | None = None
@@ -138,6 +141,11 @@ class IngestWorker:
     def busy(self) -> bool:
         with self._lock:
             return bool(self._queue) or self._batches > 0
+
+    def pending(self) -> list[str]:
+        """Files waiting for their turn or being taken in."""
+        with self._lock:
+            return [p for _, p in self._queue] + [p for group in self._working for p in group]
 
     def _drain_up_to(self, n: int, lane: tuple[str, bool] | None = None) -> list[tuple[str, str]]:
         def mine() -> list[tuple[str, str]]:
@@ -196,6 +204,13 @@ class IngestWorker:
         lib = self._registry.get(library_id)
         if lib is None:
             return  # library was removed after these paths were enqueued
+        if self._only_new is not None:
+            try:
+                paths = self._only_new(library_id, paths)
+            except Exception:
+                logger.exception("ingest: moved files not recognised for library %s; reading them", library_id)
+            if not paths:
+                return
         # A copies-only folder never loads the model (lazy): hashing and the copy check need none.
         provider = _LazyProvider(self._get_provider) if self._provider_factory else None
         ingest_fn = self._resolve_ingest_fn()
@@ -273,6 +288,7 @@ class IngestWorker:
                     continue
                 with self._lock:
                     self._batches += 1
+                    self._working.append(group)
                 try:
                     self._process_batch(library_id, group)
                 except Exception:
@@ -280,6 +296,7 @@ class IngestWorker:
                 finally:
                     with self._lock:
                         self._batches -= 1
+                        self._working.remove(group)
             if deferred:
                 self._stop.wait(self._DEFER_BACKOFF_S)
             self._maybe_unload_provider()

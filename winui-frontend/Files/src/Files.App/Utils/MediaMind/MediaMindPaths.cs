@@ -61,6 +61,21 @@ namespace Files.App.Utils.MediaMind
 		public static Uri FileUri(string path)
 			=> new(OnMappedDrive(path));
 
+		// A folder as a task shows it: on its drive letter, and with the middle left out when it is
+		// long, so the drive and the folder itself both stay readable.
+		public static string Short(string path, int max = 46)
+		{
+			path = OnMappedDrive(path);
+			if (path.Length <= max)
+				return path;
+			var parts = path.TrimEnd('\\').Split('\\');
+			var head = path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\" + parts[2] : parts[0];
+			var tail = parts[^1];
+			for (var i = parts.Length - 2; i > 0 && head.Length + tail.Length + parts[i].Length + 4 <= max; i--)
+				tail = parts[i] + "\\" + tail;
+			return $@"{head}\…\{tail}";
+		}
+
 		public static bool IsUnder(string path, string root)
 		{
 			path = Canonical(path);

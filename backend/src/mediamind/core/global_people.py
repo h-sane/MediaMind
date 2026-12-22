@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +23,7 @@ from typing import Callable
 import numpy as np
 
 from mediamind.config import global_moves_dir
+from mediamind.core import own_moves
 from mediamind.core.libraries import Library, LibraryRegistry
 from mediamind.core.reachability import same_drive_name
 from mediamind.core.safety import FileOp
@@ -653,13 +655,22 @@ def execute_undo(
     undoable so the user can retry, matching organize.py's undo. With the
     `registry`, the index follows the files back (core/reindex.py)."""
     manifest_path = global_moves_dir() / "manifests" / f"{time.strftime('%Y%m%d-%H%M%S')}_global-move-undo.csv"
+    places: list[Path] = []
+
+    def expect(path: Path) -> None:
+        places.append(path)
+        own_moves.expect(path)
+
     report = safety_execute(
         plan.ops, manifest_path=manifest_path, dry_run=False,
         on_progress=on_progress, should_cancel=should_cancel,
+        on_place=expect if registry is not None else None,
     )
     if report.ok and mark_undone:
         gp_store.mark_manifest_undone(gp_conn, plan.undoable.manifest_path)
     back = [(e.source, e.destination) for e in report.entries if e.action == "moved"]
+    arrived = {os.path.normcase(d) for _, d in back}
+    own_moves.forget(p for p in places if os.path.normcase(str(p)) not in arrived)
     fingerprints.move_paths(gp_conn, back)
     if registry is not None:
         from mediamind.core.reindex import reindex_moved

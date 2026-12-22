@@ -48,6 +48,30 @@ namespace Files.App.ViewModels.People
 			private set => SetProperty(ref activityDetail, value);
 		}
 
+		// The folder this action works in, as a path; the whole of it on hover.
+		private string activityWhere = string.Empty;
+		public string ActivityWhere
+		{
+			get => activityWhere;
+			private set => SetProperty(ref activityWhere, value);
+		}
+
+		private string activityWhereTip = string.Empty;
+		public string ActivityWhereTip
+		{
+			get => activityWhereTip;
+			private set => SetProperty(ref activityWhereTip, value);
+		}
+
+		private void SetActivityWhere(string? folder)
+		{
+			var path = Utils.MediaMind.MediaMindPaths.OnMappedDrive(folder ?? string.Empty);
+			if (path == ActivityWhereTip)
+				return;
+			ActivityWhereTip = path;
+			ActivityWhere = Utils.MediaMind.MediaMindPaths.Short(path);
+		}
+
 		private string activityCounts = string.Empty;
 		public string ActivityCounts
 		{
@@ -88,6 +112,7 @@ namespace Files.App.ViewModels.People
 			{
 				activityStarted = DateTimeOffset.UtcNow;
 				ActivityTitle = title;
+				SetActivityWhere(WorkingFolder);
 				ActivityDetail = string.Empty;
 				ActivityCounts = string.Empty;
 				ActivityElapsed = string.Empty;
@@ -211,6 +236,8 @@ namespace Files.App.ViewModels.People
 		{
 			if (activityCancelRequested)
 				return;
+			if (!string.IsNullOrEmpty(job.Folder))
+				OnUi(() => SetActivityWhere(job.Folder));
 			string F(string key, params object[] args) => string.Format($"MediaMind_Activity_{key}".GetLocalizedResource(), args);
 			var what = job.Detail ?? string.Empty;
 			switch (job.State == "queued" ? "queued" : job.Phase)

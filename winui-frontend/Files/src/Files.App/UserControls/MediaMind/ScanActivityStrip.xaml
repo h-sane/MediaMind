@@ -71,14 +71,21 @@
 									Visibility="{x:Bind BusyVisibility, Mode=OneWay}" />
 							</Grid>
 
-							<TextBlock
-								Grid.Column="1"
-								VerticalAlignment="Center"
-								MaxLines="2"
-								Text="{x:Bind Text, Mode=OneWay}"
-								TextTrimming="CharacterEllipsis"
-								TextWrapping="Wrap"
-								ToolTipService.ToolTip="{x:Bind Text, Mode=OneWay}" />
+							<StackPanel Grid.Column="1" VerticalAlignment="Center">
+								<TextBlock
+									MaxLines="2"
+									Text="{x:Bind Text, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="Wrap"
+									ToolTipService.ToolTip="{x:Bind Text, Mode=OneWay}" />
+								<TextBlock
+									Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+									MaxLines="1"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind WhereText, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									ToolTipService.ToolTip="{x:Bind WhereTip, Mode=OneWay}" />
+							</StackPanel>
 
 							<StackPanel
 								Grid.Column="2"
@@ -136,14 +143,21 @@
 									Visibility="{x:Bind BusyVisibility, Mode=OneWay}" />
 							</Grid>
 
-							<TextBlock
-								Grid.Column="1"
-								VerticalAlignment="Center"
-								MaxLines="2"
-								Text="{x:Bind Text, Mode=OneWay}"
-								TextTrimming="CharacterEllipsis"
-								TextWrapping="Wrap"
-								ToolTipService.ToolTip="{x:Bind Text, Mode=OneWay}" />
+							<StackPanel Grid.Column="1" VerticalAlignment="Center">
+								<TextBlock
+									MaxLines="2"
+									Text="{x:Bind Text, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="Wrap"
+									ToolTipService.ToolTip="{x:Bind Text, Mode=OneWay}" />
+								<TextBlock
+									Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+									MaxLines="1"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind WhereText, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									ToolTipService.ToolTip="{x:Bind WhereTip, Mode=OneWay}" />
+							</StackPanel>
 
 							<StackPanel
 								Grid.Column="2"
@@ -194,7 +208,7 @@
 							Style="{StaticResource TaskRowStyle}">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="16" />
-								<ColumnDefinition Width="280" />
+								<ColumnDefinition Width="320" />
 								<ColumnDefinition Width="120" />
 								<ColumnDefinition Width="*" />
 								<ColumnDefinition Width="Auto" />
@@ -209,14 +223,21 @@
 								VerticalAlignment="Center"
 								IsActive="True" />
 
-							<TextBlock
-								Grid.Column="1"
-								VerticalAlignment="Center"
-								FontWeight="SemiBold"
-								MaxLines="1"
-								Text="{x:Bind ActivityTitle, Mode=OneWay}"
-								TextTrimming="CharacterEllipsis"
-								ToolTipService.ToolTip="{x:Bind ActivityTitle, Mode=OneWay}" />
+							<StackPanel Grid.Column="1" VerticalAlignment="Center">
+								<TextBlock
+									FontWeight="SemiBold"
+									MaxLines="1"
+									Text="{x:Bind ActivityTitle, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									ToolTipService.ToolTip="{x:Bind ActivityTitle, Mode=OneWay}" />
+								<TextBlock
+									Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+									MaxLines="1"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind ActivityWhere, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									ToolTipService.ToolTip="{x:Bind ActivityWhereTip, Mode=OneWay}" />
+							</StackPanel>
 
 							<ProgressBar
 								Grid.Column="2"
@@ -267,7 +288,7 @@
 						<Grid Style="{StaticResource TaskRowStyle}">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="16" />
-								<ColumnDefinition Width="280" />
+								<ColumnDefinition Width="320" />
 								<ColumnDefinition Width="160" />
 								<ColumnDefinition Width="*" />
 								<ColumnDefinition Width="Auto" />
@@ -298,14 +319,22 @@
 									Visibility="{x:Bind FailedVisibility, Mode=OneWay}" />
 							</Grid>
 
-							<TextBlock
-								Grid.Column="1"
-								VerticalAlignment="Center"
-								FontWeight="SemiBold"
-								MaxLines="1"
-								Text="{x:Bind Title, Mode=OneWay}"
-								TextTrimming="CharacterEllipsis"
-								ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
+							<StackPanel Grid.Column="1" VerticalAlignment="Center">
+								<TextBlock
+									FontWeight="SemiBold"
+									MaxLines="1"
+									Text="{x:Bind Title, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
+								<TextBlock
+									Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+									MaxLines="1"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind WhereText, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									ToolTipService.ToolTip="{x:Bind WhereTip, Mode=OneWay}"
+									Visibility="{x:Bind WhereVisibility, Mode=OneWay}" />
+							</StackPanel>
 
 							<!--  One bar for the whole job, with how far it is  -->
 							<Grid Grid.Column="2" ColumnSpacing="8">

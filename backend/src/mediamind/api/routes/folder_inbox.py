@@ -268,7 +268,8 @@ def start_move_plan(library_id: str, body: InboxMoveIn, request: Request):
     lib = _library(request, library_id)
     registry = request.app.state.registry
     return _snapshot(request.app.state.job_manager.start(
-        library_id, "inbox-move-plan", lambda ctx: _plan(registry, lib, body.person, ctx, body.under, body.guests)[2]))
+        library_id, "inbox-move-plan", lambda ctx: _plan(registry, lib, body.person, ctx, body.under, body.guests)[2],
+        folder=placement.scope(lib.root, body.under), person=body.person or ""))
 
 
 @router.post("/libraries/{library_id}/inbox/move", status_code=202)
@@ -301,7 +302,7 @@ def move(library_id: str, body: InboxMoveIn, request: Request):
         finally:
             gp.close()
 
-    job = jm.start(library_id, "people-move", runner)
+    job = jm.start(library_id, "people-move", runner, folder=placement.scope(lib.root, body.under), person=body.person or "")
     _invalidate_cache()
     return _snapshot(job)
 

@@ -53,6 +53,17 @@ def read_workers(path: Path | str) -> int:
     return _workers_by_drive[key]
 
 
+# Most of what a small file costs on a network drive is waiting for its answers, and those overlap
+# between files.
+REMOTE_COPIES = 4
+
+
+def copies_at_once(source: Path, dest: Path) -> int:
+    """How many files to copy side by side: several when a network drive or vault is involved."""
+    kinds = {_drive_kind(p, drive_key(p)) for p in (source, dest)}
+    return REMOTE_COPIES if "remote" in kinds and "hdd" not in kinds else 1
+
+
 def _drive_kind(path: Path, key: str) -> str:
     if is_network_location(path):
         return "remote"

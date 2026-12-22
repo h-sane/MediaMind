@@ -9,6 +9,15 @@ import sqlite3
 from typing import Sequence
 
 
+# A vault keeps a file's date to the millisecond, a local drive to 100 ns: the same file, moved
+# there, must not look changed (two in three did, and were read through again at every check).
+SAME_DATE_S = 0.002
+
+
+def same_date(a: float, b: float) -> bool:
+    return abs(a - b) <= SAME_DATE_S
+
+
 def path_key(rel: str) -> str:
     """The comparison form of a path: the unified index's `path_key` column (casefolded)."""
     return rel.casefold()

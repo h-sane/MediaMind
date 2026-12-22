@@ -15,12 +15,34 @@ The timeouts then measured time spent in line, not a broken file, and files were
 "timed out" or "unreadable". Pictures in the window loaded slowly because the scan readers
 took the drive.
 
+
+## Files that only change place
+
+A file MediaMind knows is never read again because it moved; its record follows it.
+
+- **Moved by MediaMind**: `core/own_moves.py` tells the watcher which files a move is about to put
+  down, so they are not taken for new ones. The index follows during the move, every 10 seconds
+  (`placement.INDEX_EVERY_S`).
+- **Moved in Explorer, also while MediaMind is closed**: before a watched folder's new files are
+  read, `core/moved_outside.follow` looks each one up by size and date. A record whose old file is
+  gone from a drive that answers, with the same name or (renamed) the same hash, moves across with
+  its names, answers and faces. Only the rest are read. A record whose file is missing waits while a
+  file of its size is on its way in (`store/missing_files.py`), and no list shows it meanwhile.
+  In a folder that is not watched this happens at its next scan.
+
+## Every task says where it works
+
+`Job.folder` (an absolute path) and `Job.person` go out with every job snapshot. The folder is
+`where=`, else the library's own; a job that goes from folder to folder passes `folder=` to
+`report_progress`. A new job without a library must be given one. The app shows the path under the
+task's title, in the bar's one line and in the Status centre.
+
 ## Every kind of work, and its class
 
 | Class | Work | Rule |
 |---|---|---|
 | P0, what you are looking at | thumbnails, folder listing, Suggestions read, reachability probes, people pictures | Never queued. Protected by headroom: scans leave cores free and read fewer files at once on slow drives. |
-| P1, short user actions | teach-sort (Sort), sort plans, moves (`people-move`, `organize-execute`, global moves), copy removal (`dedupe-execute`, `inbox-remove-copies`), merge, materialize | Start at once. Still never overlap another job on the same folder (`EXCLUSIVE_JOB_TYPES`). |
+| P1, short user actions | teach-sort (Sort), sort plans, moves (`people-move`, `organize-execute`, global moves), copy removal (`dedupe-execute`, `inbox-remove-copies`), merge, materialize | Start at once. Copy removal holds only the files it names (`core/file_claims.py`, `PER_FILE_JOB_TYPES`) and runs beside anything else in the folder; the others never overlap another job on the same folder (`EXCLUSIVE_JOB_TYPES`). |
 | P2, long user scans | face scan (`faces`), duplicate check (`dedupe`) | Queue: one per drive, and one face scan in the whole app. First come, first served. |
 | P3, background | watched-folder arrivals and ingest, the watcher's catch-up, thumbnail pre-warm, example backfill | Small batches, one file at a time; not queued (see Known limits). |
 
@@ -35,7 +57,7 @@ took the drive.
 | People of every folder | `core/global_people.py` | per call | up to 8 folders | P0: one small index per folder |
 | Group folders for a person | `core/placement.py` | per call | 8 listings | P1: folder listings only |
 | Reachability probe | `core/reachability.py` | per probe | 4 | P0 |
-| Short user actions | `core/jobs.py` | one thread per job | unlimited, exclusive per folder | P1 |
+| Short user actions | `core/jobs.py` | one thread per job | unlimited; exclusive per folder, except copy removal (per file) | P1 |
 | Face scan | `core/faces/scan.py` | job thread + readers + decoders | 1 app-wide; readers = drive count; decoders = min(3 on a graphics chip, drive count); video opens through `SCAN_VIDEO_OPENS` (2) | P2 |
 | Duplicate check | `core/dedupe.py` | job thread + readers | 1 per drive; readers = drive count | P2 |
 | Watched-folder ingest and arrivals | `core/ingest_worker.py`, `core/arrivals.py` | one worker thread | 1 file at a time | P3 |
@@ -165,7 +187,7 @@ the next start finds them.
 
 - **Hash** (`core/hashing.identity_hash`): a new video of 64 MiB or more is sampled (five 1 MiB
   slices), unless a file of its size is already recorded in full. An unchanged file keeps its
-  kind of hash for good. Nothing is removed on a sampled match without reading both through.
+  kind of hash for good. A copy sent to the Recycle Bin is compared by slices spread over both files (`copy_sets.alike`); a permanent delete also needs matching fingerprints or both files read through.
 - **Frames** (`core/loaders.sample_keyframes`): one seek per frame and the keyframe decoded alone;
   short clips decode forward. Frame numbers from 100 up; older faces keep 0 to 9.
 - **Face model**: about 90 ms a frame on the Intel graphics chip, and the largest cost for a local

@@ -56,6 +56,10 @@ EXCLUSIVE_JOB_TYPES = {
 # while one runs (core/copies.stand_aside).
 FILE_JOB_TYPES = EXCLUSIVE_JOB_TYPES | {"inbox-remove-copies", "misplaced-move", "auto-file", "auto-file-undo", "global-move-execute"}
 
+# Jobs that take only the files of their next step (core/file_claims.py), so other work in the
+# same folder never waits for them.
+PER_FILE_JOB_TYPES = {"inbox-remove-copies"}
+
 # Long scans that read a whole folder and, for faces, run the model. They queue
 # (see _blocker); round-robin between two scans of one drive would interleave
 # their reads and slow both, so each runs to the end before the next starts.
@@ -74,6 +78,8 @@ class Job:
     phase: str = ""
     done: int = 0
     total: int = 0
+    folder: str = ""  # the folder it works in, shown as a path on every task; follows a job from folder to folder
+    person: str = ""  # who it is for, when it is about one person
     detail: str = ""  # what is being worked on right now (a file name), for the live progress display
     stats: dict = field(default_factory=dict)  # running counters for the live progress display
     error: str = ""
@@ -140,7 +146,8 @@ class JobContext:
         self._job.percent = max(self._job.percent, before + (share * min(done / total, 1) if total else 0))
 
     def report_progress(
-        self, done: int, total: int, phase: str = "", detail: str | None = None, stats: dict | None = None
+        self, done: int, total: int, phase: str = "", detail: str | None = None, stats: dict | None = None,
+        folder: str | None = None,
     ) -> None:
         self._advance(done, total, phase)
         self._job.progress_at = time.monotonic()
@@ -152,6 +159,8 @@ class JobContext:
             self._job.phase = phase
         if detail is not None:
             self._job.detail = detail
+        if folder is not None:
+            self._job.folder = folder
         if stats is not None:
             self._job.stats = dict(stats)
         now = time.monotonic()
@@ -178,6 +187,7 @@ class JobManager:
         self._loop: asyncio.AbstractEventLoop | None = None
         # Set by api/ws.py once the broadcast channel is ready.
         self._broadcast: Callable[[Job], None] | None = None
+        self.folder_of: Callable[[str], str] = lambda library_id: ""  # set by the app: a registered folder's path
 
     def set_event_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
@@ -201,7 +211,7 @@ class JobManager:
         included so a double-submit can't slip in before the worker thread
         flips the state to "running". A scan still waiting in the queue does
         not block other work on its library (job_type=None): it checks again
-        for exclusive jobs before it starts.
+        for exclusive jobs before it starts. Neither does a PER_FILE_JOB_TYPES job.
         """
         with self._lock:
             for job in self._jobs.values():
@@ -211,7 +221,7 @@ class JobManager:
                     continue
                 if job_type is not None and job.type != job_type:
                     continue
-                if job_type is None and job.phase == WAITING:
+                if job_type is None and (job.phase == WAITING or job.type in PER_FILE_JOB_TYPES):
                     continue
                 return job
         return None
@@ -246,10 +256,15 @@ class JobManager:
         runner: Callable[["JobContext"], dict],
         triggered_by: str = "user",
         where: Path | None = None,
+        folder: str | Path = "",
+        person: str = "",
     ) -> Job:
-        """`where`: the folder a HEAVY_JOB_TYPES job reads. Given, the job waits its turn on that drive."""
+        """`where`: the folder a HEAVY_JOB_TYPES job reads. Given, the job waits its turn on that drive.
+        `folder` and `person` say on screen where it works and for whom: `where` or the library's
+        own folder when not given."""
         job_id = uuid.uuid4().hex[:12]
         job = Job(id=job_id, library_id=library_id, type=job_type, state="queued", triggered_by=triggered_by,
+                  folder=str(folder or where or self.folder_of(library_id)), person=person,
                   device=drive_key(where) if where is not None and job_type in HEAVY_JOB_TYPES else "")
         if job.device:
             job.phase = WAITING
@@ -276,6 +291,8 @@ class JobManager:
         runner: Callable[["JobContext"], dict],
         triggered_by: str = "user",
         where: Path | None = None,
+        folder: str | Path = "",
+        person: str = "",
     ) -> Job:
         """Like `start()`, but blocks until the job reaches a terminal state
         before returning.
@@ -289,7 +306,7 @@ class JobManager:
         usual; nothing currently listens for these job types, which is
         harmless.
         """
-        job = self.start(library_id, job_type, runner, triggered_by, where)
+        job = self.start(library_id, job_type, runner, triggered_by, where, folder, person)
         self._done_events[job.id].wait()
         return job
 

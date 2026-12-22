@@ -712,9 +712,16 @@ A video that is still downloading is left alone until all of it is there, even i
 the download pauses. One that stays incomplete for ten minutes is treated as
 damaged and checked as it is.
 
-Before a large video is removed as a copy, both files are read in full to make sure
-they are identical. This runs in the background, so you can carry on
-while a slow drive is read.
+Before a copy goes to the Recycle Bin, MediaMind compares parts spread over both
+files. Before one is deleted for good (a drive without a Recycle Bin), it asks for
+more: the pictures must also look the same, or both files are read in full.
+
+**Moving files yourself is fine.** Move or rename files in Explorer, also while
+MediaMind is closed: in a watched folder it recognises the ones it already knows
+and only updates where they are, so names, answers and faces stay. Only files
+that are really new are checked. In a folder you don't watch, this happens at its
+next scan.
+
 Scanning a folder does not watch it; you choose which folders to watch.
 
 When you press **Watch**, what is already in the folder and its subfolders is
@@ -847,6 +854,10 @@ the sidebar and the page. It never covers what you are working on.
   reason in red), its name, its progress, what it is doing or what it found,
   and its buttons on the right. Click the line again to close the list. It
   opens only when you click it.
+- **Every task says where it works.** The folder's path is under the task's name
+  and in the one line of the closed bar; a long path is shortened in the middle,
+  and hovering shows all of it. A task about one person names them, and one that
+  goes through several folders shows the one it is in.
 - **Finished tasks leave by themselves** 5 seconds after they end, also a
   duplicate check that found duplicates (they wait on the Suggestions page
   until you review them). A running task stays while it runs, a task that

@@ -277,7 +277,7 @@ def fingerprint(root: Path, files: list[tuple[str, int, float]], ctx, give_way) 
     def progress(done: int, total: int) -> None:
         nonlocal reached
         reached = done
-        ctx.report_progress(done, total, "reading videos")
+        ctx.report_progress(done, total, "reading videos", files[min(done, len(files) - 1)][0] if files else "")
 
     with closing(open_library_db(root)) as conn:
         # One reader, in the order given: the first `reached` are the ones looked at.

@@ -383,18 +383,18 @@ namespace Files.App.ViewModels
 			IsLocationUnavailable = true;
 		}
 
-		private void ShowLocationInaccessibleOrMissing(string path)
+		private async Task ShowLocationInaccessibleOrMissingAsync(string path)
 		{
 			// A folder pending deletion fails enumeration with ERROR_ACCESS_DENIED;
 			// Directory.Exists is false for it but true for folders that deny listing
-			if (Directory.Exists(path))
+			if (await Task.Run(() => Directory.Exists(path)))
 			{
 				ShowLocationUnavailable(LocationUnavailableKind.AccessDenied);
 			}
 			else
 			{
 				ShowLocationUnavailable(LocationUnavailableKind.NotFound);
-				WatchForLocationRestoration(path);
+				_ = Task.Run(() => WatchForLocationRestoration(path));
 			}
 		}
 
@@ -2151,7 +2151,7 @@ namespace Files.App.ViewModels
 					});
 
 					if (!HasNoWatcher)
-						WatchForDirectoryChanges(path, syncStatus);
+						_ = WatchForDirectoryChangesAsync(path, syncStatus);
 					if (IsValidGitDirectory)
 						WatchForGitChanges();
 					break;
@@ -2168,7 +2168,7 @@ namespace Files.App.ViewModels
 				case 2:
 					PageTypeUpdated?.Invoke(this, new PageTypeUpdatedEventArgs() { IsTypeCloudDrive = false });
 					if (!HasNoWatcher)
-						WatchForWin32FolderChanges(path);
+						_ = WatchForWin32FolderChangesAsync(path);
 					break;
 
 				// Enumeration failed
@@ -2235,7 +2235,9 @@ namespace Files.App.ViewModels
 					return -1;
 			}
 
-			if (!enumFromStorageFolder && FolderHelpers.CheckFolderAccessWithWin32(path))
+			// Off the UI thread, like every call here that asks the drive: a busy vault or network drive
+			// takes seconds to answer, and the whole window stopped responding meanwhile
+			if (!enumFromStorageFolder && await Task.Run(() => FolderHelpers.CheckFolderAccessWithWin32(path)))
 			{
 				// Will enumerate with FindFirstFileExFromApp, rootFolder only used for Bitlocker
 				currentStorageFolder = null;
@@ -2265,13 +2267,13 @@ namespace Files.App.ViewModels
 				}
 				else if (res == FileSystemStatusCode.Unauthorized)
 				{
-					ShowLocationInaccessibleOrMissing(path);
+					await ShowLocationInaccessibleOrMissingAsync(path);
 
 					return -1;
 				}
 				else if (res == FileSystemStatusCode.NotFound)
 				{
-					ShowLocationInaccessibleOrMissing(path);
+					await ShowLocationInaccessibleOrMissingAsync(path);
 
 					return -1;
 				}
@@ -2391,7 +2393,7 @@ namespace Files.App.ViewModels
 					// errorCode == ERROR_ACCESS_DENIED
 					if (filesAndFolders.Count == 0 && errorCode == 0x5)
 					{
-						ShowLocationInaccessibleOrMissing(path);
+						await ShowLocationInaccessibleOrMissingAsync(path);
 
 						return -1;
 					}
@@ -2421,12 +2423,7 @@ namespace Files.App.ViewModels
 						// after the final list update, which would delay load completion and watcher setup.
 						// The desktop.ini task is awaited before applying the adaptive layout, which reads DesktopIni.
 						_ = dispatcherQueue.EnqueueOrInvokeAsync(CheckForSolutionFile, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
-						desktopIniUpdateTask = dispatcherQueue.EnqueueOrInvokeAsync(() =>
-						{
-							GetDesktopIniFileData();
-							CheckForBackgroundImage();
-						},
-						Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
+						desktopIniUpdateTask = UpdateDesktopIniAsync();
 					});
 
 					rootFolder ??= await FilesystemTasks.WrapNullable(() => StorageFileExtensions.DangerousGetFolderFromPathAsync(path));
@@ -2508,12 +2505,20 @@ namespace Files.App.ViewModels
 				.FirstOrDefault()?.ItemPath;
 		}
 
-		private void GetDesktopIniFileData()
+		private async Task UpdateDesktopIniAsync()
 		{
 			var workingDirectory = WorkingDirectory
 				?? throw new InvalidOperationException("The working directory has not been initialized.");
-			var path = Path.Combine(workingDirectory, "desktop.ini");
-			DesktopIni = WindowsIniService.GetData(path);
+			var data = await Task.Run(() => WindowsIniService.GetData(Path.Combine(workingDirectory, "desktop.ini")));
+			await dispatcherQueue.EnqueueOrInvokeAsync(() =>
+			{
+				if (WorkingDirectory != workingDirectory)
+					return;
+
+				DesktopIni = data;
+				CheckForBackgroundImage();
+			},
+			Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
 		}
 
 		public void CheckForBackgroundImage()
@@ -2663,26 +2668,35 @@ namespace Files.App.ViewModels
 			});
 		}
 
-		private void WatchForWin32FolderChanges(string? folderPath)
+		private async Task WatchForWin32FolderChangesAsync(string folderPath)
 		{
-			if (!Directory.Exists(folderPath))
-				return;
+			var token = watcherCTS.Token;
+			FileSystemWatcher? created = null;
 
 			// NOTE: Suppressed NullReferenceException caused by EnableRaisingEvents
-			SafetyExtensions.IgnoreExceptions(() =>
+			await Task.Run(() => SafetyExtensions.IgnoreExceptions(() =>
 			{
-				watcher = new FileSystemWatcher
+				if (!Directory.Exists(folderPath))
+					return;
+
+				created = new FileSystemWatcher
 				{
 					Path = folderPath,
 					Filter = "*.*",
 					NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.DirectoryName
 				};
 
-				watcher.Created += DirectoryWatcher_Changed;
-				watcher.Deleted += DirectoryWatcher_Changed;
-				watcher.Renamed += DirectoryWatcher_Changed;
-				watcher.EnableRaisingEvents = true;
-			}, App.Logger);
+				created.Created += DirectoryWatcher_Changed;
+				created.Deleted += DirectoryWatcher_Changed;
+				created.Renamed += DirectoryWatcher_Changed;
+				created.EnableRaisingEvents = true;
+			}, App.Logger));
+
+			// The folder was left while its drive was still answering
+			if (isDisposed || token.IsCancellationRequested)
+				created?.Dispose();
+			else
+				watcher = created;
 		}
 
 		private async void DirectoryWatcher_Changed(object sender, FileSystemEventArgs e)
@@ -2715,17 +2729,25 @@ namespace Files.App.ViewModels
 			});
 		}
 
-		private void WatchForDirectoryChanges(string path, CloudDriveSyncStatus syncStatus)
+		private async Task WatchForDirectoryChangesAsync(string path, CloudDriveSyncStatus syncStatus)
 		{
 			// Enumeration is fire-and-forget; don't set up a watcher on a disposed view model.
 			if (isDisposed)
 				return;
 
 			Debug.WriteLine($"WatchForDirectoryChanges: {path}");
-			var hWatchDir = Win32PInvoke.CreateFileFromApp(path, 1, 1 | 2 | 4,
-				IntPtr.Zero, 3, (uint)Win32PInvoke.File_Attributes.BackupSemantics | (uint)Win32PInvoke.File_Attributes.Overlapped, IntPtr.Zero);
+			var token = watcherCTS.Token;
+			var hWatchDir = await Task.Run(() => Win32PInvoke.CreateFileFromApp(path, 1, 1 | 2 | 4,
+				IntPtr.Zero, 3, (uint)Win32PInvoke.File_Attributes.BackupSemantics | (uint)Win32PInvoke.File_Attributes.Overlapped, IntPtr.Zero));
 			if (hWatchDir.ToInt64() == -1)
 				return;
+
+			// The folder was left while its drive was still answering
+			if (isDisposed || token.IsCancellationRequested)
+			{
+				CloseHandle(hWatchDir);
+				return;
+			}
 
 			var hasSyncStatus = syncStatus != CloudDriveSyncStatus.NotSynced && syncStatus != CloudDriveSyncStatus.Unknown;
 

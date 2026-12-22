@@ -6,9 +6,9 @@ A folder's own sets come from its duplicate check, pairs across folders from `ar
 copies of its files, and files here that share an exact copy outside are one set. Files are never
 joined through a look-alike alone: two different pictures can each look like a third.
 
-`remove` and `keep` answer a set by its files. Nothing is removed on the word of a stored hash:
-right before, each file must be the one the page showed, and alike, by its present bytes or
-picture, to a copy that stays.
+`remove` and `keep` answer a set by its files. Right before a file goes it must be the one the page
+showed, and a copy that stays must be alike (see `alike`): both files are opened and compared at
+three places, never read through when that can't change the answer.
 """
 
 from __future__ import annotations
@@ -23,14 +23,15 @@ from pathlib import Path
 
 from mediamind.config import fs_ops_dir
 from mediamind.core import safety, video_signature
-from mediamind.core.copies import Pair, Side, under
-from mediamind.core.hashing import same_bytes
+from mediamind.core.copies import Pair, Roots, Side, under
+from mediamind.core.file_claims import claim
+from mediamind.core.hashing import same_bytes, same_slices, whole_in_slices
 from mediamind.core.ingest import picture_hash
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, kind_of
 from mediamind.store import duplicates as duplicates_store
 from mediamind.store import fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
-from mediamind.store.db import open_library_db
+from mediamind.store.db import open_library_db, when_free
 
 logger = logging.getLogger(__name__)
 
@@ -129,10 +130,43 @@ def _changed(f: Target) -> str | None:
     return None
 
 
-def alike(a: Path, b: Path) -> bool:
-    """Whether the two files are, right now, what a duplicate check calls copies of each other."""
-    if a.stat().st_size == b.stat().st_size and same_bytes(a, b):
+def alike(a: Path, b: Path, permanent: bool = False, roots: Roots | None = None) -> bool:
+    """Whether the two files are, right now, what a duplicate check calls copies of each other.
+
+    Equal size and equal slices are enough for the Recycle Bin. For good (`permanent`) they must
+    also look alike, or be the same byte for byte: reading both through is left for last, because
+    it takes a minute on a vault and only matters when nothing else could tell."""
+    size = a.stat().st_size
+    same = size == b.stat().st_size and same_slices(a, b, size)
+    if same and (not permanent or whole_in_slices(size)):
         return True
+    try:
+        if _look_alike(a, b, roots):
+            return True
+    except Exception:
+        if not same:
+            raise
+        logger.info("copies: a video could not be compared by its frames; reading both files through")
+    return same and same_bytes(a, b)
+
+
+def _signature(path: Path, roots: Roots | None) -> video_signature.VideoSignature:
+    """The fingerprint a check stored for this file, if size and date are still the same."""
+    st = path.stat()
+    for root in roots.above(str(path)) if roots is not None else ():
+        try:
+            with closing(open_library_db(Path(root))) as conn:
+                text = duplicates_store.cached_video_signature(
+                    conn, path.relative_to(root).as_posix(), st.st_size, st.st_mtime)
+        except Exception:  # that folder's index can't be opened: read the file instead
+            logger.warning("copies: stored fingerprint not read", exc_info=True)
+            continue
+        if text and (sig := video_signature.decode(text)) is not None:
+            return sig
+    return video_signature.compute(path)
+
+
+def _look_alike(a: Path, b: Path, roots: Roots | None) -> bool:
     kinds = {kind_of(a), kind_of(b)}
     if kinds == {KIND_IMAGE}:
         x, y = picture_hash(a), picture_hash(b)
@@ -140,7 +174,7 @@ def alike(a: Path, b: Path) -> bool:
                     and bin(int(x, 16) ^ int(y, 16)).count("1") <= fingerprints.LOOKALIKE_DISTANCE)
     if kinds != {KIND_VIDEO}:
         return False
-    x, y = video_signature.compute(a), video_signature.compute(b)
+    x, y = _signature(a, roots), _signature(b, roots)
     if video_signature.same_stream(x, y) or video_signature.same_video(x, y):
         return True
     (short, _), (long, path) = sorted(((x, a), (y, b)), key=lambda v: v[0].duration)
@@ -153,14 +187,19 @@ def _known(gp: sqlite3.Connection, conn: sqlite3.Connection, root: Path) -> set[
     return known | {os.path.normcase(str(root / r["path"])) for r in conn.execute("SELECT path FROM duplicate_members")}
 
 
-def remove(library_root: Path, keep: list[Target], gone: list[Target]) -> int:
+def remove(library_root: Path, keep: list[Target], gone: list[Target], roots: list[str] | None = None) -> int:
     """Remove `gone` and keep `keep` (none: every copy goes). All of it is checked first, and one
-    file that fails keeps the whole set. Returns how many were removed; Refused says why not."""
+    file that fails keeps the whole set. Returns how many were removed; Refused says why not.
+    `roots`: the registered folders, whose stored fingerprints save reading the videos again."""
     if not gone:
         raise Refused("Nothing was picked to remove.")
     if {os.path.normcase(f.path) for f in keep} & {os.path.normcase(f.path) for f in gone}:
         raise Refused("A file can't be both kept and removed.")
-    with closing(gp_store.open_global_db()) as gp, closing(open_library_db(library_root)) as conn:
+    # The copy that stays is held too: another removal must not take it while this one relies on it.
+    with claim(f.path for f in (*keep, *gone)), closing(gp_store.open_global_db()) as gp, \
+            closing(open_library_db(library_root)) as conn:
+        started = time.perf_counter()
+        folders = Roots(roots or [])
         known = _known(gp, conn, library_root)
         for f in (*keep, *gone):
             if os.path.normcase(f.path) not in known:
@@ -171,11 +210,12 @@ def remove(library_root: Path, keep: list[Target], gone: list[Target]) -> int:
             if not f.permanent and not safety.recycle_bin_supported(Path(f.path)):
                 raise Refused("This drive has no Recycle Bin.")
             try:
-                if keep and not any(alike(Path(f.path), Path(k.path)) for k in keep):
+                if keep and not any(alike(Path(f.path), Path(k.path), f.permanent, folders) for k in keep):
                     raise Refused(f"{os.path.basename(f.path)} doesn't match a copy you keep.")
             except (OSError, ValueError, IndexError) as exc:
                 logger.warning("copies: a file could not be compared before removing it", exc_info=True)
                 raise Refused(f"{os.path.basename(f.path)} couldn't be compared ({type(exc).__name__}).") from exc
+        compared = time.perf_counter()
         removed, problem = [], None
         for permanent in (False, True):
             batch = [Path(f.path) for f in gone if f.permanent == permanent]
@@ -183,7 +223,10 @@ def remove(library_root: Path, keep: list[Target], gone: list[Target]) -> int:
                 report = safety.trash(batch, permanent=permanent, manifest_path=safety.new_manifest_path(fs_ops_dir(), "copy-sets"))
                 removed += [e.source for e in report.entries if e.action in ("trashed", "deleted")]
                 problem = problem or next((e.error for e in report.errors), None)
+        deleted = time.perf_counter()
         _settle(gp, conn, library_root, [k.path for k in keep], removed)
+        logger.info("copies: %d file(s) removed (%.1f MB): compared in %.2f s, removed in %.2f s, index %.2f s", len(removed),
+                    sum(f.size for f in gone) / 2**20, compared - started, deleted - compared, time.perf_counter() - deleted)
     if problem:
         raise Refused(problem)
     return len(removed)
@@ -195,6 +238,12 @@ def _rows_between(gp: sqlite3.Connection) -> list[tuple[int, str, str]]:
 
 
 def _settle(gp: sqlite3.Connection, conn: sqlite3.Connection, root: Path, kept: list[str], removed: list[str]) -> None:
+    # The files are gone by now: a busy index makes this wait, never fail.
+    when_free(gp, lambda: _settle_pairs(gp, kept, removed))
+    when_free(conn, lambda: _settle_sets(conn, root, kept, removed))
+
+
+def _settle_pairs(gp: sqlite3.Connection, kept: list[str], removed: list[str]) -> None:
     for path in removed:
         fingerprints.forget(gp, path)
     gone, stay = {os.path.normcase(p) for p in removed}, {os.path.normcase(p) for p in kept}
@@ -204,6 +253,10 @@ def _settle(gp: sqlite3.Connection, conn: sqlite3.Connection, root: Path, kept: 
         elif a in stay and b in stay:
             inbox_writes.resolve_arrival_copy(gp, row_id, "kept")
     gp.commit()  # before the other connection writes: they share one file
+
+
+def _settle_sets(conn: sqlite3.Connection, root: Path, kept: list[str], removed: list[str]) -> None:
+    gone, stay = {os.path.normcase(p) for p in removed}, {os.path.normcase(p) for p in kept}
     members = [(g, m) for g in _own_sets(conn) for m in g.files]
     duplicates_store.mark_members_trashed(conn, [m.id for _, m in members if os.path.normcase(str(root / m.path)) in gone])
     _dismiss(conn, root, stay)

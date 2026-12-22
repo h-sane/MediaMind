@@ -20,6 +20,7 @@ from typing import Callable
 from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import (
+    job_snapshot,
     DuplicateLocationGroupOut,
     DuplicateLocationOut,
     DuplicateLocationsPruneIn,
@@ -98,20 +99,7 @@ def _resolve_target_override(conn, person_id: int | None) -> str | None:
     return row["primary_folder_path"]
 
 
-def _snapshot(job) -> JobSnapshot:
-    return JobSnapshot(
-        id=job.id,
-        library_id=job.library_id,
-        type=job.type,
-        state=job.state,
-        phase=job.phase,
-        done=job.done,
-        total=job.total,
-        error=job.error,
-        result=job.result,
-        created_at=job.created_at,
-        finished_at=job.finished_at,
-    )
+_snapshot = job_snapshot
 
 
 @router.post("/libraries/{library_id}/organize/preview", response_model=OrganizePreviewOut)

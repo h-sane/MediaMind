@@ -12,17 +12,24 @@ Invariants (see CLAUDE.md — these are non-negotiable):
 from __future__ import annotations
 
 import csv
+import logging
 import os
 import shutil
 import stat
 import sys
 import time
 import uuid
+from collections import Counter
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 from typing import Callable
 
 from mediamind.core import journal
+from mediamind.core.file_claims import claim
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -76,20 +83,14 @@ def _same_volume(a: Path, b: Path) -> bool:
         return False
 
 
-def _fsync_file(path: Path) -> None:
-    """Flush a just-copied file's contents to disk before its source is
-    unlinked — `shutil.copy2` alone only guarantees the data has been
-    *written*, not that it has survived a crash/power-loss between the copy
-    and the delete (invariant 1's "even on power loss" clause). Opened
-    read-write (not O_RDONLY) because Windows' FlushFileBuffers requires a
-    handle with write access to succeed — a read-only handle raises "Bad
-    file descriptor" there, even though plain read-only fsync is fine on
-    POSIX. We just created this file ourselves, so we always own it."""
-    fd = os.open(str(path), os.O_RDWR)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+def _copy_bytes(source: str, dest: str) -> None:
+    """Copy the contents and flush them to disk before the caller removes the source: written is
+    not yet safe from a power cut. One handle for both, because opening the copy again on a vault
+    or network drive costs as much as a small file."""
+    with open(source, "rb") as src, open(dest, "wb") as out:
+        shutil.copyfileobj(src, out, 1 << 20)
+        out.flush()
+        os.fsync(out.fileno())
 
 
 def _fsync_dir(path: Path) -> None:
@@ -113,8 +114,7 @@ def copy_durably(source: Path, dest: Path) -> None:
     part = dest.with_name(dest.name + ".mmpart")
     before = source.stat()
     try:
-        shutil.copyfile(str(source), str(part))
-        _fsync_file(part)
+        _copy_bytes(str(source), str(part))
         shutil.copystat(str(source), str(part))  # after the flush: a read-only flag would block it
         after = source.stat()
         if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
@@ -160,6 +160,8 @@ def execute(
     dry_run: bool = False,
     on_progress: Callable[[int, int], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    on_place: Callable[[Path], None] | None = None,
+    on_moved: Callable[[str, str], None] | None = None,
 ) -> ExecutionReport:
     """Execute delivery operations with copy-then-delete semantics.
 
@@ -174,6 +176,9 @@ def execute(
     the same reason it is in `trash()`: each source's group of ops either
     fully completes or is never started, so whatever hasn't been reached yet
     is simply left untouched.
+
+    `on_place(path)` is told where a file goes before it appears there (from the copying threads);
+    `on_moved(source, destination)` once it has moved, one call at a time.
     """
     report = ExecutionReport(planned=len(ops))
 
@@ -182,7 +187,7 @@ def execute(
     # launch. No-op for dry runs and when journaling isn't configured (tests).
     # The journal is deleted only when execute() returns normally.
     journal_path = None if dry_run else journal.begin(ops)
-    _execute_body(ops, report, dry_run, on_progress, should_cancel, manifest_path)
+    _execute_body(ops, report, dry_run, on_progress, should_cancel, manifest_path, on_place, on_moved)
     journal.finish(journal_path)  # not in a finally: an exception must leave it for the resume
     return report
 
@@ -194,84 +199,172 @@ def _execute_body(
     on_progress: Callable[[int, int], None] | None,
     should_cancel: Callable[[], bool] | None,
     manifest_path: Path | None,
+    on_place: Callable[[Path], None] | None,
+    on_moved: Callable[[str, str], None] | None,
 ) -> ExecutionReport:
     # Group by source so move-deletion happens once, after all copies.
     by_source: dict[Path, list[FileOp]] = {}
     for op in ops:
         by_source.setdefault(op.source, []).append(op)
 
+    places = _Places(ops, on_place)
     written = _flush_manifest(manifest_path, report.entries, 0)
-    for source, source_ops in by_source.items():
-        if should_cancel is not None and should_cancel():
-            break
-        # Fast path: a lone same-volume move needs neither copy-then-delete
-        # nor fsync — os.replace() is itself atomic (the same rule
-        # fsops.move_one already uses), a *stronger* guarantee than
-        # copy-then-delete for this one-op case. Only applies when this
-        # source has exactly one planned op — a source fanning out to
-        # multiple destinations (a copy alongside a move) still needs the
-        # copy-then-delete path below so the original survives until every
-        # copy has succeeded.
-        if not dry_run and len(source_ops) == 1 and source_ops[0].mode == "move":
-            op = source_ops[0]
-            dest = unique_destination(op.dest_folder, source)
-            if _same_volume(source, dest.parent):
-                try:
-                    # Windows rename refuses an existing target; replace would overwrite a
-                    # file that appeared there after unique_destination looked.
-                    (os.rename if sys.platform == "win32" else os.replace)(str(source), str(dest))
-                    report.entries.append(ManifestEntry(str(source), "moved", str(dest)))
-                    report.handled += 1
-                except OSError as exc:
-                    entry = ManifestEntry(str(source), "error", "", error=str(exc))
-                    report.entries.append(entry)
-                    report.errors.append(entry)
-                written = _flush_manifest(manifest_path, report.entries, written)
-                if on_progress is not None:
-                    on_progress(report.handled + len(report.errors), len(ops))
-                continue
 
-        all_copied = True
-        copied_dest_dirs: set[Path] = set()
-        for op in source_ops:
-            action = "moved" if op.mode == "move" else "copied"
-            try:
-                if dry_run:
-                    dest = op.dest_folder / source.name
-                    entry = ManifestEntry(str(source), f"dry-run-{action}", str(dest))
-                else:
-                    dest = unique_destination(op.dest_folder, source)
-                    copy_durably(source, dest)
-                    copied_dest_dirs.add(dest.parent)
-                    entry = ManifestEntry(str(source), action, str(dest))
-                report.entries.append(entry)
-                report.handled += 1
-            except Exception as exc:  # never abort the batch on one bad file
-                all_copied = False
-                entry = ManifestEntry(str(source), "error", "", error=str(exc))
-                report.entries.append(entry)
-                report.errors.append(entry)
-        # copy-then-delete: originals only removed when every copy succeeded,
-        # and only after each copy's bytes and its directory entry are
-        # durable — otherwise a crash between copy and delete could lose the
-        # not-yet-flushed copy while the source is already gone.
-        if not dry_run and all_copied and any(op.mode == "move" for op in source_ops):
-            try:
-                for d in copied_dest_dirs:
-                    _fsync_dir(d)
-                source.unlink()
-            except OSError as exc:
-                entry = ManifestEntry(str(source), "error", "", error=f"copied but not deleted: {exc}")
-                report.entries.append(entry)
-                report.errors.append(entry)
+    def record(delivered: tuple[int, list[ManifestEntry]]) -> None:
+        nonlocal written
+        handled, entries = delivered
+        report.handled += handled
+        report.entries += entries
+        report.errors += [e for e in entries if e.action == "error"]
         written = _flush_manifest(manifest_path, report.entries, written)
+        if on_moved is not None:
+            for e in entries:
+                if e.action == "moved":
+                    on_moved(e.source, e.destination)
         if on_progress is not None:
             on_progress(report.handled + len(report.errors), len(ops))
+
+    def left():
+        for source, source_ops in by_source.items():
+            if should_cancel is not None and should_cancel():
+                return
+            yield source, source_ops
+
+    at_once = 1 if dry_run else _copies_at_once(by_source)
+    if at_once == 1:
+        for source, source_ops in left():
+            record(_deliver(source, source_ops, places, dry_run))
+    else:
+        # Only the copying is shared out; the manifest and the progress stay on this thread.
+        with ThreadPoolExecutor(at_once) as pool:
+            waiting, more = set(), left()
+            while True:
+                while len(waiting) < at_once and (item := next(more, None)) is not None:
+                    waiting.add(pool.submit(_deliver, *item, places, dry_run))
+                if not waiting:
+                    break
+                done, waiting = wait(waiting, return_when=FIRST_COMPLETED)
+                for future in done:
+                    record(future.result())
 
     if manifest_path is not None:
         _flush_manifest(manifest_path, report.entries, written)
         report.manifest_path = manifest_path
     return report
+
+
+def _copies_at_once(by_source: dict[Path, list[FileOp]]) -> int:
+    from mediamind.core.drives import copies_at_once
+
+    pairs = {(source.parent, op.dest_folder) for source, ops in by_source.items() for op in ops}
+    return min((copies_at_once(a, b) for a, b in pairs), default=1) if len(by_source) > 1 else 1
+
+
+class _Places:
+    """Free names in the destination folders, and which folders share a drive. A folder that takes
+    several files is listed once: asking the drive about every name made half the time of moving a
+    small picture to a vault."""
+
+    def __init__(self, ops: list[FileOp], on_place: Callable[[Path], None] | None = None) -> None:
+        self._on_place = on_place or (lambda path: None)
+        self._arriving = Counter(op.dest_folder for op in ops)
+        self._taken: dict[Path, set[str] | None] = {}
+        self._same: dict[tuple[Path, Path], bool] = {}
+        self._lock = Lock()
+
+    def take(self, folder: Path, source: Path) -> Path:
+        path = self._free(folder, source)
+        self._on_place(path)
+        return path
+
+    def _free(self, folder: Path, source: Path) -> Path:
+        """A path for `source` in `folder` that no file has and no other caller was given."""
+        with self._lock:
+            if folder not in self._taken:
+                folder.mkdir(parents=True, exist_ok=True)
+                self._taken[folder] = {os.path.normcase(n) for n in os.listdir(folder)} if self._arriving[folder] > 3 else None
+            listed = self._taken[folder]
+            if listed is None:
+                return unique_destination(folder, source)
+            name, n = source.name, 1
+            while os.path.normcase(name) in listed or (sys.platform != "win32" and (folder / name).exists()):
+                name = f"{source.stem}_{n}{source.suffix}"
+                n += 1
+            listed.add(os.path.normcase(name))
+            return folder / name
+
+    def same_drive(self, source: Path, folder: Path) -> bool:
+        key = (source.parent, folder)
+        with self._lock:
+            if key not in self._same:
+                self._same[key] = _same_volume(source, folder)
+            return self._same[key]
+
+
+def _deliver(source: Path, source_ops: list[FileOp], places: _Places, dry_run: bool) -> tuple[int, list[ManifestEntry]]:
+    """Everything planned for one file: (how many ops were handled, manifest rows)."""
+    handled = 0
+    entries: list[ManifestEntry] = []
+
+    def failed(exc: Exception, note: str = "") -> None:
+        gone = isinstance(exc, FileNotFoundError) and not os.path.lexists(source)
+        entries.append(ManifestEntry(str(source), "error", "", error=(
+            f"{source.name} is not there any more: it was removed or moved meanwhile" if gone else f"{note}{exc}")))
+
+    if dry_run:
+        for op in source_ops:
+            entries.append(ManifestEntry(str(source), "dry-run-moved" if op.mode == "move" else "dry-run-copied",
+                                         str(op.dest_folder / source.name)))
+        return len(entries), entries
+
+    with claim([source]):
+        # Fast path: a lone same-volume move needs neither copy-then-delete
+        # nor fsync — a rename is itself atomic (the same rule
+        # fsops.move_one already uses), a *stronger* guarantee than
+        # copy-then-delete for this one-op case. A source fanning out to
+        # multiple destinations (a copy alongside a move) still needs the
+        # copy-then-delete path below so the original survives until every
+        # copy has succeeded.
+        if len(source_ops) == 1 and source_ops[0].mode == "move":
+            folder = source_ops[0].dest_folder
+            try:
+                dest = places.take(folder, source)
+                if places.same_drive(source, folder):
+                    # Windows rename refuses an existing target; replace would overwrite a
+                    # file that appeared there after the name was picked.
+                    (os.rename if sys.platform == "win32" else os.replace)(str(source), str(dest))
+                    entries.append(ManifestEntry(str(source), "moved", str(dest)))
+                    return 1, entries
+                copy_durably(source, dest)
+                handled = 1
+                entries.append(ManifestEntry(str(source), "moved", str(dest)))
+            except Exception as exc:  # never abort the batch on one bad file
+                failed(exc)
+                return 0, entries
+            copied_dest_dirs = {dest.parent}
+        else:
+            copied_dest_dirs = set()
+            for op in source_ops:
+                try:
+                    dest = places.take(op.dest_folder, source)
+                    copy_durably(source, dest)
+                    copied_dest_dirs.add(dest.parent)
+                    entries.append(ManifestEntry(str(source), "moved" if op.mode == "move" else "copied", str(dest)))
+                    handled += 1
+                except Exception as exc:
+                    failed(exc)
+        # copy-then-delete: originals only removed when every copy succeeded,
+        # and only after each copy's bytes and its directory entry are
+        # durable — otherwise a crash between copy and delete could lose the
+        # not-yet-flushed copy while the source is already gone.
+        if handled == len(source_ops) and any(op.mode == "move" for op in source_ops):
+            try:
+                for d in copied_dest_dirs:
+                    _fsync_dir(d)
+                source.unlink()
+            except OSError as exc:
+                failed(exc, "copied but not deleted: ")
+    return handled, entries
 
 
 def is_network_location(path: Path) -> bool:

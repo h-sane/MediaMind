@@ -103,6 +103,7 @@ async def _lifespan(app: FastAPI):
         app.state.connection_manager.broadcast_job(job)
 
     app.state.job_manager.set_broadcast(_broadcast_job)
+    app.state.job_manager.folder_of = lambda library_id: lib.path if (lib := app.state.registry.get(library_id)) else ""
     # Fans every log record out to the in-app dev log console over the same
     # WS channel — a no-op in practice unless a client has it open (see
     # ConnectionManager.broadcast_log).
@@ -178,6 +179,16 @@ async def _lifespan(app: FastAPI):
 
         app.state.job_manager.run_sync(library_id, "arrivals", runner, triggered_by="watcher")
 
+    def _follow_moves(library_id: str, paths: list[str]) -> list[str]:
+        from mediamind.core import moved_outside
+
+        rest = moved_outside.follow(app.state.registry, paths, lambda p: app.state.registry.faces_watched(Path(p)))
+        if len(rest) < len(paths):
+            suggestions.forget_all()
+            notices.forget_all()
+            whos_who_cache.forget(by_watcher=True)
+        return rest
+
     app.state.ingest_worker = IngestWorker(
         app.state.registry,
         app.state.job_manager,
@@ -185,11 +196,19 @@ async def _lifespan(app: FastAPI):
         provider_id=_default_entry.id if _default_entry else None,
         on_batch_done=_sort_by_named_examples,
         on_hashed=_check_copies_early,
+        only_new=_follow_moves,
     )
     app.state.ingest_worker.start()
 
     def _on_watcher_change(lib, changed_paths: list[str]) -> None:
-        app.state.ingest_worker.enqueue(lib.id, changed_paths)
+        from mediamind.core import own_moves
+
+        arrived = own_moves.news(changed_paths)
+        if len(arrived) < len(changed_paths):
+            logger.info("watcher: %d of %d file(s) were put there by a move of ours; nothing to read",
+                        len(changed_paths) - len(arrived), len(changed_paths))
+        if arrived:
+            app.state.ingest_worker.enqueue(lib.id, arrived)
 
     def _on_discovery(folder: str) -> None:
         # Tier-3 "system" mode only: a folder outside any registered library
@@ -212,6 +231,15 @@ async def _lifespan(app: FastAPI):
         on_discovery=_on_discovery,
     )
     app.state.watcher.start()
+    from mediamind.store import missing_files
+
+    # A file moved in Explorer is gone from one folder before it is seen in the other: its record
+    # must still be there for the other to take over.
+    def _arriving() -> list[str] | None:
+        held = app.state.watcher.arriving()
+        return None if held is None else held + app.state.ingest_worker.pending()
+
+    missing_files.arriving = _arriving
 
     from mediamind.api.routes.scans import build_rescan_runner
     from mediamind.core import copies

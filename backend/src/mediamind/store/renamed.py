@@ -11,6 +11,7 @@ from pathlib import Path
 from mediamind.core.hashing import is_sampled
 from mediamind.core.scanner import KIND_VIDEO, ScannedFile
 from mediamind.store import fingerprints
+from mediamind.store.file_lookup import same_date
 from mediamind.store.persons import upsert_file
 
 logger = logging.getLogger("mediamind.renamed")
@@ -56,7 +57,8 @@ def adopt_renamed(conn: sqlite3.Connection, library_root: Path, files: list[Scan
                         width=old["width"], height=old["height"])
             found.append((root, f.path, content, f.size, old["phash"] or None))
         row = old_prints.get(key)
-        if row is not None and f.kind == KIND_VIDEO and printed.get(path) != (f.size, f.mtime):
+        if row is not None and f.kind == KIND_VIDEO and not (
+                (have := printed.get(path)) and have[0] == f.size and same_date(have[1], f.mtime)):
             from mediamind.store.duplicates import store_video_signatures
 
             store_video_signatures(conn, [(rel, f.size, f.mtime, row["signature"])], tails=row.get("tails"))

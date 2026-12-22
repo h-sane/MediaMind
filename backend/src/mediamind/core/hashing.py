@@ -70,9 +70,30 @@ def identity_hash(path: Path, size: int, video: bool, whole_exists: Callable[[],
     return hash_file(path)
 
 
+_PROBE = 64 * 1024
+
+
+def same_slices(a: Path, b: Path, size: int) -> bool:
+    """Whether two files of `size` bytes agree at the start, middle and end, read from both now; a
+    small file is read whole. Three short reads where a whole video is a minute on a slow vault."""
+    spans = [(0, size)] if whole_in_slices(size) else [(at, _PROBE) for at in (0, (size - _PROBE) // 2, size - _PROBE)]
+    with open_shared(a) as first, open_shared(b) as second:
+        for at, n in spans:
+            first.seek(at)
+            second.seek(at)
+            if first.read(n) != second.read(n):
+                return False
+    return True
+
+
+def whole_in_slices(size: int) -> bool:
+    """Whether same_slices reads every byte of a file this large."""
+    return size <= 4 * _PROBE
+
+
 def same_bytes(a: Path, b: Path, deadline: float | None = None) -> bool:
     """Both files read through and compared, stopping at the first difference. Equal sampled
-    hashes are not proof, so nothing is removed without this. TimeoutError past `deadline`
+    hashes are not proof of that. TimeoutError past `deadline`
     (time.monotonic): a request must not go on to delete after the app has given up on it."""
     with open_shared(a) as first, open_shared(b) as second:
         while True:

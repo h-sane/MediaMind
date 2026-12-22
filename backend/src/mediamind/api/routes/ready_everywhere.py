@@ -149,7 +149,7 @@ def move_everywhere(body: MoveEverywhereIn, request: Request):
                 break
             entry = {"library_id": lib.id, "library_name": lib.name, "moved": 0, "skipped": None}
             folders.append(entry)
-            ctx.report_progress(i, len(libraries), "folder", lib.name)
+            ctx.report_progress(i, len(libraries), "folder", folder=lib.path)
             if not is_root_reachable(Path(lib.root)):
                 entry["skipped"] = "unreachable"
                 continue
@@ -167,7 +167,7 @@ def move_everywhere(body: MoveEverywhereIn, request: Request):
                 try:
                     res = placement.execute_moves(
                         g, registry, moves, label="everywhere-" + key, should_cancel=ctx.cancelled,
-                        on_progress=lambda d, t, name=lib.name: ctx.report_progress(d, t, "moving", name))
+                        on_progress=lambda d, t, name=lib.path: ctx.report_progress(d, t, "moving", folder=name))
                 finally:
                     g.close()
             entry["moved"] = res.get("moved", 0)
@@ -181,6 +181,6 @@ def move_everywhere(body: MoveEverywhereIn, request: Request):
         return {"person": body.person, "folder": dest, "planned": planned, "moved": moved, "errors": errors,
                 "folders": folders, "already_there_files": copies}
 
-    job = jm.start("", JOB_TYPE, runner)
+    job = jm.start("", JOB_TYPE, runner, folder=libraries[0].path, person=body.person)
     _invalidate_cache()
     return _snapshot(job)

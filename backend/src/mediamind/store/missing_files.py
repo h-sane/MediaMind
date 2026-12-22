@@ -19,8 +19,33 @@ from collections import defaultdict
 from pathlib import Path
 
 
+arriving = lambda: []  # noqa: E731  (set by the app: files on their way in; None when that is not known yet)
+
+
+# Files that are not where the index has them and whose record waits to be taken over, per folder:
+# no list shows or counts them meanwhile. By path as well, since a record that moved is there again.
+waiting: dict[str, set[tuple[int, str]]] = {}
+
+
+def _perhaps_moved(conn: sqlite3.Connection, gone: list[int]) -> set[int]:
+    """Which of the missing may be a file now arriving elsewhere (core/moved_outside.py): it takes
+    their record over, so it is not forgotten before that. Size alone decides; a later read drops
+    what turns out to be deleted."""
+    paths = arriving()
+    if paths is None or len(paths) > 300:  # a stat each, on what may be a slow drive
+        return set(gone)
+    sizes = set()
+    for p in paths:
+        try:
+            sizes.add(os.stat(p).st_size)
+        except OSError:
+            pass
+    return {fid for fid in gone if sizes and conn.execute("SELECT size FROM files WHERE id = ?", (fid,)).fetchone()[0] in sizes}
+
+
 def forget_missing(conn: sqlite3.Connection, root: Path, only: list[str] | None = None) -> int:
-    """Delete files rows whose file no longer exists under `root`; returns how many. `only`: absolute
+    """Delete files rows whose file no longer exists under `root`; returns how many
+    are newly gone, those still waiting to be found elsewhere included. `only`: absolute
     paths, the files an action just deleted or moved, so no folder is listed for them."""
     if only is not None:
         from mediamind.core.copies import forget_listings
@@ -43,6 +68,7 @@ def forget_missing(conn: sqlite3.Connection, root: Path, only: list[str] | None 
         by_folder[parent or "."].append((r["id"], name.casefold()))
 
     gone: list[int] = []
+    held: set[int] = set()
     for folder, files in by_folder.items():
         present = copies.names_in(str(root / folder))  # lists a folder again only once its date moved
         # None: it can't be read. Empty: the whole folder is gone, if the library is still there.
@@ -50,7 +76,13 @@ def forget_missing(conn: sqlite3.Connection, root: Path, only: list[str] | None 
             continue
         gone += [fid for fid, name in files if name not in present]
 
-    return _forget(conn, gone) if gone else 0
+    if gone:
+        held = _perhaps_moved(conn, gone)
+        gone = [fid for fid in gone if fid not in held]
+    before = waiting.get(str(root), set())
+    now = {(fid, conn.execute("SELECT path FROM files WHERE id = ?", (fid,)).fetchone()[0]) for fid in held}
+    waiting[str(root)] = now
+    return (_forget(conn, gone) if gone else 0) + len(now - before)
 
 
 def _forget(conn: sqlite3.Connection, gone: list[int]) -> int:

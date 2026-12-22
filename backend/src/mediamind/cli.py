@@ -52,6 +52,7 @@ from mediamind.core.safety import FileOp, ManifestEntry, _write_manifest, execut
 from mediamind.logging_setup import configure_logging
 from mediamind.store.db import open_library_db
 from mediamind.store.duplicates import StoredMember, StoredScan, load_scan, mark_members_trashed
+from mediamind.store.file_lookup import same_date
 
 logger = logging.getLogger("mediamind.cli")
 
@@ -220,7 +221,7 @@ def _unchanged(root: Path, m: StoredMember) -> bool:
         st = (root / m.path).stat()
     except OSError:
         return False
-    return st.st_size == m.size and st.st_mtime == m.mtime
+    return st.st_size == m.size and same_date(st.st_mtime, m.mtime)
 
 
 def cmd_apply(args) -> int:

@@ -19,30 +19,13 @@ import logging
 
 from fastapi import WebSocket, WebSocketDisconnect
 
+from mediamind.api.models import job_snapshot
 from mediamind.core.jobs import Job, JobManager
 
 
 def _job_to_msg(job: Job) -> str:
-    return json.dumps({
-        "msg_type": "job",  # envelope discriminator (avoids collision with job.type)
-        "id": job.id,
-        "library_id": job.library_id,
-        "type": job.type,
-        "state": job.state,
-        "phase": job.phase,
-        "steps": job.steps,
-        "step": job.step,
-        "percent": job.percent,
-        "done": job.done,
-        "total": job.total,
-        "error": job.error,
-        "result": job.result,
-        "created_at": job.created_at,
-        "finished_at": job.finished_at,
-        "triggered_by": job.triggered_by,
-        "detail": job.detail,
-        "stats": job.stats,
-    })
+    # msg_type: envelope discriminator (avoids collision with job.type)
+    return json.dumps({"msg_type": "job", **job_snapshot(job).model_dump()})
 
 
 def _log_to_msg(record: logging.LogRecord) -> str:

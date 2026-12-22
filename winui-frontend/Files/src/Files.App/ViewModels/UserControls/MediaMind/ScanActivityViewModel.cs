@@ -95,6 +95,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			? PageActivities[0].ActivityValue
 			: Rows.FirstOrDefault(r => !r.IsFinished)?.Progress ?? 0;
 
+		private static string Line(params string[] parts)
+			=> string.Join("   ", parts.Where(p => !string.IsNullOrEmpty(p)));
+
 		private void NotifySummary()
 		{
 			SummaryNeedsYou = false;
@@ -105,16 +108,16 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			}
 			else if (Rows.FirstOrDefault(r => r.IsFailed) is { } failed)
 			{
-				SummaryText = $"{failed.Title}   {failed.PhaseText}";
+				SummaryText = Line(failed.Title, failed.WhereText, failed.PhaseText);
 				SummaryNeedsYou = true;
 			}
 			else if (PageActivities.FirstOrDefault() is { } page)
-				SummaryText = string.IsNullOrEmpty(page.ActivityDetail) ? page.ActivityTitle : $"{page.ActivityTitle}   {page.ActivityDetail}";
+				SummaryText = Line(page.ActivityTitle, page.ActivityWhere, page.ActivityDetail);
 			else if (Rows.FirstOrDefault(r => !r.IsFinished) is { } running)
-				SummaryText = $"{running.Title}   {running.PhaseText}";
+				SummaryText = Line(running.Title, running.WhereText, running.PhaseText);
 			else if (Rows.FirstOrDefault(r => r.DuplicateGroups > 0) is { } found)
 			{
-				SummaryText = $"{found.Title}   {found.ReviewDuplicatesText}";
+				SummaryText = Line(found.Title, found.WhereText, found.ReviewDuplicatesText);
 				SummaryNeedsYou = true;
 			}
 			else if (Arrivals.FirstOrDefault() is { } arrivals)
@@ -458,10 +461,37 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			}
 		}
 
+		// Who it is for; the folder has its own line (WhereText), and is named here only while that is not known.
+		private string person = string.Empty;
+
 		private string BuildTitle()
-			=> string.IsNullOrEmpty(LibraryName)
-				? jobTitle
-				: Utils.MediaMind.Counts.Format("MediaMind_ScanTitle".GetLocalizedResource(), jobTitle, LibraryName);
+			=> (person.Length > 0 ? person : folder.Length > 0 ? string.Empty : LibraryName) is { Length: > 0 } about
+				? Utils.MediaMind.Counts.Format("MediaMind_ScanTitle".GetLocalizedResource(), jobTitle, about)
+				: jobTitle;
+
+		// The folder it works in right now, as a path; the whole of it on hover.
+		private string folder = string.Empty;
+
+		public string WhereText { get; private set; } = string.Empty;
+
+		public string WhereTip { get; private set; } = string.Empty;
+
+		public Visibility WhereVisibility => WhereText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		private void SetWhere(JobSnapshot job)
+		{
+			if ((job.Folder ?? string.Empty) == folder && (job.Person ?? string.Empty) == person)
+				return;
+			folder = job.Folder ?? string.Empty;
+			person = job.Person ?? string.Empty;
+			WhereText = Utils.MediaMind.MediaMindPaths.Short(folder);
+			WhereTip = Utils.MediaMind.MediaMindPaths.OnMappedDrive(folder);
+			Title = BuildTitle();
+			OnPropertyChanged(nameof(WhereText));
+			OnPropertyChanged(nameof(WhereTip));
+			OnPropertyChanged(nameof(WhereVisibility));
+			OnPropertyChanged(nameof(CompactText));
+		}
 
 		private string title;
 		public string Title
@@ -636,11 +666,12 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		public Visibility StatusVisibility => IsFailed ? Visibility.Collapsed : Visibility.Visible;
 
 		// The bar's one line for a finished job: the result and the folder it happened in.
-		public string CompactText => string.IsNullOrEmpty(LibraryName) ? PhaseText : $"{PhaseText} ({LibraryName})";
+		public string CompactText => (WhereText.Length > 0 ? WhereText : LibraryName) is { Length: > 0 } where ? $"{PhaseText} ({where})" : PhaseText;
 
 		public void Update(JobSnapshot job)
 		{
 			last = job;
+			SetWhere(job);
 			if (JobType != job.Type)
 			{
 				JobType = job.Type;
@@ -793,9 +824,15 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public string Path { get; }
 
+		public string WhereText { get; }
+
+		public string WhereTip { get; }
+
 		private WatchPromptViewModel(string path)
 		{
 			Path = path;
+			WhereText = Utils.MediaMind.MediaMindPaths.Short(path, 90);
+			WhereTip = Utils.MediaMind.MediaMindPaths.OnMappedDrive(path);
 		}
 
 		private static string F(string key, params object?[] args)

@@ -29,14 +29,14 @@ def test_file_arriving_during_a_cross_drive_folder_move_is_kept(tmp_path, monkey
     _file(album / "old.jpg")
     (tmp_path / "dst").mkdir()
     monkeypatch.setattr(fsops, "_same_volume", lambda a, b: False)
-    real = shutil.copyfile
+    real = safety._copy_bytes
 
     def copy_then_arrive(src, dst, *a, **k):
         out = real(src, dst, *a, **k)
         _file(album / "late.jpg", "new")
         return out
 
-    monkeypatch.setattr(shutil, "copyfile", copy_then_arrive)
+    monkeypatch.setattr(safety, "_copy_bytes", copy_then_arrive)
     target = fsops.move_one(album, tmp_path / "dst")
     assert (album / "late.jpg").read_text() == "new"
     assert (target / "old.jpg").exists() and not (album / "old.jpg").exists()
@@ -54,7 +54,7 @@ def test_failed_copy_leaves_no_half_file(tmp_path, monkeypatch, mover):
         open(target, "w").write("A" * 500)
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(shutil, "copyfile", half)
+    monkeypatch.setattr(safety, "_copy_bytes", half)
     monkeypatch.setattr(shutil, "copy2", half)
     if mover == "execute":
         assert safety.execute([safety.FileOp(src, dst, "move")]).errors
@@ -69,14 +69,14 @@ def test_source_changing_while_copied_is_not_deleted(tmp_path, monkeypatch):
     src = _file(tmp_path / "src" / "download.mp4", "part")
     (tmp_path / "dst").mkdir()
     monkeypatch.setattr(fsops, "_same_volume", lambda a, b: False)
-    real = shutil.copyfile
+    real = safety._copy_bytes
 
     def grows(s, d, *a, **k):
         out = real(s, d, *a, **k)
         src.write_text("part and the rest")
         return out
 
-    monkeypatch.setattr(shutil, "copyfile", grows)
+    monkeypatch.setattr(safety, "_copy_bytes", grows)
     with pytest.raises(OSError):
         fsops.move_one(src, tmp_path / "dst")
     assert src.read_text() == "part and the rest"

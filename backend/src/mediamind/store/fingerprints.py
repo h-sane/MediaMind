@@ -56,15 +56,19 @@ def note(library_root: Path, abs_path: Path, content_hash: str, size: int, phash
         flush()
 
 
-def _library_of(path: str, libs) -> str | None:
+def _roots(libs) -> dict[str, str]:
+    return {os.path.normcase(str(lib.root)).rstrip("\\/"): lib.id for lib in libs}
+
+
+def _library_of(path: str, roots: dict[str, str]) -> str | None:
     """The deepest registered library containing `path`."""
-    best = None
-    p = Path(path)
-    for lib in libs:
-        if p == lib.root or p.is_relative_to(lib.root):
-            if best is None or len(lib.root.parts) > len(best.root.parts):
-                best = lib
-    return best.id if best else None
+    at = os.path.normcase(str(path)).rstrip("\\/")
+    while at not in roots:
+        up = os.path.dirname(at).rstrip("\\/")
+        if not up or up == at:
+            return None
+        at = up
+    return roots[at]
 
 
 def _registered():
@@ -84,7 +88,8 @@ def flush() -> None:
         return
     try:
         libs = _registered()
-        ids = {root: _library_of(root, libs) for root in {r[0] for r in rows}}
+        roots = _roots(libs)
+        ids = {root: _library_of(root, roots) for root in {r[0] for r in rows}}
         now = time.time()
         gp = gp_store.open_global_db()
         try:
@@ -141,10 +146,10 @@ def move_paths(gp: sqlite3.Connection, pairs: list[tuple[str, str]], libraries=N
     """Files moved from the first path to the second keep their fingerprint at the new place."""
     if not pairs:
         return
-    libs = libraries if libraries is not None else _registered()
+    roots = _roots(libraries if libraries is not None else _registered())
     for src, dest in pairs:
         gp.execute("UPDATE OR REPLACE main.fingerprints SET path = ?, library_id = ? WHERE path = ?",
-                   (str(dest), _library_of(str(dest), libs), str(src)))
+                   (str(dest), _library_of(str(dest), roots), str(src)))
     gp.commit()
 
 

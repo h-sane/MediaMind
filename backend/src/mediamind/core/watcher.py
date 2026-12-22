@@ -182,6 +182,7 @@ class LibraryWatcher:
         self._catchup_retry_at: dict[str, float] = {}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._at_start: set[str] = set()  # watched when the app started, not compared with their index yet
 
         # Poll-fallback state (unchanged from the original Phase 8 poll loop).
         self._snapshots: dict[str, dict[str, float]] = {}
@@ -213,6 +214,7 @@ class LibraryWatcher:
         except Exception:
             logger.exception("watcher: native observer unavailable — all libraries will use polling")
             self._observer = None
+        self._at_start = {lib.id for lib in self._watched()}
         self._thread = threading.Thread(target=self._loop, name="library-watcher", daemon=True)
         self._thread.start()
 
@@ -384,6 +386,16 @@ class LibraryWatcher:
             if self._native_dirty:
                 return True
         return self._settle.changing(within)
+
+    def arriving(self) -> list[str] | None:
+        """Files seen and not yet handed on. None: not known yet, a folder watched at the start has
+        still to be compared with its index (files may have been moved while the app was closed)."""
+        self._at_start -= self._caught_up | set(self._catchup_retry_at)
+        if any(lib.id in self._at_start and is_root_reachable(lib.root) for lib in self._watched()):
+            return None
+        with self._native_lock:
+            dirty = [p for held in self._native_dirty.values() for p in held]
+        return dirty + self._settle.held()
 
     def take_caught_up(self, paths: list[str]) -> set[str]:
         """Which of `paths` a catch-up found (normcased), forgotten as they are handed out."""

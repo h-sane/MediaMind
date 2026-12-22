@@ -33,6 +33,12 @@ class JobSnapshot(BaseModel):
     steps: list[str] = []  # everything a long scan will do, in order: names the app translates
     step: int = 0  # which of `steps` is running
     percent: float = 0.0  # how far the whole job is, never backwards
+    folder: str = ""  # where it works, an absolute path; "" when it is not about a folder
+    person: str = ""  # who it is for
+
+
+def job_snapshot(job) -> JobSnapshot:
+    return JobSnapshot(**{name: getattr(job, name) for name in JobSnapshot.model_fields})
 
 
 class ScanIn(BaseModel):

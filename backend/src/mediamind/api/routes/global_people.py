@@ -300,6 +300,12 @@ def dismiss_move_suggestion(body: GlobalMoveSuggestionDismissIn, request: Reques
 _MOVE_PLAN_GUARD_MARKERS = ("Plan changed", "Plan contents changed", "Nothing to move", "no primary location", "Unknown")
 
 
+def _folders_text(registry, library_ids) -> str:
+    """Where a move over several folders works, for the task list."""
+    paths = sorted(lib.path for i in library_ids if (lib := registry.get(i)))
+    return paths[0] + (f" and {len(paths) - 1} more folders" if len(paths) > 1 else "") if paths else ""
+
+
 def _move_error_status(error: str) -> int:
     return 409 if any(marker in error for marker in _MOVE_PLAN_GUARD_MARKERS) else 500
 
@@ -369,7 +375,7 @@ def execute_move_suggestions(body: GlobalMoveExecuteIn, request: Request):
     with ExitStack() as stack:
         for library_id in source_libs:
             stack.enter_context(jm.mark_busy(library_id, "global-move-execute"))
-        job = jm.run_sync("__global_move__", "global-move-execute", runner)
+        job = jm.run_sync("__global_move__", "global-move-execute", runner, folder=_folders_text(registry, source_libs))
     if job.state == "failed":
         error = job.error or "Move failed"
         raise HTTPException(status_code=_move_error_status(error), detail=error)
@@ -434,7 +440,8 @@ def undo_move(request: Request, manifest: str | None = None):
         with ExitStack() as stack:
             for library_id in plan.involved_libraries:
                 stack.enter_context(jm.mark_busy(library_id, "global-move-execute"))
-            job = jm.run_sync("__global_move_undo__", "global-move-execute", runner)
+            job = jm.run_sync("__global_move_undo__", "global-move-execute", runner,
+                              folder=_folders_text(_registry(request), plan.involved_libraries))
     finally:
         gp_conn.close()
 

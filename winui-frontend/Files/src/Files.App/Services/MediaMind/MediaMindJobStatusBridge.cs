@@ -48,7 +48,8 @@ namespace Files.App.Services.MediaMind
 				destination: null,
 				canProvideProgress: false,
 				itemsCount: job.Total);
-			finished.Header = JobTypeLabel(job.Type);
+			finished.Header = string.Join("   ", new[] { JobTypeLabel(job.Type), job.Person, Utils.MediaMind.MediaMindPaths.Short(job.Folder ?? string.Empty) }
+				.Where(part => !string.IsNullOrEmpty(part)));
 		}
 
 		private static string JobTypeLabel(string jobType) => jobType switch

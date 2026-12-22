@@ -39,7 +39,7 @@ from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile
 from mediamind.core.thumbnails import media_thumbnail_jpeg
 from mediamind.providers.base import FaceProvider
 from mediamind.store.fingerprints import tells_apart
-from mediamind.store.file_lookup import file_row_for
+from mediamind.store.file_lookup import file_row_for, same_date
 from mediamind.store import face_assignments, face_writes, fingerprints
 from mediamind.store.duplicate_flags import flag_duplicate
 from mediamind.store.db import when_free
@@ -140,7 +140,7 @@ def lookup_file_cache(
     """
     rel = scanned.path.relative_to(library_root).as_posix()
     row = file_row_for(conn, rel, "id, size, mtime, content_hash, phash, full_hash, width, height")
-    if row is None or row["size"] != scanned.size or row["mtime"] != scanned.mtime:
+    if row is None or row["size"] != scanned.size or not same_date(row["mtime"], scanned.mtime):
         return None
     content_hash = row["content_hash"]
     # A sampled fingerprint (big videos, face scan only) is not proof of identical bytes, so a
@@ -170,7 +170,7 @@ def store_file_cache(
     # under it. A full hash read for a file filed under a sampled one is kept beside it.
     full_hash = None
     row = file_row_for(conn, rel, "size, mtime, content_hash")
-    if (row is not None and row["content_hash"] and row["size"] == scanned.size and row["mtime"] == scanned.mtime
+    if (row is not None and row["content_hash"] and row["size"] == scanned.size and same_date(row["mtime"], scanned.mtime)
             and is_sampled(row["content_hash"]) != is_sampled(content_hash)):
         if not is_sampled(content_hash):
             full_hash = content_hash
