@@ -92,7 +92,7 @@ async def _lifespan(app: FastAPI):
             suggestions.forget_all()
             notices.forget_all()
             if job.type != "people-export":  # an export only reads
-                whos_who_cache.forget()
+                whos_who_cache.forget(by_watcher=job.triggered_by == "watcher")
                 # What the watcher took in is picked up behind the People page (its snapshot sees
                 # the index move); only what the user started makes the page wait for a fresh one.
                 if job.triggered_by != "watcher":

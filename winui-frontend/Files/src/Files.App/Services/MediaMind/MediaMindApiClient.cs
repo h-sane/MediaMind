@@ -63,6 +63,11 @@ namespace Files.App.Services.MediaMind
 			Studio = new(this);
 		}
 
+		// How many replies were the last run's, shown while the engine works out new ones
+		// (core/kept_answers.py): whoever got one asks again.
+		private int keptReplies;
+		public int KeptReplies => Volatile.Read(ref keptReplies);
+
 		public Task<Health> HealthAsync(CancellationToken ct = default)
 			=> GetAsync("/v1/health", MediaMindJsonContext.Default.Health, ct);
 
@@ -139,6 +144,8 @@ namespace Files.App.Services.MediaMind
 
 			if (response.StatusCode is HttpStatusCode.NoContent)
 				return default!;
+			if (response.Headers.Contains("X-MediaMind-Kept"))
+				Interlocked.Increment(ref keptReplies);
 
 			var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
 			return (await JsonSerializer.DeserializeAsync(stream, responseType, ct).ConfigureAwait(false))!;

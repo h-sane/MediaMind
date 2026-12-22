@@ -17,6 +17,8 @@ So here:
   - a memo asked for with `warm=True` (every named example of the app, behind "Or is it one of
     them?") is worked out again in the background right after a write through the engine, while
     the user looks at the next question, instead of when they ask for it;
+  - each answer is also kept on disk (core/kept_answers.py): after a start the first ask gets the
+    last run's at once, marked so the page asks again, and that ask gets a fresh one;
   - the answers asked for in the last ten minutes are worked out again in the background once
     writes stop for a few seconds, so going back to the page after answering questions, naming
     someone or a sort finds it ready.
@@ -35,7 +37,7 @@ from typing import Any, Callable
 from fastapi import Response
 
 from mediamind.config import app_data_dir
-from mediamind.core import foreground
+from mediamind.core import foreground, kept_answers
 from mediamind.core.libraries import REGISTRY_FILENAME
 from mediamind.store import unified_views
 from mediamind.store.db import reads_unified
@@ -62,11 +64,15 @@ PAGE_QUIET_S = 3.0  # answers are worked out again once no write came for this l
 logger = logging.getLogger(__name__)
 
 
-def forget() -> None:
-    """Something was written through the engine: every answer is worked out afresh."""
+def forget(by_watcher: bool = False) -> None:
+    """Something was written through the engine: every answer is worked out afresh. `by_watcher`:
+    nobody asked for it, so the last run's answers may still be shown first after a start."""
     global _epoch, _warm_timer
     with _lock:
         _epoch += 1
+    if not by_watcher:
+        kept_answers.drop()
+    with _lock:
         _answers.clear()
         _memos.clear()
         cut = time.monotonic() - WARM_FOR_S
@@ -239,6 +245,10 @@ def answer(library_id: str, key: tuple, make: Callable[[], Any], dump: Callable[
             # show at once; the new one is worked out behind it for the next ask.
             _work_out_behind(full, make, dump, media_type)
             return Response(content=hit[1], media_type=hit[2])
+        kept = kept_answers.load(full, now[2]) if hit is None else None
+        if kept is not None:
+            _work_out_behind(full, make, dump, media_type)
+            return Response(content=kept[0], media_type=kept[1], headers={kept_answers.KEPT_HEADER: "1"})
     body, media_type = _work_out(full, make, dump, media_type)
     return Response(content=body, media_type=media_type)
 
@@ -280,6 +290,8 @@ def _work_out(full: tuple, make: Callable[[], Any], dump: Callable[[Any], bytes]
         if now is not None:
             with _lock:
                 _answers[full] = (now, body, media_type)
+    if now is not None:
+        kept_answers.save(full, now[2], body, media_type, lambda: _epoch == now[3])
     return body, media_type
 
 
