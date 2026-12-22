@@ -160,7 +160,8 @@ def make_rescan_runner(library_root: Path, paths: list[str], provider_factory: C
 
 class Sweeper:
     """Every half hour, the files of watched folders whose faces were never looked for are scanned,
-    up to `TRIES` times each. Only folders that had a full scan: the rest wait for the user's first."""
+    up to `TRIES` times each. In a folder that never had a full scan, only those that arrived while it
+    was watched (the app may have closed before it got to their faces): the rest wait for the user's first."""
 
     def __init__(self, registry, start_job: Callable[[object, list[str]], object], busy=lambda: False) -> None:
         self._registry, self._start_job, self._busy = registry, start_job, busy
@@ -189,9 +190,10 @@ class Sweeper:
                 if not is_root_reachable(root) or not library_index_exists(root):
                     continue
                 with closing(open_library_db(root)) as conn:
-                    if conn.execute("SELECT 1 FROM scans WHERE type = 'faces' LIMIT 1").fetchone() is None:
-                        continue
                     paths = not_scanned(conn, retry_only=True)
+                    if paths and conn.execute("SELECT 1 FROM scans WHERE type = 'faces' LIMIT 1").fetchone() is None:
+                        arrived = {r[0] for r in conn.execute("SELECT path FROM watch_arrivals")}
+                        paths = [p for p in paths if p in arrived]
                 if paths:
                     logger.info("rescan: %d files of a watched folder were never scanned for faces; scanning them", len(paths))
                     self._start_job(lib, paths)

@@ -63,6 +63,13 @@ def test_an_answer_read_before_a_write_is_not_kept_after_it(ask):
     assert ask("new") == ("new", False)
 
 
+def test_an_answer_nobody_asks_for_twice_is_not_kept(ask):
+    for key in (("people-trees",), ("pending", True)):
+        ask("old", key)
+        _restart()
+        assert ask("new", key) == ("new", False)
+
+
 def test_what_the_watcher_did_leaves_the_last_answer_to_show_first(ask):
     ask("old")
     ww.forget(by_watcher=True)

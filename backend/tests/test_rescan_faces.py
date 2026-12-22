@@ -168,6 +168,15 @@ def test_a_file_lost_to_a_busy_index_is_noted_and_swept_up(root, monkeypatch):
     from conftest import insert
 
     conn = open_library_db(root)
+    insert(conn, "INSERT INTO watch_arrivals (path, arrived_at) VALUES (?, ?)", ("red.jpg", 1.0))
+    conn.commit()
+    conn.close()
+    sweeper.round()
+    assert started == [["red.jpg"]]  # it arrived while the folder was watched, and the app closed before its faces
+    started.clear()
+
+    conn = open_library_db(root)
+    conn.execute("DELETE FROM main.watch_arrivals")
     insert(conn, "INSERT INTO scans (id, type, state, started_at, finished_at, params, summary) VALUES (?, ?, ?, ?, ?, ?, ?)",
            ("s1", "faces", "succeeded", 1.0, 2.0, "{}", "{}"))
     conn.commit()

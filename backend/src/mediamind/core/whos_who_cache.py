@@ -44,6 +44,8 @@ from mediamind.store.db import reads_unified
 
 _lock = threading.Lock()  # guards the dicts below; never held while working something out
 _ON_SCREEN = {"faces", "people", "pending"}  # what Who's who shows first; the rest follows
+# Kept on disk for the next start: only what Who's who asks for again when told it got an old one.
+_KEPT = _ON_SCREEN | {"names", "groups", "ready", "no-faces", "role", "stats"}
 _answers: dict[tuple, tuple[tuple, bytes, str]] = {}  # key -> (stamp, body, media type)
 _memos: dict[tuple, tuple[tuple, Any]] = {}
 _epoch = 0
@@ -245,12 +247,17 @@ def answer(library_id: str, key: tuple, make: Callable[[], Any], dump: Callable[
             # show at once; the new one is worked out behind it for the next ask.
             _work_out_behind(full, make, dump, media_type)
             return Response(content=hit[1], media_type=hit[2])
-        kept = kept_answers.load(full, now[2]) if hit is None else None
+        kept = kept_answers.load(full, now[2]) if hit is None and _for_next_start(full) else None
         if kept is not None:
             _work_out_behind(full, make, dump, media_type)
             return Response(content=kept[0], media_type=kept[1], headers={kept_answers.KEPT_HEADER: "1"})
     body, media_type = _work_out(full, make, dump, media_type)
     return Response(content=body, media_type=media_type)
+
+
+def _for_next_start(full: tuple) -> bool:
+    # Suggestions asks only about what arrived, and never twice.
+    return full[1] in _KEPT and full[1:] != ("pending", True)
 
 
 def _only_index_moved(then: tuple, now: tuple) -> bool:
@@ -290,7 +297,7 @@ def _work_out(full: tuple, make: Callable[[], Any], dump: Callable[[Any], bytes]
         if now is not None:
             with _lock:
                 _answers[full] = (now, body, media_type)
-    if now is not None:
+    if now is not None and _for_next_start(full):
         kept_answers.save(full, now[2], body, media_type, lambda: _epoch == now[3])
     return body, media_type
 
