@@ -131,6 +131,10 @@ class _OpenVinoSession:
         return getattr(self._fallback, name)
 
 
+# One model gets ready at a time, its first inference included (see _use_openvino).
+_getting_ready = threading.Lock()
+
+
 def _use_openvino(app, det_size: int, cache_dir: Path) -> str | None:
     """Move detection and recognition onto OpenVINO (Intel GPU first). Returns the device used,
     or None when ONNX Runtime stays (OpenVINO missing, pinned off, or failing to compile)."""
@@ -168,6 +172,11 @@ def _use_openvino(app, det_size: int, cache_dir: Path) -> str | None:
             ov_model.reshape(list(shape))
             compiled = core.compile_model(ov_model, device, config)
             sessions[task] = _OpenVinoSession(compiled, model.session, shape, task)
+        # OpenVINO checks NumPy's version once, inside the first inference of the process. Two threads
+        # in there together wait for each other for good while holding Python's lock, which stops the
+        # whole engine (4 of 9 cold starts, 2026-12-22). So the first one runs here, alone.
+        for (task, shape), session in zip(swaps, sessions.values()):
+            session.run([o.name for o in session.get_outputs()], {task: np.zeros(shape, np.float32)})
         for task, session in sessions.items():
             app.models[task].session = session
         if not note_existed:
@@ -211,7 +220,8 @@ class InsightFaceProvider:
         self._app = FaceAnalysis(**kwargs)
         self._app.prepare(ctx_id=self._ctx_id, det_size=(self._det_size, self._det_size))
         if self._ctx_id < 0 and self._root is not None:
-            self.device = _use_openvino(self._app, self._det_size, Path(self._root) / "openvino_cache") or "onnx-cpu"
+            with _getting_ready:
+                self.device = _use_openvino(self._app, self._det_size, Path(self._root) / "openvino_cache") or "onnx-cpu"
 
     def get_faces_hard(self, frame_bgr: np.ndarray) -> list[DetectedFace]:
         """A closer look for a frame the usual pass found nobody in: a lower confidence cutoff, the

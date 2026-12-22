@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import faulthandler
 import logging
 import logging.handlers
 import queue
+import threading
+import time
+from pathlib import Path
 from typing import Callable
 
 from mediamind.config import logs_dir
@@ -49,6 +53,24 @@ def configure_logging(level: int = logging.INFO, filename: str = "engine.log") -
     # Drain and stop it before the interpreter shuts down: a daemon thread still writing to stderr
     # then is a fatal error (a short CLI command ended with exit code 127 after its output).
     atexit.register(listener.stop)
+    watch_for_freeze(logs_dir() / f"frozen-{filename}")
+
+
+def watch_for_freeze(path: Path, after: float = 120.0, beat: float = 20.0) -> None:
+    """Writes every thread's stack to `path` when Python itself stops for `after` seconds: native
+    code waiting while it holds Python's lock stops every thread, the job stall warning
+    (core/jobs.py) included, and nothing is logged (a face scan on 2026-12-22 stood still for four
+    minutes past its 90 s file limit). The timer is a C thread that needs no lock; the heartbeat
+    below puts it off for as long as Python runs. A PC that slept can leave one harmless entry."""
+    out = path.open("a", encoding="utf-8")
+
+    def keep_putting_off() -> None:
+        while True:
+            faulthandler.dump_traceback_later(after, file=out)
+            time.sleep(beat)
+
+    threading.Thread(target=keep_putting_off, name="freeze-watch", daemon=True).start()
+    atexit.register(faulthandler.cancel_dump_traceback_later)
 
 
 class WebSocketLogHandler(logging.Handler):
