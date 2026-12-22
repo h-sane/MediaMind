@@ -43,6 +43,7 @@ import uuid
 from pathlib import Path
 
 from mediamind.config import LIBRARY_DATA_DIRNAME, logs_dir
+from mediamind.core import kept_answers
 from mediamind.core.pathsafe import within
 from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, DuplicateFile, keeper_key
 from mediamind.core.jobs import Job, JobContext
@@ -550,11 +551,14 @@ def main(argv: list[str] | None = None) -> int:
     if not logging.getLogger().handlers:
         configure_logging(filename="cli.log")
     logger.info("mediamind %s (log: %s)", " ".join(sys.argv[1:] if argv is None else argv), logs_dir() / "cli.log")
+    kept_answers.drop()  # what the command changes, the app's next start must not show as it was
     try:
         return args.func(args)
     except Exception:
         logger.exception("Command failed")
         return 1
+    finally:
+        kept_answers.drop()
 
 
 if __name__ == "__main__":

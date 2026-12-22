@@ -525,6 +525,7 @@ namespace Files.App.ViewModels.People
 					Title = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachTitleFor.GetLocalizedResource(), library.Name);
 				}
 
+				var keptBefore = api.KeptReplies;
 				// Each part says when it has arrived, so a slow one is named on the card.
 				var waiting = new List<string>();
 				var parts = 0;
@@ -649,7 +650,12 @@ namespace Files.App.ViewModels.People
 					OnPropertyChanged(nameof(CanSort));
 				});
 				if (firstLoad)
+				{
 					_ = ForgetMissingAsync();
+					// Shown from before the app was closed: brought up to date in place.
+					if (api.KeptReplies != keptBefore)
+						_ = RefreshAsync();
+				}
 			}
 			// A failed refresh keeps the page as it is and says so.
 			catch (MediaMindApiException ex) when (firstLoad)
