@@ -134,7 +134,24 @@ async def _lifespan(app: FastAPI):
     pm = app.state.providers
     _default_entry = pm.default_entry(app.state.settings.active_provider_id)
 
-    def _sort_by_named_examples(library_id: str, paths: list[str]) -> None:
+    def _wait_for_backfill() -> None:
+        # The first batches after a start (the catch-up) would otherwise see no other folder's
+        # examples or fingerprints yet, and file nobody and miss every copy.
+        if not app.state.example_refresher.ready.wait(timeout=_ARRIVALS_WAIT_FOR_BACKFILL_S):
+            logger.warning("arrivals: startup backfill still running after %d s; going on", _ARRIVALS_WAIT_FOR_BACKFILL_S)
+
+    def _check_copies_early(library_id: str, paths: list[str]):
+        # Called before faces are looked for, so a copy shows without waiting for the model.
+        from mediamind.core import arrivals
+
+        _wait_for_backfill()
+        checked = arrivals.check_copies(app.state.registry, library_id, paths)
+        if checked.recorded or checked.duplicates:
+            suggestions.forget_all()
+            notices.forget_all()
+        return checked
+
+    def _sort_by_named_examples(library_id: str, paths: list[str], checked=None) -> None:
         # Watched folders (docs/WATCHDOG_PLAN.md D2): copy check, sort against every folder's
         # named examples, unknown faces, filing. One `arrivals` job, so the strip and
         # notifications show what happened; waited for, so the next batch never races it.
@@ -152,15 +169,12 @@ async def _lifespan(app: FastAPI):
             return result
 
         def batch(ctx) -> dict:
-            # The first batches after a start (the catch-up) would otherwise see no other folder's
-            # examples or fingerprints yet, and file nobody and miss every copy.
-            if not app.state.example_refresher.ready.wait(timeout=_ARRIVALS_WAIT_FOR_BACKFILL_S):
-                logger.warning("arrivals: startup backfill still running after %d s; going on", _ARRIVALS_WAIT_FOR_BACKFILL_S)
+            _wait_for_backfill()
             return arrivals.run_batch(app.state.registry, library_id, paths,
                                       _default_entry.id if _default_entry else None,
                                       lambda d, t, phase: ctx.report_progress(d, t, phase),
                                       never_file=app.state.watcher.take_caught_up(paths),
-                                      faces=lambda p: app.state.registry.faces_watched(Path(p)))
+                                      faces=lambda p: app.state.registry.faces_watched(Path(p)), checked=checked)
 
         app.state.job_manager.run_sync(library_id, "arrivals", runner, triggered_by="watcher")
 
@@ -170,6 +184,7 @@ async def _lifespan(app: FastAPI):
         provider_factory=(lambda: pm.create(_default_entry.id)) if _default_entry else None,
         provider_id=_default_entry.id if _default_entry else None,
         on_batch_done=_sort_by_named_examples,
+        on_hashed=_check_copies_early,
     )
     app.state.ingest_worker.start()
 

@@ -20,7 +20,7 @@ import os
 import sqlite3
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Callable, NamedTuple
 
 import numpy as np
 
@@ -157,14 +157,70 @@ def _show_duplicates(conn: sqlite3.Connection, root: Path, rows, copies: list[fi
     return duplicates_store.add_found(conn, found, _keeper)
 
 
+class Checked(NamedTuple):
+    """The copy check of one batch, done and recorded."""
+    copies: list[fingerprints.Copy]
+    recorded: list[dict]
+    pairs: dict[str, str]
+    duplicates: int
+
+
+def check_copies(registry, library_id: str, paths: list[str]) -> Checked:
+    """Records the batch as arrivals, and its copies as arrival copies and duplicate sets. Needs
+    only what ingest stored, not faces, so it can run before the face model is loaded."""
+    lib = registry.get(library_id)
+    if lib is None:
+        return Checked([], [], {}, 0)
+    fingerprints.flush()  # this batch's own hashes, written by ingest
+    root = lib.root
+    rels = _rels(root, paths)
+    gp = gp_store.open_global_db()
+    try:
+        conn = open_library_db(root)
+        try:
+            _record_arrivals(conn, rels)
+            rows = file_rows_for(conn, rels, "id, path, kind, size, mtime, content_hash, phash")
+            arrivals = [fingerprints.Arrival(str(root / r["path"]), r["content_hash"], r["size"] or 0, r["phash"], library_id)
+                        for r in rows if r["content_hash"]]
+            exists = copies_elsewhere.still_there(registry)
+            copies = fingerprints.find_copies(gp, arrivals, exists)
+            gp.commit()  # before the other connection writes: they share one file
+            new_videos = [r for r in rows if r["kind"] == KIND_VIDEO and r["content_hash"] and r["size"]]
+            videos = dedupe.video_signatures(conn, root, [(r["path"], r["size"], r["mtime"]) for r in new_videos]) if new_videos else {}
+            if videos:
+                new_hashes = {os.path.normcase(str(root / r["path"])): r["content_hash"] for r in new_videos}
+                seen = {frozenset((os.path.normcase(c.arrival.path), os.path.normcase(c.other_path))) for c in copies}
+                copies += video_copies.find(registry, library_id, lambda key: key in new_hashes, new_hashes, exists, seen)
+            recorded = record_copies(gp, registry, library_id, copies)
+            pairs: dict[str, str] = {}
+            duplicates = _show_duplicates(conn, root, rows, copies, pairs, videos)
+            return Checked(copies, recorded, pairs, duplicates)
+        finally:
+            conn.close()
+    finally:
+        gp.close()
+
+
+def _rels(root: Path, paths: list[str]) -> list[str]:
+    rels = []
+    for p in paths:
+        try:
+            rels.append(Path(p).relative_to(root).as_posix())
+        except ValueError:
+            continue
+    return rels
+
+
 def run_batch(registry, library_id: str, paths: list[str], provider_id: str | None,
               on_progress: Callable[[int, int, str], None] | None = None,
-              never_file: set[str] = frozenset(), faces: bool | Callable[[str], bool] = True) -> dict:
+              never_file: set[str] = frozenset(), faces: bool | Callable[[str], bool] = True,
+              checked: Checked | None = None) -> dict:
     """The D2 steps for one batch. Returns the `arrivals` job result (§8). `never_file`
     (normcased paths): found by a catch-up after a restart, so possibly old files an interrupted
     first scan never reached; checked and asked about like the rest, never moved by themselves.
     `faces`: for the whole batch, or per absolute path (a watched folder nested in another has its
-    own switch). Files without it (a copies-only watched folder) get the copy check alone."""
+    own switch). Files without it (a copies-only watched folder) get the copy check alone.
+    `checked`: this batch's `check_copies`, when it was already run; it is never run twice."""
     lib = registry.get(library_id)
     result = {"folder": lib.name if lib else "", "new": 0, "filed": 0, "filed_to": [], "questions": 0,
               "copies": 0, "duplicates": 0, "copies_elsewhere": 0, "exact_copies": [], "ready": 0, "ready_for": [], "no_faces": 0, "unknown_groups": 0, "group_pictures": 0, "needs_home": [],
@@ -172,20 +228,16 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
     if lib is None:
         return result
     step = on_progress or (lambda d, t, phase: None)
-    fingerprints.flush()  # this batch's own hashes, written by ingest
     root = lib.root
-    rels = []
-    for p in paths:
-        try:
-            rels.append(Path(p).relative_to(root).as_posix())
-        except ValueError:
-            continue
+    rels = _rels(root, paths)
+    if checked is None:
+        step(1, 4 if faces else 1, "checking for copies")
+        checked = check_copies(registry, library_id, paths)
     moves: list[placement.Placement] = []
     gp = gp_store.open_global_db()
     try:
         conn = open_library_db(root)
         try:
-            _record_arrivals(conn, rels)
             rows = file_rows_for(conn, rels, "id, path, kind, size, mtime, content_hash, phash")
             result["new"] = len(rows)
             found_faces = dict(conn.execute(
@@ -200,25 +252,12 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
                 face_ids = {r["id"] for r in rows} if faces else set()
                 looks = faces
 
-            step(1, 4 if looks else 1, "checking for copies")
-            arrivals = [fingerprints.Arrival(str(root / r["path"]), r["content_hash"], r["size"] or 0, r["phash"], library_id)
-                        for r in rows if r["content_hash"]]
-            exists = copies_elsewhere.still_there(registry)
-            copies = fingerprints.find_copies(gp, arrivals, exists)
-            gp.commit()  # before the other connection writes: they share one file
-            new_videos = [r for r in rows if r["kind"] == KIND_VIDEO and r["content_hash"] and r["size"]]
-            videos = dedupe.video_signatures(conn, root, [(r["path"], r["size"], r["mtime"]) for r in new_videos]) if new_videos else {}
-            if videos:
-                new_hashes = {os.path.normcase(str(root / r["path"])): r["content_hash"] for r in new_videos}
-                seen = {frozenset((os.path.normcase(c.arrival.path), os.path.normcase(c.other_path))) for c in copies}
-                copies += video_copies.find(registry, library_id, lambda key: key in new_hashes, new_hashes, exists, seen)
-            recorded = record_copies(gp, registry, library_id, copies)
+            copies, recorded, pairs = checked.copies, checked.recorded, checked.pairs
             result["copies"] = len({c["path"] for c in recorded})
             result["exact_copies"] = [{k: c[k] for k in ("id", "path", "other_path", "other_folder")}
                                       for c in recorded if c["kind"] == "exact"][:MAX_EXACT_IN_RESULT]
             copy_paths = {c["path"] for c in recorded}
-            pairs: dict[str, str] = {}
-            result["duplicates"] = _show_duplicates(conn, root, rows, copies, pairs, videos)
+            result["duplicates"] = checked.duplicates
             result["copies_elsewhere"] = sum(1 for other in {c["path"]: c["other_path"] for c in reversed(recorded)}.values()
                                              if not placement.within(other, str(root)))  # by each file's closest copy
             summary_copies = result["_summary"]["copies"]

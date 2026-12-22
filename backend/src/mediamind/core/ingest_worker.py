@@ -62,7 +62,8 @@ class IngestWorker:
         provider_id: str | None = None,
         enabled: Callable[[], bool] = lambda: True,
         ingest_fn: Callable[..., object] | None = None,
-        on_batch_done: Callable[[str, list[str]], None] | None = None,
+        on_batch_done: Callable[..., None] | None = None,
+        on_hashed: Callable[[str, list[str]], object] | None = None,
     ) -> None:
         self._registry = registry
         self._jm = job_manager
@@ -71,6 +72,7 @@ class IngestWorker:
         self._enabled = enabled
         self._ingest_fn = ingest_fn  # injectable for tests; lazily resolved otherwise
         self._on_batch_done = on_batch_done
+        self._on_hashed = on_hashed  # its result is handed to on_batch_done as a third argument
 
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
@@ -198,22 +200,32 @@ class IngestWorker:
         provider = _LazyProvider(self._get_provider) if self._provider_factory else None
         ingest_fn = self._resolve_ingest_fn()
         done: list[str] = []
-        def work(share: list[str]) -> None:
+        def watched(path: str) -> bool:
+            return self._registry.faces_watched(lib.root / path)
+
+        # The copy check must show before the model loads (~10 s), so files that need faces are
+        # read twice: fingerprints first, then faces. A stop in between is made good by the
+        # sweeper (core/faces/rescan.py).
+        early = self._on_hashed is not None and provider is not None and any(map(watched, paths))
+        checked: object = None
+
+        def work(share: list[str], detect: bool) -> None:
             conn = open_library_db(lib.root)  # one per thread
             try:
                 for path in share:
                     if self._stop.is_set():
                         break  # the rest is found again by the catch-up at the next start
-                    done.append(path)
-                    faces = self._registry.faces_watched(lib.root / path)
+                    faces = watched(path)
+                    if not (early and detect):
+                        done.append(path)
                     try:
                         ingest_fn(
                             conn,
                             lib.root,
                             Path(path),
-                            provider=provider if faces else None,
-                            provider_id=self._provider_id if faces else None,
-                            warm_thumbnail=True,
+                            provider=provider if faces and detect else None,
+                            provider_id=self._provider_id if faces and detect else None,
+                            warm_thumbnail=detect or not faces,
                         )
                     except Exception:
                         # One bad file must never kill a batch (project-wide invariant).
@@ -221,17 +233,30 @@ class IngestWorker:
             finally:
                 conn.close()
 
-        with self._jm.mark_busy(library_id, "ingest"):
+        def run(share: list[str], detect: bool) -> None:
             # Several files at once: the waits on a drive overlap, and so do decoding and the model.
-            workers = min(len(paths), read_workers(lib.root))
+            workers = min(len(share), read_workers(lib.root))
             if workers <= 1:
-                work(paths)
+                work(share, detect)
             else:
                 with ThreadPoolExecutor(workers, thread_name_prefix="ingest-file") as pool:
-                    list(pool.map(work, [paths[n::workers] for n in range(workers)]))
+                    list(pool.map(lambda part: work(part, detect), [share[n::workers] for n in range(workers)]))
+
+        with self._jm.mark_busy(library_id, "ingest"):
+            run(paths, detect=not early)
+            if early and done:
+                try:
+                    with self._done_lock:
+                        checked = self._on_hashed(library_id, list(done))
+                except Exception:
+                    logger.exception("ingest: early copy check failed for library %s", library_id)
+                run([p for p in done if watched(p)], detect=True)
         if self._on_batch_done is not None and done:
             with self._done_lock:
-                self._on_batch_done(library_id, done)
+                if checked is None:
+                    self._on_batch_done(library_id, done)
+                else:
+                    self._on_batch_done(library_id, done, checked)
 
     def _run(self, lane: tuple[str, bool]) -> None:
         while not self._stop.is_set():
