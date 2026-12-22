@@ -7,6 +7,7 @@ pending there, but I went to that who's who page and everything is sorted." The 
 records (copies found, files filed, questions asked when a file arrived) that nothing checked
 against the folder again. Each entry here is counted from what Who's who and Duplicates show."""
 
+import sqlite3
 import time
 
 from fastapi.testclient import TestClient
@@ -123,3 +124,20 @@ def test_a_read_that_overlaps_a_write_is_read_again(tmp_path, monkeypatch):
         monkeypatch.setattr(notices, "folder_part", during)
         client.get("/v1/notices")
         assert notices._last[lib][0] == float("-inf")
+
+
+def test_a_folder_that_could_not_be_read_is_not_reported_as_done(tmp_path, monkeypatch):
+    with TestClient(create_app()) as client:
+        lib, _ = _setup(tmp_path, monkeypatch, client)
+        read = notices.folder_part
+
+        def busy(_lib):
+            monkeypatch.setattr(notices, "folder_part", read)
+            raise sqlite3.OperationalError("database is locked")
+
+        monkeypatch.setattr(notices, "folder_part", busy)
+        first = client.get("/v1/notices").json()
+        assert first["entries"] == [] and first["still_reading"] == 1  # the app asks again
+        second = client.get("/v1/notices").json()
+        assert second["still_reading"] == 0
+        assert f"person:{lib}:kestrel" in {e["key"] for e in second["entries"]}

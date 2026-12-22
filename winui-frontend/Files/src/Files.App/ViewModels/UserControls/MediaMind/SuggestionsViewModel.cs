@@ -162,6 +162,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		private int refreshing;
 		private bool refreshAgain;
 		private int followUps;
+		private int followUpWaiting;
 
 		public async Task RefreshAsync()
 		{
@@ -221,11 +222,11 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				return;
 			}
 
-			// A folder still being read (a vault over the network) was shown from its last read: ask
-			// again shortly for the fresh one, a few times at most.
+			// A folder still being read (a vault over the network, or any folder just after a start)
+			// was shown from its last read: ask again until it is done, soon at first.
 			followUps = data.StillReading > 0 ? followUps + 1 : 0;
-			if (data.StillReading > 0 && followUps <= 3)
-				_ = Task.Delay(4000).ContinueWith(_ => RefreshAsync(), TaskScheduler.Default);
+			if (data.StillReading > 0 && Interlocked.Exchange(ref followUpWaiting, 1) == 0)
+				_ = FollowUpAsync(followUps <= 3 ? TimeSpan.FromSeconds(4) : ShownRefresh);
 
 			await Ui(() =>
 			{
@@ -234,8 +235,15 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				OnPropertyChanged(nameof(UnreachableVisibility));
 				Merge(data.Entries);
 				LoadError = string.Empty;
-				IsLoading = false;
+				IsLoading = data.StillReading > 0;
 			});
+		}
+
+		private async Task FollowUpAsync(TimeSpan delay)
+		{
+			await Task.Delay(delay);
+			Interlocked.Exchange(ref followUpWaiting, 0);
+			await RefreshAsync();
 		}
 
 		// Entries are kept by key, so their pictures stay loaded; the engine's order is kept.

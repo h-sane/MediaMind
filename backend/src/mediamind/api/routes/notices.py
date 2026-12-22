@@ -24,8 +24,9 @@ Before counting, files gone from disk are dropped from the index, as Who's who d
 opens (store/missing_files.forget_missing), so a file moved or deleted in Explorer stops counting.
 A folder is read again when anything in it changes (`forget`, called by api/app.py), when any job
 ends (`forget_all`), and at the latest after FRESH_SECONDS. Folders are read in parallel by a pool
-that outlives the request, given WAIT_SECONDS; one still being read after that is shown from its
-last read and read again on the next request.
+that outlives the request, given WAIT_SECONDS; one with no fresh read by then (still being read,
+failed, or changed meanwhile) is shown from its last read, counted in still_reading so the app
+asks again soon, and read again on the next request.
 """
 
 from __future__ import annotations
@@ -218,11 +219,12 @@ def get_notices(request: Request) -> dict:
         for lib in libraries:
             fut = _running.get(lib.id)
             if fut is not None and fut.done() and fut.exception() is not None:
-                logger.warning("Notices: could not read %s: %s", lib.name, fut.exception())
+                logger.warning("Notices: could not read %s; read again on the next request", lib.name,
+                               exc_info=fut.exception())
                 _running.pop(lib.id, None)
-            if fut is not None and not fut.done():
-                still_reading += 1
             last = _last.get(lib.id)
+            if last is None or time.monotonic() - last[0] >= FRESH_SECONDS:
+                still_reading += 1  # still running, failed, or overtaken by a write
             if last is None:
                 continue
             if last[1].get("unreachable"):
