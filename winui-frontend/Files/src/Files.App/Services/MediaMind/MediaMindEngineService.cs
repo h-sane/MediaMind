@@ -20,7 +20,8 @@ namespace Files.App.Services.MediaMind
 	internal sealed partial class MediaMindEngineService : IMediaMindEngineService
 	{
 		private const string TokenHeaderName = "X-MediaMind-Token";
-		private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(30);
+		// Right after Windows starts, Python alone can take over half a minute to load.
+		private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(2);
 		private static readonly TimeSpan ProgressReconnectMinDelay = TimeSpan.FromMilliseconds(500);
 		private static readonly TimeSpan ProgressReconnectMaxDelay = TimeSpan.FromSeconds(5);
 
@@ -153,6 +154,9 @@ namespace Files.App.Services.MediaMind
 			}
 			finally
 			{
+				// Given up on: left running it would watch the same folders beside the next one.
+				if (Client is null)
+					Stop();
 				_startLock.Release();
 			}
 		}
