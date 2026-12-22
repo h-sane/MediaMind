@@ -269,7 +269,7 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
                 return result
 
             step(2, 4, "matching faces")
-            if provider_id:
+            if provider_id and any(found_faces.get(i) for i in ids):  # else 6 s of reading examples for nothing
                 example_cache.refresh_library(gp, library_id, conn)
                 foreign, display = example_cache.foreign_examples(
                     gp, provider_id, library_id, {l.id for l in registry.list()})
