@@ -56,4 +56,6 @@ cloud machine. No real files or names. Run it again with:
   face's record, matching answers to faces). The next step would be keeping scores between sorts
   and working out again only the people whose examples changed; not done yet.
 - **The very first open after the engine starts, about 4 s.** That is working every list out once.
+  Since 2026-12-22 the last run's lists show meanwhile (`core/kept_answers.py`), unless something
+  was answered, moved or run from the command line since they were read.
   After that, opens are 0.05 to 0.6 s.

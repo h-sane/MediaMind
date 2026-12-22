@@ -123,6 +123,10 @@ page shows the faces found there.
 4. Choose **Sort people now**. MediaMind matches every photo and video in the
    folder to your examples. It sorts only when you choose this.
 
+After MediaMind was closed, Who's who opens with the lists as you left them and
+brings them up to date a moment later. Anything you answered or moved never
+comes back.
+
 You never have to wait for the page. A name or an answer shows at once and is
 saved behind. Moves and sorts of one folder take turns: ask for the next one
 while one runs and it says **Next in line**, then runs by itself, also if you
@@ -768,7 +772,8 @@ This is off until you turn it on for a folder.
 **What a new file goes through, with no Scan or Sort to press.** Each file
 that lands in a watched folder is checked within about a second:
 
-- **Duplicates, against everything.** It is compared with every file in every
+- **Duplicates, against everything.** This comes first, before faces are looked
+  for, so a copy shows without waiting for the face model to load. It is compared with every file in every
   folder MediaMind knows (exact copies by their fingerprint, look-alike pictures
   and videos by what they show), not only with the folder it landed in. A copy of a file
   in the same folder joins that folder's Duplicates page at once, next to the
