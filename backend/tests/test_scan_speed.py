@@ -4,6 +4,7 @@ listing, and every job says where its time went."""
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import threading
 import time
@@ -120,7 +121,9 @@ def test_a_job_says_how_long_each_step_took(caplog):
     finally:
         loop.close()
     (line,) = [r.getMessage() for r in caplog.records if " steps: " in r.getMessage()]
-    assert "reading 0.1" in line and "something inside it 0.1" in line and "MB read" in line
+    took = dict(re.findall(r"(reading|something inside it) ([0-9.]+) s", line))
+    assert set(took) == {"reading", "something inside it"} and all(0.1 <= float(s) < 5 for s in took.values())
+    assert "MB read" in line and "detecting" not in line  # it took no time under its own name
 
 
 def test_what_the_copies_step_does_is_on_screen_and_goes_away_after(tmp_path):

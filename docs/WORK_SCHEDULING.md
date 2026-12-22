@@ -59,7 +59,7 @@ task's title, in the bar's one line and in the Status centre.
 | Reachability probe | `core/reachability.py` | per probe | 4 | P0 |
 | Short user actions | `core/jobs.py` | one thread per job | unlimited; exclusive per folder, except copy removal (per file) | P1 |
 | Face scan | `core/faces/scan.py` | job thread + readers + decoders | 1 app-wide; readers = drive count; decoders = min(3 on a graphics chip, drive count); video opens through `SCAN_VIDEO_OPENS` (2) | P2 |
-| Duplicate check | `core/dedupe.py` | job thread + readers | 1 per drive; readers = drive count | P2 |
+| Duplicate check | `core/dedupe.py` | job thread + readers | 1 per drive; readers = drive count, pictures apart from videos | P2 |
 | Watched-folder ingest and arrivals | `core/ingest_worker.py`, `core/arrivals.py` | one worker thread | 1 file at a time | P3 |
 | Watcher and its catch-up | `core/watcher.py` | own threads | 1 per folder caught up | P3 |
 | Thumbnail pre-warm | `core/thumb_prewarm.py` | own pool | 2 | P3 |
@@ -123,12 +123,19 @@ again, or, on the one index, a scan of an outer or inner folder.
 |---|---|---|
 | SSD | 8 | Parallel reads keep an SSD's queue busy; gains level off around 8. |
 | Spinning disk or USB stick | 2 | Parallel whole-file reads make the heads jump between files. Detected from Windows' "seek penalty" answer. |
-| Network share, UNC path, encrypted vault (WebDAV, WinFsp) | 3 (`MEDIAMIND_REMOTE_READERS`) | One link serves every read. Whole-video reads in parallel are what timed files out. |
+| Network share, UNC path, encrypted vault (WebDAV, WinFsp) | 4 (`MEDIAMIND_REMOTE_READERS`), pictures 12 | One link serves every read. Whole-video reads in parallel are what timed files out; a picture only waits for its file to open. |
+
+**Pictures on a remote drive** (`core/drives.picture_readers`): opening a file on a vault over cloud
+storage takes about a second whatever its size, and reading a picture after that takes almost
+nothing. The waits overlap: 3 at once gave 2.7 pictures a second, 8 to 16 gave 4 to 8.5, and 32 no
+more than 16. So pictures are fingerprinted 12 at a time there, and a face scan reads them ahead of
+the models (`core/read_ahead.py`, at most 24 waiting in memory, none over 16 MB). A picture that
+could not be read ahead is read in its turn, under the scan's own time limit.
 
 A disk that doesn't answer the seek-penalty question (often a USB disk behind a bridge chip,
 the likeliest spinning disk) gets the cautious count of 2.
 
-The face scan's decode workers also stay under this count, since decoding reads the file.
+The face scan's decode workers also stay under the count for videos, since decoding reads the file.
 Scans open videos through their own gate of 2 (`loaders.SCAN_VIDEO_OPENS`), apart from the 3
 the window's thumbnails use, so a scan on a slow vault can never make video thumbnails wait.
 
@@ -150,7 +157,10 @@ the window's thumbnails use, so a scan on a slow vault can never make video thum
 
 `engine.log` shows the queue: "Job X (faces) waits for job Y (faces) on the same drive or
 face model", then "Job X (faces) starts after waiting 42.0s", or "cancelled before it
-started". Each drive's class is logged once: "Drive C: is ssd: long jobs read 8 files at
+started". Every job ends with one line that says where its time went, for example "steps: hashing
+41.0 s (6% of one core, 210 MB read), detecting 90.2 s (240% of one core, 35 MB read)". A long step
+with a low CPU share waited for a drive. CPU and MB are the whole engine's during that step, the
+index included. "Copies in other folders" ends with the seconds of each of its own parts. Each drive's class is logged once: "Drive C: is ssd: long jobs read 8 files at
 once".
 
 ## Known limits

@@ -216,7 +216,9 @@ stood still for 2 minutes (`logging_setup.watch_for_freeze`); empty means it nev
 - Every job logs its start, each phase change, a progress line at least every
   10 seconds (done/total), and its end with state, elapsed time and result.
   `core/jobs.py` does this for every job; a runner run outside `JobManager`
-  (the CLI) logs its own start and end.
+  (the CLI) logs its own start and end. The last line of a job, `steps:`, gives
+  the seconds, CPU share and MB read of each step (`ctx.step(name)` names one
+  inside a phase): read it before saying what made a job slow.
 - Every failure is logged with its traceback (`logger.exception`), never
   swallowed. A skipped file is logged with the reason.
 - New code that runs longer than a moment, touches files, or talks to another

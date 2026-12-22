@@ -93,7 +93,8 @@ is doing: finding files, reading file details, identifying files, looking for
 faces, looking for duplicates, grouping faces into people, saving. It never
 covers the page, so you can keep browsing. Click it to open the list of every
 task. Long videos on a slow or network drive can take a while per file; the
-list says so when one file is taking long.
+list says so when one file is taking long. While it looks for copies in your
+other folders, the list says that too, and how many videos it has compared.
 
 A scan only reads your files. You can **stop** it from the task list; nothing on
 your drive changes, and the people and duplicates you already had stay as
