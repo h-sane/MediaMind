@@ -52,6 +52,7 @@ namespace Files.App.Views.People
 			ViewModel.Viewer.PropertyChanged += Viewer_PropertyChanged;
 			Bindings.Update();
 			UpdateAskAgainLink();
+			ListenForArrivals();
 
 			var shellViewModel = AppInstance.GetRequiredShellViewModel();
 
@@ -359,6 +360,7 @@ namespace Files.App.Views.People
 		protected override void OnNavigatedFrom(NavigationEventArgs e)
 		{
 			Utils.MediaMind.WatchedFolders.Changed -= WatchedFolders_Changed;
+			StopListeningForArrivals();
 			StopVideo();
 			StopViewerVideo();
 			StopGroupVideo();

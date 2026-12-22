@@ -1,0 +1,79 @@
+// Copyright (c) Files Community
+// Licensed under the MIT License.
+
+using Files.App.Services.MediaMind;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+
+namespace Files.App.Views.People
+{
+	// Pictures a watched folder took in show here by themselves, as soon as the page is on screen
+	// and the user is not in the middle of something on it.
+	public sealed partial class TeachPage
+	{
+		private static readonly TimeSpan ArrivalsCheck = TimeSpan.FromSeconds(2);
+
+		private DispatcherQueueTimer? arrivalsTimer;
+		private bool arrivalsWaiting;
+
+		private void ListenForArrivals()
+		{
+			Ioc.Default.GetRequiredService<IMediaMindEngineService>().JobUpdated += Engine_JobUpdated;
+			Loaded += Arrivals_PageLoaded;
+		}
+
+		private void StopListeningForArrivals()
+		{
+			Ioc.Default.GetRequiredService<IMediaMindEngineService>().JobUpdated -= Engine_JobUpdated;
+			Loaded -= Arrivals_PageLoaded;
+			arrivalsTimer?.Stop();
+			arrivalsWaiting = false;
+		}
+
+		// Raised off the UI thread, for every job of every folder.
+		private void Engine_JobUpdated(object? sender, JobSnapshot job)
+		{
+			if (job.Type != "arrivals" || job.State is not ("succeeded" or "failed" or "cancelled") || job.LibraryId != ViewModel.LibraryId)
+				return;
+			DispatcherQueue.TryEnqueue(() =>
+			{
+				arrivalsWaiting = true;
+				WaitToShowArrivals();
+			});
+		}
+
+		private void Arrivals_PageLoaded(object sender, RoutedEventArgs e)
+			=> WaitToShowArrivals();
+
+		private void WaitToShowArrivals()
+		{
+			if (!arrivalsWaiting || !IsLoaded)
+				return;
+			if (arrivalsTimer is null)
+			{
+				arrivalsTimer = DispatcherQueue.CreateTimer();
+				arrivalsTimer.Interval = ArrivalsCheck;
+				arrivalsTimer.Tick += ArrivalsTimer_Tick;
+			}
+			arrivalsTimer.Start();
+		}
+
+		private async void ArrivalsTimer_Tick(DispatcherQueueTimer sender, object args)
+		{
+			// A page in a tab behind another is unloaded; coming back to it starts the timer again.
+			if (!IsLoaded || !arrivalsWaiting)
+			{
+				sender.Stop();
+				return;
+			}
+			if (ViewModel.IsLoading || ViewModel.IsChoosing || VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any())
+				return;
+			sender.Stop();
+			arrivalsWaiting = false;
+			App.Logger.LogInformation("MediaMind: Who's who reads again, new files arrived");
+			await ViewModel.RefreshAsync();
+		}
+	}
+}

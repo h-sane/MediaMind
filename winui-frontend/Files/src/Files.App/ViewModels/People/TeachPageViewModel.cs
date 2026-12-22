@@ -225,6 +225,9 @@ namespace Files.App.ViewModels.People
 		public string SelectedText
 			=> Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSelectedCount.GetLocalizedResource(), SelectedCount);
 
+		// Something is picked and about to be acted on: the page must not change under it.
+		public bool IsChoosing => SelectedCount > 0 || IsShowingNoFaces && SelectedNoFaces.Count > 1 || IsReviewing && Review.IsChoosing;
+
 		public Visibility SelectionBarVisibility => SelectedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		private bool anySelectedIsExample;

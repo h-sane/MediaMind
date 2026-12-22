@@ -32,6 +32,8 @@ namespace Files.App.ViewModels.People
 
 		public bool IsChoosingMany => Chosen.Count > 1;
 
+		public bool IsChoosing => IsChoosingMany || Picked is not null;
+
 		public Visibility ManyVisibility => IsChoosingMany ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility SingleVisibility => IsChoosingMany ? Visibility.Collapsed : Visibility.Visible;

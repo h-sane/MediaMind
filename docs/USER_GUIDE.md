@@ -617,6 +617,12 @@ to each person's own folder. Other folders are where people's pictures **live**
   Inbox button's menu: new pictures of people who have a folder are filed
   there as they arrive.
 
+Who's who on a **watched** folder keeps itself up to date: when new files have
+been checked, they and the new counts appear without pressing Refresh, and
+nothing you are looking at moves. While you have faces or pictures selected, or a
+menu or name box open, it waits until you are done. A page in another tab catches
+up when you go back to it.
+
 ## 5. A folder for each person
 
 In Who's who, select a person. The bar under the folder row has:
