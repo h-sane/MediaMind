@@ -41,6 +41,9 @@ WHOLE_MP4 = _box(b"ftyp", 8) + _box(b"mdat", 4000) + _box(b"moov", 200)
     ("half.png", _picture("PNG")[: len(_picture("PNG")) // 2]),
     ("half.webp", _picture("WEBP")[: len(_picture("WEBP")) // 2]),
     ("first-bytes.jpg", _picture("JPEG")[:20]),
+    ("cut chat clip.gif", _box(b"ftyp", 8) + _box(b"moov", 200) + _box(b"mdat", 900, declared=4000)),
+    ("chat clip without its index.gif", _box(b"ftyp", 8) + _box(b"mdat", 4000)),
+    ("half.gif", _picture("GIF")[: len(_picture("GIF")) // 2]),
     ("short.avi", b"RIFF" + (90_000).to_bytes(4, "little") + b"AVI " + b"\x01" * 500),
     ("short.webm", b"\x1a\x45\xdf\xa3\x84\x01\x01\x01\x01\x18\x53\x80\x67\x41\x00" + b"\x01" * 40),
 ])
@@ -58,6 +61,8 @@ def test_an_unfinished_file_is_recognised(tmp_path, name, data):
     ("whole.png", _picture("PNG")),
     ("whole.webp", _picture("WEBP")),
     ("whole.gif", _picture("GIF")),
+    ("chat clip.gif", WHOLE_MP4),  # an MP4 a chat app named .gif
+    ("sticker.gif", _picture("WEBP")),
     ("whole.avi", b"RIFF" + (504).to_bytes(4, "little") + b"AVI " + b"\x01" * 500),
     ("whole.webm", b"\x1a\x45\xdf\xa3\x84\x01\x01\x01\x01\x18\x53\x80\x67\x41\x00" + b"\x01" * 256),
 ])

@@ -12,11 +12,17 @@ _BOXED = {".mp4", ".mov", ".m4v", ".3gp"}
 _FIRST_BOXES = {b"ftyp", b"moov", b"mdat", b"free", b"skip", b"wide", b"pnot"}
 
 
+def _is_boxed(path: Path | str) -> bool:
+    """An MP4-family file, by its name or, under a picture's name (a chat app's "GIF"), by its content."""
+    ext = os.path.splitext(str(path))[1].lower()
+    return ext in _BOXED or (ext in _PICTURES and is_video_inside(Path(path)))
+
+
 def is_truncated(path: Path | str) -> bool:
     """True when an MP4-family file declares more bytes than it has: each top-level box says
     its own size, so this takes a few small reads and no decoding. False for other formats and
     for anything that cannot be read."""
-    if os.path.splitext(str(path))[1].lower() not in _BOXED:
+    if not _is_boxed(path):
         return False
     try:
         size = os.stat(path).st_size
@@ -58,22 +64,21 @@ def unfinished(path: Path | str) -> str | None:
             head = f.read(64)
             if not any(head):
                 return "only zeros so far"
-            if ext in _BOXED:
+            if _is_boxed(path):
                 if is_truncated(path):
                     return "bytes still missing"
                 if head[4:8] in _FIRST_BOXES and not _has_box(f, size, b"moov"):
                     return "its index is not written yet"
-            elif ext in _EBML and _ebml_short(head, size):
+                return None
+            if ext in _EBML and _ebml_short(head, size):
                 return "bytes still missing"
             elif ext == ".avi" and head[:4] == b"RIFF" and int.from_bytes(head[4:8], "little") + 8 > size:
                 return "bytes still missing"
-            elif ext == ".gif":
+            elif ext == ".gif" and head[:3] == b"GIF":
                 f.seek(max(0, size - 64))
                 if b";" not in f.read(64):
                     return "bytes still missing"
             if ext in _PICTURES:
-                if is_video_inside(Path(path)):
-                    return None if _has_box(f, size, b"moov") else "its index is not written yet"
                 f.seek(0)
                 return _picture_unfinished(f)
     except OSError:
