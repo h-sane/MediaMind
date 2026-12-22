@@ -103,7 +103,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			SummaryNeedsYou = false;
 			if (Prompts.FirstOrDefault(p => p.IsAsking || p.IsError) is { } prompt)
 			{
-				SummaryText = prompt.Text;
+				SummaryText = Line(prompt.Text, prompt.WhereText);
 				SummaryNeedsYou = true;
 			}
 			else if (Rows.FirstOrDefault(r => r.IsFailed) is { } failed)
@@ -122,13 +122,13 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			}
 			else if (Arrivals.FirstOrDefault() is { } arrivals)
 			{
-				SummaryText = arrivals.Text;
+				SummaryText = Line(arrivals.Text, arrivals.WhereText);
 				SummaryNeedsYou = arrivals.OpenVisibility == Visibility.Visible;
 			}
 			else if (Rows.FirstOrDefault() is { } done)
 				SummaryText = done.CompactText;
 			else if (Prompts.FirstOrDefault() is { } answered)
-				SummaryText = answered.Text;
+				SummaryText = Line(answered.Text, answered.WhereText);
 			else
 				SummaryText = "MediaMind_TasksIdle".GetLocalizedResource();
 

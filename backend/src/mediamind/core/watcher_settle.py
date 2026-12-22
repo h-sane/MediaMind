@@ -32,12 +32,21 @@ SETTLE_SECONDS = 2.0
 _DAMAGED_PICTURE_SECONDS = 600.0
 _DAMAGED_VIDEO_SECONDS = 24 * 3600.0
 _NOT_LOOKED = object()
+_UNREADABLE_RETRY_SECONDS = 600.0  # a damaged file on a drive that answers: asked again this seldom
 _STALLED_WARN_SECONDS = 600.0  # a stalled download keeps waiting; it is logged once after this
 _MTIME_TOLERANCE_SECONDS = 1.0  # FAT stores 2 s resolution; sub-second drift is not a change
 
 
 def _damaged_after(path: str) -> float:
     return _DAMAGED_VIDEO_SECONDS if kind_of(Path(path)) == KIND_VIDEO else _DAMAGED_PICTURE_SECONDS
+
+
+def _folder_answers(path: str) -> bool:
+    try:
+        os.stat(os.path.dirname(path))
+        return True
+    except OSError:
+        return False
 
 
 def _opens(path: str) -> bool:
@@ -58,6 +67,7 @@ class SettleTracker:
         #                    why it is not whole (None: it is)]
         self._held: dict[str, dict[str, list]] = {}
         self._away: set[str] = set()  # libraries whose drive didn't answer on the last pass
+        self._unreadable: dict[str, float] = {}  # path -> when to ask again
 
     def hold(self, lib_id: str, paths: list[str]) -> None:
         now = self._clock()
@@ -74,8 +84,11 @@ class SettleTracker:
             return any(now - e[1] < within for held in self._held.values() for e in held.values())
 
     def held(self) -> list[str]:
+        """Files on their way in; not the damaged ones, nor those of a drive that is away: they
+        could wait for days."""
         with self._lock:
-            return [path for held in self._held.values() for path in held]
+            return [path for lib_id, held in self._held.items() if lib_id not in self._away
+                    for path in held if path not in self._unreadable]
 
     def drop(self, lib_id: str) -> None:
         with self._lock:
@@ -92,19 +105,33 @@ class SettleTracker:
         done: list[tuple[str, str, list, bool]] = []  # (lib, path, entry, settled)
         away: set[str] = set()
         for lib_id, path, entry in items:
-            if lib_id in away:
+            if lib_id in away or now < self._unreadable.get(path, now):
                 continue
             try:
                 st = os.stat(path)
             except (FileNotFoundError, NotADirectoryError):
                 done.append((lib_id, path, entry, False))  # moved or deleted while waiting
+                with self._lock:
+                    self._unreadable.pop(path, None)
                 continue
-            except OSError:
+            except OSError as exc:
+                # One damaged file (Windows error 1117) must not hold up the rest of its folder:
+                # one alone kept every other file unread, at every start.
+                if _folder_answers(path):
+                    if path not in self._unreadable:
+                        logger.warning("watcher: %s can't be read (%s) though its folder can; the other files go on",
+                                       Path(path).name, exc.strerror or exc)
+                    with self._lock:
+                        self._unreadable[path] = now + _UNREADABLE_RETRY_SECONDS
+                    continue
                 # Drive busy or away (a locked vault): its other files would each wait out the
                 # same network timeout, and every other folder's arrivals behind them. They all
                 # stay held and are tried again on the next pass.
                 away.add(lib_id)
                 continue
+            if path in self._unreadable:
+                with self._lock:
+                    del self._unreadable[path]
             stamp = (st.st_size, st.st_mtime_ns)
             if stamp != entry[0]:
                 entry[0], entry[1], entry[4] = stamp, now, _NOT_LOOKED
