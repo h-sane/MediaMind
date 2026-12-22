@@ -25,6 +25,7 @@ from pathlib import Path
 
 from mediamind.core import folder_role, foreground
 from mediamind.core.concurrency import run_with_timeout
+from mediamind.core.drives import picture_readers
 from mediamind.core.reachability import mark_reachable, reachable_now
 from mediamind.core.safety import recycle_bin_supported
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, kind_of
@@ -81,7 +82,7 @@ MEASURE_SECONDS = 20.0  # what one check may spend reading the sizes of pictures
 
 UNKNOWN = object()  # a folder never listed yet, its drive still reading
 
-_listings: dict[str, tuple[float, int, frozenset[str], float]] = {}  # folder -> when, its date, names, seconds it took
+_listings: dict[str, tuple[float, int, dict[str, int | None], float]] = {}  # folder -> when, its date, names, seconds it took
 _readers: dict[str, ThreadPoolExecutor] = {}
 _reading: dict[str, Future] = {}
 _listings_lock = threading.Lock()
@@ -94,9 +95,21 @@ def stand_aside() -> bool:
     return False
 
 
-def names_in(folder: str) -> frozenset[str] | None:
-    """File names in `folder` (lower case), read again when the folder's date changed, and now and
-    then anyway. Empty when the folder is gone, None when it can't be read."""
+def _listed_size(entry: os.DirEntry) -> int | None:
+    """Size of a listed file. Windows sends it with the listing; elsewhere it would be a question
+    a file, so it is left out."""
+    if os.name != "nt":
+        return None
+    try:
+        return entry.stat(follow_symlinks=False).st_size
+    except OSError:
+        return None
+
+
+def names_in(folder: str) -> dict[str, int | None] | None:
+    """File names in `folder` (lower case) with their sizes where the listing says them, read again
+    when the folder's date changed, and now and then anyway. Empty when the folder is gone, None
+    when it can't be read."""
     try:
         stamp = os.stat(folder).st_mtime_ns
         with _listings_lock:
@@ -105,10 +118,10 @@ def names_in(folder: str) -> frozenset[str] | None:
         if hit is not None and hit[1] == stamp and time.monotonic() - hit[0] < max(LISTING_SECONDS, 20 * hit[3]):
             return hit[2]
         started = time.monotonic()
-        names = frozenset(e.name.casefold() for e in os.scandir(folder))
+        names = {e.name.casefold(): _listed_size(e) for e in os.scandir(folder)}
         took = time.monotonic() - started
     except FileNotFoundError:
-        return frozenset()
+        return {}
     except OSError:
         return None
     with _listings_lock:
@@ -201,6 +214,12 @@ class Presence:
             if self._up[root]:
                 mark_reachable(Path(root))
         return GONE if self._up[root] else OFFLINE
+
+
+    def size(self, path: str) -> int | None:
+        """The file's size as its folder's listing gave it, no drive asked; None when it is not known."""
+        names = self._names.get(os.path.dirname(path))
+        return names.get(os.path.basename(path).casefold()) if isinstance(names, dict) else None
 
 
 @dataclass(frozen=True)
@@ -349,9 +368,10 @@ def _pair_key(a: str, b: str) -> frozenset[str]:
     return frozenset((os.path.normcase(a), os.path.normcase(b)))
 
 
-def record_folder(registry, library_id: str) -> int:
+def record_folder(registry, library_id: str, say=lambda text: None) -> int:
     """Find and keep every pair between this folder's files and other folders', from the index.
-    Pairs the user said to keep are not asked about again. Returns how many are new."""
+    Pairs the user said to keep are not asked about again. Returns how many are new. `say(text)`
+    hears what it is doing, for the screen."""
     from mediamind.core import dedupe, video_copies
     from mediamind.core.arrivals import record_copies
 
@@ -359,6 +379,15 @@ def record_folder(registry, library_id: str) -> int:
     if lib is None:
         return 0
     started = time.monotonic()
+    at, took = started, []
+
+    def done(step: str) -> None:
+        nonlocal at
+        now = time.monotonic()
+        took.append(f"{step} {now - at:.1f}")
+        at = now
+
+    say("Looking for copies in your other folders")
     fingerprints.flush()
     conn = open_library_db(lib.root)
     try:
@@ -372,15 +401,19 @@ def record_folder(registry, library_id: str) -> int:
                 for r in rows]
     gp = gp_store.open_global_db()
     try:
-        exists = still_there(registry)
+        exists = StillThere(registry)
+        done("own sets")
         found = fingerprints.find_copies(gp, arrivals, exists)
         gp.commit()
+        done("files")
         # Answered or waiting already: not asked about again, and nothing is read for it again.
         known = {_pair_key(r["path"], r["other_path"]) for r in gp.execute(
             "SELECT path, other_path FROM arrival_copies WHERE resolved = 'kept' OR resolved IS NULL")}
         hashes = {os.path.normcase(str(lib.root / r["path"])): r["content_hash"] for r in rows if r["kind"] == KIND_VIDEO}
         found += video_copies.find(registry, library_id, lambda key: key.startswith(_prefix(str(lib.root))), hashes, exists,
-                                   known | {_pair_key(c.arrival.path, c.other_path) for c in found})
+                                   known | {_pair_key(c.arrival.path, c.other_path) for c in found},
+                                   size_of=exists.size, say=say)
+        done("videos")
         fresh = []
         for c in found:
             key = _pair_key(c.arrival.path, c.other_path)
@@ -388,15 +421,18 @@ def record_folder(registry, library_id: str) -> int:
                 known.add(key)
                 fresh.append(c)
         new = sum(c["added"] for c in record_copies(gp, registry, library_id, fresh))
+        done("saving")
     finally:
         gp.close()
-    measured = _measure(registry, str(lib.root))
-    logger.info("Copies in other folders: %d files of %s compared in %.1f s, %d pairs, %d new, %d pictures measured",
-                len(arrivals), lib.name, time.monotonic() - started, len(found), new, measured)
+    say("Reading the sizes of the copies found")
+    measured = _measure(registry, str(lib.root), exists.presence)
+    done("picture sizes")
+    logger.info("Copies in other folders: %d files of %s compared in %.1f s, %d pairs, %d new, %d pictures measured (seconds: %s)",
+                len(arrivals), lib.name, time.monotonic() - started, len(found), new, measured, ", ".join(took))
     return new
 
 
-def _measure(registry, root: str) -> int:
+def _measure(registry, root: str, presence: Presence) -> int:
     """Pictures of this folder's open pairs that were indexed before their size in pixels was kept:
     read once from the file's header, so both sides of a comparison say it. What a slow drive leaves
     over is read by the next check."""
@@ -404,20 +440,18 @@ def _measure(registry, root: str) -> int:
 
     by_folder: dict[str, set[str]] = {}
     roots = Roots(str(lib.root) for lib in registry.list())
-    for p in pairs(registry, root, Presence(registry.list(), patient=True)):
+    for p in pairs(registry, root, presence):
         for s in (p.new, p.there):
             if not s.width and s.state == OK and s.kind == KIND_IMAGE:
                 if above := roots.above(s.path):
                     by_folder.setdefault(above[0], set()).add(s.path)
     done, until = 0, time.monotonic() + MEASURE_SECONDS
     for folder, paths in by_folder.items():
-        sizes = {}
-        for path in paths:
-            if time.monotonic() > until:
-                break
-            got = run_with_timeout(lambda: _image_dimensions(Path(path)), 5.0)
-            if isinstance(got, tuple) and got[0]:
-                sizes[path] = got
+        def read(path: str):
+            return None if time.monotonic() > until else run_with_timeout(lambda: _image_dimensions(Path(path)), 5.0)
+
+        with ThreadPoolExecutor(picture_readers(folder), thread_name_prefix="measure") as pool:
+            sizes = {path: got for path, got in zip(paths, pool.map(read, paths)) if isinstance(got, tuple) and got[0]}
         try:
             conn = open_library_db(Path(folder))
         except (LibraryOffline, OSError):
@@ -433,35 +467,37 @@ def _measure(registry, root: str) -> int:
     return done
 
 
-def still_there(registry):
+class StillThere:
     """exists(path, library_id) for fingerprints.find_copies. A drive that is away is answered from
     the index, which drops a file once it is seen to be gone; the fingerprints alone do not."""
-    presence = Presence(registry.list(), patient=True)
-    indexed: dict[str, set[str]] = {}
 
-    def in_index(path: str, library_id: str | None) -> bool:
-        lib = registry.get(library_id) if library_id else None
+    def __init__(self, registry) -> None:
+        self.presence = Presence(registry.list(), patient=True)
+        self.size = self.presence.size
+        self._registry = registry
+        self._indexed: dict[str, set[str]] = {}
+
+    def _in_index(self, path: str, library_id: str | None) -> bool:
+        lib = self._registry.get(library_id) if library_id else None
         if lib is None or not under(path, str(lib.root)):
             return False
-        if library_id not in indexed:
+        if library_id not in self._indexed:
             try:
                 conn = open_library_db(lib.root)
             except (LibraryOffline, OSError):
                 return False
             try:
-                indexed[library_id] = {r["path"].casefold() for r in conn.execute("SELECT path FROM files")}
+                self._indexed[library_id] = {r["path"].casefold() for r in conn.execute("SELECT path FROM files")}
             finally:
                 conn.close()
-        return relative(path, str(lib.root)).casefold() in indexed[library_id]
+        return relative(path, str(lib.root)).casefold() in self._indexed[library_id]
 
-    def exists(path: str, library_id: str | None) -> bool | None:
-        state = presence.state(path)
+    def __call__(self, path: str, library_id: str | None) -> bool | None:
+        state = self.presence.state(path)
         if state == OFFLINE:
             # Never False: a drive that can't be read is no reason to forget a fingerprint.
-            return None if in_index(path, library_id) else fingerprints.SKIP
+            return None if self._in_index(path, library_id) else fingerprints.SKIP
         return state == OK
-
-    return exists
 
 
 class Recheck:

@@ -74,9 +74,10 @@ class MediaFaces:
         return [f.embedding for f in self.faces]
 
 
-def _frames_for(file: ScannedFile, video_frames: int, gif_frames: int) -> Iterator[np.ndarray]:
+def _frames_for(file: ScannedFile, video_frames: int, gif_frames: int,
+                data: bytes | None = None) -> Iterator[np.ndarray]:
     if file.kind == KIND_IMAGE:
-        img = loaders.load_image(file.path)
+        img = loaders.load_image(file.path, data)
         if img is not None:
             yield img
     elif file.kind == KIND_GIF:
@@ -88,7 +89,8 @@ def _frames_for(file: ScannedFile, video_frames: int, gif_frames: int) -> Iterat
         yield from loaders.sample_video_frames(file.path, video_frames, loaders.SCAN_VIDEO_OPENS)
 
 
-def _numbered_frames(file: ScannedFile, video_frames: int, gif_frames: int) -> Iterator[tuple[int, np.ndarray]]:
+def _numbered_frames(file: ScannedFile, video_frames: int, gif_frames: int,
+                     data: bytes | None = None) -> Iterator[tuple[int, np.ndarray]]:
     """(frame number, frame): what a face records, so that load_frame finds its picture again."""
     if file.kind == KIND_VIDEO:
         mark_reachable(file.path.parent)
@@ -98,7 +100,7 @@ def _numbered_frames(file: ScannedFile, video_frames: int, gif_frames: int) -> I
             yield numbered
         if found:
             return
-    yield from enumerate(_frames_for(file, video_frames, gif_frames))
+    yield from enumerate(_frames_for(file, video_frames, gif_frames, data))
 
 
 def extract_file_faces(
@@ -109,9 +111,11 @@ def extract_file_faces(
     gif_frames: int = DEFAULT_GIF_FRAMES,
     min_face_size: int = DEFAULT_MIN_FACE_SIZE,
     hard: bool = False,
+    data: bytes | None = None,
 ) -> MediaFaces:
     """Extract faces from a single media file. `hard`: the provider's closer look, when it has one
     (it then also decides which small faces count, so pass a small `min_face_size`).
+    `data`: a picture's bytes, when they were read ahead.
 
     Per-file fault isolation: on any exception, decoded_ok=False and faces=[].
     """
@@ -122,7 +126,7 @@ def extract_file_faces(
     frames_seen = 0
     get_faces = getattr(provider, "get_faces_hard", provider.get_faces) if hard else provider.get_faces
     try:
-        for frame_no, frame in _numbered_frames(file, video_frames, gif_frames):
+        for frame_no, frame in _numbered_frames(file, video_frames, gif_frames, data):
             if frame is None:
                 continue
             result.decoded_ok = True

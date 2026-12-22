@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from mediamind.core import dedupe, hashing, video_signature
+from mediamind.core import dedupe, hashing, loaders, video_signature
 from mediamind.core.faces.scan import make_face_scan_runner
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.scanner import scan_folder
@@ -72,6 +72,7 @@ def work(tmp_path, monkeypatch):
     counting(av, "open", lambda a: note(a[0]))
     counting(cv2, "VideoCapture", lambda a: note(a[0]))
     counting(cv2, "imread", lambda a: note(a[0]))
+    counting(loaders, "open_shared", lambda a: note(a[0]))
     counting(FakeColorProvider, "get_faces", lambda a: seen.update(["face search"]))
     return seen
 

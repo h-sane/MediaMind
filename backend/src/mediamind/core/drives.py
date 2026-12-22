@@ -39,6 +39,7 @@ def drive_key(path: Path | str) -> str:
 
 
 _workers_by_drive: dict[str, int] = {}
+_kinds_by_drive: dict[str, str] = {}
 
 
 def read_workers(path: Path | str) -> int:
@@ -50,6 +51,7 @@ def read_workers(path: Path | str) -> int:
         logger.info("Drive %s is %s: long jobs read %d files at once", key if kind != "remote" else "(network)",
                     kind, workers)
         _workers_by_drive[key] = workers
+        _kinds_by_drive[key] = kind
     return _workers_by_drive[key]
 
 
@@ -62,6 +64,19 @@ def copies_at_once(source: Path, dest: Path) -> int:
     """How many files to copy side by side: several when a network drive or vault is involved."""
     kinds = {_drive_kind(p, drive_key(p)) for p in (source, dest)}
     return REMOTE_COPIES if "remote" in kinds and "hdd" not in kinds else 1
+
+
+# Measured on a vault over cloud storage (2026-12-23, 424 pictures not read before): opening one takes
+# about a second whatever its size, and those waits overlap. 3 at once gave 2.7 pictures a second,
+# 8 to 16 gave 4 to 8.5; at 32 each waited three times as long for the same total.
+REMOTE_PICTURE_READERS = 12
+
+
+def picture_readers(path: Path | str) -> int:
+    """How many pictures a long job may read at once from `path`'s drive. More than videos on a remote
+    one: a video fills the connection, a picture only waits for its file to open."""
+    workers = read_workers(path)
+    return REMOTE_PICTURE_READERS if _kinds_by_drive.get(drive_key(path)) == "remote" else workers
 
 
 def _drive_kind(path: Path, key: str) -> str:

@@ -1,7 +1,7 @@
 """Robust media decoding: images (incl. HEIC/AVIF), GIFs, and videos.
 
 Ported from V0 `sort_media.py`. Guarantees preserved:
-- unicode-path-safe (cv2 -> np.fromfile+imdecode -> PIL fallback chain)
+- unicode-path-safe (whole read -> cv2.imdecode -> PIL fallback chain)
 - a file that cannot be decoded yields no frames; it is NEVER an exception
   that escapes to the caller and never a lost file (callers route it to a
   visible holding area).
@@ -12,6 +12,7 @@ model-free test runs don't pay OpenCV startup costs until needed.
 
 from __future__ import annotations
 
+import io
 import logging
 import threading
 from pathlib import Path
@@ -20,6 +21,7 @@ from typing import Iterator
 import numpy as np
 
 from mediamind.core.reachability import is_root_reachable
+from mediamind.core.shared_open import open_shared
 
 logger = logging.getLogger(__name__)
 
@@ -51,23 +53,32 @@ def register_heif() -> None:
     _HEIF_REGISTERED = True
 
 
-def load_image(path: Path) -> np.ndarray | None:
-    """Return a BGR ndarray, or None if the file can't be decoded."""
+def read_whole(path: Path) -> bytes:
+    with open_shared(path) as fh:
+        return fh.read()
+
+
+def load_image(path: Path, data: bytes | None = None) -> np.ndarray | None:
+    """Return a BGR ndarray, or None if the file can't be decoded. `data`: the file's bytes, when
+    they are at hand already."""
     import cv2
 
-    img = cv2.imread(str(path))
-    if img is None:
+    # The whole file in one read: cv2.imread asks for 4 KB at a time.
+    if data is None:
         try:
-            data = np.fromfile(str(path), dtype=np.uint8)
-            img = cv2.imdecode(data, cv2.IMREAD_COLOR)
-        except Exception:
-            img = None
+            data = read_whole(path)
+        except OSError:
+            return None
+    try:
+        img = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+    except Exception:
+        img = None
     if img is None:
         register_heif()
         try:
             from PIL import Image
 
-            with Image.open(str(path)) as im:
+            with Image.open(io.BytesIO(data)) as im:
                 img = np.ascontiguousarray(np.array(im.convert("RGB"))[:, :, ::-1])
         except Exception:
             img = None

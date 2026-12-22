@@ -19,8 +19,9 @@ from typing import Callable
 import numpy as np
 
 from mediamind.core.concurrency import MAX_FILE_TIMEOUT_SECONDS, TIMED_OUT, hash_timeout_for, run_with_timeout
-from mediamind.core.drives import read_workers
+from mediamind.core.drives import picture_readers, read_workers
 from mediamind.core.reachability import mark_reachable
+from mediamind.core.read_ahead import ReadAhead
 from mediamind.core.faces.clustering import DEFAULT_EPS, DEFAULT_MIN_SAMPLES, cluster_embeddings
 from mediamind.core.faces.engine import (
     DEFAULT_GIF_FRAMES,
@@ -252,8 +253,10 @@ def make_face_scan_runner(
 
                 hash_results: dict[int, object] = {}
                 if to_hash:
-                    with ThreadPoolExecutor(max_workers=read_workers(library_root)) as pool:
-                        futures = {pool.submit(_hash_one, batch[i]): i for i in to_hash}
+                    with ThreadPoolExecutor(read_workers(library_root)) as pool, \
+                            ThreadPoolExecutor(picture_readers(library_root)) as pictures:
+                        futures = {(pictures if batch[i].kind == KIND_IMAGE else pool).submit(_hash_one, batch[i]): i
+                                   for i in to_hash}
                         done = 0
                         for fut in as_completed(futures):
                             hash_results[futures[fut]] = fut.result()
@@ -391,9 +394,12 @@ def make_face_scan_runner(
                     stats["no_face"] += 1
                 return FileFaces(file_id=fid, content_hash=content_hash, decoded_ok=mf.decoded_ok, faces=kept)
 
+            reads: ReadAhead | None = None
+
             def _extract(scanned: ScannedFile) -> MediaFaces:
+                ready = reads  # a read that timed out may still be here when the batch is over
                 return extract_file_faces(
-                    scanned, provider,
+                    scanned, provider, data=ready.take(scanned) if ready is not None else None,
                     video_frames=video_frames,
                     gif_frames=gif_frames,
                     min_face_size=min_face_size,
@@ -415,7 +421,7 @@ def make_face_scan_runner(
                 Files not in the cache are decoded and run through the models a few
                 at a time on worker threads (when the provider runs on a GPU), ahead
                 of this thread; every database read and write stays here, in file order."""
-                nonlocal provider
+                nonlocal provider, reads
                 misses = [j for j in range(len(batch)) if _needs_extract(start_offset + j, batch[j])]
                 if misses and provider is None:
                     provider = provider_factory()
@@ -426,7 +432,11 @@ def make_face_scan_runner(
                 ahead: dict[int, Future] = {}
                 queue = iter(misses)
 
+                reads = ReadAhead([batch[j] for j in misses], picture_readers(library_root), stall_limiter) if misses else None
+
                 def fill() -> None:
+                    if reads is not None:
+                        reads.fill()
                     while pool is not None and len(ahead) < workers * 2:
                         j = next(queue, None)
                         if j is None:
@@ -461,6 +471,9 @@ def make_face_scan_runner(
                 finally:
                     if pool is not None:
                         pool.shutdown(wait=False, cancel_futures=True)
+                    if reads is not None:
+                        reads.close()
+                        reads = None
 
             def second_chance() -> bool:
                 """One patient, one-at-a-time retry of the files that only timed

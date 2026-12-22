@@ -26,7 +26,7 @@ from typing import Callable
 
 from mediamind.core.concurrency import TIMED_OUT, hash_timeout_for, run_with_timeout
 from mediamind.store.fingerprints import tells_apart
-from mediamind.core.drives import read_workers
+from mediamind.core.drives import picture_readers, read_workers
 from mediamind.core.hashing import EMPTY_HASH, hash_bytes, hash_file
 from mediamind.core.ingest import IN_MEMORY_MAX_BYTES, _hex_to_imagehash, lookup_file_cache, picture_facts, store_file_cache
 from mediamind.core import keeper, video_signature
@@ -265,9 +265,10 @@ def find_duplicates(
     done = sum(c is not None for c in cache_by_index)
     if progress is not None and done:
         progress(done, progress_total)
-    with ThreadPoolExecutor(max_workers=_workers(media)) as pool:
-        futures = {pool.submit(_task, f, cache_by_index[i]): i for i, f in enumerate(media)
-                   if cache_by_index[i] is None}
+    with ThreadPoolExecutor(_workers(media)) as pool, \
+            ThreadPoolExecutor(picture_readers(media[0].path) if media else 1) as pictures:
+        futures = {(pictures if f.kind == KIND_IMAGE else pool).submit(_task, f, cache_by_index[i]): i
+                   for i, f in enumerate(media) if cache_by_index[i] is None}
         for fut in as_completed(futures):
             i = futures[fut]
             results[i] = fut.result()

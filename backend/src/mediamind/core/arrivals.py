@@ -182,7 +182,7 @@ def check_copies(registry, library_id: str, paths: list[str]) -> Checked:
             rows = file_rows_for(conn, rels, "id, path, kind, size, mtime, content_hash, phash")
             arrivals = [fingerprints.Arrival(str(root / r["path"]), r["content_hash"], r["size"] or 0, r["phash"], library_id)
                         for r in rows if r["content_hash"]]
-            exists = copies_elsewhere.still_there(registry)
+            exists = copies_elsewhere.StillThere(registry)
             copies = fingerprints.find_copies(gp, arrivals, exists)
             gp.commit()  # before the other connection writes: they share one file
             new_videos = [r for r in rows if r["kind"] == KIND_VIDEO and r["content_hash"] and r["size"]]
@@ -190,7 +190,8 @@ def check_copies(registry, library_id: str, paths: list[str]) -> Checked:
             if videos:
                 new_hashes = {os.path.normcase(str(root / r["path"])): r["content_hash"] for r in new_videos}
                 seen = {frozenset((os.path.normcase(c.arrival.path), os.path.normcase(c.other_path))) for c in copies}
-                copies += video_copies.find(registry, library_id, lambda key: key in new_hashes, new_hashes, exists, seen)
+                copies += video_copies.find(registry, library_id, lambda key: key in new_hashes, new_hashes, exists, seen,
+                                            size_of=exists.size)
             recorded = record_copies(gp, registry, library_id, copies)
             pairs: dict[str, str] = {}
             duplicates = _show_duplicates(conn, root, rows, copies, pairs, videos)

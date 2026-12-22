@@ -56,8 +56,8 @@ def _planned(steps, runner):
 
 
 def _make_dedupe_runner(library_root: Path, threshold: int, elsewhere=None):
-    """Return a runner function closed over the library path and threshold. `elsewhere` (no arguments)
-    then finds the copies of this folder's files in other folders."""
+    """Return a runner function closed over the library path and threshold. `elsewhere(say)`
+    then finds the copies of this folder's files in other folders, telling `say` how far it is."""
 
     def runner(ctx: JobContext) -> dict:
         started_at = time.time()
@@ -100,7 +100,11 @@ def _make_dedupe_runner(library_root: Path, threshold: int, elsewhere=None):
             len(files), media_count,
         )
 
+        counts = (0, 0)
+
         def progress(done: int, total: int) -> None:
+            nonlocal counts
+            counts = (done, total)
             if not ctx.cancelled():
                 ctx.report_progress(done, total, "hashing")
                 _throttled_log("Dedupe scan: compared %d/%d files…", done, total)
@@ -163,7 +167,10 @@ def _make_dedupe_runner(library_root: Path, threshold: int, elsewhere=None):
         )
         if elsewhere is not None:
             try:
-                summary["elsewhere"] = elsewhere()
+                ctx.step("copies elsewhere")
+                # The counts are full by now; the line under them says what goes on.
+                summary["elsewhere"] = elsewhere(lambda text: ctx.report_progress(*counts, "hashing", detail=text))
+                ctx.report_progress(*counts, "hashing", detail="")
             except Exception:  # the folder's own sets are saved and stand
                 logger.exception("Dedupe scan: copies in other folders could not be looked for")
         return summary
@@ -178,6 +185,7 @@ class _DuplicatesStage:
 
     def __init__(self, ctx: JobContext) -> None:
         self._ctx = ctx
+        self._phase = ""
 
     @property
     def job_id(self) -> str:
@@ -189,7 +197,13 @@ class _DuplicatesStage:
     def report_progress(self, done: int, total: int, phase: str = "", detail: str | None = None,
                         stats: dict | None = None) -> None:
         # Only the comparing step has a meaningful total; listing shows as "starting".
-        self._ctx.report_progress(done, total if phase == "hashing" else 0, "duplicates")
+        self._ctx.report_progress(done, total if phase == "hashing" else 0, "duplicates", detail=detail)
+        if phase and phase != self._phase:
+            self._phase = phase
+            self.step(f"copies: {phase}")
+
+    def step(self, name: str) -> None:
+        self._ctx.step(name)
 
 
 def _duplicates_then_faces(dedupe_runner, faces_runner):
@@ -218,7 +232,7 @@ def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFA
     None for "faces" when no provider is installed (the route turns that into a
     422; the watcher just skips faces). Raises ValueError for an unknown type.
     """
-    elsewhere = lambda: copies.record_folder(app_state.registry, lib.id)
+    elsewhere = lambda say: copies.record_folder(app_state.registry, lib.id, say)
     if scan_type == "dedupe":
         return _planned(_DEDUPE_STEPS, _make_dedupe_runner(Path(lib.path), near_threshold, elsewhere))
     if scan_type == "faces":

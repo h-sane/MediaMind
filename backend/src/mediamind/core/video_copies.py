@@ -123,10 +123,12 @@ class _Reader:
         return video_signature.continues(short.signature, [known[f"{t:.3f}"] for t in times])
 
 
-def find(registry, library_id: str, is_mine, hashes: dict[str, str], exists, skip: set[frozenset] = frozenset()) -> list[Copy]:
+def find(registry, library_id: str, is_mine, hashes: dict[str, str], exists, skip: set[frozenset] = frozenset(),
+         size_of=lambda path: None, say=lambda text: None) -> list[Copy]:
     """Pairs of a video `is_mine(normcased path)` says yes to with one it says no to. `hashes`: normcased
     path -> content hash, for those that have one (a video no other file shares its size with never does).
-    `exists` as in fingerprints.find_copies; `skip`: pairs (normcased paths) known already. The
+    `exists` as in fingerprints.find_copies; `skip`: pairs (normcased paths) known already; `size_of(path)`:
+    a file's size when it is known without asking its drive; `say(text)` hears how far it is. The
     kind is "same" (the same video data, an exact copy), "lookalike" or "longer"."""
     started = time.monotonic()
     prints = video_prints.load(registry.list())
@@ -143,12 +145,16 @@ def find(registry, library_id: str, is_mine, hashes: dict[str, str], exists, ski
 
     reader = _Reader(lambda p: there(p) is True)
     out: list[Copy] = []
-    for m, o, kind in _candidates(mine, others):
-        if frozenset((m.key, o.key)) in skip or there(o) is False:
+    todo = [c for c in _candidates(mine, others) if frozenset((c[0].key, c[1].key)) not in skip]
+    for n, (m, o, kind) in enumerate(todo, 1):
+        say(f"Looking for copies in your other folders: {n} of {len(todo)} videos")
+        if there(o) is False:
             continue
         try:
-            if there(o) is True and os.stat(o.path).st_size != o.size:
-                continue  # another file has taken its place since
+            if there(o) is True:
+                size = size_of(o.path)
+                if (os.stat(o.path).st_size if size is None else size) != o.size:
+                    continue  # another file has taken its place since
             if kind == "longer":
                 short, long = (m, o) if m.signature.duration < o.signature.duration else (o, m)
                 if not reader.continues(short, long):

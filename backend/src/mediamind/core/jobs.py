@@ -97,6 +97,50 @@ class Job:
     plan: dict[str, tuple[int, float, float]] = field(default_factory=dict)  # phase -> (step, from, share)
 
 
+def _read_bytes() -> int:
+    """Bytes this process has read so far, the index included; 0 where the system does not say."""
+    try:
+        if sys.platform != "win32":
+            with open("/proc/self/io") as fh:
+                return int(next(line for line in fh if line.startswith("rchar")).split()[1])
+        import ctypes
+
+        counters = (ctypes.c_ulonglong * 6)()  # IO_COUNTERS; the fourth is ReadTransferCount
+        this_process = ctypes.c_void_p(-1)
+        return counters[3] if ctypes.windll.kernel32.GetProcessIoCounters(this_process, counters) else 0
+    except Exception:
+        return 0
+
+
+class _StepClock:
+    """How long each step of a job took, what the engine read and how busy it was meanwhile: a slow
+    step with a low CPU share waited for a drive. Both are the whole engine's, not only this job's."""
+
+    def __init__(self) -> None:
+        self._steps: dict[str, list[float]] = {}  # name -> seconds, CPU seconds, bytes read
+        self._name = ""
+        self._at = self._now()
+
+    @staticmethod
+    def _now() -> tuple[float, float, int]:
+        return time.monotonic(), time.process_time(), _read_bytes()
+
+    def step(self, name: str) -> None:
+        if name == self._name:
+            return
+        now = self._now()
+        if self._name:
+            sums = self._steps.setdefault(self._name, [0.0, 0.0, 0.0])
+            for i in range(3):
+                sums[i] += now[i] - self._at[i]
+        self._name, self._at = name, now
+
+    def text(self) -> str:
+        self.step("")
+        return ", ".join(f"{name} {s:.1f} s ({cpu / s:.0%} of one core, {read / 1e6:.0f} MB read)"
+                         for name, (s, cpu, read) in self._steps.items() if s >= 0.05)
+
+
 class JobContext:
     """Passed to a runner function; bridges threaded progress into the asyncio loop."""
 
@@ -117,6 +161,7 @@ class JobContext:
         self._on_progress = on_progress
         self._last_emit = 0.0
         self._last_log = 0.0
+        self._clock = _StepClock()
 
     @property
     def job_id(self) -> str:
@@ -124,6 +169,15 @@ class JobContext:
 
     def cancelled(self) -> bool:
         return self._cancel.is_set()
+
+    def step(self, name: str) -> None:
+        """What the time from now on is counted under in `log_steps`. A new phase starts one by itself."""
+        self._clock.step(name)
+
+    def log_steps(self) -> None:
+        """One line saying where the job's time went. JobManager calls it; a runner run outside it does so itself."""
+        if text := self._clock.text():
+            logger.info("Job %s (%s) steps: %s", self._job.id, self._job.type, text)
 
     def set_plan(self, steps: list[tuple[str, dict[str, float]]]) -> None:
         """Name every step before the work starts: [(step, {phase: share of the whole job})].
@@ -155,6 +209,7 @@ class JobContext:
         self._job.total = total
         if phase and phase != self._job.phase:
             logger.info("Job %s (%s): phase %s", self._job.id, self._job.type, phase)
+            self.step(phase)
         if phase:
             self._job.phase = phase
         if detail is not None:
@@ -472,6 +527,7 @@ class JobManager:
                 self._changed.notify_all()
             logger.info("Job %s %s in %.1fs: %.500s", job.id, job.state, time.monotonic() - started,
                         job.error or job.result)
+            ctx.log_steps()
             # `state` is written last on every path above so that any thread
             # observing a terminal state (e.g. an API request polling job
             # status) never sees it before result/error/finished_at are set.

@@ -132,9 +132,11 @@ def cmd_scan(args) -> int:
 
     registry = LibraryRegistry()
     lib = next((x for x in registry.list() if Path(x.root) == root), None)
-    elsewhere = (lambda: copies.record_folder(registry, lib.id)) if lib is not None else None
-    result = _make_dedupe_runner(root, DEFAULT_NEAR_THRESHOLD, elsewhere)(JobContext(job, threading.Event(), None, None))
+    elsewhere = (lambda say: copies.record_folder(registry, lib.id, say)) if lib is not None else None
+    ctx = JobContext(job, threading.Event(), None, None)
+    result = _make_dedupe_runner(root, DEFAULT_NEAR_THRESHOLD, elsewhere)(ctx)
     logger.info("Job %s finished in %.1fs: %s", job.id, time.monotonic() - started, result)
+    ctx.log_steps()
     out = _summary(_load(root), root)
     out["copies_in_other_folders"] = len(copies.pairs(registry, str(lib.root))) if lib is not None else 0
     _emit(out, args.json)
@@ -165,12 +167,14 @@ def cmd_faces_scan(args) -> int:
     job = Job(id=f"cli-{uuid.uuid4().hex[:8]}", library_id=lib.id, type="faces", state="running", triggered_by="cli")
     logger.info("Job %s started (type=faces, library=%s, by=cli)", job.id, lib.id)
     started = time.monotonic()
+    ctx = JobContext(job, threading.Event(), None, None)
     try:
-        result = runner(JobContext(job, threading.Event(), None, None)) or {}
+        result = runner(ctx) or {}
     except Exception:
         logger.exception("Job %s failed", job.id)
         return 1
     logger.info("Job %s succeeded in %.1fs: %s", job.id, time.monotonic() - started, result)
+    ctx.log_steps()
     if args.watch:
         registry.set_watched(lib.id, True, True)
         logger.info("Watching %s for new pictures and videos, faces included", lib.path)
