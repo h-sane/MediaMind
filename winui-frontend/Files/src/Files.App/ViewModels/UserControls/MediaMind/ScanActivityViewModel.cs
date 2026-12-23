@@ -151,6 +151,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		public ScanActivityViewModel(IMediaMindEngineService engine)
 		{
 			engine.JobUpdated += (_, job) => MainWindow.Instance.DispatcherQueue.TryEnqueue(() => OnJobUpdated(job));
+			engine.JobsListed += (_, ids) => MainWindow.Instance.DispatcherQueue.TryEnqueue(() => ForgetEnded(ids));
 			Rows.CollectionChanged += (_, _) => NotifySummary();
 			Prompts.CollectionChanged += (_, _) => NotifySummary();
 			Arrivals.CollectionChanged += (_, _) => NotifySummary();
@@ -162,6 +163,19 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			timer.Tick += (_, _) => Tick();
 			timer.Start();
 		}
+
+		// Jobs that ended while the connection was down: their line would turn for ever.
+		private void ForgetEnded(IReadOnlySet<string> running)
+		{
+			foreach (var row in Rows.Where(r => !r.IsFinished && !running.Contains(r.JobId)).ToList())
+				Dismiss(row);
+			foreach (var line in Arrivals.Where(a => a.IsRunning && !running.Contains(a.JobId)).ToList())
+				Arrivals.Remove(line);
+		}
+
+		// Background work with nothing to report: its line goes when it ends.
+		public static bool IsSilentWhenDone(string jobType)
+			=> jobType is "ingest" or "copies-recheck";
 
 		private void OnJobUpdated(JobSnapshot job)
 		{
@@ -183,6 +197,12 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 			var row = Rows.FirstOrDefault(r => r.JobId == job.Id);
 			if (ShownOnPage.ContainsKey(job.Id))
+			{
+				if (row is not null)
+					Dismiss(row);
+				return;
+			}
+			if (job.State == "succeeded" && IsSilentWhenDone(job.Type))
 			{
 				if (row is not null)
 					Dismiss(row);
@@ -347,18 +367,24 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			Prompts.Add(prompt);
 		}
 
-		private static string JobTitle(string jobType) => jobType switch
+		// Every job type of the engine has words here (backend tests/test_pages.py checks it).
+		public static string JobTitle(string jobType) => jobType switch
 		{
 			"faces" => "MediaMind_JobType_Faces".GetLocalizedResource(),
 			"dedupe" => "MediaMind_JobType_Dedupe".GetLocalizedResource(),
 			"organize-execute" => "MediaMind_JobType_Organize".GetLocalizedResource(),
 			"people-move" => "MediaMind_JobRunning_PeopleMove".GetLocalizedResource(),
-			"people-move-plan" => "MediaMind_JobRunning_MovePlan".GetLocalizedResource(),
+			"ingest" => "MediaMind_JobRunning_NewFiles".GetLocalizedResource(),
+			"copies-recheck" => "MediaMind_JobRunning_CopiesRecheck".GetLocalizedResource(),
+			"people-move-plan" or "inbox-move-plan" => "MediaMind_JobRunning_MovePlan".GetLocalizedResource(),
 			"teach-sort" => "MediaMind_JobRunning_Sort".GetLocalizedResource(),
 			"auto-file" => "MediaMind_JobRunning_AutoFile".GetLocalizedResource(),
 			"dedupe-execute" or "inbox-remove-copies" => "MediaMind_JobRunning_RemoveCopies".GetLocalizedResource(),
 			"video-fingerprints" => "MediaMind_JobRunning_VideoFingerprints".GetLocalizedResource(),
-			"global-move-execute" => "MediaMind_JobRunning_PeopleMove".GetLocalizedResource(),
+			"misplaced-move" => "MediaMind_JobRunning_MisplacedMove".GetLocalizedResource(),
+			"auto-file-undo" => "MediaMind_JobRunning_AutoFileUndo".GetLocalizedResource(),
+			"provider-download" => "MediaMind_JobRunning_ModelDownload".GetLocalizedResource(),
+			"global-move-execute" or "people-move-everywhere" or "faces-merge-execute" or "faces-materialize-execute" => "MediaMind_JobRunning_PeopleMove".GetLocalizedResource(),
 			"people-export" => "MediaMind_JobRunning_PeopleExport".GetLocalizedResource(),
 			// Never a raw code on screen.
 			_ => "MediaMind_JobRunning_Other".GetLocalizedResource(),
@@ -793,6 +819,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				"deleting" => F("deleting", job.Done, job.Total),
 				"undoing" => F("undoing", job.Done, job.Total),
 				"reviewable" => F("reviewable"),
+				"new-files" => F("newFiles", job.Done, job.Total),
+				"new-copies" => F("newCopies"),
+				"new-faces" => F("newFaces", job.Done, job.Total),
 				"duplicates" => job.Total > 0 ? F("duplicates", job.Done, job.Total) : F("duplicatesStart"),
 				// An unmapped phase still reads as a sentence, never as a raw code with "0 of 0".
 				_ when job.Total > 0 => F("other", job.Phase, job.Done, job.Total),

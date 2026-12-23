@@ -31,7 +31,7 @@ namespace Files.App.Services.MediaMind
 			if (job.State is not ("succeeded" or "failed" or "cancelled"))
 				return;
 			// Working out a plan changes nothing: no history entry for it.
-			if (job.Type is "people-move-plan" or "arrivals-summary")
+			if (job.Type is "people-move-plan" or "inbox-move-plan" or "arrivals-summary" || ViewModels.UserControls.MediaMind.ScanActivityViewModel.IsSilentWhenDone(job.Type))
 				return;
 
 			var finished = _statusCenter.AddItem(
@@ -62,7 +62,7 @@ namespace Files.App.Services.MediaMind
 			"teach-sort" => Strings.MediaMind_JobType_Sort.GetLocalizedResource(),
 			"dedupe-execute" or "inbox-remove-copies" => Strings.MediaMind_JobType_RemoveCopies.GetLocalizedResource(),
 			"video-fingerprints" => Strings.MediaMind_JobRunning_VideoFingerprints.GetLocalizedResource(),
-			_ => Strings.MediaMind_JobType_Other.GetLocalizedResource(),
+			_ => ViewModels.UserControls.MediaMind.ScanActivityViewModel.JobTitle(jobType),
 		};
 	}
 }

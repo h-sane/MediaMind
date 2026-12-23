@@ -7,6 +7,9 @@ With --port 0 (default) a free port is chosen and printed as a single line
 Auth token comes from the MEDIAMIND_TOKEN environment variable (see
 api/security.py).
 
+On the one index a second process starts beside it and answers what is on screen (api/pages.py); its
+port is printed first, as `MEDIAMIND_PAGES_PORT=<port>`.
+
 MEDIAMIND_DEV_RELOAD=1 (development only, ignored in the packaged engine): the
 engine exits as soon as a .py file of the package it was imported from changes,
 and the app starts a fresh engine on the new code (MediaMindEngineService), so
@@ -30,8 +33,10 @@ from pathlib import Path
 
 import uvicorn
 
+from mediamind.api import pages
 from mediamind.api.app import create_app
 from mediamind.logging_setup import configure_logging
+from mediamind.store.db import reads_unified
 
 
 def _listen(host: str, port: int) -> socket.socket:
@@ -99,8 +104,29 @@ def share_python_evenly() -> None:
     sys.setswitchinterval(0.0002)
 
 
+def _serve(app, sock: socket.socket) -> None:
+    # log_config=None: skip uvicorn's own logging setup, which installs its
+    # own direct-to-stderr handlers on the uvicorn/uvicorn.access loggers,
+    # bypassing configure_logging()'s queue-backed handler above (and its
+    # protection against a stalled log reader freezing the whole server —
+    # see logging_setup.py). Without a handler of their own these loggers
+    # propagate to the root logger instead, which does have one.
+    # ws_ping_interval=None: on one computer a client that is gone closes its connection, and a ping
+    # answered late only cut the progress channel of a busy engine.
+    uvicorn.Server(uvicorn.Config(app, log_level="info", log_config=None, ws_ping_interval=None)).run(sockets=[sock])
+
+
+def _answer_the_screen() -> None:
+    sock = pages.take_socket()
+    configure_logging(filename="pages.log")
+    _serve(create_app(pages_only=True), sock)
+
+
 def main() -> None:
     share_python_evenly()
+    if sys.argv[1:] == ["--pages"]:
+        _answer_the_screen()
+        return
     configure_logging()
     _below_the_app()
     parser = argparse.ArgumentParser(prog="mediamind-server")
@@ -110,6 +136,11 @@ def main() -> None:
 
     sock = _listen(args.host, args.port)
     port = sock.getsockname()[1]
+    # Before the engine's own line, the last one the app reads. Kept answers are only right on the one
+    # index, so with an index per folder the engine answers everything itself.
+    screen = _listen(args.host, 0) if reads_unified() else None
+    if screen is not None:
+        print(f"MEDIAMIND_PAGES_PORT={screen.getsockname()[1]}", flush=True)
     print(f"MEDIAMIND_PORT={port}", flush=True)
     _release_stdout()
     if not os.environ.get("MEDIAMIND_TOKEN"):
@@ -117,12 +148,8 @@ def main() -> None:
         os.environ["MEDIAMIND_TOKEN"] = secrets.token_hex(32)
         print(f"MEDIAMIND_TOKEN={os.environ['MEDIAMIND_TOKEN']}", file=sys.stderr, flush=True)
 
-    # log_config=None: skip uvicorn's own logging setup, which installs its
-    # own direct-to-stderr handlers on the uvicorn/uvicorn.access loggers,
-    # bypassing configure_logging()'s queue-backed handler above (and its
-    # protection against a stalled log reader freezing the whole server —
-    # see logging_setup.py). Without a handler of their own these loggers
-    # propagate to the root logger instead, which does have one.
+    if screen is not None:
+        pages.keep_running(screen)
     app = create_app()
     if os.environ.get("MEDIAMIND_DEV_RELOAD") == "1" and not getattr(sys, "frozen", False):
         # The job manager appears when the server starts up, so it is looked up at each change.
@@ -137,7 +164,7 @@ def main() -> None:
 
         threading.Thread(target=_exit_on_code_change, args=(Path(__file__).parent, active_jobs, stop_taking_arrivals),
                          daemon=True).start()
-    uvicorn.Server(uvicorn.Config(app, log_level="info", log_config=None)).run(sockets=[sock])
+    _serve(app, sock)
 
 
 if __name__ == "__main__":

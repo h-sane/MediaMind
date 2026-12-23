@@ -52,7 +52,14 @@ class ConnectionManager:
         """Called from the asyncio event loop (via call_soon_threadsafe)."""
         msg = _job_to_msg(job)
         for ws in list(self._clients):
-            asyncio.ensure_future(ws.send_text(msg))
+            asyncio.ensure_future(self._send(ws, msg))
+
+    async def _send(self, ws: WebSocket, msg: str) -> None:
+        """A client that has gone is dropped here; its next connection starts from a full list."""
+        try:
+            await ws.send_text(msg)
+        except Exception:
+            self._clients.discard(ws)
 
     def broadcast_log(self, record: logging.LogRecord) -> None:
         """Called from the asyncio event loop (via call_soon_threadsafe, see
@@ -67,7 +74,7 @@ class ConnectionManager:
         except Exception:
             return  # never let a malformed log record break logging itself
         for ws in list(self._clients):
-            asyncio.ensure_future(ws.send_text(msg))
+            asyncio.ensure_future(self._send(ws, msg))
 
     async def handle(self, ws: WebSocket, token: str | None, job_manager: JobManager, app_token: str | None) -> None:
         # Validate token before accepting the connection.
@@ -80,8 +87,11 @@ class ConnectionManager:
         await ws.accept()
         self._clients.add(ws)
         try:
-            # Send a snapshot of all non-terminal jobs so reconnecting clients resync.
-            for job in job_manager.active_jobs():
+            # Everything that runs now, so a reconnecting client resyncs: first the ids, for the
+            # jobs that ended while it was away, then each job.
+            jobs = [j for j in job_manager.active_jobs() if j.shown]
+            await ws.send_text(json.dumps({"msg_type": "active", "ids": [j.id for j in jobs]}))
+            for job in jobs:
                 await ws.send_text(_job_to_msg(job))
 
             # Keep the socket alive; we push, clients don't send anything.

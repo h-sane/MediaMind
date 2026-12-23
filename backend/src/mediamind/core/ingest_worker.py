@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Iterable
 
+from mediamind.core import foreground
 from mediamind.core.drives import drive_key, read_workers
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobManager
 from mediamind.core.libraries import LibraryRegistry
@@ -224,12 +225,18 @@ class IngestWorker:
         early = self._on_hashed is not None and provider is not None and any(map(watched, paths))
         checked: object = None
 
-        def work(share: list[str], detect: bool) -> None:
+        count_lock = threading.Lock()
+        read = [0]
+
+        def work(share: list[str], detect: bool, ctx, phase: str) -> None:
             conn = open_library_db(lib.root)  # one per thread
             try:
                 for path in share:
                     if self._stop.is_set():
                         break  # the rest is found again by the catch-up at the next start
+                    foreground.wait_for_pages(5.0)
+                    with count_lock:
+                        ctx.report_progress(read[0], total[0], phase, detail=Path(path).name)
                     faces = watched(path)
                     if not (early and detect):
                         done.append(path)
@@ -245,27 +252,33 @@ class IngestWorker:
                     except Exception:
                         # One bad file must never kill a batch (project-wide invariant).
                         logger.exception("ingest: failed for %s", path)
+                    with count_lock:
+                        read[0] += 1
             finally:
                 conn.close()
 
-        def run(share: list[str], detect: bool) -> None:
+        total = [0]
+
+        def run(share: list[str], detect: bool, ctx, phase: str) -> None:
+            read[0], total[0] = 0, len(share)
             # Several files at once: the waits on a drive overlap, and so do decoding and the model.
             workers = min(len(share), read_workers(lib.root))
             if workers <= 1:
-                work(share, detect)
+                work(share, detect, ctx, phase)
             else:
                 with ThreadPoolExecutor(workers, thread_name_prefix="ingest-file") as pool:
-                    list(pool.map(lambda part: work(part, detect), [share[n::workers] for n in range(workers)]))
+                    list(pool.map(lambda part: work(part, detect, ctx, phase), [share[n::workers] for n in range(workers)]))
 
-        with self._jm.mark_busy(library_id, "ingest"):
-            run(paths, detect=not early)
+        with self._jm.task(library_id, "ingest") as ctx:
+            run(paths, not early, ctx, "new-files")
             if early and done:
                 try:
+                    ctx.report_progress(0, 0, "new-copies", detail="")
                     with self._done_lock:
                         checked = self._on_hashed(library_id, list(done))
                 except Exception:
                     logger.exception("ingest: early copy check failed for library %s", library_id)
-                run([p for p in done if watched(p)], detect=True)
+                run([p for p in done if watched(p)], True, ctx, "new-faces")
         if self._on_batch_done is not None and done:
             with self._done_lock:
                 if checked is None:

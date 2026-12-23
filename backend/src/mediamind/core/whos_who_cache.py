@@ -37,7 +37,7 @@ from typing import Any, Callable
 from fastapi import Response
 
 from mediamind.config import app_data_dir
-from mediamind.core import foreground, kept_answers
+from mediamind.core import foreground, kept_answers, marks
 from mediamind.core.libraries import REGISTRY_FILENAME
 from mediamind.store import unified_views
 from mediamind.store.db import reads_unified
@@ -60,6 +60,7 @@ _memo_locks: dict[tuple, threading.Lock] = {}  # one memo worked out at a time, 
 _asked: dict[tuple, tuple[Callable[[], Any], Callable[[Any], bytes], str, float, int]] = {}
 #   answer key -> (make, dump, media type, when last asked, folder list's file time then)
 _page_timer: threading.Timer | None = None
+_warming = threading.Lock()  # the page's answers are warmed by one thread, not one per write
 WARM_DELAY_S = 0.2  # a write's two forgets (before and after) start one warm-up
 WARM_FOR_S = 600.0  # memos nobody asked for in this long are not warmed
 PAGE_QUIET_S = 3.0  # answers are worked out again once no write came for this long
@@ -71,17 +72,39 @@ def forget(by_watcher: bool = False) -> None:
     """Something was written through the engine: every answer is worked out afresh. `by_watcher`:
     nobody asked for it, so the page's answers may still be shown once, marked so that it asks again
     (`answer`): a folder files keep arriving in would otherwise never show a page without a wait."""
-    global _epoch, _watched, _warm_timer
+    global _epoch, _watched
     with _lock:
         if by_watcher:
             _watched += 1
         else:
             _epoch += 1
-    if not by_watcher:
+    if by_watcher:
+        marks.bump(marks.ARRIVED)
+    else:
         kept_answers.drop()
-    with _lock:
-        if not by_watcher:
+        with _lock:
             _answers.clear()
+    _warm_again()
+
+
+def follow_marks(every: float = 0.3) -> None:
+    """In a process that only answers (api/pages.py): the engine's writes and the command line's are
+    seen by `stamp` at once, and here what they made old is worked out again before it is asked for."""
+    def run() -> None:
+        seen = marks.at(marks.WRITTEN), marks.at(marks.ARRIVED)
+        while True:
+            time.sleep(every)
+            now = marks.at(marks.WRITTEN), marks.at(marks.ARRIVED)
+            if now != seen:
+                seen = now
+                _warm_again()
+
+    threading.Thread(target=run, name="follow-marks", daemon=True).start()
+
+
+def _warm_again() -> None:
+    global _warm_timer
+    with _lock:
         _memos.clear()
         cut = time.monotonic() - WARM_FOR_S
         wanted = any(at >= cut for _, at in _warm.values())
@@ -113,15 +136,24 @@ def _schedule_answers() -> None:
 
 
 def _warm_answers(data: str) -> None:
+    if not _warming.acquire(blocking=False):  # the one under way sees the write and stops; try again after it
+        _schedule_answers()
+        return
+    try:
+        _warm_each_answer(data)
+    finally:
+        _warming.release()
+
+
+def _warm_each_answer(data: str) -> None:
+    epoch = _written()
     with _lock:
-        epoch = _epoch
         cut = time.monotonic() - WARM_FOR_S
         recipes = [(key, r) for key, r in _asked.items() if r[3] >= cut]
     folders = _mtime(app_data_dir() / REGISTRY_FILENAME)
     for key, (make, dump, media_type, _, folders_then) in recipes:
-        with _lock:
-            if _epoch != epoch:  # another write: its own warm-up follows
-                return
+        if _written() != epoch:  # another write: its own warm-up follows
+            return
         if str(app_data_dir()) != data:  # another data folder since (tests switch between them)
             return
         if folders_then != folders:  # a folder added, moved or removed: asked again, made again
@@ -156,6 +188,10 @@ def _mtime(path) -> int:
         return 0
 
 
+def _written() -> tuple[int, int]:
+    return _epoch, marks.at(marks.WRITTEN)
+
+
 def stamp() -> tuple | None:
     """The moment of the index an answer belongs to; None when answers are not kept."""
     if not reads_unified():
@@ -163,7 +199,8 @@ def stamp() -> tuple | None:
     data = app_data_dir()
     with _lock:
         epoch, watched = _epoch, _watched
-    return (str(data), unified_views.index_version(), _mtime(data / REGISTRY_FILENAME), epoch, watched)
+    return (str(data), unified_views.index_version(), _mtime(data / REGISTRY_FILENAME),
+            (epoch, marks.at(marks.WRITTEN)), (watched, marks.at(marks.ARRIVED)))
 
 
 def memo(name: tuple, make: Callable[[], Any], warm: bool = False, stale_ok: bool = False) -> Any:
@@ -313,7 +350,7 @@ def _work_out(full: tuple, make: Callable[[], Any], dump: Callable[[Any], bytes]
             with _lock:
                 _answers[full] = (now, body, media_type)
     if now is not None and _for_next_start(full):
-        kept_answers.save(full, now[2], body, media_type, lambda: _epoch == now[3])
+        kept_answers.save(full, now[2], body, media_type, lambda: _written() == now[3])
     return body, media_type
 
 

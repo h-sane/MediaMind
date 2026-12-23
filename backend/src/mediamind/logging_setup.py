@@ -65,12 +65,44 @@ def watch_for_freeze(path: Path, after: float = 120.0, beat: float = 20.0) -> No
     out = path.open("a", encoding="utf-8")
 
     def keep_putting_off() -> None:
-        while True:
+        while not _loop_watched.is_set():
             faulthandler.dump_traceback_later(after, file=out)
             time.sleep(beat)
 
+    global _freeze_file
+    _freeze_file = out
     threading.Thread(target=keep_putting_off, name="freeze-watch", daemon=True).start()
     atexit.register(faulthandler.cancel_dump_traceback_later)
+
+
+_loop_watched = threading.Event()  # the server's loop puts the freeze timer off itself
+_freeze_file = None
+LOOP_STOPPED_S = 3.0
+_FREEZE_FILE_MAX = 5_000_000
+
+
+async def watch_loop() -> None:
+    """Every answer leaves through the event loop, so a loop that stands still holds up finished
+    pictures too (85 s on 2026-12-23). Each stop longer than LOOP_STOPPED_S is logged, with every
+    thread's stack at that moment in the freeze file. Takes over from `watch_for_freeze`'s thread."""
+    out = _freeze_file
+    if out is None:  # logging was not set up (tests)
+        return
+    _loop_watched.set()
+    try:
+        while True:
+            if out.tell() < _FREEZE_FILE_MAX:
+                faulthandler.dump_traceback_later(LOOP_STOPPED_S, file=out)
+            before = time.monotonic()
+            await asyncio.sleep(0.5)
+            stood = time.monotonic() - before - 0.5
+            if stood >= LOOP_STOPPED_S:
+                logging.getLogger("mediamind").warning(
+                    "The engine answered nothing for %.1f s; what every thread did is in %s", stood, out.name)
+                out.write(f"^ {time.strftime('%Y-%m-%d %H:%M:%S')}: the loop stood still for {stood:.1f} s\n\n")
+                out.flush()
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 class WebSocketLogHandler(logging.Handler):

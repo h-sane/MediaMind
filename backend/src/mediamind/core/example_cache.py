@@ -28,6 +28,7 @@ from typing import Callable
 import numpy as np
 
 from mediamind.config import app_data_dir
+from mediamind.core import marks
 from mediamind.core.faces import teach
 from mediamind.store import fingerprints
 from mediamind.store import global_people as gp_store
@@ -73,18 +74,40 @@ def _app_examples(provider_id: str | None = None, fresh: bool = True):
     faces one after another took seconds a click). Sorting always asks with `fresh`.
     """
     key = (str(app_data_dir()), provider_id)
-    version = unified_views.index_version()
+    version = _moment()
     with _memo_lock:
         kept = _memo.get(key)
+        reading = _reading.setdefault(key, threading.Lock())
     if kept is not None and kept[0] == version:
         return iter(kept[1])
     if kept is not None and not fresh:
         _refresh_aside(key, provider_id)
         return iter(kept[1])
-    examples = list(_read_app_examples(provider_id))
-    with _memo_lock:
-        _memo[key] = (version, examples)
+    with reading:  # one thread reads them, the others take its answer
+        with _memo_lock:
+            newer = _memo.get(key)
+        if newer is not None and newer is not kept and newer[0] >= version:
+            return iter(newer[1])
+        version = _moment()
+        examples = list(_read_app_examples(provider_id))
+        with _memo_lock:
+            _memo[key] = (version, examples)
     return iter(examples)
+
+
+_reading: dict[tuple, threading.Lock] = {}
+_only_shown = False
+
+
+def only_shown() -> None:
+    """For a process that never sorts or files (api/pages.py): the examples are read again when someone
+    is named or files were sorted in, not at every commit of a file being read."""
+    global _only_shown
+    _only_shown = True
+
+
+def _moment():
+    return (marks.at(marks.WRITTEN), marks.at(marks.ARRIVED)) if _only_shown else unified_views.index_version()
 
 
 def _refresh_aside(key: tuple, provider_id: str | None) -> None:
@@ -95,7 +118,7 @@ def _refresh_aside(key: tuple, provider_id: str | None) -> None:
 
     def run() -> None:
         try:
-            version = unified_views.index_version()
+            version = _moment()
             examples = list(_read_app_examples(provider_id))
             with _memo_lock:
                 _memo[key] = (version, examples)

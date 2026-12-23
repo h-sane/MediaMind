@@ -32,6 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
+from mediamind.core import foreground
 from mediamind.core.faces.engine import extract_file_faces
 from mediamind.core.hashing import EMPTY_HASH, identity_hash, is_sampled
 from mediamind.core.loaders import register_heif
@@ -182,9 +183,9 @@ def store_file_cache(
     return file_id
 
 
-def content_hash_of(scanned: ScannedFile) -> str:
+def content_hash_of(scanned: ScannedFile, pause=None) -> str:
     return identity_hash(scanned.path, scanned.size, scanned.kind == KIND_VIDEO,
-                         lambda: fingerprints.has_full_hash(scanned.size))
+                         lambda: fingerprints.has_full_hash(scanned.size), pause)
 
 
 def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: ScannedFile) -> _HashCache:
@@ -200,7 +201,8 @@ def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: S
     cached = lookup_file_cache(conn, library_root, scanned, accept_sampled=True)
     if cached is not None:
         return cached
-    content_hash = content_hash_of(scanned)
+    # New files are read behind whatever the user is waiting for, on a drive both may share.
+    content_hash = content_hash_of(scanned, lambda: foreground.wait_for_pages(0.1))
     width, height, phash = picture_facts(scanned.path) if scanned.kind == KIND_IMAGE else (0, 0, None)
     file_id = store_file_cache(conn, library_root, scanned, content_hash, phash, width, height)
     return _HashCache(file_id=file_id, content_hash=content_hash, phash=phash, was_cached=False)

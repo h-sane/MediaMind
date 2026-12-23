@@ -119,7 +119,34 @@ namespace Files.App.Services.MediaMind
 			=> SendAsync(HttpMethod.Delete, path, null, ct);
 
 		internal Task<byte[]> GetBytesAsync(string path, CancellationToken ct)
-			=> _http.GetByteArrayAsync(path, ct);
+			=> GetBytesAsync(path, [], ct);
+
+		// attempts: how long each try may take before the last, open-ended one. The engine keeps what it
+		// made for a request that was given up, so asking again is quick.
+		internal async Task<byte[]> GetBytesAsync(string path, TimeSpan[] attempts, CancellationToken ct)
+		{
+			foreach (var longest in attempts)
+			{
+				using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+				limit.CancelAfter(longest);
+				try
+				{
+					return await GetBytesOnceAsync(path, limit.Token).ConfigureAwait(false);
+				}
+				catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+				{
+				}
+			}
+			return await GetBytesOnceAsync(path, ct).ConfigureAwait(false);
+		}
+
+		private async Task<byte[]> GetBytesOnceAsync(string path, CancellationToken ct)
+		{
+			using var request = new HttpRequestMessage(HttpMethod.Get, path);
+			using var response = await SendRequestAsync(request, ct).ConfigureAwait(false);
+			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+			return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+		}
 
 		internal async Task<byte[]> PostForBytesAsync<TBody>(string path, TBody body, JsonTypeInfo<TBody> bodyType, CancellationToken ct)
 		{
@@ -887,7 +914,9 @@ namespace Files.App.Services.MediaMind
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/examples/remove", new TeachRemoveBody(faceIds, true), MediaMindJsonContext.Default.TeachRemoveBody, MediaMindJsonContext.Default.TeachRemoveResult, ct);
 
 			public Task<byte[]> FrameAsync(string libraryId, long faceId, int size = 1600, CancellationToken ct = default)
-				=> c.GetBytesAsync($"/v1/libraries/{Q(libraryId)}/teach/faces/{faceId}/frame?size={size}", ct);
+				=> c.GetBytesAsync($"/v1/libraries/{Q(libraryId)}/teach/faces/{faceId}/frame?size={size}", FrameAttempts, ct);
+
+			private static readonly TimeSpan[] FrameAttempts = [TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30)];
 
 			public Task<TeachApplyResult> ApplyAsync(string libraryId, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/apply", MediaMindJsonContext.Default.TeachApplyResult, ct);

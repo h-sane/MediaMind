@@ -18,8 +18,9 @@ from mediamind import __version__
 from mediamind.api.security import TOKEN_HEADER, TokenAuthMiddleware
 from mediamind.api.ws import ConnectionManager
 from mediamind.config import browse_index_db_path, discovery_db_path, folder_stats_db_path, journals_dir, models_dir
-from mediamind.logging_setup import attach_websocket_handler, detach_websocket_handler
+from mediamind.logging_setup import attach_websocket_handler, detach_websocket_handler, watch_loop
 from mediamind.core.folder_stats import FolderStatsIndex
+from mediamind.api import pages
 from mediamind.api.routes import notices, ready_everywhere, suggestions
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
@@ -45,6 +46,27 @@ _CHANGES_FILES = {"faces", "people-move", "organize-execute", "global-move-execu
                   "auto-file-undo", "faces-merge-execute", "faces-materialize-execute", ready_everywhere.JOB_TYPE}
 
 
+# What these find is only shown once another job or a later read has taken it up, so their end
+# drops no kept answer: one ends with every batch of files that arrives.
+_CHANGES_NO_ANSWER = {"video-fingerprints", "ingest", "copies-recheck"}
+
+
+@asynccontextmanager
+async def _pages_lifespan(app: FastAPI):
+    """The process that only answers what is on screen (api/pages.py): no jobs, no watching."""
+    from mediamind.core import example_cache
+
+    app.state.registry = LibraryRegistry()
+    app.state.job_manager = JobManager()
+    app.state.job_manager.set_event_loop(asyncio.get_event_loop())
+    app.state.connection_manager = ConnectionManager()
+    example_cache.only_shown()
+    whos_who_cache.follow_marks()
+    loop_watch = asyncio.create_task(watch_loop())
+    yield
+    loop_watch.cancel()
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     # Initialise shared state before any request arrives.
@@ -57,6 +79,7 @@ async def _lifespan(app: FastAPI):
     app.state.settings = SettingsStore()
     app.state.job_manager = JobManager()
     app.state.job_manager.set_event_loop(asyncio.get_event_loop())
+    loop_watch = asyncio.create_task(watch_loop())
     app.state.connection_manager = ConnectionManager()
     # Global indexes for watched-folder arrivals (docs/WATCHDOG_PLAN.md D3, D5): filled once per
     # start in the background (an offline vault is read from its off-drive index, never probed),
@@ -80,11 +103,13 @@ async def _lifespan(app: FastAPI):
     app.state.video_filler = video_copies.Filler(
         app.state.registry, app.state.job_manager, done=compare_watched, asked=lambda: _SlowRequestLog.open > 0,
         busy=lambda: any(j.type != "video-fingerprints" for j in app.state.job_manager.active_jobs()))
-    app.state.copies_recheck = copies.Recheck(app.state.registry, done=notices.forget_all)
+    app.state.copies_recheck = copies.Recheck(
+        app.state.registry, done=notices.forget_all,
+        task=lambda folder: app.state.job_manager.task("", "copies-recheck", folder=folder))
     app.state.example_refresher = example_cache.Refresher(app.state.registry, on_startup=_backfill)
 
     def _broadcast_job(job) -> None:
-        if job.state in ("succeeded", "failed", "cancelled") and job.type != "video-fingerprints":  # shows nothing by itself
+        if job.state in ("succeeded", "failed", "cancelled") and job.type not in _CHANGES_NO_ANSWER:
             app.state.example_refresher.mark(job.library_id)
             # A job writes long after its request answered (a move changes several folders), so
             # what was read while it ran is dropped here.
@@ -280,6 +305,7 @@ async def _lifespan(app: FastAPI):
     ).start()
 
     yield
+    loop_watch.cancel()
     summary_stop.set()
     # Daemon threads die with the process, nothing to join. The log handler
     # is the one thing that must be detached — it's registered on the root
@@ -323,6 +349,14 @@ class _ExampleCacheMarker:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
+                # Before the app hears that it is done: its next question may go to another process.
+                if writes:
+                    people_hub.forget()  # and a read made during the write does not outlive it
+                if whos_who:
+                    whos_who_cache.forget()
+                if library_id:
+                    placement.forget_named_files(library_id)
+                _forget_notices(library_id, writes)
             await send(message)
 
         parts = scope["path"].strip("/").split("/")
@@ -341,13 +375,6 @@ class _ExampleCacheMarker:
         # index it read (whos_who_cache.stamp), which a commit moves on, so one read during the
         # write is never kept past it, and the next question is answered from what is ready.
         await self.app(scope, receive, send_status)
-        if writes:
-            people_hub.forget()  # and a read made during the write does not outlive it
-        if whos_who:
-            whos_who_cache.forget()
-        if library_id:
-            placement.forget_named_files(library_id)  # a read during the write must not outlive it
-        _forget_notices(library_id, writes)
         refresher = getattr(scope["app"].state, "example_refresher", None)
         if status < 400 and refresher is not None:
             refresher.mark_path(scope["path"])
@@ -392,12 +419,14 @@ class _SlowRequestLog:
 def create_app(
     token: str | None = None,
     provider_manager: ProviderManager | None = None,
+    pages_only: bool = False,
 ) -> FastAPI:
     """Build the API app.
 
     `token` guards every HTTP route (see security.py). WebSocket auth is handled
     inline in the /v1/progress endpoint (middleware cannot intercept WS scopes).
     `provider_manager` is injected in tests so no real model download is needed.
+    `pages_only`: the second process, which answers the questions in api/pages.py and nothing else.
     """
     _token = token or os.environ.get("MEDIAMIND_TOKEN")
 
@@ -405,8 +434,10 @@ def create_app(
         title="MediaMind Engine",
         version=__version__,
         docs_url="/docs",
-        lifespan=_lifespan,
+        lifespan=_pages_lifespan if pages_only else _lifespan,
     )
+    if pages_only:
+        app.add_middleware(pages.OnlyPages)
     app.add_middleware(TokenAuthMiddleware, token=_token)
     app.add_middleware(_ExampleCacheMarker)
     app.add_middleware(_SlowRequestLog)

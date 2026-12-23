@@ -560,6 +560,12 @@ namespace Files.App.ViewModels.People
 				if (previewFaceId == faceId)
 					PreviewError = ex.Message;
 			}
+			// Late is not broken: only a picture that cannot be read says so.
+			catch (TimeoutException ex)
+			{
+				if (previewFaceId == faceId)
+					PreviewError = ex.Message;
+			}
 			catch (Exception)
 			{
 				if (previewFaceId == faceId)

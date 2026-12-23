@@ -37,6 +37,9 @@ waited: contextvars.ContextVar[list[float] | None] = contextvars.ContextVar("wai
 _open = 0  # page requests being answered; only the event loop changes it
 _idle = threading.Event()
 _idle.set()
+_screen_idle = threading.Event()  # the same, for the process that answers what is on screen (api/pages.py)
+_screen_idle.set()
+_moved = 0.0  # when the queue last moved on
 
 # Asked over and over by the app, on screen or not: they are not a page the user waits for.
 _POLLS = ("/v1/notices", "/v1/health")
@@ -59,10 +62,38 @@ def closed() -> None:
         _idle.set()
 
 
+def screen_busy(busy: bool) -> None:
+    """Told by the process that answers what is on screen: background work waits for it too."""
+    _screen_idle.clear() if busy else _screen_idle.set()
+
+
+def tell_when_busy(tell) -> None:
+    """Calls `tell(True)` when a page starts to wait for an answer and `tell(False)` when none does, on
+    a thread of its own: a reader that is slow to listen never holds up an answer."""
+    def run() -> None:
+        said = False
+        while True:
+            busy = not _idle.is_set()
+            if busy != said:
+                said = busy
+                tell(busy)
+            time.sleep(0.02)
+
+    threading.Thread(target=run, name="tell-when-busy", daemon=True).start()
+
+
+def _wait_idle(longest: float) -> None:
+    until = time.monotonic() + longest
+    for idle in (_idle, _screen_idle):
+        idle.wait(max(0.0, until - time.monotonic()))
+
+
 @contextlib.contextmanager
 def turn(who: int = REST, longest: float = LONGEST_WAIT_S) -> Iterator[None]:
-    """Run one heavy read on its own. Take it before any lock another reader may hold."""
-    global _taken
+    """Run one heavy read on its own. Take it before any lock another reader may hold. `longest` counts
+    from when the queue last moved: only a read that hangs lets the next one start beside it, and
+    then one, never everyone who has waited that long at once."""
+    global _taken, _moved
     if getattr(_mine, "held", False):  # a read that asks for another one on its own thread
         yield
         return
@@ -70,10 +101,15 @@ def turn(who: int = REST, longest: float = LONGEST_WAIT_S) -> Iterator[None]:
     since = time.monotonic()
     with _turn:
         heapq.heappush(_waiting, me)
-        _turn.wait_for(lambda: _taken == 0 and _waiting[0] == me, longest)
+        while _taken or _waiting[0] != me:
+            left = longest - (time.monotonic() - max(since, _moved))
+            if left <= 0:
+                break
+            _turn.wait(left)
         _waiting.remove(me)
         heapq.heapify(_waiting)
         _taken += 1
+        _moved = time.monotonic()
     if (total := waited.get()) is not None:
         total[0] += time.monotonic() - since
     _mine.held = True
@@ -83,12 +119,13 @@ def turn(who: int = REST, longest: float = LONGEST_WAIT_S) -> Iterator[None]:
         _mine.held = False
         with _turn:
             _taken -= 1
+            _moved = time.monotonic()
             _turn.notify_all()
 
 
 def wait_for_pages(longest: float = LONGEST_BEHIND_PAGES_S) -> None:
     """Before background reading that also lists a drive, which must never hold a turn."""
-    _idle.wait(longest)
+    _wait_idle(longest)
 
 
 @contextlib.contextmanager
@@ -96,6 +133,6 @@ def behind_pages(longest: float = LONGEST_BEHIND_PAGES_S) -> Iterator[None]:
     """One piece of background reading: not while a page is being answered, and last in the queue.
     It starts anyway after `longest` seconds, so pages asked for without a pause only slow it."""
     until = time.monotonic() + longest
-    _idle.wait(longest)
+    _wait_idle(longest)
     with turn(BACKGROUND, max(0.0, until - time.monotonic())):
         yield

@@ -13,6 +13,7 @@ folder. A file that is gone ends its pair; one on a drive that is away stays, ma
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import threading
@@ -503,8 +504,9 @@ class StillThere:
 class Recheck:
     """Runs `record_folder` in the background, one folder at a time, each asked-for folder once."""
 
-    def __init__(self, registry, done=lambda: None) -> None:
-        self._registry, self._done = registry, done
+    def __init__(self, registry, done=lambda: None, task=lambda folder: contextlib.nullcontext()) -> None:
+        """`task(folder)`: a context that shows the work on screen while it runs."""
+        self._registry, self._done, self._task = registry, done, task
         self._wanted: set[str] = set()
         self._lock = threading.Lock()
         self._running = False
@@ -528,7 +530,10 @@ class Recheck:
                 time.sleep(1)
             foreground.wait_for_pages()
             try:
-                if record_folder(self._registry, library_id):
+                lib = self._registry.get(library_id)
+                with self._task(str(lib.root) if lib is not None else ""):
+                    new = record_folder(self._registry, library_id)
+                if new:
                     self._done()
             except Exception:
                 logger.exception("Copies in other folders: %s could not be compared", library_id)

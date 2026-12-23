@@ -87,6 +87,7 @@ class Job:
     created_at: float = field(default_factory=time.time)
     finished_at: float | None = None
     triggered_by: str = "user"  # "user" | "watcher" (Phase 8 auto-scan); watcher jobs queue behind user ones
+    shown: bool = True  # False: only keeps others off its folder; never sent to the screen
     device: str = ""  # drive a heavy job reads (core/drives.drive_key); "" = not queued
     progress_at: float = field(default_factory=time.monotonic)  # last report, for the stall warning
     # A long scan says up front what it will do: the step names, which one is running (0-based)
@@ -377,7 +378,7 @@ class JobManager:
         that *do* want progress reporting via JobContext.
         """
         job_id = uuid.uuid4().hex[:12]
-        job = Job(id=job_id, library_id=library_id, type=job_type, state="running")
+        job = Job(id=job_id, library_id=library_id, type=job_type, state="running", shown=False)
         with self._lock:
             self._jobs[job_id] = job
         try:
@@ -387,6 +388,51 @@ class JobManager:
                 job.state = "succeeded"
                 job.finished_at = time.time()
                 self._changed.notify_all()
+
+    @contextlib.contextmanager
+    def task(self, library_id: str, job_type: str, folder: str | Path = "", show_after: float = 1.5) -> Iterator["JobContext"]:
+        """Background work done on the caller's own thread, as a job with progress and an end. It is
+        shown once it has run for `show_after` seconds: a single small picture is over before a
+        line about it could be read."""
+        job = Job(id=uuid.uuid4().hex[:12], library_id=library_id, type=job_type, state="running", triggered_by="watcher",
+                  folder=str(folder or self.folder_of(library_id)), shown=False)
+        started = time.monotonic()
+
+        def emit() -> None:
+            if self._loop is not None:
+                try:
+                    self._loop.call_soon_threadsafe(self._emit, job)
+                except RuntimeError:
+                    pass  # loop closed (e.g. test teardown)
+
+        def show() -> None:
+            job.shown = True
+            emit()
+
+        ctx = JobContext(job, threading.Event(), self._loop, lambda j: self._emit(j) if j.shown else None)
+        timer = threading.Timer(show_after, show)
+        timer.daemon = True
+        with self._lock:
+            self._jobs[job.id] = job
+        timer.start()
+        logger.info("Job %s started (type=%s, library=%s, by=watcher)", job.id, job.type, library_id)
+        state = "failed"
+        try:
+            yield ctx
+            state = "succeeded"
+        except Exception as exc:
+            job.error = str(exc)
+            raise
+        finally:
+            timer.cancel()
+            with self._changed:
+                job.finished_at = time.time()
+                job.state = state
+                self._changed.notify_all()
+            logger.info("Job %s (%s) %s in %.1fs", job.id, job.type, state, time.monotonic() - started)
+            ctx.log_steps()
+            if job.shown:
+                emit()
 
     def cancel(self, job_id: str) -> bool:
         with self._lock:

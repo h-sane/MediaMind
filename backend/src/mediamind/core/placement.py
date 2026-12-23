@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Callable
 
 from mediamind.config import LIBRARY_DATA_DIRNAME, global_moves_dir
-from mediamind.core import own_moves
+from mediamind.core import marks, own_moves
 from mediamind.core.faces.in_file import is_background
 from mediamind.core.faces.teach import name_key
 from mediamind.core.fsops import FsOpError, validate_leaf_name
@@ -371,7 +371,7 @@ def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tupl
 
 _NAMED_TTL_SECONDS = 2.0
 _named_lock = threading.Lock()
-_named_cache: dict[str, tuple[float, int, list["NamedFile"]]] = {}
+_named_cache: dict[str, tuple[float, tuple[int, int], list["NamedFile"]]] = {}
 _named_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
 _named_epoch: dict[str, int] = defaultdict(int)
 
@@ -392,7 +392,7 @@ def _named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids
         return _read_named_files(conn, library_id, root, file_ids)
     with _named_locks[library_id]:  # one reader works it out, the rest take its answer
         with _named_lock:
-            epoch = _named_epoch[library_id]
+            epoch = (_named_epoch[library_id], marks.at(marks.WRITTEN))
             hit = _named_cache.get(library_id)
         if hit is not None and hit[1] == epoch and time.monotonic() - hit[0] < _NAMED_TTL_SECONDS:
             return list(hit[2])

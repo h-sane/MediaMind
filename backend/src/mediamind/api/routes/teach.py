@@ -37,6 +37,7 @@ from mediamind.api.models import (
     TeachMembershipIn,
     TeachPersonOut,
 )
+from mediamind.core import foreground
 from mediamind.core import whos_who_cache as ww
 from mediamind.core.faces import corrections, teach
 from mediamind.core.faces.in_file import is_background
@@ -272,7 +273,8 @@ def examples_elsewhere(
     key = teach.name_key(name)
     if reads_unified():  # one pass over the index, not every example in it and then each holder
         out, reachable = [], {}
-        held = ww.memo(("examples-of", key), lambda: example_cache.examples_of(key))
+        with foreground.turn():
+            held = ww.memo(("examples-of", key), lambda: example_cache.examples_of(key))
         for holder_id, r in sorted(held, key=lambda x: (x[0], x[1]["id"])):
             lib = request.app.state.registry.get(holder_id) if holder_id != library_id else None
             if lib is None:

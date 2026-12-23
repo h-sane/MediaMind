@@ -28,6 +28,10 @@ namespace Files.App.Services.MediaMind
 		[GeneratedRegex(@"MEDIAMIND_PORT=(\d+)")]
 		private static partial Regex PortLineRegex();
 
+		// Printed before the engine's own port, when there is a second process (PagesHandler).
+		[GeneratedRegex(@"MEDIAMIND_PAGES_PORT=(\d+)")]
+		private static partial Regex PagesPortLineRegex();
+
 		private readonly ILogger<MediaMindEngineService> _logger;
 		private readonly SemaphoreSlim _startLock = new(1, 1);
 		private Process? _process;
@@ -38,6 +42,8 @@ namespace Files.App.Services.MediaMind
 		public MediaMindApiClient? Api { get; private set; }
 
 		public event EventHandler<JobSnapshot>? JobUpdated;
+
+		public event EventHandler<IReadOnlySet<string>>? JobsListed;
 
 		public MediaMindEngineService(ILogger<MediaMindEngineService> logger)
 		{
@@ -104,7 +110,7 @@ namespace Files.App.Services.MediaMind
 				process.EnableRaisingEvents = true;
 				process.Exited += (_, _) => _ = OnEngineExitedAsync(process, startedAt);
 
-				var port = await ReadPortAsync(process, cancellationToken);
+				var (port, pagesPort) = await ReadPortsAsync(process, cancellationToken);
 				if (port is null)
 				{
 					_logger.LogError("MediaMind engine did not report a port within {Timeout}.", StartupTimeout);
@@ -126,10 +132,13 @@ namespace Files.App.Services.MediaMind
 				// after sitting on a page for a minute). Evicting idle connections faster
 				// than the server does removes the race instead of retrying around it.
 				var handler = new SocketsHttpHandler { PooledConnectionIdleTimeout = TimeSpan.FromSeconds(3) };
-				var client = new HttpClient(handler) { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
+				var client = new HttpClient(pagesPort is { } pages ? new PagesHandler(handler, pages) : handler) { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
 				client.DefaultRequestHeaders.Add(TokenHeaderName, token);
 
-				if (!await WaitForHealthAsync(client, cancellationToken))
+				// Asked of the engine itself: the second process is no sign that the engine is up.
+				using var direct = new HttpClient { BaseAddress = client.BaseAddress };
+				direct.DefaultRequestHeaders.Add(TokenHeaderName, token);
+				if (!await WaitForHealthAsync(direct, cancellationToken))
 				{
 					_logger.LogError("MediaMind engine health check timed out.");
 					client.Dispose();
@@ -246,10 +255,11 @@ namespace Files.App.Services.MediaMind
 				.FirstOrDefault(SystemIO.File.Exists)
 			?? throw new SystemIO.FileNotFoundException("Python was not found on PATH. Set MEDIAMIND_PYTHON.");
 
-		private async Task<int?> ReadPortAsync(Process process, CancellationToken cancellationToken)
+		private async Task<(int? Port, int? Pages)> ReadPortsAsync(Process process, CancellationToken cancellationToken)
 		{
 			using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 			cts.CancelAfter(StartupTimeout);
+			int? pages = null;
 
 			try
 			{
@@ -258,16 +268,19 @@ namespace Files.App.Services.MediaMind
 					var line = await process.StandardOutput.ReadLineAsync(cts.Token);
 					// Null means stdout closed, i.e. the process exited before reporting a port.
 					if (line is null)
-						return null;
+						return (null, null);
+
+					if (PagesPortLineRegex().Match(line) is { Success: true } second)
+						pages = int.Parse(second.Groups[1].Value);
 
 					var match = PortLineRegex().Match(line);
 					if (match.Success)
-						return int.Parse(match.Groups[1].Value);
+						return (int.Parse(match.Groups[1].Value), pages);
 				}
 			}
 			catch (OperationCanceledException)
 			{
-				return null;
+				return (null, null);
 			}
 		}
 
@@ -374,7 +387,14 @@ namespace Files.App.Services.MediaMind
 			try
 			{
 				using var doc = JsonDocument.Parse(json);
-				if (!doc.RootElement.TryGetProperty("msg_type", out var msgType) || msgType.GetString() is not "job")
+				if (!doc.RootElement.TryGetProperty("msg_type", out var msgType))
+					return;
+				if (msgType.GetString() is "active" && doc.RootElement.TryGetProperty("ids", out var ids))
+				{
+					JobsListed?.Invoke(this, ids.EnumerateArray().Select(id => id.GetString() ?? string.Empty).ToHashSet());
+					return;
+				}
+				if (msgType.GetString() is not "job")
 					return;
 
 				var snapshot = doc.RootElement.Deserialize(MediaMindJsonContext.Default.JobSnapshot);

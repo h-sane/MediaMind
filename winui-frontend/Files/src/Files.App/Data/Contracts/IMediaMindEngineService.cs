@@ -33,6 +33,12 @@ namespace Files.App.Data.Contracts
 		event EventHandler<JobSnapshot>? JobUpdated;
 
 		/// <summary>
+		/// Raised on every (re)connection with the ids of all jobs that run now: any other job ended
+		/// while the connection was down, and nothing more will be heard of it.
+		/// </summary>
+		event EventHandler<IReadOnlySet<string>>? JobsListed;
+
+		/// <summary>
 		/// Spawns the engine if it isn't already running, waits for it to report its port, and
 		/// waits for its health check to pass. Safe to call more than once.
 		/// </summary>

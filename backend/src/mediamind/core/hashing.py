@@ -26,11 +26,14 @@ def hash_bytes(data: bytes) -> str:
 EMPTY_HASH = hash_bytes(b"")
 
 
-def hash_file(path: Path) -> str:
+def hash_file(path: Path, pause: Callable[[], None] | None = None) -> str:
+    """`pause` is called between chunks: work nobody waits for gives way there."""
     h = hashlib.blake2b(digest_size=32)
     with open_shared(path) as fh:
         while chunk := fh.read(_CHUNK):
             h.update(chunk)
+            if pause is not None:
+                pause()
     return h.hexdigest()
 
 
@@ -61,13 +64,14 @@ def is_sampled(content_hash: str | None) -> bool:
     return bool(content_hash) and content_hash.startswith(SAMPLED_PREFIX)
 
 
-def identity_hash(path: Path, size: int, video: bool, whole_exists: Callable[[], bool]) -> str:
+def identity_hash(path: Path, size: int, video: bool, whole_exists: Callable[[], bool],
+                  pause: Callable[[], None] | None = None) -> str:
     """The hash a new file is recorded under. A large video is sampled: reading it through takes
     minutes on a slow drive. Not when a file of its size was recorded in full somewhere
     (`whole_exists`): only the same kind of hash recognises it, with its names and its copies."""
     if video and size >= SAMPLED_MIN_BYTES and not whole_exists():
         return sampled_hash(path, size)
-    return hash_file(path)
+    return hash_file(path, pause)
 
 
 _PROBE = 64 * 1024

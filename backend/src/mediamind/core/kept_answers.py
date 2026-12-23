@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Callable
 
 from mediamind.config import app_data_dir
+from mediamind.core import marks
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,8 @@ def _generation() -> str | None:
 
 
 def drop() -> None:
-    """What is on disk is no longer to be shown."""
+    """What is on disk is no longer to be shown, nor what another process of the engine keeps."""
+    marks.bump(marks.WRITTEN)
     try:
         with _lock:
             (_folder() / "generation").unlink(missing_ok=True)

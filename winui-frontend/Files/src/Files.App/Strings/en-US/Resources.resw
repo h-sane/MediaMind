@@ -6248,8 +6248,32 @@
     <value>Removing duplicate copies</value>
     <comment>Live strip title.</comment>
   </data>
+  <data name="MediaMind_JobRunning_NewFiles" xml:space="preserve">
+    <value>Taking in new files</value>
+  </data>
+  <data name="MediaMind_JobRunning_CopiesRecheck" xml:space="preserve">
+    <value>Looking for copies in your other folders</value>
+  </data>
+  <data name="MediaMind_JobRunning_MisplacedMove" xml:space="preserve">
+    <value>Moving a file to the right person</value>
+  </data>
+  <data name="MediaMind_JobRunning_AutoFileUndo" xml:space="preserve">
+    <value>Putting filed pictures back</value>
+  </data>
+  <data name="MediaMind_JobRunning_ModelDownload" xml:space="preserve">
+    <value>Downloading the face model</value>
+  </data>
+  <data name="MediaMind_ScanPhase_newFiles" xml:space="preserve">
+    <value>Reading them to look for copies — {0} of {1}</value>
+  </data>
+  <data name="MediaMind_ScanPhase_newCopies" xml:space="preserve">
+    <value>Comparing them with your other folders</value>
+  </data>
+  <data name="MediaMind_ScanPhase_newFaces" xml:space="preserve">
+    <value>Looking for faces in them — {0} of {1}</value>
+  </data>
   <data name="MediaMind_JobRunning_Other" xml:space="preserve">
-    <value>Working</value>
+    <value>Background task without a description</value>
     <comment>Live strip title for any other engine task.</comment>
   </data>
   <data name="MediaMind_ScanPhase_checkingFolders" xml:space="preserve">

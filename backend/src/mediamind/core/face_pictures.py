@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import threading
+import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -73,11 +75,26 @@ def file_lock(abs_path: Path) -> threading.Lock:
         return _locks.setdefault(key, threading.Lock())
 
 
+_fresh: list[tuple[tuple[str, int], float, np.ndarray]] = []  # the last two decoded
+_FRESH_S = 5.0
+
+
 def decode(abs_path: Path, kind: str, frame_no: int) -> np.ndarray | None:
+    """Read-only for the caller: a picture and the bubbles in it are asked for together, and
+    whoever comes second gets the frame the first one decoded."""
     from mediamind.core.faces.engine import load_frame
 
+    key, now = (str(abs_path), frame_no), time.monotonic()
+    with _locks_guard:
+        for k, at, frame in _fresh:
+            if k == key and now - at < _FRESH_S:
+                return frame
     # Some older rows label a still image "photo"; the decoder only knows "image".
-    return load_frame(abs_path, "image" if kind == "photo" else kind, frame_no)
+    frame = load_frame(abs_path, "image" if kind == "photo" else kind, frame_no)
+    if frame is not None:
+        with _locks_guard:
+            _fresh[:] = [*_fresh[-1:], (key, time.monotonic(), frame)]
+    return frame
 
 
 def crop_jpeg(frame: np.ndarray, bbox, size: int) -> bytes | None:
@@ -136,7 +153,7 @@ def frame_jpeg(frame: np.ndarray, bbox, size: int) -> bytes | None:
 def keep(path: Path, data: bytes) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
+        tmp = path.with_suffix(f".{os.getpid()}-{threading.get_ident()}.tmp")
         tmp.write_bytes(data)
         tmp.replace(path)  # atomic — a concurrent request never sees a half-written file
     except OSError:

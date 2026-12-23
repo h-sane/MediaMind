@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from mediamind.core import dedupe, video_signature
+from mediamind.core import dedupe, foreground, video_signature
 from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
 from mediamind.core.drives import drive_key
 from mediamind.core.reachability import reachable_now
@@ -148,6 +148,7 @@ def find(registry, library_id: str, is_mine, hashes: dict[str, str], exists, ski
     todo = [c for c in _candidates(mine, others) if frozenset((c[0].key, c[1].key)) not in skip]
     for n, (m, o, kind) in enumerate(todo, 1):
         say(f"Looking for copies in your other folders: {n} of {len(todo)} videos")
+        foreground.wait_for_pages(2.0)
         if there(o) is False:
             continue
         try:
