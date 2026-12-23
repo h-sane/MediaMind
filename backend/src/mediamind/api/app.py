@@ -24,7 +24,7 @@ from mediamind.api import pages
 from mediamind.api.routes import notices, ready_everywhere, suggestions
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
-from mediamind.core import foreground, people_hub, placement, whos_who_cache
+from mediamind.core import foreground, marks, people_hub, placement, whos_who_cache
 from mediamind.core.media_index import MediaIndex
 from mediamind.core.quick_access import QuickAccessStore
 from mediamind.core.recent import RecentFilesStore
@@ -54,8 +54,9 @@ _CHANGES_NO_ANSWER = {"video-fingerprints", "ingest", "copies-recheck"}
 @asynccontextmanager
 async def _pages_lifespan(app: FastAPI):
     """The process that only answers what is on screen (api/pages.py): no jobs, no watching."""
-    from mediamind.core import example_cache
+    from mediamind.core import copies, example_cache
 
+    copies.stand_aside = lambda: marks.at(marks.MOVING) > 0
     app.state.registry = LibraryRegistry()
     app.state.job_manager = JobManager()
     app.state.job_manager.set_event_loop(asyncio.get_event_loop())
@@ -108,7 +109,16 @@ async def _lifespan(app: FastAPI):
         task=lambda folder: app.state.job_manager.task("", "copies-recheck", folder=folder))
     app.state.example_refresher = example_cache.Refresher(app.state.registry, on_startup=_backfill)
 
+    from mediamind.core.jobs import FILE_JOB_TYPES
+
+    marks.drop(marks.MOVING)  # left by an engine that was killed
+    notices_watch = asyncio.create_task(_follow_notices())
+
     def _broadcast_job(job) -> None:
+        if job.type in FILE_JOB_TYPES:
+            moving = copies.stand_aside()
+            if moving != (marks.at(marks.MOVING) > 0):
+                marks.bump(marks.MOVING) if moving else marks.drop(marks.MOVING)
         if job.state in ("succeeded", "failed", "cancelled") and job.type not in _CHANGES_NO_ANSWER:
             app.state.example_refresher.mark(job.library_id)
             # A job writes long after its request answered (a move changes several folders), so
@@ -269,8 +279,6 @@ async def _lifespan(app: FastAPI):
     from mediamind.api.routes.scans import build_rescan_runner
     from mediamind.core import copies
     from mediamind.core.faces.rescan import Sweeper
-    from mediamind.core.jobs import FILE_JOB_TYPES
-
     copies.stand_aside = lambda: any(j.type in FILE_JOB_TYPES for j in app.state.job_manager.active_jobs())
 
     def _scan_the_missed(lib, missed: list[str]) -> None:
@@ -306,6 +314,7 @@ async def _lifespan(app: FastAPI):
 
     yield
     loop_watch.cancel()
+    notices_watch.cancel()
     summary_stop.set()
     # Daemon threads die with the process, nothing to join. The log handler
     # is the one thing that must be detached — it's registered on the root
@@ -322,6 +331,17 @@ async def _lifespan(app: FastAPI):
 # A tag is written into the snapshot in place (core/people_hub.retag).
 _PEOPLE_READS = frozenset({"/v1/people-view/files", "/v1/people-view/export", "/v1/people-view/verify",
                            "/v1/people-view/people-tags"})
+
+
+async def _follow_notices(every: float = 0.5) -> None:
+    """What the user answered in the screen's process, for the Suggestions this one reads."""
+    seen = {name: marks.at(name) for name in marks.names(marks.NOTICES)}
+    while True:
+        await asyncio.sleep(every)
+        for name in marks.names(marks.NOTICES):
+            if (now := marks.at(name)) != seen.get(name):
+                seen[name] = now
+                notices.forget(name.removeprefix(marks.NOTICES))
 
 
 def _forget_notices(library_id: str | None, writes: bool) -> None:
@@ -357,6 +377,8 @@ class _ExampleCacheMarker:
                 if library_id:
                     placement.forget_named_files(library_id)
                 _forget_notices(library_id, writes)
+                if library_id and getattr(scope["app"].state, "pages_only", False):
+                    marks.bump(marks.NOTICES + library_id)
             await send(message)
 
         parts = scope["path"].strip("/").split("/")
@@ -436,6 +458,7 @@ def create_app(
         docs_url="/docs",
         lifespan=_pages_lifespan if pages_only else _lifespan,
     )
+    app.state.pages_only = pages_only
     if pages_only:
         app.add_middleware(pages.OnlyPages)
     app.add_middleware(TokenAuthMiddleware, token=_token)

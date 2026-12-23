@@ -102,10 +102,15 @@ def follow_marks(every: float = 0.3) -> None:
     threading.Thread(target=run, name="follow-marks", daemon=True).start()
 
 
+warms_ahead = True  # off in the engine while the process that answers the screen does it
+
+
 def _warm_again() -> None:
     global _warm_timer
     with _lock:
         _memos.clear()
+        if not warms_ahead:
+            return
         cut = time.monotonic() - WARM_FOR_S
         wanted = any(at >= cut for _, at in _warm.values())
         if _warm_timer is not None:
@@ -123,6 +128,8 @@ def _schedule_answers() -> None:
     PAGE_QUIET_S: while the user answers question after question nothing competes with them, and
     the page they go back to is ready instead of taking seconds."""
     global _page_timer
+    if not warms_ahead:
+        return
     with _lock:
         cut = time.monotonic() - WARM_FOR_S
         wanted = any(at >= cut for *_, at, _ in _asked.values())

@@ -179,6 +179,7 @@ class LibraryWatcher:
         # reached, so they are never filed by themselves (take_caught_up).
         self._caught_up_paths: set[str] = set()
         self._caught_up_lock = threading.Lock()
+        self._catching_up = threading.Lock()
         self._catchup_retry_at: dict[str, float] = {}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -279,7 +280,14 @@ class LibraryWatcher:
     def _catch_up(self, lib: Library) -> None:
         try:
             try:
-                delta = catch_up_delta(lib.root)
+                # One folder at a time: ten at once kept the engine from answering for 15 s after a
+                # start. A drive that hangs holds the others up for a minute, not for good.
+                mine = self._catching_up.acquire(timeout=60)
+                try:
+                    delta = catch_up_delta(lib.root)
+                finally:
+                    if mine:
+                        self._catching_up.release()
             except Exception:
                 logger.exception("watcher: catch-up failed for %s", lib.path)
                 delta = None

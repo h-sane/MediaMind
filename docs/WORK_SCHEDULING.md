@@ -56,7 +56,17 @@ visits before and after (s180, a copy of a large index):
 | Picture of a question | 6.6 s, worst 20.6 s | 2.0 s, worst 3.9 s (measured before one decode served picture and bubble) |
 | Who's who, faces | 18.3 s | 1.3 s |
 | Who's who, people | 37.3 s | 3.3 s |
-| Duplicates (still in the engine) | 38 s | 3.1 s |
+| Duplicates (then still in the engine) | 38 s | 3.1 s |
+
+The Duplicates page and the answers given in Who's who (a name, "not them", yes or no, ignore) are
+answered there too (`ANSWERS`): they only write the index. What starts a job or touches a file
+stays in the engine, whose locks for files and folders know only their own process.
+
+**Why Python stays** (2026-12-23): with nothing beside them these pages take 0.02 to 0.6 s on a large
+index, and the same database reads 5 to 15 times longer beside four busy threads of one process. The
+time is lost to sharing, not to the language; pictures and faces are already decoded and compared
+in C and C++. Immich splits the same way: a server for the screen, workers for the jobs, and a
+Python service for the face model.
 
 Rejected: more queues and priorities in one process (they only make it rarer), and threads for the
 server alone (they share the same lock).

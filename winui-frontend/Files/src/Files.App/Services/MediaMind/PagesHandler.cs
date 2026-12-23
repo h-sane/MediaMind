@@ -15,10 +15,15 @@ namespace Files.App.Services.MediaMind
 	internal sealed partial class PagesHandler : DelegatingHandler
 	{
 		[GeneratedRegex(@"^/v1/(health|faces/in-file|fs/thumbnail|fs/preview"
-			+ @"|libraries/[^/]+/(pending|role|inbox/ready|faces/\d+/thumbnail|duplicates/files/\d+/thumbnail"
+			+ @"|libraries/[^/]+/(pending|role|inbox/ready|duplicates|faces/\d+/thumbnail|duplicates/files/\d+/thumbnail"
 			+ @"|teach/(faces|people|names|closest|examples-elsewhere|stats|no-faces|no-faces/folders|groups|ignored"
 			+ @"|faces/\d+/(frame|in-file))))$")]
 		private static partial Regex Pages();
+
+		[GeneratedRegex(@"^(POST /v1/libraries/[^/]+/(teach/examples|teach/examples/remove|pending/decisions|teach/ignored"
+			+ @"|teach/ignored/restore|inbox/confirm|faces/\d+/reject)"
+			+ @"|PUT /v1/libraries/[^/]+/teach/people/\d+/membership|PATCH /v1/libraries/[^/]+/faces/\d+/person)$")]
+		private static partial Regex Answers();
 
 		private readonly int port;
 
@@ -27,7 +32,8 @@ namespace Files.App.Services.MediaMind
 
 		protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
 		{
-			if (request.Method == HttpMethod.Get && request.RequestUri is { } asked && Pages().IsMatch(asked.AbsolutePath))
+			var reads = request.Method == HttpMethod.Get;
+			if (request.RequestUri is { } asked && (reads ? Pages().IsMatch(asked.AbsolutePath) : Answers().IsMatch($"{request.Method} {asked.AbsolutePath}")))
 			{
 				request.RequestUri = new UriBuilder(asked) { Port = port }.Uri;
 				try
@@ -37,9 +43,10 @@ namespace Files.App.Services.MediaMind
 						return response;
 					response.Dispose();
 				}
-				catch (HttpRequestException)
+				// An answer the user gave goes to the engine only if it never arrived there: not twice.
+				catch (HttpRequestException ex) when (reads || ex.HttpRequestError is HttpRequestError.ConnectionError)
 				{
-					// Not there (any more): the engine answers the same question.
+					// Not there (any more): the engine does the same.
 				}
 				request.RequestUri = asked;
 			}

@@ -5,8 +5,8 @@ face model loads, the thread that sends answers waits with everyone else: a fini
 85 s to leave the engine (2026-12-23). A queue or a priority inside the process only makes that rarer.
 
 So the engine (__main__.py) starts this process beside itself. It runs the same app with only the
-questions below: they read the index and never write it. Everything else (writes, jobs, watched
-folders) stays in the engine. The app asks this process for them directly, and the engine when it
+questions and answers below, which only need the index. Everything else (jobs, moves, deletes,
+watched folders) stays in the engine. The app asks this process for them directly, and the engine when it
 is not there (MediaMindEngineService.cs, PagesHandler, holds the same list).
 
   - It gets its listening socket from the engine, which keeps it open: when this process ends it is
@@ -32,19 +32,32 @@ logger = logging.getLogger("mediamind.pages")
 
 PAGES = re.compile(
     r"/v1/(health|faces/in-file|fs/thumbnail|fs/preview"
-    r"|libraries/[^/]+/(pending|role|inbox/ready|faces/\d+/thumbnail|duplicates/files/\d+/thumbnail"
+    r"|libraries/[^/]+/(pending|role|inbox/ready|duplicates|faces/\d+/thumbnail|duplicates/files/\d+/thumbnail"
     r"|teach/(faces|people|names|closest|examples-elsewhere|stats|no-faces|no-faces/folders|groups|ignored"
     r"|faces/\d+/(frame|in-file))))")
 
 
+# Answers the user gives, which only write the index: the command line gives them from a process of its
+# own too. Not here: whatever starts a job or touches a file (core/jobs.py and core/file_claims.py
+# keep two of those apart, and know only their own process).
+ANSWERS = re.compile(
+    r"(POST /v1/libraries/[^/]+/(teach/examples|teach/examples/remove|pending/decisions|teach/ignored"
+    r"|teach/ignored/restore|inbox/confirm|faces/\d+/reject)"
+    r"|PUT /v1/libraries/[^/]+/teach/people/\d+/membership|PATCH /v1/libraries/[^/]+/faces/\d+/person)")
+
+
+def answered_here(method: str, path: str) -> bool:
+    return bool(PAGES.fullmatch(path) if method == "GET" else ANSWERS.fullmatch(f"{method} {path}"))
+
+
 class OnlyPages:
-    """Refuses everything that is not in PAGES."""
+    """Refuses everything that is not in PAGES or ANSWERS."""
 
     def __init__(self, app) -> None:
         self.app = app
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] == "http" and not (scope["method"] == "GET" and PAGES.fullmatch(scope["path"])):
+        if scope["type"] == "http" and not answered_here(scope["method"], scope["path"]):
             await send({"type": "http.response.start", "status": 421, "headers": []})
             await send({"type": "http.response.body", "body": b""})
             return
@@ -68,7 +81,7 @@ def _command() -> list[str]:
 
 
 def _keep_running(sock: socket.socket) -> None:
-    from mediamind.core import foreground
+    from mediamind.core import foreground, whos_who_cache
 
     failed = 0
     while failed < _TRIES:
@@ -85,12 +98,14 @@ def _keep_running(sock: socket.socket) -> None:
             handle = base64.b64encode(sock.share(pid)) if windows else str(sock.fileno()).encode()
             child.stdin.write(handle + b"\n")
             child.stdin.flush()
+            whos_who_cache.warms_ahead = False  # there, not here
             for line in child.stdout:
                 foreground.screen_busy(line.strip() == b"busy")
             code = child.wait()
         except Exception:
             logger.exception("The process that answers the screen could not be started")
         foreground.screen_busy(False)
+        whos_who_cache.warms_ahead = True
         failed = failed + 1 if time.monotonic() - started < _QUICK_S else 0
         logger.warning("The process that answers the screen ended (code %s); %s", code,
                        "starting it again" if failed < _TRIES else "the engine answers instead")

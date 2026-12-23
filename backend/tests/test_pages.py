@@ -33,14 +33,33 @@ def test_only_questions_are_answered():
                  "/v1/libraries/a/teach/people", "/v1/fs/thumbnail", "/v1/health"):
         assert pages.PAGES.fullmatch(path), path
     for path in ("/v1/libraries/a/teach/examples", "/v1/libraries/a/files/forget-missing", "/v1/libraries",
-                 "/v1/libraries/a/duplicates", "/v1/notices", "/v1/libraries/a/teach/people/4/membership"):
+                 "/v1/notices", "/v1/libraries/a/teach/people/4/membership"):
         assert not pages.PAGES.fullmatch(path), path
 
 
 def test_the_app_asks_the_same_questions_there():
     source = (APP / "Services/MediaMind/PagesHandler.cs").read_text("utf-8-sig")
-    theirs = "".join(re.findall(r'@"([^"]*)"', source.split("GeneratedRegex(", 1)[1].split(")]", 1)[0]))
-    assert theirs == "^" + pages.PAGES.pattern + "$"
+    theirs = ["".join(re.findall(r'@"([^"]*)"', part.split(")]", 1)[0])) for part in source.split("GeneratedRegex(")[1:]]
+    assert theirs == ["^" + pages.PAGES.pattern + "$", "^" + pages.ANSWERS.pattern + "$"]
+
+
+def test_answers_that_only_write_the_index_are_given_there_and_nothing_that_touches_a_file():
+    for method, rest in (("POST", "teach/examples"), ("POST", "teach/examples/remove"), ("POST", "pending/decisions"),
+                         ("PATCH", "faces/12/person"), ("PUT", "teach/people/4/membership"), ("GET", "duplicates")):
+        assert pages.answered_here(method, f"/v1/libraries/a/{rest}"), rest
+    for method, rest in (("POST", "inbox/move"), ("POST", "duplicates/sets/remove"), ("POST", "teach/apply-job"),
+                         ("POST", "teach/people/4/move"), ("POST", "scans"), ("POST", "copies/resolve"),
+                         ("POST", "teach/faces"), ("DELETE", "duplicates/dismissals")):
+        assert not pages.answered_here(method, f"/v1/libraries/a/{rest}"), rest
+
+
+def test_the_screen_process_knows_when_files_are_moved_and_tells_suggestions_what_was_answered(data):
+    marks.bump(marks.MOVING)
+    assert marks.at(marks.MOVING) > 0
+    marks.drop(marks.MOVING)
+    assert marks.at(marks.MOVING) == 0
+    marks.bump(marks.NOTICES + "a")
+    assert marks.names(marks.NOTICES) == [marks.NOTICES + "a"]
 
 
 def test_a_write_in_one_process_makes_the_other_ones_answers_old(data):
@@ -104,6 +123,8 @@ def test_it_starts_with_the_engine_answers_and_ends_with_it(data):
         assert _ask(screen, "/v1/libraries") == 421
         assert _ask(screen, "/v1/libraries/nope/teach/people") == 404
         assert _ask(int(ports["MEDIAMIND_PORT"]), "/v1/health") == 200
+        assert _ask(screen, "/v1/libraries/nope/teach/examples", "POST") in (404, 422)
+        assert _ask(screen, "/v1/libraries/nope/inbox/move", "POST") == 421
     finally:
         engine.kill()  # as the app does it; a venv's python.exe takes the real one with it
         engine.wait(10)
