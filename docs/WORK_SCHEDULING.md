@@ -37,14 +37,38 @@ A file MediaMind knows is never read again because it moved; its record follows 
 `report_progress`. A new job without a library must be given one. The app shows the path under the
 task's title, in the bar's one line and in the Status centre.
 
+Every job type also has a title in the app (`ScanActivityViewModel.JobTitle`; `tests/test_pages.py`
+fails on one without). Background work done outside `JobManager.start` (new files, the look for
+copies in other folders) runs inside `JobManager.task`, which shows it with phases, a count and an
+end once it has taken 1.5 s. `mark_busy` only keeps others off a folder and is never shown. On
+every connection the app gets the ids of all running jobs and drops the lines of any other.
+
+## The screen has a process of its own
+
+Python runs one thread at a time in a process, so no order of queues inside the engine could keep
+a page from waiting while files were read and the face model loaded: a finished picture once
+took 85 s to leave it. On the one index the engine starts a second process (`api/pages.py`) that
+answers only the reads a page waits for, at normal priority. Same 60 s of arriving videos and page
+visits before and after (s180, a copy of a large index):
+
+| Answer | One process | Two |
+|---|---|---|
+| Picture of a question | 6.6 s, worst 20.6 s | 2.0 s, worst 3.9 s (measured before one decode served picture and bubble) |
+| Who's who, faces | 18.3 s | 1.3 s |
+| Who's who, people | 37.3 s | 3.3 s |
+| Duplicates (still in the engine) | 38 s | 3.1 s |
+
+Rejected: more queues and priorities in one process (they only make it rarer), and threads for the
+server alone (they share the same lock).
+
 ## Every kind of work, and its class
 
 | Class | Work | Rule |
 |---|---|---|
-| P0, what you are looking at | thumbnails, folder listing, Suggestions read, reachability probes, people pictures | Never queued. Protected by headroom: scans leave cores free and read fewer files at once on slow drives. |
+| P0, what you are looking at | Who's who and its pictures (own process), thumbnails, folder listing, Suggestions read, reachability probes, people pictures | Never queued. Protected by headroom: scans leave cores free and read fewer files at once on slow drives. |
 | P1, short user actions | teach-sort (Sort), sort plans, moves (`people-move`, `organize-execute`, global moves), copy removal (`dedupe-execute`, `inbox-remove-copies`), merge, materialize | Start at once. Copy removal holds only the files it names (`core/file_claims.py`, `PER_FILE_JOB_TYPES`) and runs beside anything else in the folder; the others never overlap another job on the same folder (`EXCLUSIVE_JOB_TYPES`). |
 | P2, long user scans | face scan (`faces`), duplicate check (`dedupe`) | Queue: one per drive, and one face scan in the whole app. First come, first served. |
-| P3, background | watched-folder arrivals and ingest, the watcher's catch-up, thumbnail pre-warm, example backfill | Small batches, one file at a time; not queued (see Known limits). |
+| P3, background | watched-folder arrivals and ingest, the watcher's catch-up, thumbnail pre-warm, example backfill | Small batches; not queued (see Known limits). Waits, between files and while reading one, for as long as a page waits for an answer. |
 
 ### Every thread and pool in the engine
 

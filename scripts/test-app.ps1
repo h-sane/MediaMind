@@ -16,6 +16,8 @@ foreach ($file in Get-ChildItem -LiteralPath $build -Recurse -File) {
     $to = Join-Path $app $file.FullName.Substring($build.Length + 1)
     New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
     if ($file.Name -eq "AppxManifest.xml") { continue }
+    # The running app keeps resources.pri mapped, and through a link that would block the next build.
+    if ($file.Extension -eq ".pri") { Copy-Item -LiteralPath $file.FullName -Destination $to; continue }
     New-Item -ItemType HardLink -Path $to -Target $file.FullName | Out-Null
 }
 
