@@ -18,6 +18,7 @@ from typing import Callable
 
 import numpy as np
 
+from mediamind.core import folder_choices
 from mediamind.core.concurrency import MAX_FILE_TIMEOUT_SECONDS, TIMED_OUT, hash_timeout_for, run_with_timeout
 from mediamind.core.drives import picture_readers, read_workers
 from mediamind.core.reachability import mark_reachable
@@ -193,6 +194,7 @@ def make_face_scan_runner(
             existing_file_ids = file_ids_with_faces(conn, provider_id)
             # Failed to decode twice: not tried again until the file changes. Timeouts and read
             # errors are the drive's, so those are always tried again.
+            no_faces = folder_choices.no_faces_inside(library_root)  # there only copies are looked for
             broken = {u.path: u.reason for u in list_unprocessed(conn)
                       if u.reason in NO_POINT or (u.reason == "decode_failed" and u.attempts >= 2)}
             unchanged: set[int] = set()  # indexes of files known from before with this size and date
@@ -329,6 +331,9 @@ def make_face_scan_runner(
                     stats["unreadable"] += 1
                     return FileFaces(file_id=fid or -1, content_hash="", decoded_ok=False, faces=[])
 
+                if no_faces(rel):
+                    return FileFaces(file_id=fid, content_hash=content_hash, decoded_ok=True, faces=[])
+
                 cached = get_cached_faces(conn, content_hash, provider_id)
                 if cached is not None:
                     regions = regions_for(conn, content_hash, provider_id)
@@ -413,9 +418,10 @@ def make_face_scan_runner(
                 return i in unchanged and rel in broken
 
             def _needs_extract(i: int, scanned: ScannedFile) -> bool:
-                return (file_ids[i] is not None and content_hashes[i] is not None
+                rel = scanned.path.relative_to(library_root).as_posix()
+                return (file_ids[i] is not None and content_hashes[i] is not None and not no_faces(rel)
                         and get_cached_faces(conn, content_hashes[i], provider_id) is None
-                        and not _given_up(i, scanned.path.relative_to(library_root).as_posix()))
+                        and not _given_up(i, rel))
 
             def detect_batch(batch: list[ScannedFile], start_offset: int) -> bool:
                 """Detect faces (cache-first) for one batch, appending to

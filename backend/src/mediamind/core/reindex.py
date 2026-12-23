@@ -226,6 +226,12 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
     # A file put into an ignored folder is out of the index like the rest there.
     if into := sorted({folder for _, dest in pairs if (folder := folder_choices.ignored_at(dest))}):
         ignored_folders.take_out(registry, into)
+    # Into a folder kept for duplicates only its faces stay behind; out of one they count again.
+    if into := sorted({folder for _, dest in pairs if (folder := folder_choices.duplicates_only_at(dest))}):
+        ignored_folders.take_faces_out(registry, into)
+    no_faces = folder_choices.no_faces_test()
+    if out_of := [dest for src, dest in pairs if no_faces(src) and not no_faces(dest) and not folder_choices.ignored_at(dest)]:
+        ignored_folders.faces_found_before(registry, out_of)
     logger.info("reindex after moving %d file(s): %d renamed, %d indexed where they landed (%d names carried),"
                 " %d dropped where they left, %d folder(s) unreachable", len(pairs), stats["renamed"],
                 stats["received"], stats["names"], stats["dropped"], stats["skipped_libraries"])

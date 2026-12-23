@@ -9,8 +9,8 @@
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	mc:Ignorable="d">
 
-	<!--  The folders inside a folder with a tick each: scanned, watched or ignored (Utils/MediaMind/FolderChoicesDialog.cs)  -->
-	<StackPanel Width="480" Spacing="12">
+	<!--  What MediaMind looks for in each folder inside a folder, or in the folders right-clicked (Utils/MediaMind/FolderChoicesDialog.cs)  -->
+	<StackPanel Width="512" Spacing="12">
 		<TextBlock
 			x:Name="IntroText"
 			Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -32,6 +32,41 @@
 			<TextBlock x:Name="WaitingText" VerticalAlignment="Center" />
 		</StackPanel>
 
+		<!--  One answer for the folders right-clicked  -->
+		<RadioButtons x:Name="OnePanel" Visibility="Collapsed">
+			<RadioButton x:Name="OneFull" AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_FolderLevelFull}">
+				<StackPanel>
+					<TextBlock Text="{helpers:ResourceString Name=MediaMind_FolderLevelFull}" />
+					<TextBlock
+						x:Name="OneFullText"
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{helpers:ResourceString Name=MediaMind_FolderLevelFullText}"
+						TextWrapping="Wrap" />
+				</StackPanel>
+			</RadioButton>
+			<RadioButton x:Name="OneDuplicates" AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_FolderLevelDuplicates}">
+				<StackPanel>
+					<TextBlock Text="{helpers:ResourceString Name=MediaMind_FolderLevelDuplicates}" />
+					<TextBlock
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{helpers:ResourceString Name=MediaMind_FolderLevelDuplicatesText}"
+						TextWrapping="Wrap" />
+				</StackPanel>
+			</RadioButton>
+			<RadioButton x:Name="OneIgnore" AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_FolderLevelIgnore}">
+				<StackPanel>
+					<TextBlock Text="{helpers:ResourceString Name=MediaMind_FolderLevelIgnore}" />
+					<TextBlock
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{helpers:ResourceString Name=MediaMind_FolderLevelIgnoreText}"
+						TextWrapping="Wrap" />
+				</StackPanel>
+			</RadioButton>
+		</RadioButtons>
+
 		<StackPanel
 			x:Name="ChoicesPanel"
 			Spacing="8"
@@ -51,26 +86,28 @@
 						<RowDefinition Height="Auto" />
 						<RowDefinition Height="Auto" />
 					</Grid.RowDefinitions>
-					<!--  Lined up with the ticks below it  -->
+					<!--  One choice for every folder the search shows, lined up with theirs  -->
 					<Grid
-						Padding="12,4"
+						Padding="12,8,16,8"
+						Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
 						BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
 						BorderThickness="0,0,0,1"
 						ColumnSpacing="12">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="*" />
-							<ColumnDefinition Width="Auto" />
+							<ColumnDefinition Width="200" />
 						</Grid.ColumnDefinitions>
-						<CheckBox
-							x:Name="AllBox"
-							Click="AllBox_Click"
-							Content="{helpers:ResourceString Name=MediaMind_FolderChoicesAll}" />
 						<TextBlock
-							x:Name="CountText"
-							Grid.Column="1"
+							x:Name="AllText"
 							VerticalAlignment="Center"
-							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-							Style="{StaticResource CaptionTextBlockStyle}" />
+							Style="{StaticResource BodyStrongTextBlockStyle}" />
+						<ComboBox
+							x:Name="AllBox"
+							Grid.Column="1"
+							HorizontalAlignment="Stretch"
+							AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_FolderChoicesAll}"
+							PlaceholderText="{helpers:ResourceString Name=MediaMind_FolderChoicesMixed}"
+							SelectionChanged="AllBox_SelectionChanged" />
 					</Grid>
 					<ListView
 						x:Name="FolderList"
@@ -81,46 +118,46 @@
 						SelectionMode="None">
 						<ListView.ItemContainerStyle>
 							<Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
-								<Setter Property="Padding" Value="12,0" />
-								<Setter Property="MinHeight" Value="36" />
+								<Setter Property="Padding" Value="12,0,16,0" />
+								<Setter Property="MinHeight" Value="48" />
 								<Setter Property="IsTabStop" Value="False" />
 								<Setter Property="HorizontalContentAlignment" Value="Stretch" />
 							</Style>
 						</ListView.ItemContainerStyle>
 						<ListView.ItemTemplate>
 							<DataTemplate x:DataType="local:FolderChoiceItem">
-								<CheckBox
-									HorizontalAlignment="Stretch"
-									HorizontalContentAlignment="Stretch"
-									AutomationProperties.Name="{x:Bind Name}"
-									IsChecked="{x:Bind IsTicked, Mode=TwoWay}"
-									IsEnabled="{x:Bind CanChange}">
-									<Grid ColumnSpacing="12">
-										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="*" />
-											<ColumnDefinition Width="Auto" />
-										</Grid.ColumnDefinitions>
+								<Grid ColumnSpacing="12">
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="*" />
+										<ColumnDefinition Width="200" />
+									</Grid.ColumnDefinitions>
+									<StackPanel VerticalAlignment="Center">
 										<TextBlock
 											Text="{x:Bind Name}"
 											TextTrimming="CharacterEllipsis"
 											ToolTipService.ToolTip="{x:Bind Name}" />
 										<TextBlock
-											Grid.Column="1"
-											MaxWidth="220"
-											VerticalAlignment="Center"
 											Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 											Style="{StaticResource CaptionTextBlockStyle}"
 											Text="{x:Bind Detail}"
-											TextTrimming="CharacterEllipsis" />
-									</Grid>
-								</CheckBox>
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="NoWrap" />
+									</StackPanel>
+									<ComboBox
+										Grid.Column="1"
+										HorizontalAlignment="Stretch"
+										VerticalAlignment="Center"
+										AutomationProperties.Name="{x:Bind Name}"
+										ItemsSource="{x:Bind Options}"
+										SelectedIndex="{x:Bind Selected, Mode=TwoWay}" />
+								</Grid>
 							</DataTemplate>
 						</ListView.ItemTemplate>
 					</ListView>
 				</Grid>
 			</Border>
 
-			<!--  What pressing the button will do; two lines are kept so nothing moves as ticks change  -->
+			<!--  What pressing the button will do; two lines are kept so nothing moves as choices change  -->
 			<TextBlock
 				x:Name="EffectText"
 				MinHeight="32"

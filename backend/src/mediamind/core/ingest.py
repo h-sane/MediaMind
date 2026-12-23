@@ -32,7 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
-from mediamind.core import foreground
+from mediamind.core import folder_choices, foreground
 from mediamind.core.faces.engine import extract_file_faces
 from mediamind.core.hashing import EMPTY_HASH, identity_hash, is_sampled
 from mediamind.core.loaders import register_heif
@@ -503,7 +503,8 @@ def ingest_file(
 
     hashed = time.perf_counter()
     new_faces = pending_faces = 0
-    if provider_id and scanned.kind in (KIND_IMAGE, KIND_GIF, KIND_VIDEO):
+    if (provider_id and scanned.kind in (KIND_IMAGE, KIND_GIF, KIND_VIDEO)
+            and folder_choices.duplicates_only_at(scanned.path) is None):
         try:
             faces = get_cached_faces(conn, cache.content_hash, provider_id)
             if faces is None:

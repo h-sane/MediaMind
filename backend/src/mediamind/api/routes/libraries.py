@@ -45,6 +45,7 @@ class WatchStatusOut(BaseModel):
     faces: bool = False  # arrivals get faces found, not only the copy check (its own, or covered_by's)
     role: str | None = None  # "inbox" (a source) | "people" (a destination) | None: not said
     ignored_by: str | None = None  # the ignored folder it is, or lies in (core/folder_choices.py)
+    duplicates_only_by: str | None = None  # the same for a folder kept for duplicates only
 
 
 class WatchIn(BaseModel):
@@ -95,6 +96,7 @@ def _watch_status(registry, path: Path) -> WatchStatusOut:
         faces=registry.faces_watched(path),
         role=lib.role if lib else None,
         ignored_by=folder_choices.ignored_at(path),
+        duplicates_only_by=folder_choices.duplicates_only_at(path),
     )
 
 

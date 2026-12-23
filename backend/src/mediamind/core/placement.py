@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Callable
 
 from mediamind.config import LIBRARY_DATA_DIRNAME, global_moves_dir
-from mediamind.core import marks, own_moves
+from mediamind.core import folder_choices, marks, own_moves
 from mediamind.core.faces.in_file import is_background
 from mediamind.core.faces.teach import name_key
 from mediamind.core.fsops import FsOpError, validate_leaf_name
@@ -78,9 +78,10 @@ def file_stats(conn: sqlite3.Connection, under: str | None = None) -> dict:
           AND NOT EXISTS (SELECT 1 FROM ignored_files ig WHERE ig.content_hash = fi.content_hash)
         """
     ).fetchall()
+    no_faces = folder_choices.no_faces_inside(conn.root)  # nobody is looked for there: not "without a face"
     total = sorted_ = unsorted = 0
     for r in rows:
-        if prefix and not r["path"].replace("\\", "/").startswith(prefix):
+        if no_faces(r["path"]) or prefix and not r["path"].replace("\\", "/").startswith(prefix):
             continue
         total += 1
         if r["named"]:
@@ -110,9 +111,10 @@ def no_face_files(conn: sqlite3.Connection, under: str | None = None) -> list[di
         """
     ).fetchall()
     notes = {u.path: u for u in list_unprocessed(conn)} if rows else {}
+    no_faces = folder_choices.no_faces_inside(conn.root)
     out = []
     for r in rows:
-        if prefix and not r["path"].replace("\\", "/").startswith(prefix):
+        if no_faces(r["path"]) or prefix and not r["path"].replace("\\", "/").startswith(prefix):
             continue
         scanned = bool(r["looked"]) and (not r["found"] or bool(r["ignored"]))
         note = None if scanned else notes.get(r["path"])
@@ -714,8 +716,10 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
       kept             no face found, the user kept it here"""
     folder = (under or "").strip("/\\").replace("\\", "/").casefold()
 
+    no_faces = folder_choices.no_faces_inside(root)
+
     def lies_here(path: str) -> bool:
-        return path.replace("\\", "/").rpartition("/")[0].casefold() == folder
+        return not no_faces(path) and path.replace("\\", "/").rpartition("/")[0].casefold() == folder
 
     rows = [r for r in conn.execute(
         """SELECT fi.id, fi.path,
@@ -772,8 +776,11 @@ def loose_by_folder(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, libra
     spelled: dict[str, str] = {}  # case-folded folder -> the first spelling seen
     out: dict[str, dict] = {}
     inside_here: dict[tuple[str, str], bool] = {}
+    no_faces = folder_choices.no_faces_inside(root)
 
     for r in rows:
+        if no_faces(r["path"]):
+            continue
         under = r["path"].replace("\\", "/").rpartition("/")[0]
         key = under.casefold()
         name = spelled.setdefault(key, under)

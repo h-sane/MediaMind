@@ -151,7 +151,7 @@ namespace Files.App.Services.MediaMind
 				case "invoke":
 					return new JsonObject { ["did"] = Invoke(Target(request)) };
 				case "set":
-					return new JsonObject { ["did"] = Set(Target(request), (string?)request["value"] ?? string.Empty) };
+					return new JsonObject { ["did"] = Set(Target(request, toSet: true), (string?)request["value"] ?? string.Empty) };
 				case "shot":
 					return await ShotAsync((string?)request["out"] ?? throw new InvalidOperationException("shot needs an out path."));
 				default:
@@ -280,7 +280,7 @@ namespace Files.App.Services.MediaMind
 		}
 
 		// The first shown control whose automation id, name or label is exactly this text.
-		private static FrameworkElement Target(JsonObject request)
+		private static FrameworkElement Target(JsonObject request, bool toSet = false)
 		{
 			var target = (string?)request["target"] ?? throw new InvalidOperationException("Give a target: an id or a label from find.");
 			FrameworkElement? first = null;
@@ -288,8 +288,8 @@ namespace Files.App.Services.MediaMind
 				foreach (var element in Shown(root))
 					if (element is Control && (Id(element) == target || Label(element) == target))
 					{
-						// A button wins over a sidebar row or list item of the same name.
-						if (element is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase)
+						// A button (or, to set, what takes a value) wins over a sidebar row or list item of the same name.
+						if (toSet ? element is TextBox or ComboBox : element is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase)
 							return element;
 						first ??= element;
 					}
@@ -341,6 +341,15 @@ namespace Files.App.Services.MediaMind
 			{
 				box.Text = value;
 				return "text set";
+			}
+			// A list of texts to pick from, by the text.
+			if (element is ComboBox combo)
+			{
+				var index = combo.Items.ToList().FindIndex(i => i is string text && text.Equals(value, StringComparison.CurrentCultureIgnoreCase));
+				if (index < 0)
+					throw new InvalidOperationException($"'{Id(element)}' has no choice '{value}'.");
+				combo.SelectedIndex = index;
+				return "picked " + combo.Items[index];
 			}
 			var peer = Peer(element);
 			if (peer.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider range && double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var number))

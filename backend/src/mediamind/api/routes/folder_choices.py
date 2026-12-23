@@ -1,4 +1,4 @@
-"""Which folders inside a folder are scanned and watched (core/ignored_folders.py)."""
+"""What is looked for in the folders inside a folder, and which are watched (core/ignored_folders.py)."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ class SubfolderOut(BaseModel):
     path: str  # relative to the folder asked about, forward slashes
     name: str
     ignored: bool
+    duplicates_only: bool  # nobody looks for faces there
     watched: bool  # false: the watch on the folder asked about leaves it out
     files: int | None  # how many of its files MediaMind knows; None: never scanned
     person: str | None  # whose own folder it is
@@ -29,7 +30,9 @@ class FolderChoicesOut(BaseModel):
     name: str
     library_id: str | None
     watched: bool
+    watched_for_faces: bool  # false while watched: new files are only checked for copies
     ignored_by: str | None  # the ignored folder this one is, or lies in
+    duplicates_only_by: str | None  # the same for a folder kept for duplicates only
     folders: list[SubfolderOut]
 
 
@@ -37,7 +40,8 @@ class FolderChoicesIn(BaseModel):
     """What to change; folders named nowhere stay as they are. "" is the folder itself."""
     path: str
     ignore: list[str] = []
-    restore: list[str] = []
+    duplicates_only: list[str] = []
+    restore: list[str] = []  # faces and duplicates again
     unwatch: list[str] = []
     watch: list[str] = []
 
@@ -46,7 +50,9 @@ class FolderChoicesResult(BaseModel):
     removed: int  # files that left the index
     returned: int  # files known again; a scan of the folder brings their faces back
     ignored: int = 0  # folders now ignored
-    restored: int = 0  # folders no longer ignored: they want a scan, known files or not
+    restored: int = 0  # folders where more is looked for than before: they want a scan, known files or not
+    duplicates_only: int = 0  # folders now kept for duplicates only
+    faces_removed: int = 0  # files whose faces left the index while the file stayed
 
 
 @router.get("/folder-choices", response_model=FolderChoicesOut)
@@ -63,14 +69,15 @@ def change_choices(body: FolderChoicesIn, request: Request):
     registry = state.registry
     try:
         root = ignored_folders.place_of(registry, body.path)
-        ignore, restore, unwatch, watch = (
-            ignored_folders.folders_in(root, rels) for rels in (body.ignore, body.restore, body.unwatch, body.watch))
+        ignore, duplicates_only, restore, unwatch, watch = (
+            ignored_folders.folders_in(root, rels)
+            for rels in (body.ignore, body.duplicates_only, body.restore, body.unwatch, body.watch))
     except NotADirectoryError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
-    changed = [lib.id for lib in {lib.id: lib for f in (*ignore, *restore)
+    changed = [lib.id for lib in {lib.id: lib for f in (*ignore, *duplicates_only, *restore)
                                   for lib in ignored_folders.holding(registry, f)}.values()]
     for library_id in changed:
         state.job_manager.blocking_for(library_id)  # background reading is waited out
@@ -86,13 +93,19 @@ def change_choices(body: FolderChoicesIn, request: Request):
     if unwatch:
         ignored_folders.unwatch(registry, unwatch)
     returned = ignored_folders.restore(registry, restore) if restore else 0
+    back = [f for f in duplicates_only if folder_choices.ignored_at(f)]  # known again, not yet checked for copies
+    faces_removed = 0
+    if duplicates_only:
+        known, faces_removed = ignored_folders.duplicates_only(registry, duplicates_only)
+        returned += known
     removed = ignored_folders.ignore(registry, ignore) if ignore else 0
-    logger.info("folder choices: %d ignored, %d back, %d no longer watched, %d watched",
-                len(ignore), len(restore), len(unwatch), len(watch))
+    logger.info("folder choices: %d ignored, %d for duplicates only, %d back in full, %d no longer watched, %d watched",
+                len(ignore), len(duplicates_only), len(restore), len(unwatch), len(watch))
     for library_id in changed:
         state.example_refresher.mark(library_id)
     if changed:
         state.copies_recheck.ask(changed)
-    if restore or watch:
+    if restore or back or watch:
         state.watcher.look_again()
-    return FolderChoicesResult(removed=removed, returned=returned, ignored=len(ignore), restored=len(restore))
+    return FolderChoicesResult(removed=removed, returned=returned, ignored=len(ignore), restored=len(restore) + len(back),
+                               duplicates_only=len(duplicates_only), faces_removed=faces_removed)

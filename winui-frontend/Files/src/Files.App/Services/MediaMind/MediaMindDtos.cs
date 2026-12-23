@@ -41,15 +41,19 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("faces")] bool Faces = false,
 		[property: JsonPropertyName("role")] string? Role = null,
 		// The ignored folder it is, or lies in: neither scanned nor watched.
-		[property: JsonPropertyName("ignored_by")] string? IgnoredBy = null);
+		[property: JsonPropertyName("ignored_by")] string? IgnoredBy = null,
+		// The same for a folder kept for duplicates only: no faces are looked for.
+		[property: JsonPropertyName("duplicates_only_by")] string? DuplicatesOnlyBy = null);
 
-	// The folders inside a folder, to choose which are scanned and watched (GET /v1/folder-choices).
+	// The folders inside a folder, to choose what is looked for in each and which are watched (GET /v1/folder-choices).
 	public sealed record FolderChoices(
 		[property: JsonPropertyName("path")] string Path,
 		[property: JsonPropertyName("name")] string Name,
 		[property: JsonPropertyName("library_id")] string? LibraryId,
 		[property: JsonPropertyName("watched")] bool Watched,
+		[property: JsonPropertyName("watched_for_faces")] bool WatchedForFaces,
 		[property: JsonPropertyName("ignored_by")] string? IgnoredBy,
+		[property: JsonPropertyName("duplicates_only_by")] string? DuplicatesOnlyBy,
 		[property: JsonPropertyName("folders")] IReadOnlyList<SubfolderChoice> Folders);
 
 	// Files null: never scanned. Person: whose own folder it is.
@@ -57,25 +61,37 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("path")] string Path,
 		[property: JsonPropertyName("name")] string Name,
 		[property: JsonPropertyName("ignored")] bool Ignored,
+		[property: JsonPropertyName("duplicates_only")] bool DuplicatesOnly,
 		[property: JsonPropertyName("watched")] bool Watched,
 		[property: JsonPropertyName("files")] int? Files,
 		[property: JsonPropertyName("person")] string? Person);
 
-	// Folders relative to Path, "" being Path itself; those named nowhere stay as they are.
+	// Folders relative to Path, "" being Path itself; those named nowhere stay as they are. Restore:
+	// faces and duplicates again.
 	public sealed record FolderChoicesBody(
 		[property: JsonPropertyName("path")] string Path,
 		[property: JsonPropertyName("ignore")] IReadOnlyList<string> Ignore,
+		[property: JsonPropertyName("duplicates_only")] IReadOnlyList<string> DuplicatesOnly,
 		[property: JsonPropertyName("restore")] IReadOnlyList<string> Restore,
 		[property: JsonPropertyName("unwatch")] IReadOnlyList<string> Unwatch,
 		[property: JsonPropertyName("watch")] IReadOnlyList<string> Watch);
 
 	// Removed: files that left MediaMind. Returned: files known again; a scan brings their faces back.
-	// Ignored and Restored count folders.
+	// FacesRemoved: files that stayed, without their faces. The others count folders; Restored ones want a scan.
 	public sealed record FolderChoicesResult(
 		[property: JsonPropertyName("removed")] int Removed,
 		[property: JsonPropertyName("returned")] int Returned,
 		[property: JsonPropertyName("ignored")] int Ignored = 0,
-		[property: JsonPropertyName("restored")] int Restored = 0);
+		[property: JsonPropertyName("restored")] int Restored = 0,
+		[property: JsonPropertyName("duplicates_only")] int DuplicatesOnly = 0,
+		[property: JsonPropertyName("faces_removed")] int FacesRemoved = 0)
+	{
+		public bool ChangedWhatIsKnown => Ignored + Restored + DuplicatesOnly > 0;
+
+		public static FolderChoicesResult operator +(FolderChoicesResult a, FolderChoicesResult b)
+			=> new(a.Removed + b.Removed, a.Returned + b.Returned, a.Ignored + b.Ignored, a.Restored + b.Restored,
+				a.DuplicatesOnly + b.DuplicatesOnly, a.FacesRemoved + b.FacesRemoved);
+	}
 
 	// Faces null keeps the folder's faces setting (off for a folder never watched).
 	// Role "inbox" (a source: new pictures arrive here) or "people" (a destination: people's folders
