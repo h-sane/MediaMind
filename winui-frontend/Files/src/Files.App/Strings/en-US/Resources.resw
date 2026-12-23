@@ -8187,34 +8187,31 @@
     <value>Choose folders…</value>
   </data>
   <data name="MediaMind_ChooseFoldersTip" xml:space="preserve">
-    <value>Choose which folders inside this one MediaMind ignores</value>
+    <value>For each folder inside this one: faces and duplicates, duplicates only, or ignore</value>
   </data>
   <data name="MediaMind_ChooseWatchedFoldersTip" xml:space="preserve">
-    <value>Choose which folders inside this one are watched</value>
+    <value>For each folder inside this one: what new files are checked for, or not watched</value>
   </data>
   <data name="MediaMind_FolderChoicesScanTitle" xml:space="preserve">
-    <value>Which folders in {0} should be scanned?</value>
+    <value>What should be found in {0}?</value>
   </data>
   <data name="MediaMind_FolderChoicesWatchTitle" xml:space="preserve">
-    <value>Which folders in {0} should be watched?</value>
+    <value>What should be watched in {0}?</value>
   </data>
   <data name="MediaMind_FolderChoicesIgnoreTitle" xml:space="preserve">
     <value>Folders in {0}</value>
   </data>
   <data name="MediaMind_FolderChoicesScanIntro" xml:space="preserve">
-    <value>Unticked folders are ignored: they are not scanned or watched, and their faces and duplicates leave MediaMind. Nothing changes on your disk, and ticking a folder again brings everything back.</value>
+    <value>Duplicates only: copies are found, but no faces. Ignore: the folder is left out completely. What was found there before leaves MediaMind. Your files stay as they are, and you can change this at any time.</value>
   </data>
   <data name="MediaMind_FolderChoicesWatchIntro" xml:space="preserve">
-    <value>New files in unticked folders are left alone. What MediaMind already knows about those folders stays. An ignored folder is brought back with Choose folders in Who's who.</value>
+    <value>Don't watch: new files are left alone, and what is known stays. With Duplicates only or Ignore, faces found there before leave MediaMind too. Your files stay as they are.</value>
   </data>
   <data name="MediaMind_FolderChoicesSearch" xml:space="preserve">
     <value>Search folders</value>
   </data>
   <data name="MediaMind_FolderChoicesAll" xml:space="preserve">
     <value>All folders</value>
-  </data>
-  <data name="MediaMind_FolderChoicesCount" xml:space="preserve">
-    <value>{0} of {1}</value>
   </data>
   <data name="MediaMind_FolderChoicesFiles" xml:space="preserve">
     <value>{0} files</value>
@@ -8225,20 +8222,11 @@
   <data name="MediaMind_FolderChoicesOwner" xml:space="preserve">
     <value>{0}'s folder</value>
   </data>
-  <data name="MediaMind_FolderChoicesIgnored" xml:space="preserve">
-    <value>Ignored</value>
-  </data>
   <data name="MediaMind_FolderChoicesWillIgnore" xml:space="preserve">
     <value>{0} folders will be ignored.</value>
   </data>
-  <data name="MediaMind_FolderChoicesWillReturn" xml:space="preserve">
-    <value>{0} folders will come back.</value>
-  </data>
   <data name="MediaMind_FolderChoicesWillUnwatch" xml:space="preserve">
-    <value>{0} folders will be left out of the watch.</value>
-  </data>
-  <data name="MediaMind_FolderChoicesWillWatch" xml:space="preserve">
-    <value>{0} folders will be watched again.</value>
+    <value>{0} folders will not be watched.</value>
   </data>
   <data name="MediaMind_FolderChoicesLoose" xml:space="preserve">
     <value>Files lying directly in {0} are always included.</value>
@@ -8257,6 +8245,81 @@
   </data>
   <data name="MediaMind_FolderChoicesWatch" xml:space="preserve">
     <value>Watch</value>
+  </data>
+  <data name="MediaMind_FolderLevelFull" xml:space="preserve">
+    <value>Faces and duplicates</value>
+  </data>
+  <data name="MediaMind_FolderLevelDuplicates" xml:space="preserve">
+    <value>Duplicates only</value>
+  </data>
+  <data name="MediaMind_FolderLevelNotWatched" xml:space="preserve">
+    <value>Don't watch</value>
+  </data>
+  <data name="MediaMind_FolderLevelIgnore" xml:space="preserve">
+    <value>Ignore</value>
+  </data>
+  <data name="MediaMind_FolderLevelFullText" xml:space="preserve">
+    <value>People are recognized and copies are found.</value>
+  </data>
+  <data name="MediaMind_FolderLevelDuplicatesText" xml:space="preserve">
+    <value>Copies are found, but no faces. Faces found there before leave MediaMind.</value>
+  </data>
+  <data name="MediaMind_FolderLevelIgnoreText" xml:space="preserve">
+    <value>Not scanned and not watched. Faces and duplicates found there before leave MediaMind.</value>
+  </data>
+  <data name="MediaMind_FolderLevelFullNotHere" xml:space="preserve">
+    <value>Not possible here: {0} around it is set to duplicates only.</value>
+  </data>
+  <data name="MediaMind_FolderLevelTitle" xml:space="preserve">
+    <value>What should be found in {0}?</value>
+  </data>
+  <data name="MediaMind_FolderLevelsTitle" xml:space="preserve">
+    <value>What should be found in {0} folders?</value>
+  </data>
+  <data name="MediaMind_FolderChoicesMixed" xml:space="preserve">
+    <value>Different choices</value>
+  </data>
+  <data name="MediaMind_FolderChoicesFound" xml:space="preserve">
+    <value>{0} folders found</value>
+  </data>
+  <data name="MediaMind_FolderChoicesFacesOff" xml:space="preserve">
+    <value>Faces are switched off for {0} as a whole, so new files are only checked for copies.</value>
+  </data>
+  <data name="MediaMind_FolderChoicesWillFull" xml:space="preserve">
+    <value>{0} folders will be checked for faces and duplicates.</value>
+  </data>
+  <data name="MediaMind_FolderChoicesWillDuplicates" xml:space="preserve">
+    <value>{0} folders will be checked for duplicates only.</value>
+  </data>
+  <data name="MediaMind_FolderIsDuplicatesOnlyNote" xml:space="preserve">
+    <value>{0} is set to duplicates only, so no faces are looked for.</value>
+  </data>
+  <data name="MediaMind_FolderIsDuplicatesOnlyTitle" xml:space="preserve">
+    <value>{0} is set to duplicates only</value>
+  </data>
+  <data name="MediaMind_FoldersAreDuplicatesOnlyTitle" xml:space="preserve">
+    <value>{0} folders are set to duplicates only</value>
+  </data>
+  <data name="MediaMind_FolderIsDuplicatesOnlyBody" xml:space="preserve">
+    <value>Its copies are found, but no faces. If you look for faces too, the ones found before come back with the names they had.</value>
+  </data>
+  <data name="MediaMind_FindFacesToo" xml:space="preserve">
+    <value>Find faces too</value>
+  </data>
+  <data name="MediaMind_ScanDuplicatesOnly" xml:space="preserve">
+    <value>Scan for duplicates</value>
+  </data>
+  <data name="MediaMind_FolderIsFullTitle" xml:space="preserve">
+    <value>{0} is checked for faces and duplicates</value>
+  </data>
+  <data name="MediaMind_FoldersAreFullTitle" xml:space="preserve">
+    <value>{0} folders are checked for faces and duplicates</value>
+  </data>
+  <data name="MediaMind_FoldersSavedFacesRemoved" xml:space="preserve">
+    <value>The faces in {0} files left MediaMind.</value>
+  </data>
+  <data name="MediaMind_FoldersSavedScan" xml:space="preserve">
+    <value>A scan brings everything there up to date.</value>
   </data>
   <data name="MediaMind_FolderIsIgnoredTitle" xml:space="preserve">
     <value>{0} is ignored</value>
@@ -8280,19 +8343,7 @@
     <value>Ignore in MediaMind…</value>
   </data>
   <data name="MediaMind_IgnoreFolderDescription" xml:space="preserve">
-    <value>Leave this folder out of scans, watching and people, or bring it back</value>
-  </data>
-  <data name="MediaMind_IgnoreFolderTitle" xml:space="preserve">
-    <value>Ignore {0}?</value>
-  </data>
-  <data name="MediaMind_IgnoreFoldersTitle" xml:space="preserve">
-    <value>Ignore {0} folders?</value>
-  </data>
-  <data name="MediaMind_IgnoreFolderBody" xml:space="preserve">
-    <value>Nothing in there is scanned or watched any more, and the faces and duplicates found there leave MediaMind. No file is moved or deleted, and you can undo this at any time.</value>
-  </data>
-  <data name="MediaMind_IgnoreFolderConfirm" xml:space="preserve">
-    <value>Ignore</value>
+    <value>Ignore this folder, or only the faces in it, or bring it back</value>
   </data>
   <data name="MediaMind_FoldersSavedTitle" xml:space="preserve">
     <value>Folders saved</value>
@@ -8301,6 +8352,6 @@
     <value>{0} files left MediaMind.</value>
   </data>
   <data name="MediaMind_FoldersSavedReturned" xml:space="preserve">
-    <value>{0} files are back. A short scan brings the faces back too.</value>
+    <value>{0} files are back.</value>
   </data>
 </root>

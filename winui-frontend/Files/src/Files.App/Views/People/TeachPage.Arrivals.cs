@@ -21,14 +21,14 @@ namespace Files.App.Views.People
 		private void ListenForArrivals()
 		{
 			Ioc.Default.GetRequiredService<IMediaMindEngineService>().JobUpdated += Engine_JobUpdated;
-			Utils.MediaMind.FolderChoicesDialog.FoldersIgnored += FolderChoices_FoldersIgnored;
+			Utils.MediaMind.FolderChoicesDialog.FoldersChanged += FolderChoices_FoldersChanged;
 			Loaded += Arrivals_PageLoaded;
 		}
 
 		private void StopListeningForArrivals()
 		{
 			Ioc.Default.GetRequiredService<IMediaMindEngineService>().JobUpdated -= Engine_JobUpdated;
-			Utils.MediaMind.FolderChoicesDialog.FoldersIgnored -= FolderChoices_FoldersIgnored;
+			Utils.MediaMind.FolderChoicesDialog.FoldersChanged -= FolderChoices_FoldersChanged;
 			Loaded -= Arrivals_PageLoaded;
 			arrivalsTimer?.Stop();
 			arrivalsWaiting = false;
@@ -46,8 +46,8 @@ namespace Files.App.Views.People
 			});
 		}
 
-		// Ignored from another tab: its faces leave this page. This page's own Choose folders loads by itself.
-		private void FolderChoices_FoldersIgnored(object? sender, EventArgs e)
+		// Ignored, or no longer looked at for faces, from another tab: its faces leave this page. This page's own Choose folders loads by itself.
+		private void FolderChoices_FoldersChanged(object? sender, EventArgs e)
 		{
 			if (ViewModel.IsChoosingFolders)
 				return;

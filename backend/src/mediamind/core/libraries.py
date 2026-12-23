@@ -205,6 +205,8 @@ class LibraryRegistry:
         watched folder holding it (itself included). The watcher reports a nested watched folder's
         files under the outermost one, so this, not that library's own switch, decides."""
         path = _drive_root(path)
+        if folder_choices.duplicates_only_at(path) is not None:
+            return False
         holders = [lib for lib in self._libraries.values() if lib.watched and path.is_relative_to(lib.root)
                    and not folder_choices.unwatched_test(lib.root)(path)]
         nearest = max(holders, key=lambda lib: len(lib.root.parts), default=None)

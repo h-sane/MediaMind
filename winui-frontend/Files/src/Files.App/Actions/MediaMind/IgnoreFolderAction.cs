@@ -5,8 +5,8 @@ using Files.App.Data.Contracts;
 
 namespace Files.App.Actions
 {
-	// MediaMind: right-click a folder to ignore it (no scan, no watch, nothing known about its
-	// files), or to bring an ignored one back. The same choice as Folders in Who's who.
+	// MediaMind: right-click folders to ignore them, only the faces in them, or nothing any more.
+	// The same choice as Choose folders in Who's who.
 	[GeneratedRichCommand]
 	sealed partial class IgnoreFolderAction : ObservableObject, IAction
 	{
@@ -31,7 +31,7 @@ namespace Files.App.Actions
 		{
 			var paths = _context.SelectedItems.Select(i => i.ItemPath).OfType<string>().ToList();
 			if (paths.Count > 0)
-				await Utils.MediaMind.FolderChoicesDialog.IgnoreAsync(paths);
+				await Utils.MediaMind.FolderChoicesDialog.ChooseAsync(paths);
 		}
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)

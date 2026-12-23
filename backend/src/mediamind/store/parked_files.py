@@ -1,9 +1,11 @@
-"""What the index knew about the files of ignored folders, kept aside (core/ignored_folders.py).
+"""What the index knew about the files of ignored folders, and about the people in folders kept for
+duplicates only, set aside (core/ignored_folders.py).
 
 Their rows leave the index, so every page and count is right without a word about ignoring; their
 faces and questions go with them. The rows themselves wait here, with the user's own labels, and
 come back when the folder does: the files are then not read again. Found faces, names and Nos are
-keyed by content and never leave the index.
+keyed by content and never leave the index. Of a folder kept for duplicates only just the labels
+wait here, with no "file" in their facts: its rows stay in the index.
 
 A database of its own: nothing here is needed to read the index.
 """
@@ -52,6 +54,40 @@ def park(conn: sqlite3.Connection, root: Path, library_id: str, folder: str) -> 
     index. Returns how many. Kept here before they leave there, so a stop in between loses nothing."""
     prefix = folder.strip("/").casefold() + "/" if folder.strip("/") else ""
     rows = [dict(r) for r in conn.execute(f"SELECT id, path, {', '.join(_FACTS)} FROM files") if _inside(r["path"], prefix)]
+    labels = _labels(conn, prefix)
+    known = {r["path"]: r for r in rows}
+    keep = []
+    for rel in {*known, *labels}:
+        row = known.get(rel)
+        keep.append((rel, row["content_hash"] if row else None,
+                     labels.get(rel, {}) | ({"file": {c: row[c] for c in _FACTS}} if row else {})))
+    _set_aside(root, _home(conn, library_id), keep)
+
+    _forget_paths(conn, _BY_PATH, prefix)
+    _drop_labels(conn, labels)
+    conn.executemany("DELETE FROM main.files WHERE id = ?", [(r["id"],) for r in rows])
+    conn.commit()
+    return len(rows)
+
+
+def park_faces(conn: sqlite3.Connection, root: Path, library_id: str, folder: str) -> int:
+    """Take the people of the files under `folder` out of this folder's index, and leave the files.
+    Returns how many files had faces."""
+    prefix = folder.strip("/").casefold() + "/" if folder.strip("/") else ""
+    faced = {r["path"]: r for r in conn.execute(
+        "SELECT id, path, content_hash FROM files WHERE id IN (SELECT file_id FROM faces)") if _inside(r["path"], prefix)}
+    labels = _labels(conn, prefix)
+    _set_aside(root, _home(conn, library_id),
+               [(rel, faced[rel]["content_hash"] if rel in faced else None, labels.get(rel, {})) for rel in {*faced, *labels}])
+    _forget_paths(conn, (("unprocessed_files", "path"),), prefix)
+    _drop_labels(conn, labels)
+    conn.executemany("DELETE FROM main.faces WHERE file_id = ?", [(r["id"],) for r in faced.values()])
+    conn.commit()
+    return len(faced)
+
+
+def _labels(conn: sqlite3.Connection, prefix: str) -> dict[str, dict]:
+    """path -> what the user said about the file as a whole."""
     labels: dict[str, dict] = {}
     for r in conn.execute("SELECT path, person_id, tagged_at FROM manual_tags"):
         if _inside(r["path"], prefix):
@@ -59,37 +95,44 @@ def park(conn: sqlite3.Connection, root: Path, library_id: str, folder: str) -> 
     for r in conn.execute("SELECT path, kept_at FROM no_face_kept"):
         if _inside(r["path"], prefix):
             labels.setdefault(r["path"], {})["kept_at"] = r["kept_at"]
+    return labels
 
-    home = _home(conn, library_id)
-    known = {r["path"]: r for r in rows}
-    keep = []
-    for rel in {*known, *labels}:
-        full = str(root / rel)
-        row = known.get(rel)
-        facts = labels.get(rel, {}) | ({"file": {c: row[c] for c in _FACTS}} if row else {})
-        keep.append((home, os.path.normcase(full), full, row["content_hash"] if row else None, json.dumps(facts)))
-    if keep:
-        with closing(_open()) as aside:
-            aside.executemany("INSERT OR REPLACE INTO parked VALUES (?, ?, ?, ?, ?)", keep)
-            aside.commit()
 
-    where, args = scoped.here(conn)
-    for table, column in _BY_PATH:
-        gone = {r[0] for r in conn.execute(f"SELECT {column} FROM {table}") if _inside(r[0], prefix)}
-        conn.executemany(f"DELETE FROM main.{table} WHERE {column} = ?{where}", [(p, *args) for p in gone])
+def _drop_labels(conn: sqlite3.Connection, labels: dict[str, dict]) -> None:
     for rel in labels:
         row = scoped.place(conn, rel)
         at = {"volume_id": row["volume_id"], "path_key": row["path_key"]} if "path_key" in row else row
         for table in ("manual_tags", "no_face_kept"):
             conn.execute(f"DELETE FROM main.{table} WHERE {' AND '.join(f'{c} = ?' for c in at)}", tuple(at.values()))
-    conn.executemany("DELETE FROM main.files WHERE id = ?", [(r["id"],) for r in rows])
-    conn.commit()
-    return len(rows)
 
 
-def unpark(conn: sqlite3.Connection, root: Path, library_id: str, still_ignored) -> int:
-    """Put back every row kept for a place below `root` that `still_ignored(path)` no longer holds.
-    A record made since (the file was scanned again) stands. Returns how many files came back."""
+def _forget_paths(conn: sqlite3.Connection, lists, prefix: str) -> None:
+    where, args = scoped.here(conn)
+    for table, column in lists:
+        gone = {r[0] for r in conn.execute(f"SELECT {column} FROM {table}") if _inside(r[0], prefix)}
+        conn.executemany(f"DELETE FROM main.{table} WHERE {column} = ?{where}", [(p, *args) for p in gone])
+
+
+def _set_aside(root: Path, home: str, rows: list[tuple[str, str | None, dict]]) -> None:
+    """(path, content hash, facts) each. What waits here already is added to: a folder kept for
+    duplicates only left its labels here before it was ignored."""
+    if not rows:
+        return
+    with closing(_open()) as aside:
+        for rel, content_hash, facts in rows:
+            full = str(root / rel)
+            at = os.path.normcase(full)
+            old = aside.execute("SELECT content_hash, facts FROM parked WHERE home = ? AND path_key = ?", (home, at)).fetchone()
+            if old is not None:
+                content_hash, facts = content_hash or old["content_hash"], json.loads(old["facts"]) | facts
+            aside.execute("INSERT OR REPLACE INTO parked VALUES (?, ?, ?, ?, ?)", (home, at, full, content_hash, json.dumps(facts)))
+        aside.commit()
+
+
+def unpark(conn: sqlite3.Connection, root: Path, library_id: str, still_ignored, no_faces) -> int:
+    """Put back every row kept for a place below `root` that `still_ignored(path)` no longer holds;
+    where `no_faces(path)` the file comes back and its labels go on waiting. A record made since
+    (the file was scanned again) stands. Returns how many files came back."""
     if not _db_path().exists():
         return 0
     base = str(root).rstrip("\\/")
@@ -103,6 +146,7 @@ def unpark(conn: sqlite3.Connection, root: Path, library_id: str, still_ignored)
         people = {r["id"] for r in conn.execute("SELECT id FROM persons")}
         have = {r["path"].casefold() for r in conn.execute("SELECT path FROM files")}
         back = 0
+        waiting = {}  # (home, path key) -> the facts that stay here
         for r in rows:
             facts = json.loads(r["facts"])
             rel = r["path"][len(base) + 1:].replace("\\", "/")
@@ -110,6 +154,10 @@ def unpark(conn: sqlite3.Connection, root: Path, library_id: str, still_ignored)
                 upsert_file(conn, rel, f["kind"], f["size"], f["mtime"], f["content_hash"], f["decoded_ok"],
                             phash=f["phash"], full_hash=f["full_hash"], width=f["width"], height=f["height"])
                 back += 1
+            if no_faces(r["path"]):
+                facts.pop("file", None)
+                waiting[r["home"], r["path_key"]] = json.dumps(facts)
+                continue
             place = scoped.place(conn, rel)
             for person_id, tagged_at in facts.get("tags", []):
                 if person_id in people:
@@ -118,8 +166,10 @@ def unpark(conn: sqlite3.Connection, root: Path, library_id: str, still_ignored)
                 _insert(conn, "no_face_kept", place | {"kept_at": facts["kept_at"]})
         conn.commit()
         # A row of the one index is every folder's; one of a folder index is only that folder's.
-        aside.executemany("DELETE FROM parked WHERE home = ? AND path_key = ?",
-                          [(r["home"], r["path_key"]) for r in rows if homes is None or r["home"] == library_id])
+        mine = [(r["home"], r["path_key"]) for r in rows if homes is None or r["home"] == library_id]
+        aside.executemany("DELETE FROM parked WHERE home = ? AND path_key = ?", [at for at in mine if at not in waiting])
+        aside.executemany("UPDATE parked SET facts = ? WHERE home = ? AND path_key = ?",
+                          [(waiting[at], *at) for at in mine if at in waiting])
         aside.commit()
     return back
 

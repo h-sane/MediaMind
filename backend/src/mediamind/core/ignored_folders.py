@@ -1,9 +1,11 @@
-"""Ignore a whole folder, and bring one back (the choices themselves: core/folder_choices.py).
+"""Ignore a whole folder or only the faces in it, and bring one back (the choices themselves:
+core/folder_choices.py).
 
 Ignoring takes every record of the folder's files out of every index that has them: faces, people's
 counts, questions, copies. Nothing on disk changes, and a copy of the same picture outside the
 folder keeps everything. The records are kept aside (store/parked_files.py); bringing the folder
 back puts them back, and the scan that follows finds the faces again without reading the files.
+A folder kept for duplicates only loses its faces and people that way and keeps the rest.
 """
 
 from __future__ import annotations
@@ -80,9 +82,8 @@ def listing(registry, path: str | Path) -> dict:
     names = run_with_timeout(_names, 30.0)
     if names is TIMED_OUT or names is None:
         raise NotADirectoryError(f"{root.name or root} can't be opened. Its drive may be away or busy.")
-    ignored, unwatched = folder_choices.under(root)
     rels = {folder_choices.key(n): n for n in names}
-    for p in (*ignored, *unwatched):
+    for p in (p for chosen in folder_choices.under(root) for p in chosen):
         rel = _relative(p, str(root))
         rels.setdefault(folder_choices.key(rel), rel)
 
@@ -103,13 +104,17 @@ def listing(registry, path: str | Path) -> dict:
     with closing(gp_store.open_global_db()) as gp:
         owners = {folder_choices.key(g.primary_location): g.name
                   for g in gp_store.list_global_persons(gp) if g.primary_location}
-    is_ignored, not_watched = folder_choices.ignored_test(), folder_choices.unwatched_test(root)
+    is_ignored, not_watched, no_faces = (
+        folder_choices.ignored_test(), folder_choices.unwatched_test(root), folder_choices.no_faces_test())
     folders = [{"path": rel, "name": rel, "ignored": is_ignored(root / rel), "watched": not not_watched(root / rel),
+                "duplicates_only": no_faces(root / rel) and not is_ignored(root / rel),
                 "files": counts.get(key), "person": owners.get(folder_choices.key(root / rel))}
                for key, rel in rels.items()]
     own = registry.find(root)
     return {"path": str(root), "name": root.name or str(root), "library_id": own.id if own else None,
             "watched": bool(own and own.watched), "ignored_by": folder_choices.ignored_at(root),
+            "watched_for_faces": bool(own and own.watched and own.watch_faces),
+            "duplicates_only_by": folder_choices.duplicates_only_at(root),
             "folders": sorted(folders, key=lambda f: f["name"].casefold())}
 
 
@@ -147,37 +152,85 @@ def ignore(registry, folders: list[str]) -> int:
     return parked
 
 
+def duplicates_only(registry, folders: list[str]) -> tuple[int, int]:
+    """Keep these folders for duplicates only. Returns (files known again, for those that were
+    ignored; files whose faces left the index)."""
+    started = time.monotonic()
+    ignored = {folder_choices.key(p) for p in folders if folder_choices.ignored_at(p) is not None}
+    folder_choices.change(duplicates_only=folders)
+    back = _bring_back(registry, [p for p in folders if folder_choices.key(p) in ignored]) if ignored else 0
+    out = take_faces_out(registry, folders)
+    logger.info("%d folder(s) kept for duplicates only: faces of %d files out of the index, %d files known again, in %.1f s",
+                len(folders), out, back, time.monotonic() - started)
+    return back, out
+
+
+def take_faces_out(registry, folders: list[str]) -> int:
+    """Take the faces and people the indexes hold of these folders aside."""
+    return _park(registry, folders, parked_files.park_faces)
+
+
 def take_out(registry, folders: list[str]) -> int:
     """Take what the indexes hold of these ignored folders aside."""
+    fingerprints.flush()
+    parked = _park(registry, folders, parked_files.park)
+    with closing(gp_store.open_global_db()) as gp:
+        for folder in folders:
+            parked_files.forget_shared(gp, folder)
+    return parked
+
+
+def _park(registry, folders: list[str], park) -> int:
     parked = 0
     touched = []
-    fingerprints.flush()
     for folder in folders:
         for lib in holding(registry, folder):
             try:
                 if not library_index_exists(lib.root):
                     continue
                 with closing(open_library_db(lib.root)) as conn:
-                    parked += parked_files.park(conn, lib.root, lib.id, _relative(folder, str(lib.root)) or "")
+                    parked += park(conn, lib.root, lib.id, _relative(folder, str(lib.root)) or "")
                     with closing(gp_store.open_global_db()) as gp:
                         unknown_faces.prune(gp, lib.id, conn)
                         gp.commit()
                 touched.append(lib.id)
             except (LibraryOffline, OSError, sqlite3.Error):
-                logger.exception("ignoring a folder: the index of %s could not be changed", lib.name)
+                logger.exception("setting a folder aside: the index of %s could not be changed", lib.name)
                 raise
-        with closing(gp_store.open_global_db()) as gp:
-            parked_files.forget_shared(gp, folder)
     _refresh(registry, touched)
     return parked
 
 
+def faces_found_before(registry, paths: list[str]) -> None:
+    """Files that left a folder kept for duplicates only: the faces an earlier scan found in them
+    count again. One nobody looked at yet waits for the next scan, like any new file."""
+    from mediamind.core.ingest import ingest_path  # imports the scanner
+
+    for path in paths:
+        for lib in holding(registry, path):
+            rel = _relative(path, str(lib.root))
+            if not rel or not library_index_exists(lib.root):
+                continue
+            with closing(open_library_db(lib.root)) as conn:
+                looked = [r[0] for r in conn.execute(
+                    "SELECT DISTINCT e.provider_id FROM embeddings e JOIN files fi ON fi.content_hash = e.content_hash"
+                    " WHERE fi.path = ?", (rel,))]
+                for provider_id in looked:
+                    ingest_path(conn, lib.root, lib.root / rel, provider=None, provider_id=provider_id, warm_thumbnail=False)
+
+
 def restore(registry, folders: list[str]) -> int:
-    """Stop ignoring these folders. Returns how many files are known again; their faces come back
-    with the next scan of the folder, which the caller starts."""
+    """Everything counts again in these folders. Returns how many files are known again; faces come
+    back with the next scan of the folder, which the caller starts."""
     started = time.monotonic()
     folder_choices.change(restore=folders)
-    still = folder_choices.ignored_test()
+    back = _bring_back(registry, folders)
+    logger.info("%d folder(s) count in full again: %d files known again in %.1f s", len(folders), back, time.monotonic() - started)
+    return back
+
+
+def _bring_back(registry, folders: list[str]) -> int:
+    still, no_faces = folder_choices.ignored_test(), folder_choices.no_faces_test()
     back = 0
     # A file lies in every registered folder around it: noted once, for the innermost.
     notes: dict[str, tuple] = {}
@@ -185,7 +238,7 @@ def restore(registry, folders: list[str]) -> int:
     libs = {lib.id: lib for folder in folders for lib in holding(registry, folder)}.values()
     for lib in sorted(libs, key=lambda lib: len(lib.root.parts)):
         with closing(open_library_db(lib.root)) as conn:
-            back += parked_files.unpark(conn, lib.root, lib.id, still)
+            back += parked_files.unpark(conn, lib.root, lib.id, still, no_faces)
             known = conn.execute("SELECT path, content_hash, size, phash FROM files WHERE content_hash IS NOT NULL").fetchall()
         root = str(lib.root).rstrip("\\/")
         for r in known:
@@ -194,7 +247,6 @@ def restore(registry, folders: list[str]) -> int:
             if at.startswith(inside):
                 notes[at] = (str(lib.root), full, r["content_hash"], r["size"], r["phash"] or None)
     fingerprints.note_all(list(notes.values()))
-    logger.info("stopped ignoring %d folder(s): %d files known again in %.1f s", len(folders), back, time.monotonic() - started)
     return back
 
 

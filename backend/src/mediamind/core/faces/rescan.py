@@ -15,7 +15,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Callable
 
-from mediamind.core import placement
+from mediamind.core import folder_choices, placement
 from mediamind.core.concurrency import MAX_FILE_TIMEOUT_SECONDS, TIMED_OUT, run_with_timeout
 from mediamind.core.faces.engine import extract_file_faces
 from mediamind.core.faces.scan import MAX_LEAKED_STALL_THREADS, SECOND_CHANCE_TIMEOUT_SECONDS, file_facts, why_not
@@ -63,6 +63,8 @@ def make_rescan_runner(library_root: Path, paths: list[str], provider_factory: C
             """None when done, else the reason it could not be."""
             nonlocal provider, new_faces
             path = library_root / rel
+            if folder_choices.duplicates_only_at(path) is not None:
+                return None  # set aside since this was asked
             listed = run_with_timeout(path.stat, 30.0, limiter)
             if listed is TIMED_OUT:
                 return "read_timeout"

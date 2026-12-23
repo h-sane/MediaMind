@@ -7,6 +7,7 @@ import os
 import shutil
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -78,7 +79,7 @@ def test_an_ignored_folder_is_gone_until_it_is_brought_back(album):
     assert len(client.get(f"/v1/libraries/{lib_id}/duplicates").json()["groups"]) == 1
     before = {p: p.stat().st_mtime_ns for p in root.rglob("*.*")}
 
-    assert _change(client, root, ignore=["Tansy"]) == {"removed": 2, "returned": 0, "ignored": 1, "restored": 0}
+    assert {k: v for k, v in _change(client, root, ignore=["Tansy"]).items() if k not in ("duplicates_only", "faces_removed")} == {"removed": 2, "returned": 0, "ignored": 1, "restored": 0}
     outside = {"Yarrow/y1.jpg", "Yarrow trips/y2.png", "Fern/f1.png", "loose.png"}
     assert _files(root) == outside
     # The same picture outside the folder keeps its face and its name.
@@ -90,7 +91,7 @@ def test_an_ignored_folder_is_gone_until_it_is_brought_back(album):
     assert snap["state"] == "succeeded", snap["error"]
     assert _files(root) == outside and _named(root)["loose.png"] == "Tansy"
 
-    assert _change(client, root, restore=["Tansy"]) == {"removed": 0, "returned": 2, "ignored": 0, "restored": 1}
+    assert {k: v for k, v in _change(client, root, restore=["Tansy"]).items() if k not in ("duplicates_only", "faces_removed")} == {"removed": 0, "returned": 2, "ignored": 0, "restored": 1}
     assert _files(root) == outside | {"Tansy/t1.png", "Tansy/deep/t2.png"}
     snap = _scan(client, lib_id, {"type": "faces", "with_duplicates": True})
     assert snap["state"] == "succeeded", snap["error"]
@@ -188,7 +189,103 @@ def test_ignoring_waits_for_a_running_scan_to_end(album):
 def test_a_folder_outside_is_refused(album, bad):
     client, root, _ = album  # noqa: F811
     assert client.put("/v1/folder-choices", json={"path": str(root), "ignore": [bad]}).status_code == 422
-    assert folder_choices.under(root) == ([], [])
+    assert folder_choices.under(root) == ([], [], [])
+
+
+# --- duplicates only ---
+
+def _faced(root: Path) -> set[str]:
+    return {r[0] for r in _rows(root, "SELECT fi.path FROM files fi WHERE fi.id IN (SELECT file_id FROM faces)")}
+
+
+def test_duplicates_only_takes_the_faces_and_keeps_the_copies(album):
+    client, root, lib_id = album  # noqa: F811
+    before, named = _files(root), _named(root)
+    pid = _rows(root, "SELECT id FROM persons WHERE name = 'Tansy'")[0][0]
+    from mediamind.store.unprocessed import tag_file
+    with closing(open_library_db(root)) as conn:
+        tag_file(conn, "Tansy/deep/t2.png", pid)
+
+    res = _change(client, root, duplicates_only=["Tansy"])
+    assert (res["duplicates_only"], res["faces_removed"], res["removed"], res["restored"]) == (1, 2, 0, 0)
+    assert _files(root) == before
+    assert _faced(root) == before - {"Tansy/t1.png", "Tansy/deep/t2.png"}
+    assert _named(root)["loose.png"] == "Tansy"  # the same picture outside keeps its name
+    assert not _rows(root, "SELECT 1 FROM manual_tags")
+    row = {f["name"]: f for f in client.get("/v1/folder-choices", params={"path": str(root)}).json()["folders"]}["Tansy"]
+    assert row["duplicates_only"] and not row["ignored"] and row["watched"] and row["files"] == 2
+
+    # Who's who does not take them for pictures without a face.
+    stats = client.get(f"/v1/libraries/{lib_id}/teach/stats").json()
+    assert stats["total"] == len(before) - 2 and stats["no_faces"] == 0
+    assert client.get(f"/v1/libraries/{lib_id}/teach/no-faces").json() == []
+
+    # A full scan finds the copy and no face; new files the same.
+    make_image(root / "Tansy" / "new.png", RED, (90, 90))
+    snap = _scan(client, lib_id, {"type": "faces", "with_duplicates": True})
+    assert snap["state"] == "succeeded", snap["error"]
+    assert "Tansy/new.png" in _files(root) and not {f for f in _faced(root) if f.startswith("Tansy/")}
+    copies = {r[0] for r in _rows(root, "SELECT path FROM duplicate_members")}
+    assert {"Tansy/t1.png", "loose.png"} <= copies
+
+    # Ignored after that, and straight back in full: names and the hand label return.
+    _change(client, root, ignore=["Tansy"])
+    assert not {f for f in _files(root) if f.startswith("Tansy/")}
+    assert _change(client, root, restore=["Tansy"])["returned"] == 3
+    assert folder_choices.under(root) == ([], [], [])
+    assert _scan(client, lib_id, {"type": "faces", "with_duplicates": True})["state"] == "succeeded"
+    assert named.items() <= _named(root).items()
+    assert _rows(root, "SELECT path, person_id FROM manual_tags") == [("Tansy/deep/t2.png", pid)]
+
+
+def test_from_ignored_to_duplicates_only(album):
+    client, root, _ = album  # noqa: F811
+    before = _files(root)
+    _change(client, root, ignore=["Tansy"])
+    res = _change(client, root, duplicates_only=["Tansy"])
+    assert (res["returned"], res["restored"]) == (2, 1)  # it wants a scan for its copies
+    assert _files(root) == before and not {f for f in _faced(root) if f.startswith("Tansy/")}
+    assert folder_choices.under(root) == ([], [], [str(root / "Tansy")])
+
+
+def test_a_watched_folder_reads_no_faces_where_only_duplicates_count(album):
+    client, root, lib_id = album  # noqa: F811
+    registry = client.app.state.registry
+    client.put("/v1/libraries/watch", json={"path": str(root), "watched": True, "faces": True})
+    _change(client, root, duplicates_only=["Fern"])
+    new = root / "Fern" / "new.png"
+    assert not registry.faces_watched(new) and registry.faces_watched(root / "Tansy" / "new.png")
+    make_image(new, RED, (90, 90))
+    assert catch_up_delta(root) == [str(new)]  # still read, for its copies
+    asked = []
+    worker = IngestWorker(registry, JobManager(), provider_factory=lambda: asked.append(1), provider_id="fake-color",
+                          ingest_fn=lambda conn, r, path, **kw: asked.append((path.name, kw["provider"])))
+    worker._process_batch(lib_id, [str(new)])
+    assert asked == [("new.png", None)]
+
+
+def test_faces_follow_a_file_out_of_a_duplicates_only_folder_and_not_into_one(album):
+    client, root, _ = album  # noqa: F811
+    from mediamind.core.reindex import reindex_moved
+
+    registry = client.app.state.registry
+    _change(client, root, duplicates_only=["Tansy"])
+    shutil.move(root / "Tansy" / "deep" / "t2.png", root / "t2.png")
+    shutil.move(root / "loose.png", root / "Tansy" / "loose.png")
+    reindex_moved(registry, [(str(root / "Tansy" / "deep" / "t2.png"), str(root / "t2.png")),
+                             (str(root / "loose.png"), str(root / "Tansy" / "loose.png"))])
+    assert _named(root)["t2.png"] == "Tansy"
+    assert "Tansy/loose.png" in _files(root) and "Tansy/loose.png" not in _faced(root)
+
+
+def test_the_folder_itself_for_duplicates_only(album):
+    client, root, lib_id = album  # noqa: F811
+    before = _files(root)
+    _change(client, root, duplicates_only=[""])
+    assert _files(root) == before and _faced(root) == set()
+    assert client.get("/v1/libraries/watch", params={"path": str(root / "Fern")}).json()["duplicates_only_by"] == str(root)
+    assert _scan(client, lib_id, {"type": "faces", "with_duplicates": True})["state"] == "succeeded"
+    assert _files(root) == before and _faced(root) == set()
 
 
 # --- watching ---
@@ -265,4 +362,4 @@ def test_an_older_app_sharing_the_folder_list_never_sees_the_choices(tmp_path):
     ignored_folders.ignore(registry, [str(root / "Fern")])
     assert "Fern" not in registry._path.read_text(encoding="utf-8")
     folder_choices._kept = None
-    assert folder_choices.under(root) == ([str(root / "Fern")], [])
+    assert folder_choices.under(root) == ([str(root / "Fern")], [], [])

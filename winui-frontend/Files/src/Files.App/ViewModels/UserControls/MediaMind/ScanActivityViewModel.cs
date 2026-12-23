@@ -319,11 +319,13 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				return;
 			}
 			// Which folders inside, as the toolbar's Watch asks; Cancel leaves the question standing.
-			if (await Utils.MediaMind.FolderChoicesDialog.ShowAsync(prompt.Path, Utils.MediaMind.FolderChoicesFor.Watch) is null)
+			if (await Utils.MediaMind.FolderChoicesDialog.ShowAsync(prompt.Path, Utils.MediaMind.FolderChoicesFor.Watch) is not { } chosen)
 				return;
 			prompt.ShowBusy();
 			// Just scanned for people: its new pictures are sorted against them too.
 			await SetWatchAsync(prompt.Path, true, prompt, faces: true);
+			if (chosen.Restored > 0)
+				await Utils.MediaMind.FolderChoicesDialog.ScanAgainAsync(prompt.Path);
 		}
 
 		// "Look for faces too" on a copies-only line.
@@ -988,7 +990,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				: watched
 				? Utils.MediaMind.WatchedFolders.StartedText(status)
 				: F("MediaMind_WatchStopped", Utils.MediaMind.WatchedFolders.FolderName(status.Path));
-			CanAddFaces = watched && status.Watched && !status.Faces;
+			CanAddFaces = watched && status.Watched && !status.Faces && status.DuplicatesOnlyBy is null;
 			CloseAt = DateTimeOffset.UtcNow + (CanAddFaces ? OfferLinger : DoneLinger);
 		}
 
