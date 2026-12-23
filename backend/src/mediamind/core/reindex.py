@@ -151,7 +151,7 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
     paths). A library holding both ends renames the row; one holding only the old place drops it
     (after the others took its knowledge); one holding only the new place receives and indexes it.
     An unreachable library is skipped and logged; it catches up on its next scan."""
-    from mediamind.core import example_cache
+    from mediamind.core import example_cache, folder_choices, ignored_folders
 
     roots = [(lib, os.path.normcase(_real_dir(str(lib.root)).rstrip("\\/")) + os.sep) for lib in registry.list()]
     stats = {"renamed": 0, "received": 0, "names": 0, "dropped": 0, "skipped_libraries": 0}
@@ -223,6 +223,9 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
                 c.close()
     if touched:
         example_cache.refresh(registry, sorted(touched))
+    # A file put into an ignored folder is out of the index like the rest there.
+    if into := sorted({folder for _, dest in pairs if (folder := folder_choices.ignored_at(dest))}):
+        ignored_folders.take_out(registry, into)
     logger.info("reindex after moving %d file(s): %d renamed, %d indexed where they landed (%d names carried),"
                 " %d dropped where they left, %d folder(s) unreachable", len(pairs), stats["renamed"],
                 stats["received"], stats["names"], stats["dropped"], stats["skipped_libraries"])

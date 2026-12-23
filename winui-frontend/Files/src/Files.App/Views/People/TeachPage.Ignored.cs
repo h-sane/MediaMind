@@ -11,6 +11,9 @@ namespace Files.App.Views.People
 	// Ignored files: open one, bring one back, or move the whole list into a folder.
 	public sealed partial class TeachPage
 	{
+		private async void ChooseFolders_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.ChooseFoldersAsync();
+
 		private async void ReviewIgnoreFile_Click(object sender, RoutedEventArgs e)
 		{
 			await ViewModel.IgnoreReviewFilesAsync();

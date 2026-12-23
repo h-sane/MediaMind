@@ -116,11 +116,22 @@
 												IsEnabled="{x:Bind Faces, Mode=OneWay}"
 												ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_WatchedAutoFileTip}" />
 										</StackPanel>
-										<Button
+										<StackPanel
 											Grid.Column="2"
-											Click="StopWatching_Click"
-											Content="{helpers:ResourceString Name=MediaMind_StopWatching}"
-											Tag="{x:Bind}" />
+											VerticalAlignment="Center"
+											Spacing="4">
+											<Button
+												HorizontalAlignment="Stretch"
+												Click="ChooseFolders_Click"
+												Content="{helpers:ResourceString Name=MediaMind_ChooseFolders}"
+												Tag="{x:Bind}"
+												ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ChooseWatchedFoldersTip}" />
+											<Button
+												HorizontalAlignment="Stretch"
+												Click="StopWatching_Click"
+												Content="{helpers:ResourceString Name=MediaMind_StopWatching}"
+												Tag="{x:Bind}" />
+										</StackPanel>
 									</Grid>
 								</DataTemplate>
 							</ItemsControl.ItemTemplate>

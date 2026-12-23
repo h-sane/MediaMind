@@ -39,7 +39,43 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("covered_by")] FolderRef? CoveredBy,
 		[property: JsonPropertyName("watched_inside")] IReadOnlyList<FolderRef> WatchedInside,
 		[property: JsonPropertyName("faces")] bool Faces = false,
-		[property: JsonPropertyName("role")] string? Role = null);
+		[property: JsonPropertyName("role")] string? Role = null,
+		// The ignored folder it is, or lies in: neither scanned nor watched.
+		[property: JsonPropertyName("ignored_by")] string? IgnoredBy = null);
+
+	// The folders inside a folder, to choose which are scanned and watched (GET /v1/folder-choices).
+	public sealed record FolderChoices(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("library_id")] string? LibraryId,
+		[property: JsonPropertyName("watched")] bool Watched,
+		[property: JsonPropertyName("ignored_by")] string? IgnoredBy,
+		[property: JsonPropertyName("folders")] IReadOnlyList<SubfolderChoice> Folders);
+
+	// Files null: never scanned. Person: whose own folder it is.
+	public sealed record SubfolderChoice(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("ignored")] bool Ignored,
+		[property: JsonPropertyName("watched")] bool Watched,
+		[property: JsonPropertyName("files")] int? Files,
+		[property: JsonPropertyName("person")] string? Person);
+
+	// Folders relative to Path, "" being Path itself; those named nowhere stay as they are.
+	public sealed record FolderChoicesBody(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("ignore")] IReadOnlyList<string> Ignore,
+		[property: JsonPropertyName("restore")] IReadOnlyList<string> Restore,
+		[property: JsonPropertyName("unwatch")] IReadOnlyList<string> Unwatch,
+		[property: JsonPropertyName("watch")] IReadOnlyList<string> Watch);
+
+	// Removed: files that left MediaMind. Returned: files known again; a scan brings their faces back.
+	// Ignored and Restored count folders.
+	public sealed record FolderChoicesResult(
+		[property: JsonPropertyName("removed")] int Removed,
+		[property: JsonPropertyName("returned")] int Returned,
+		[property: JsonPropertyName("ignored")] int Ignored = 0,
+		[property: JsonPropertyName("restored")] int Restored = 0);
 
 	// Faces null keeps the folder's faces setting (off for a folder never watched).
 	// Role "inbox" (a source: new pictures arrive here) or "people" (a destination: people's folders

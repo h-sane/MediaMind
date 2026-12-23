@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from mediamind.core import video_signature
+from mediamind.core import folder_choices, video_signature
 from mediamind.store.db import LibraryOffline, library_index_exists, open_library_db, reads_unified
 from mediamind.store.unified_views import open_index
 
@@ -66,10 +66,11 @@ def load(libraries) -> list[VideoPrint]:
             except (LibraryOffline, OSError, sqlite3.Error):
                 logger.info("video fingerprints of one folder left out: its index can't be opened")
     out: dict[str, VideoPrint] = {}
+    ignored = folder_choices.ignored_test()
     for library_id, *row in rows:
         root = roots.get(library_id)
         p = _print(root, library_id, *row) if root is not None else None
-        if p is not None and (p.key not in out or out[p.key].mtime < p.mtime):
+        if p is not None and (p.key not in out or out[p.key].mtime < p.mtime) and not ignored(p.path):
             out[p.key] = p
     return list(out.values())
 

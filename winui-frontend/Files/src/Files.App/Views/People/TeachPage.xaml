@@ -308,6 +308,7 @@
 						<ColumnDefinition Width="Auto" />
 						<ColumnDefinition Width="*" />
 						<ColumnDefinition Width="Auto" />
+						<ColumnDefinition Width="Auto" />
 					</Grid.ColumnDefinitions>
 					<TextBlock
 						VerticalAlignment="Center"
@@ -331,8 +332,14 @@
 							</DataTemplate>
 						</ComboBox.ItemTemplate>
 					</ComboBox>
-					<TextBlock
+					<Button
+						x:Name="ChooseFoldersButton"
 						Grid.Column="2"
+						Click="ChooseFolders_Click"
+						Content="{helpers:ResourceString Name=MediaMind_ChooseFolders}"
+						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ChooseFoldersTip}" />
+					<TextBlock
+						Grid.Column="3"
 						VerticalAlignment="Center"
 						Opacity="0.7"
 						Style="{StaticResource CaptionTextBlockStyle}"

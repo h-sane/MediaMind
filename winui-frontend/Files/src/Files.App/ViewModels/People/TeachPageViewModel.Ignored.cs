@@ -14,6 +14,26 @@ namespace Files.App.ViewModels.People
 	// can be brought back, its faces returning with the names they had.
 	public sealed partial class TeachPageViewModel
 	{
+		// Which folders inside this one count at all (Choose folders beside the folder row).
+		public async Task ChooseFoldersAsync()
+		{
+			if (libraryPath.Length == 0)
+				return;
+			var result = await FolderChoicesDialog.ShowAsync(libraryPath, FolderChoicesFor.Ignore);
+			if (result is null || result.Ignored + result.Restored == 0)
+				return;
+			if (result.Restored > 0)
+				await FolderChoicesDialog.ScanAgainAsync(libraryPath);
+			await LoadAsync(firstLoad: true);
+			ShowStatus(InfoBarSeverity.Success,
+				Strings.MediaMind_FoldersSavedTitle.GetLocalizedResource(),
+				string.Join(" ", new[]
+				{
+					result.Ignored > 0 ? Counts.Format(Strings.MediaMind_FoldersSavedRemoved.GetLocalizedResource(), result.Removed) : string.Empty,
+					result.Restored > 0 ? Counts.Format(Strings.MediaMind_FoldersSavedReturned.GetLocalizedResource(), result.Returned) : string.Empty,
+				}.Where(t => t.Length > 0)));
+		}
+
 		public ObservableCollection<TeachIgnoredItem> IgnoredFiles { get; } = [];
 
 		public bool IsShowingIgnored => SelectedFilter?.Kind == TeachFilterKind.Ignored;

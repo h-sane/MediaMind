@@ -269,6 +269,12 @@ namespace Files.App.Services.MediaMind
 			// Watching on registers a never-scanned folder; off only unmarks it.
 			public Task<WatchStatus> SetWatchAsync(string path, bool watched, bool? faces = null, string? role = null, CancellationToken ct = default)
 				=> c.PutAsync("/v1/libraries/watch", new WatchBody(path, watched, faces, role), MediaMindJsonContext.Default.WatchBody, MediaMindJsonContext.Default.WatchStatus, ct);
+
+			public Task<FolderChoices> FolderChoicesAsync(string path, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/folder-choices?path={Q(path)}", MediaMindJsonContext.Default.FolderChoices, ct);
+
+			public Task<FolderChoicesResult> SetFolderChoicesAsync(FolderChoicesBody body, CancellationToken ct = default)
+				=> c.PutAsync("/v1/folder-choices", body, MediaMindJsonContext.Default.FolderChoicesBody, MediaMindJsonContext.Default.FolderChoicesResult, ct);
 		}
 
 		// -------------------------------------------------------------------

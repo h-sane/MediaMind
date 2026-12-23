@@ -27,6 +27,12 @@ namespace Files.App.Views.Settings
 		private async void AddFolder_Click(object sender, RoutedEventArgs e)
 			=> await ViewModel.AddFolderAsync();
 
+		private async void ChooseFolders_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.Tag is WatchedFolderItem item)
+				await Utils.MediaMind.FolderChoicesDialog.ShowAsync(item.Path, Utils.MediaMind.FolderChoicesFor.WatchSettings);
+		}
+
 		private async void StopWatching_Click(object sender, RoutedEventArgs e)
 		{
 			if ((sender as FrameworkElement)?.Tag is WatchedFolderItem item)

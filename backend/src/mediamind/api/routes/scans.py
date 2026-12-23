@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import JobSnapshot, RescanIn, ScanIn, job_snapshot
-from mediamind.core import copies
+from mediamind.core import copies, folder_choices
 from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, find_duplicates, group_signature
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobContext, JobManager
 from mediamind.core.libraries import LibraryRegistry
@@ -36,6 +36,12 @@ def _job_manager(request: Request) -> JobManager:
 
 
 _snapshot = job_snapshot
+
+
+def refuse_ignored(path: str) -> None:
+    """A scan of an ignored folder would end at once with nothing found, and not say why."""
+    if folder := folder_choices.ignored_at(path):
+        raise HTTPException(status_code=409, detail=f"{Path(folder).name} is ignored. Stop ignoring it first.")
 
 
 # What each kind of scan does, in order, and roughly how long each part takes against the others.
@@ -319,6 +325,7 @@ def start_scan(library_id: str, body: ScanIn, request: Request):
     if lib is None:
         raise HTTPException(status_code=404, detail="Unknown library")
 
+    refuse_ignored(lib.path)
     jm = _job_manager(request)
     # Same-type guard only: a dedupe scan and a face scan are independent
     # (disjoint DB tables, read-only filesystem walks) and may run

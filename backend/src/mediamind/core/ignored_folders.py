@@ -1,0 +1,188 @@
+"""Ignore a whole folder, and bring one back (the choices themselves: core/folder_choices.py).
+
+Ignoring takes every record of the folder's files out of every index that has them: faces, people's
+counts, questions, copies. Nothing on disk changes, and a copy of the same picture outside the
+folder keeps everything. The records are kept aside (store/parked_files.py); bringing the folder
+back puts them back, and the scan that follows finds the faces again without reading the files.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import sqlite3
+import time
+from contextlib import closing
+from pathlib import Path
+
+from mediamind.core import folder_choices, unknown_faces
+from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
+from mediamind.core.safety import is_junction
+from mediamind.core.scanner import is_noise_dir
+from mediamind.store import fingerprints, parked_files
+from mediamind.store import global_people as gp_store
+from mediamind.store.db import LibraryOffline, library_index_exists, open_library_db
+
+logger = logging.getLogger("mediamind.ignored")
+
+
+def _relative(path: str, root: str) -> str | None:
+    """`path` inside `root` ("" when it is the same or holds it), None when neither holds the other."""
+    p, r = folder_choices.key(path), folder_choices.key(root)
+    if p == r or r.startswith(p.rstrip("\\/") + os.sep):
+        return ""
+    base = r.rstrip("\\/") + os.sep
+    return os.path.normpath(path)[len(base):].replace("\\", "/") if p.startswith(base) else None
+
+
+def holding(registry, folder: str) -> list:
+    """Registered folders that hold `folder` or lie inside it."""
+    return [lib for lib in registry.list() if _relative(folder, str(lib.root)) is not None]
+
+
+def place_of(registry, path: str | Path) -> Path:
+    """The folder as scans name it: a registered one as it is stored, another with its drive letter
+    or link followed, the way registering it would."""
+    lib = registry.find(Path(path))
+    if lib is not None:
+        return lib.root
+    root = run_with_timeout(lambda: Path(path).expanduser().resolve(), 10.0)
+    if root is TIMED_OUT:
+        raise NotADirectoryError(f"{path} didn't answer")
+    return root
+
+
+def listing(registry, path: str | Path) -> dict:
+    """The folders inside `path` to choose from: those directly in it, and any further down that
+    were set aside. `files` is how many MediaMind knows, None when it was never scanned."""
+    root = place_of(registry, path)
+
+    def _names() -> list[str] | None:
+        try:
+            with os.scandir(root) as entries:
+                return [e.name for e in entries if e.is_dir(follow_symlinks=False) and not is_junction(e)
+                        and not is_noise_dir(e.name)]
+        except OSError:
+            return None
+
+    names = run_with_timeout(_names, 30.0)
+    if names is TIMED_OUT or names is None:
+        raise NotADirectoryError(f"{root.name or root} can't be opened. Its drive may be away or busy.")
+    ignored, unwatched = folder_choices.under(root)
+    rels = {folder_choices.key(n): n for n in names}
+    for p in (*ignored, *unwatched):
+        rel = _relative(p, str(root))
+        rels.setdefault(folder_choices.key(rel), rel)
+
+    lib = max((lib for lib in registry.list() if root.is_relative_to(lib.root)),
+              key=lambda lib: len(lib.root.parts), default=None)
+    counts: dict[str, int] = {}
+    if lib is not None and library_index_exists(lib.root):
+        inside = root.relative_to(lib.root).as_posix()
+        start = "" if inside == "." else inside.casefold() + "/"
+        with closing(open_library_db(lib.root)) as conn:
+            for (p,) in conn.execute("SELECT path FROM files"):
+                if p.casefold().startswith(start):
+                    # Every folder on the way down: one set aside further in has a count too.
+                    parts = p[len(start):].split("/")[:-1]
+                    for n in range(1, len(parts) + 1):
+                        at = os.path.normcase("/".join(parts[:n]))
+                        counts[at] = counts.get(at, 0) + 1
+    with closing(gp_store.open_global_db()) as gp:
+        owners = {folder_choices.key(g.primary_location): g.name
+                  for g in gp_store.list_global_persons(gp) if g.primary_location}
+    is_ignored, not_watched = folder_choices.ignored_test(), folder_choices.unwatched_test(root)
+    folders = [{"path": rel, "name": rel, "ignored": is_ignored(root / rel), "watched": not not_watched(root / rel),
+                "files": counts.get(key), "person": owners.get(folder_choices.key(root / rel))}
+               for key, rel in rels.items()]
+    own = registry.find(root)
+    return {"path": str(root), "name": root.name or str(root), "library_id": own.id if own else None,
+            "watched": bool(own and own.watched), "ignored_by": folder_choices.ignored_at(root),
+            "folders": sorted(folders, key=lambda f: f["name"].casefold())}
+
+
+def folders_in(root: Path, rels: list[str]) -> list[str]:
+    """These folders of `root` ("" is `root` itself), as absolute paths. ValueError for anything
+    that would lead out of it."""
+    out = []
+    for rel in rels:
+        parts = [p for p in rel.replace("\\", "/").split("/") if p and p != "."]
+        if Path(rel).is_absolute() or Path(rel).drive or rel[:1] in ("/", "\\") or ".." in parts:
+            raise ValueError(f"Not a folder inside {root.name}: {rel}")
+        out.append(str(root.joinpath(*parts)))
+    return out
+
+
+def unwatch(registry, folders: list[str]) -> None:
+    """Leave these folders out of the watch on the folder holding them, and end any watch inside."""
+    folder_choices.change(unwatch=folders)
+    for lib in registry.list():
+        if lib.watched and any(_relative(f, str(lib.root)) == "" for f in folders):
+            registry.set_watched(lib.id, False)
+
+
+def ignore(registry, folders: list[str]) -> int:
+    """Returns how many files left the index."""
+    started = time.monotonic()
+    # First, so nothing takes a file in again meanwhile.
+    folder_choices.change(ignore=folders)
+    for folder in folders:
+        for lib in registry.list():
+            if lib.watched and _relative(folder, str(lib.root)) == "":
+                registry.set_watched(lib.id, False)
+    parked = take_out(registry, folders)
+    logger.info("ignored %d folder(s): %d files out of the index in %.1f s", len(folders), parked, time.monotonic() - started)
+    return parked
+
+
+def take_out(registry, folders: list[str]) -> int:
+    """Take what the indexes hold of these ignored folders aside."""
+    parked = 0
+    touched = []
+    fingerprints.flush()
+    for folder in folders:
+        for lib in holding(registry, folder):
+            try:
+                if not library_index_exists(lib.root):
+                    continue
+                with closing(open_library_db(lib.root)) as conn:
+                    parked += parked_files.park(conn, lib.root, lib.id, _relative(folder, str(lib.root)) or "")
+                    with closing(gp_store.open_global_db()) as gp:
+                        unknown_faces.prune(gp, lib.id, conn)
+                        gp.commit()
+                touched.append(lib.id)
+            except (LibraryOffline, OSError, sqlite3.Error):
+                logger.exception("ignoring a folder: the index of %s could not be changed", lib.name)
+                raise
+        with closing(gp_store.open_global_db()) as gp:
+            parked_files.forget_shared(gp, folder)
+    _refresh(registry, touched)
+    return parked
+
+
+def restore(registry, folders: list[str]) -> int:
+    """Stop ignoring these folders. Returns how many files are known again; their faces come back
+    with the next scan of the folder, which the caller starts."""
+    started = time.monotonic()
+    folder_choices.change(restore=folders)
+    still = folder_choices.ignored_test()
+    back = 0
+    for lib in {lib.id: lib for folder in folders for lib in holding(registry, folder)}.values():
+        with closing(open_library_db(lib.root)) as conn:
+            back += parked_files.unpark(conn, lib.root, lib.id, still)
+            known = conn.execute("SELECT path, content_hash, size, phash FROM files WHERE content_hash IS NOT NULL").fetchall()
+        for r in known:
+            full = str(lib.root / r["path"])
+            if any(_relative(full, folder) for folder in folders):
+                fingerprints.note(lib.root, Path(full), r["content_hash"], r["size"], r["phash"] or None)
+    fingerprints.flush()
+    logger.info("stopped ignoring %d folder(s): %d files known again in %.1f s", len(folders), back, time.monotonic() - started)
+    return back
+
+
+def _refresh(registry, library_ids: list[str]) -> None:
+    from mediamind.core import example_cache, placement  # both import modules that import the scanner
+
+    if library_ids:
+        example_cache.refresh(registry, sorted(set(library_ids)))
+    placement.forget_named_files()

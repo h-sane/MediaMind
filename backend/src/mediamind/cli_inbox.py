@@ -40,6 +40,36 @@ def cmd_role(args) -> int:
     return 0
 
 
+def cmd_choices(args) -> int:
+    """The folders inside a folder: which are ignored, which are watched. With names, changes it."""
+    from mediamind.cli import _emit
+    from mediamind.core import folder_choices, ignored_folders
+
+    registry = LibraryRegistry()
+    try:
+        root = ignored_folders.place_of(registry, args.folder)
+        ignore, restore, unwatch, watch = (ignored_folders.folders_in(root, names) for names in
+                                           (args.ignore, args.restore, args.unwatch, args.watch))
+        folder_choices.change(watch=watch)
+        if unwatch:
+            ignored_folders.unwatch(registry, unwatch)
+        out: dict = {}
+        if restore:
+            out["files_known_again"] = ignored_folders.restore(registry, restore)
+            out["next"] = "their faces come back with the next scan: mediamind faces scan"
+        if ignore:
+            out["files_taken_out"] = ignored_folders.ignore(registry, ignore)
+        found = ignored_folders.listing(registry, root)
+    except (NotADirectoryError, ValueError) as exc:
+        logger.error("%s", exc)
+        return 2
+    folders = found["folders"]
+    _emit({"folder": found["name"], "ignored_itself": bool(found["ignored_by"]), "folders_inside": len(folders),
+           "ignored": [f["name"] for f in folders if f["ignored"]],
+           "not_watched": [f["name"] for f in folders if not f["watched"] and not f["ignored"]], **out}, args.json)
+    return 0
+
+
 def cmd_loose(args) -> int:
     """What still lies in a folder itself (not in a folder below it), and why: the same counts as
     the line under Who's who's totals (placement.here_breakdown)."""
@@ -185,6 +215,14 @@ def add_parsers(sub, faces) -> list:
     r.add_argument("folder")
     r.add_argument("role", nargs="?", choices=("inbox", "people", "auto"), help="auto: let MediaMind guess")
     r.set_defaults(func=cmd_role)
+    c = folder.add_parser("choices", help="which folders inside a folder are ignored or left out of its watch; "
+                                          "ignoring takes their faces and copies out of MediaMind, no file is touched")
+    c.add_argument("folder")
+    for name, what in (("ignore", "no scan, no watch, nothing known about them (. for the folder itself)"),
+                       ("restore", "stop ignoring them"), ("unwatch", "leave them out of the watch"),
+                       ("watch", "take them into the watch again")):
+        c.add_argument(f"--{name}", nargs="+", default=[], metavar="NAME", help=what)
+    c.set_defaults(func=cmd_choices)
     lo = folder.add_parser("loose", help="what still lies in a folder itself, not in a folder below it, and why")
     lo.add_argument("folder", help="a scanned folder")
     lo.add_argument("--under", help="a folder inside it, relative to it (the one picked in Who's who)")
@@ -213,4 +251,4 @@ def add_parsers(sub, faces) -> list:
     t = folder.add_parser("tidy", help="remove the old .mediamind folders inside your folders (dry run without --apply)")
     t.add_argument("--apply", action="store_true", help="copy old move records into app data, then remove the folders")
     t.set_defaults(func=cmd_tidy)
-    return [r, lo, m, ls, cp, cl, t]
+    return [r, c, lo, m, ls, cp, cl, t]

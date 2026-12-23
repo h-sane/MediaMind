@@ -105,7 +105,8 @@ namespace Files.App.ViewModels.Settings
 
 		public async Task AddFolderAsync()
 		{
-			if (!Utils.MediaMind.FolderPicker.Pick(out var folderPath))
+			if (!Utils.MediaMind.FolderPicker.Pick(out var folderPath)
+				|| await Utils.MediaMind.FolderChoicesDialog.ShowAsync(folderPath, Utils.MediaMind.FolderChoicesFor.Watch) is null)
 				return;
 
 			try
@@ -138,7 +139,7 @@ namespace Files.App.ViewModels.Settings
 		public async Task WatchSuggestionAsync(DiscoverySuggestionItem item)
 		{
 			var api = await GetApiAsync();
-			if (api is null)
+			if (api is null || await Utils.MediaMind.FolderChoicesDialog.ShowAsync(item.Folder, Utils.MediaMind.FolderChoicesFor.Watch) is null)
 				return;
 
 			try
