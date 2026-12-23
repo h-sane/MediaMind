@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace Files.App.Views.People
 {
-	// Pictures a watched folder took in show here by themselves, as soon as the page is on screen
+	// Pictures a watched folder took in, and what a face scan found, show here by themselves, as soon as the page is on screen
 	// and the user is not in the middle of something on it.
 	public sealed partial class TeachPage
 	{
@@ -35,7 +35,7 @@ namespace Files.App.Views.People
 		// Raised off the UI thread, for every job of every folder.
 		private void Engine_JobUpdated(object? sender, JobSnapshot job)
 		{
-			if (job.Type != "arrivals" || job.State is not ("succeeded" or "failed" or "cancelled") || job.LibraryId != ViewModel.LibraryId)
+			if (job.Type is not ("arrivals" or "faces") || job.State is not ("succeeded" or "failed" or "cancelled") || job.LibraryId != ViewModel.LibraryId)
 				return;
 			DispatcherQueue.TryEnqueue(() =>
 			{
@@ -72,7 +72,7 @@ namespace Files.App.Views.People
 				return;
 			sender.Stop();
 			arrivalsWaiting = false;
-			App.Logger.LogInformation("MediaMind: Who's who reads again, new files arrived");
+			App.Logger.LogInformation("MediaMind: Who's who reads again, new files arrived or a scan ended");
 			await ViewModel.RefreshAsync();
 		}
 	}

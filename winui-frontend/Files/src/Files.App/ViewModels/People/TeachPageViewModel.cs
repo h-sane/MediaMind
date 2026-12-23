@@ -642,7 +642,10 @@ namespace Files.App.ViewModels.People
 					allNames = names;
 					// On a first load they are on screen already, and may have been answered since.
 					if (!firstLoad)
+					{
 						ApplyFaces(faces, people, pending);
+						AddNewFolders();
+					}
 					OnInboxChanged();
 					// After the faces: a group picture shows the faces of the people in it.
 					if (groups is not null)
@@ -895,6 +898,21 @@ namespace Files.App.ViewModels.People
 				: Folders.FirstOrDefault(o => o.Path.Equals(start, StringComparison.OrdinalIgnoreCase))
 					?? AddFolder(new TeachFolderOption(start, start));
 			OnPropertyChanged(nameof(SelectedFolder));
+		}
+
+		// Folders a refresh found faces in for the first time (a scan, a folder no longer ignored). The
+		// list is added to, never rebuilt: that would drop the folder picked in it.
+		private void AddNewFolders()
+		{
+			foreach (var g in allFaces.GroupBy(f => f.Folder))
+			{
+				if (g.Key.Length == 0 || Folders.Any(o => o.Path.Equals(g.Key, StringComparison.OrdinalIgnoreCase)))
+					continue;
+				var at = 1;
+				while (at < Folders.Count && StringComparer.OrdinalIgnoreCase.Compare(Folders[at].Path, g.Key) < 0)
+					at++;
+				Folders.Insert(at, new TeachFolderOption(g.Key, $"{g.Key}  ({g.Count()})"));
+			}
 		}
 
 		private TeachFolderOption AddFolder(TeachFolderOption option)

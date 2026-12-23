@@ -29,7 +29,7 @@ namespace Files.App.Actions
 
 		public async Task ExecuteAsync(object? parameter = null)
 		{
-			var paths = _context.SelectedItems.Select(i => i.ItemPath).ToList();
+			var paths = _context.SelectedItems.Select(i => i.ItemPath).OfType<string>().ToList();
 			if (paths.Count > 0)
 				await Utils.MediaMind.FolderChoicesDialog.IgnoreAsync(paths);
 		}

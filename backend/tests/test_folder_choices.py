@@ -194,7 +194,7 @@ def test_a_folder_outside_is_refused(album, bad):
 # --- watching ---
 
 def test_a_folder_left_out_of_the_watch_keeps_what_is_known(album):
-    client, root, _ = album  # noqa: F811
+    client, root, lib_id = album  # noqa: F811
     registry = client.app.state.registry
     client.put("/v1/libraries/watch", json={"path": str(root), "watched": True, "faces": True})
     _change(client, root, unwatch=["Fern"])
@@ -205,12 +205,19 @@ def test_a_folder_left_out_of_the_watch_keeps_what_is_known(album):
     make_image(root / "Fern" / "new.png", GREEN, (90, 90))
     make_image(root / "Tansy" / "new.png", BLUE, (90, 90))
     assert catch_up_delta(root) == [str(root / "Tansy" / "new.png")]
-    assert root / "Fern" / "new.png" in {f.path for f in scan_folder(root)}  # a scan still finds it
+
+    # The check that starts with the watch reads no new file there; a scan the user asks for does.
+    for watching in (True, False):
+        snap = _scan(client, lib_id, {"type": "faces", "with_duplicates": True, "watching": watching})
+        assert snap["state"] == "succeeded", snap["error"]
+        assert {"Fern/f1.png", "Tansy/new.png"} <= _files(root)
+        assert ("Fern/new.png" in _files(root)) is not watching
+    (root / "Fern" / "new2.png").write_bytes((root / "Fern" / "new.png").read_bytes())
 
     # Watch pressed on that folder: watched again, with the folder above it.
     status = client.put("/v1/libraries/watch", json={"path": str(root / "Fern"), "watched": True}).json()
     assert status["watched"] and status["covered_by"]["name"] == "ALBUM"
-    assert len(catch_up_delta(root)) == 2
+    assert catch_up_delta(root) == [str(root / "Fern" / "new2.png")]
 
 
 def test_the_watcher_and_its_queue_leave_the_folder_alone(tmp_path):

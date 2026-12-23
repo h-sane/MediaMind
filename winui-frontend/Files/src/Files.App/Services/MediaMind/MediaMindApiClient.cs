@@ -432,8 +432,9 @@ namespace Files.App.Services.MediaMind
 		public sealed class ScansApi(MediaMindApiClient c)
 		{
 			// withDuplicates (faces scans): find duplicate files first, in the same job.
-			public Task<JobSnapshot> StartAsync(string libraryId, string type = "dedupe", double nearThreshold = 5, string? providerId = null, CancellationToken ct = default, bool withDuplicates = false)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/scans", new ScanStartBody(type, nearThreshold, providerId, withDuplicates), MediaMindJsonContext.Default.ScanStartBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+			// watching: new files in folders left out of the watch are not read.
+			public Task<JobSnapshot> StartAsync(string libraryId, string type = "dedupe", double nearThreshold = 5, string? providerId = null, CancellationToken ct = default, bool withDuplicates = false, bool watching = false)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/scans", new ScanStartBody(type, nearThreshold, providerId, withDuplicates, watching), MediaMindJsonContext.Default.ScanStartBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 
 			// Looks for faces again in these files (paths inside the library).
 			public Task<JobSnapshot> RescanFilesAsync(string libraryId, IReadOnlyList<string> paths, CancellationToken ct = default)

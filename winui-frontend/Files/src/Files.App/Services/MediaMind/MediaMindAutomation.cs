@@ -139,6 +139,15 @@ namespace Files.App.Services.MediaMind
 					return Tabs();
 				case "find":
 					return Find((string?)request["text"] ?? string.Empty);
+				// A menu command by its code ("command:IgnoreFolder"), on what is selected: menus only open under the mouse.
+				case "invoke" when ((string?)request["target"])?.StartsWith("command:", StringComparison.Ordinal) == true:
+					var code = ((string?)request["target"])!["command:".Length..];
+					var action = Ioc.Default.GetRequiredService<ICommandManager>()[code];
+					if (action.Code == CommandCodes.None || !action.IsExecutable)
+						throw new InvalidOperationException($"The command '{code}' can't run on what is selected now.");
+					// Not awaited: it may open a window that the next commands answer.
+					_ = action.ExecuteAsync();
+					return new JsonObject { ["did"] = "started " + action.Code };
 				case "invoke":
 					return new JsonObject { ["did"] = Invoke(Target(request)) };
 				case "set":
@@ -327,6 +336,12 @@ namespace Files.App.Services.MediaMind
 
 		private static string Set(FrameworkElement element, string value)
 		{
+			// A text box's own peer offers no value to set.
+			if (element is TextBox box)
+			{
+				box.Text = value;
+				return "text set";
+			}
 			var peer = Peer(element);
 			if (peer.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider range && double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var number))
 			{

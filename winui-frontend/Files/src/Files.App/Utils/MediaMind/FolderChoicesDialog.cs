@@ -34,6 +34,8 @@ namespace Files.App.Utils.MediaMind
 			var starting = purpose is FolderChoicesFor.Scan or FolderChoicesFor.Watch;
 			var watching = purpose is FolderChoicesFor.Watch or FolderChoicesFor.WatchSettings;
 			var loading = LoadAsync(path);
+			// Read here too, for when the window can't be shown and nothing else awaits it.
+			_ = loading.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 			await Task.WhenAny(loading, Task.Delay(300));
 			if (starting && loading.IsCompletedSuccessfully && NothingToAsk(loading.Result))
 				return new(0, 0);
@@ -70,6 +72,7 @@ namespace Files.App.Utils.MediaMind
 							return new(0, 0);
 						view.ShowText(string.Format(Strings.MediaMind_FolderChoicesNone.GetLocalizedResource(), name));
 						dialog.PrimaryButtonText = string.Empty;
+						dialog.CloseButtonText = Strings.Close.GetLocalizedResource();
 						return null;
 					}
 					view.Fill(choices);
@@ -104,8 +107,12 @@ namespace Files.App.Utils.MediaMind
 				() => ignoredBy is not null ? [Restore(ignoredBy)]
 					: folders.Select(f => new FolderChoicesBody(f, [string.Empty], [], [], [])).ToList(),
 				done => done.Restored > 0
-					? Counts.Format(Strings.MediaMind_FoldersSavedReturned.GetLocalizedResource(), done.Returned)
-					: Counts.Format(Strings.MediaMind_FoldersSavedRemoved.GetLocalizedResource(), done.Removed));
+					? (string.Format(Strings.MediaMind_FolderIsBackTitle.GetLocalizedResource(), WatchedFolders.FolderName(ignoredBy ?? folders[0])),
+						Counts.Format(Strings.MediaMind_FoldersSavedReturned.GetLocalizedResource(), done.Returned))
+					: (folders.Count == 1
+							? string.Format(Strings.MediaMind_FolderIsIgnoredTitle.GetLocalizedResource(), WatchedFolders.FolderName(folders[0]))
+							: Counts.Format(Strings.MediaMind_FoldersIgnoredTitle.GetLocalizedResource(), folders.Count),
+						Counts.Format(Strings.MediaMind_FoldersSavedRemoved.GetLocalizedResource(), done.Removed)));
 			if (result is not null && ignoredBy is not null)
 				await ScanAgainAsync(ignoredBy);
 			return result;
@@ -159,11 +166,11 @@ namespace Files.App.Utils.MediaMind
 			=> await (await ApiAsync()).Libraries.FolderChoicesAsync(path);
 
 		// `prepare` fills the window (a result ends it at once); the main button sends `changes` and
-		// closes the window when the engine has made them, or says `doneText` in it. It stays open, with
+		// closes the window when the engine has made them, or says `doneText` (title, text) in it. It stays open, with
 		// the reason, when it could not.
 		private static async Task<FolderChoicesResult?> RunAsync(string title, FolderChoicesView view, string action,
 			Func<ContentDialog, Task<FolderChoicesResult?>> prepare, Func<IReadOnlyList<FolderChoicesBody>> changes,
-			Func<FolderChoicesResult, string>? doneText = null)
+			Func<FolderChoicesResult, (string Title, string Text)>? doneText = null)
 		{
 			FolderChoicesResult? result = null;
 			var saving = false;
@@ -208,7 +215,9 @@ namespace Files.App.Utils.MediaMind
 						dialog.Hide();
 						return;
 					}
-					view.ShowText(doneText(total));
+					var (doneTitle, text) = doneText(total);
+					dialog.Title = doneTitle;
+					view.ShowText(text);
 					dialog.PrimaryButtonText = string.Empty;
 					dialog.CloseButtonText = Strings.Close.GetLocalizedResource();
 				}
@@ -221,7 +230,17 @@ namespace Files.App.Utils.MediaMind
 				}
 			};
 
-			var showing = dialog.ShowAsync();
+			Windows.Foundation.IAsyncOperation<ContentDialogResult> showing;
+			try
+			{
+				showing = dialog.ShowAsync();
+			}
+			// Another window is open (Scan pressed twice): that one stands. Left uncaught this closes the app.
+			catch (System.Runtime.InteropServices.COMException ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: the folder choice was not shown, another window is open");
+				return null;
+			}
 			try
 			{
 				if (await prepare(dialog) is { } done && !closed)

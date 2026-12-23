@@ -39,7 +39,7 @@ namespace Files.App.Utils.MediaMind
 				return status;
 			try
 			{
-				await api.Scans.StartAsync(status.LibraryId, "faces", withDuplicates: true);
+				await api.Scans.StartAsync(status.LibraryId, "faces", withDuplicates: true, watching: true);
 			}
 			// Being checked already.
 			catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
@@ -48,7 +48,7 @@ namespace Files.App.Utils.MediaMind
 			// No face model on this computer yet: copies can be checked without one.
 			catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.UnprocessableEntity)
 			{
-				await api.Scans.StartAsync(status.LibraryId, "dedupe");
+				await api.Scans.StartAsync(status.LibraryId, "dedupe", watching: true);
 			}
 			return status;
 		}

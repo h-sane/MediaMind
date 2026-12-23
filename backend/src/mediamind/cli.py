@@ -532,7 +532,7 @@ def build_parser() -> argparse.ArgumentParser:
         app.add_parser("select", help="show tab N"),
         app.add_parser("close", help="close tab N"),
         app.add_parser("find", help="list the controls and text on screen (optionally only those containing TEXT)"),
-        app.add_parser("invoke", help="press a control (a button, tick box, tab, list item) by its id or label"),
+        app.add_parser("invoke", help="press a control (a button, tick box, tab, list item) by its id or label, or run a menu command on what is selected: command:IgnoreFolder"),
         app.add_parser("set", help="set a slider or text box"),
         app.add_parser("shot", help="save a picture of the window as the app draws it (works behind other windows)"),
     ]

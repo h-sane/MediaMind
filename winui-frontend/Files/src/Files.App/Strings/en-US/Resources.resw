@@ -8205,7 +8205,7 @@
     <value>Unticked folders are ignored: they are not scanned or watched, and their faces and duplicates leave MediaMind. Nothing changes on your disk, and ticking a folder again brings everything back.</value>
   </data>
   <data name="MediaMind_FolderChoicesWatchIntro" xml:space="preserve">
-    <value>New files in unticked folders are left alone. What MediaMind already knows about those folders stays.</value>
+    <value>New files in unticked folders are left alone. What MediaMind already knows about those folders stays. An ignored folder is brought back with Choose folders in Who's who.</value>
   </data>
   <data name="MediaMind_FolderChoicesSearch" xml:space="preserve">
     <value>Search folders</value>
@@ -8235,7 +8235,7 @@
     <value>{0} folders will come back.</value>
   </data>
   <data name="MediaMind_FolderChoicesWillUnwatch" xml:space="preserve">
-    <value>{0} folders will no longer be watched.</value>
+    <value>{0} folders will be left out of the watch.</value>
   </data>
   <data name="MediaMind_FolderChoicesWillWatch" xml:space="preserve">
     <value>{0} folders will be watched again.</value>
@@ -8270,6 +8270,12 @@
   <data name="MediaMind_StopIgnoringAndWatch" xml:space="preserve">
     <value>Stop ignoring and watch</value>
   </data>
+  <data name="MediaMind_FolderIsBackTitle" xml:space="preserve">
+    <value>{0} is no longer ignored</value>
+  </data>
+  <data name="MediaMind_FoldersIgnoredTitle" xml:space="preserve">
+    <value>{0} folders are ignored</value>
+  </data>
   <data name="MediaMind_IgnoreFolder" xml:space="preserve">
     <value>Ignore in MediaMind…</value>
   </data>
@@ -8295,6 +8301,6 @@
     <value>{0} files left MediaMind.</value>
   </data>
   <data name="MediaMind_FoldersSavedReturned" xml:space="preserve">
-    <value>{0} files are back; a scan is finding their faces again.</value>
+    <value>{0} files are back. A short scan brings the faces back too.</value>
   </data>
 </root>

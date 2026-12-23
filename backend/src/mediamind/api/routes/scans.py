@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import JobSnapshot, RescanIn, ScanIn, job_snapshot
-from mediamind.core import copies, folder_choices
+from mediamind.core import copies, folder_choices, ignored_folders
 from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, find_duplicates, group_signature
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobContext, JobManager
 from mediamind.core.libraries import LibraryRegistry
@@ -61,9 +61,10 @@ def _planned(steps, runner):
     return run
 
 
-def _make_dedupe_runner(library_root: Path, threshold: int, elsewhere=None):
+def _make_dedupe_runner(library_root: Path, threshold: int, elsewhere=None, only=None):
     """Return a runner function closed over the library path and threshold. `elsewhere(say)`
-    then finds the copies of this folder's files in other folders, telling `say` how far it is."""
+    then finds the copies of this folder's files in other folders, telling `say` how far it is.
+    `only(root, files)` picks which of the files found are read."""
 
     def runner(ctx: JobContext) -> dict:
         started_at = time.time()
@@ -99,6 +100,8 @@ def _make_dedupe_runner(library_root: Path, threshold: int, elsewhere=None):
         )
         if ctx.cancelled():
             return {}
+        if only is not None:
+            files = only(library_root, files)
 
         media_count = sum(1 for f in files if f.is_media)
         logger.info(
@@ -230,8 +233,9 @@ def _duplicates_then_faces(dedupe_runner, faces_runner):
 
 
 def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFAULT_NEAR_THRESHOLD,
-                      provider_id: str | None = None, with_duplicates: bool = False):
-    """Build a scan runner for a library, or return None if it can't run.
+                      provider_id: str | None = None, with_duplicates: bool = False, watching: bool = False):
+    """Build a scan runner for a library, or return None if it can't run. `watching`: the scan
+    that starts with a watch, which leaves new files alone where the watch does.
 
     Shared by the manual scan route and the Phase-8 auto-scan watcher
     (core/watcher.py) so both go through one runner-construction path. Returns
@@ -239,8 +243,9 @@ def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFA
     422; the watcher just skips faces). Raises ValueError for an unknown type.
     """
     elsewhere = lambda say: copies.record_folder(app_state.registry, lib.id, say)
+    only = ignored_folders.not_left_out if watching else None
     if scan_type == "dedupe":
-        return _planned(_DEDUPE_STEPS, _make_dedupe_runner(Path(lib.path), near_threshold, elsewhere))
+        return _planned(_DEDUPE_STEPS, _make_dedupe_runner(Path(lib.path), near_threshold, elsewhere, only))
     if scan_type == "faces":
         from mediamind.core.faces.scan import make_face_scan_runner
         from mediamind.core.faces.teach import apply_in_registry
@@ -258,12 +263,13 @@ def build_scan_runner(app_state, lib, scan_type: str, near_threshold: int = DEFA
             entry.id,
             eps=entry.cluster_eps,
             pending_for_named=True,
+            only=only,
             teach_after=lambda conn: apply_in_registry(app_state.registry, lib.id, conn, entry.id,
                                                    refresher=getattr(app_state, "example_refresher", None)),
         )
         if with_duplicates:
             return _planned(_COPIES_STEPS + _PEOPLE_STEPS,
-                            _duplicates_then_faces(_make_dedupe_runner(Path(lib.path), near_threshold, elsewhere), faces))
+                            _duplicates_then_faces(_make_dedupe_runner(Path(lib.path), near_threshold, elsewhere, only), faces))
         return _planned(_PEOPLE_STEPS, faces)
     raise ValueError(f"Unknown scan type '{scan_type}'")
 
@@ -346,7 +352,8 @@ def start_scan(library_id: str, body: ScanIn, request: Request):
 
     try:
         runner = build_scan_runner(
-            request.app.state, lib, body.type, body.near_threshold, body.provider_id, body.with_duplicates
+            request.app.state, lib, body.type, body.near_threshold, body.provider_id, body.with_duplicates,
+            watching=body.watching,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))

@@ -47,6 +47,8 @@ class ScanIn(BaseModel):
     provider_id: str | None = None  # faces scans only
     # faces scans only: find duplicate files first, in the same job (result["duplicates"])
     with_duplicates: bool = False
+    # Started by Watch: new files in the folders left out of the watch are not read
+    watching: bool = False
 
 
 class RescanIn(BaseModel):

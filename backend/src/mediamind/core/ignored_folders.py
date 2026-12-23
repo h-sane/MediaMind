@@ -35,6 +35,18 @@ def _relative(path: str, root: str) -> str | None:
     return os.path.normpath(path)[len(base):].replace("\\", "/") if p.startswith(base) else None
 
 
+def not_left_out(root: Path, files: list) -> list:
+    """What the check that starts with a watch reads: every scanned file but the new ones in folders
+    left out of that watch. Those already known stay in, or the scan would take them for gone."""
+    top = root.expanduser().resolve()  # as scan_folder names its files
+    left_out = folder_choices.unwatched_test(top)
+    if not any(left_out(f.path) for f in files):
+        return files
+    with closing(open_library_db(root)) as conn:
+        known = {r["path"] for r in conn.execute("SELECT path FROM files")}
+    return [f for f in files if not left_out(f.path) or f.path.relative_to(top).as_posix() in known]
+
+
 def holding(registry, folder: str) -> list:
     """Registered folders that hold `folder` or lie inside it."""
     return [lib for lib in registry.list() if _relative(folder, str(lib.root)) is not None]

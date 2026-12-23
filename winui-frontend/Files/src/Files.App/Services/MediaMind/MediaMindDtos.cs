@@ -1116,7 +1116,8 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("type")] string Type,
 		[property: JsonPropertyName("near_threshold")] double NearThreshold,
 		[property: JsonPropertyName("provider_id")] string? ProviderId,
-		[property: JsonPropertyName("with_duplicates")] bool WithDuplicates = false);
+		[property: JsonPropertyName("with_duplicates")] bool WithDuplicates = false,
+		[property: JsonPropertyName("watching")] bool Watching = false);
 
 	public sealed record DuplicatesResolveBody(
 		[property: JsonPropertyName("resolutions")] IReadOnlyList<DuplicateResolution> Resolutions);

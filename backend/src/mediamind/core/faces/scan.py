@@ -124,9 +124,11 @@ def make_face_scan_runner(
     gif_frames: int = DEFAULT_GIF_FRAMES,
     min_face_size: int = DEFAULT_MIN_FACE_SIZE,
     teach_after: Callable[[sqlite3.Connection], dict] | None = None,
+    only: Callable[[Path, list[ScannedFile]], list[ScannedFile]] | None = None,
 ) -> Callable[[JobContext], dict]:
     """Return a face-scan runner for JobManager. `teach_after` re-sorts the
-    fresh faces against the user's named examples (core/faces/teach.py)."""
+    fresh faces against the user's named examples (core/faces/teach.py).
+    `only(root, files)` picks which of the files found are read."""
 
     def runner(ctx: JobContext) -> dict:
         started_at = time.time()
@@ -164,9 +166,11 @@ def make_face_scan_runner(
         scanned_files = list(
             scan_folder(library_root, on_walk=on_walk, on_stat=on_stat, should_cancel=ctx.cancelled)
         )
-        total = len(scanned_files)
         if ctx.cancelled():
             return {}
+        if only is not None:
+            scanned_files = only(library_root, scanned_files)
+        total = len(scanned_files)
         logger.info("Face scan: %d files found — detecting faces", total)
 
         # Large videos go through a second pass (see SLOW_VIDEO_BYTES) so the

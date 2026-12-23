@@ -80,6 +80,13 @@ the folder's right-click menu). Scan one group of pictures at a time rather
 than a whole drive: a scan of a few thousand files finishes in minutes, and
 a scan of tens of thousands can take hours.
 
+If the folder has folders inside it, MediaMind first asks which of them to
+scan. Every folder is ticked. Untick the ones that hold nobody's pictures
+(receipts, wallpapers) and press **Scan**. **Cancel** changes nothing. With
+several folders selected, they are scanned without asking.
+
+An unticked folder is **ignored** from then on; see *Ignore a folder* below.
+
 The first scan downloads the face-recognition model (about 300 MB). Its
 license is shown before the download starts.
 
@@ -110,6 +117,33 @@ Files that could not be read are listed afterwards under **Not scanned**, at
 the bottom of the folder view, each with a still from it where one can be made.
 Double-click a row (or **Open**) to play it. To tag several at once, tick them
 (or **Select all**), choose **Tag N selected…** and pick the person.
+
+### Ignore a folder
+
+An ignored folder is left alone completely: it is not scanned and not watched,
+and everything MediaMind knew about its files (faces, duplicates, questions)
+leaves every page. Nothing on your disk is moved, changed or deleted, and you
+still see the folder when you browse. A copy of one of its pictures in another
+folder keeps its faces and names there.
+
+You can ignore a folder in three places:
+
+- **Before a scan**, by unticking it.
+- **After a scan**, on the folder's **Who's who** page: press **Choose
+  folders…** next to the folder list, untick what you don't want and press
+  **Save**. This is the one to use when a scan took in folders it shouldn't
+  have. All of them can be done at once.
+- **In the folder view**: right-click one or more folders and choose **Ignore
+  in MediaMind…**.
+
+To bring a folder back, tick it again in **Choose folders…**, or right-click it
+and choose **Ignore in MediaMind…** again, which then offers **Stop ignoring**.
+A short scan follows and its faces return with the names they had; files that
+did not change are not read again.
+
+A folder can't be ignored while MediaMind is still scanning around it. Stop the
+scan, or wait for it. If you rename an ignored folder, MediaMind takes it for a
+new folder, so ignore it again.
 
 ---
 
@@ -733,6 +767,13 @@ bar at the bottom). From then on every new file goes through the same two checks
 - **Faces**: sorted by the people you have named. Faces you haven't named wait
   in Who's who under No one named yet, and filing works if you turn it on.
 
+**Choosing which folders inside to watch.** Pressing **Watch** on a folder with
+folders inside first asks which of them to watch. Untick those whose new files
+should be left alone. What MediaMind already knows about an unticked folder
+stays, and you can still scan it yourself. To change the choice later, press
+**Choose folders…** beside the folder in **Settings → Watched folders**.
+Ignored folders are never watched; they are shown there but can't be ticked.
+
 To watch a folder for copies only, untick **Look for faces** for it in
 **Settings → Watched folders**.
 
@@ -1003,6 +1044,12 @@ do, as counts, and writes nothing. `--apply` writes the combined file
 (`index.sqlite3`, beside the others). Your current indexes are only read, and the
 app does not use the new file yet.
 
+**Ignore folders from the terminal.** `mediamind folder choices "D:\People"` lists
+the folders inside and which are ignored or left out of the watch. `--ignore
+Receipts Wallpapers` ignores those two, `--restore Receipts` brings one back (scan
+the folder afterwards), and `--unwatch` and `--watch` leave folders out of the
+watch or put them back.
+
 `mediamind folder tidy` removes the `.mediamind` folders that older versions left
 inside your folders. Nothing MediaMind uses lives there any more. Old move records
 are copied into MediaMind's own data first, so Undo still finds them, and the old
@@ -1138,6 +1185,7 @@ Get-Content "$env:APPDATA\MediaMind\logs\engine.log" -Tail 50
   Try them on a small folder first.
 - Undoing a people-move puts the files back, but those files need a rescan
   before their faces show again.
+- An ignored folder that is renamed outside MediaMind counts as a new folder.
 - A picture moved into a different scanned folder is recognised there after
   that folder's next scan.
 - Windows only for now.
