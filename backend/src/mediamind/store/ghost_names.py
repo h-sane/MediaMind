@@ -13,6 +13,8 @@ import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
 
+from mediamind.store import parked_files
+
 logger = logging.getLogger(__name__)
 
 
@@ -38,6 +40,8 @@ def find(conn: sqlite3.Connection, *, keep_answered: bool = True) -> list[Ghost]
     globals_: dict[str, list[int]] = defaultdict(list)
     shown: dict[str, str] = {}
     housed: set[str] = set()
+    parked = parked_files.hashes()  # files of ignored folders: their people come back with them
+    parked_people = parked_files.tagged()
     for pid, name in conn.execute("SELECT id, name FROM main.persons WHERE name IS NOT NULL"):
         if _key(name):
             persons[_key(name)].append(pid)
@@ -67,6 +71,11 @@ def find(conn: sqlite3.Connection, *, keep_answered: bool = True) -> list[Ghost]
         if keep_answered and any_row(
                 f"SELECT 1 FROM main.face_assignments a WHERE a.{mine} AND (a.source = 'user'"
                 " OR EXISTS (SELECT 1 FROM main.files fi WHERE fi.content_hash = a.content_hash))", ids):
+            continue
+        if parked and any(r[0] in parked for r in conn.execute(
+                f"SELECT content_hash FROM main.face_assignments WHERE {mine}", (json.dumps(ids),))):
+            continue
+        if parked_people.intersection(ids):
             continue
         out.append(Ghost(name, tuple(ids), tuple(globals_.get(key, []))))
     return sorted(out, key=lambda g: g.name.casefold())

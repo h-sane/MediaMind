@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Iterable
 
-from mediamind.core import foreground
+from mediamind.core import folder_choices, foreground
 from mediamind.core.drives import drive_key, read_workers
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobManager
 from mediamind.core.libraries import LibraryRegistry
@@ -205,6 +205,11 @@ class IngestWorker:
         lib = self._registry.get(library_id)
         if lib is None:
             return  # library was removed after these paths were enqueued
+        # The user may have set a folder aside since these paths were seen.
+        skipped = folder_choices.unwatched_test(lib.root)
+        paths = [p for p in paths if not skipped(p)]
+        if not paths:
+            return
         if self._only_new is not None:
             try:
                 paths = self._only_new(library_id, paths)

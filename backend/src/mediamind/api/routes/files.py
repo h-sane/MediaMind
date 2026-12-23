@@ -85,7 +85,7 @@ def list_files(library_id: str, request: Request):
             size=f.size,
             mtime=f.mtime,
         )
-        for f in scan_folder(library_root)
+        for f in scan_folder(library_root, include_ignored=True)
     ]
     return LibraryFilesOut(library_id=lib.id, root=lib.path, total=len(files), files=files)
 

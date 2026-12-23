@@ -1,0 +1,98 @@
+"""Which folders inside a folder are scanned and watched (core/ignored_folders.py)."""
+
+from __future__ import annotations
+
+import logging
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+
+from mediamind.core import folder_choices, ignored_folders
+from mediamind.core.jobs import FILE_JOB_TYPES, WAITING
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["folder-choices"])
+
+
+class SubfolderOut(BaseModel):
+    path: str  # relative to the folder asked about, forward slashes
+    name: str
+    ignored: bool
+    watched: bool  # false: the watch on the folder asked about leaves it out
+    files: int | None  # how many of its files MediaMind knows; None: never scanned
+    person: str | None  # whose own folder it is
+
+
+class FolderChoicesOut(BaseModel):
+    path: str
+    name: str
+    library_id: str | None
+    watched: bool
+    ignored_by: str | None  # the ignored folder this one is, or lies in
+    folders: list[SubfolderOut]
+
+
+class FolderChoicesIn(BaseModel):
+    """What to change; folders named nowhere stay as they are. "" is the folder itself."""
+    path: str
+    ignore: list[str] = []
+    restore: list[str] = []
+    unwatch: list[str] = []
+    watch: list[str] = []
+
+
+class FolderChoicesResult(BaseModel):
+    removed: int  # files that left the index
+    returned: int  # files known again; a scan of the folder brings their faces back
+    ignored: int = 0  # folders now ignored
+    restored: int = 0  # folders no longer ignored: they want a scan, known files or not
+
+
+@router.get("/folder-choices", response_model=FolderChoicesOut)
+def get_choices(path: str, request: Request):
+    try:
+        return ignored_folders.listing(request.app.state.registry, path)
+    except NotADirectoryError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.put("/folder-choices", response_model=FolderChoicesResult)
+def change_choices(body: FolderChoicesIn, request: Request):
+    state = request.app.state
+    registry = state.registry
+    try:
+        root = ignored_folders.place_of(registry, body.path)
+        ignore, restore, unwatch, watch = (
+            ignored_folders.folders_in(root, rels) for rels in (body.ignore, body.restore, body.unwatch, body.watch))
+    except NotADirectoryError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+    changed = [lib.id for lib in {lib.id: lib for f in (*ignore, *restore)
+                                  for lib in ignored_folders.holding(registry, f)}.values()]
+    for library_id in changed:
+        state.job_manager.blocking_for(library_id)  # background reading is waited out
+    # A scan keeps what it found until its end and would save it over the choice; one still
+    # waiting for its turn reads the choices when it starts.
+    if any(j.phase != WAITING and j.triggered_by != "watcher"
+           and (j.library_id in changed or (not j.library_id and j.type in FILE_JOB_TYPES))
+           for j in state.job_manager.active_jobs()):
+        raise HTTPException(status_code=409, detail="MediaMind is still working in this folder. "
+                                                    "Wait until it is done, or stop it, then try again.")
+
+    folder_choices.change(watch=watch)
+    if unwatch:
+        ignored_folders.unwatch(registry, unwatch)
+    returned = ignored_folders.restore(registry, restore) if restore else 0
+    removed = ignored_folders.ignore(registry, ignore) if ignore else 0
+    logger.info("folder choices: %d ignored, %d back, %d no longer watched, %d watched",
+                len(ignore), len(restore), len(unwatch), len(watch))
+    for library_id in changed:
+        state.example_refresher.mark(library_id)
+    if changed:
+        state.copies_recheck.ask(changed)
+    if restore or watch:
+        state.watcher.look_again()
+    return FolderChoicesResult(removed=removed, returned=returned, ignored=len(ignore), restored=len(restore))

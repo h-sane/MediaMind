@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from mediamind.core import folder_choices
 from mediamind.core.scanner import scan_folder
 from mediamind.core.scanner import KIND_VIDEO, kind_of
 from mediamind.core.shared_open import held_for_writing, open_shared
@@ -181,8 +182,9 @@ def catch_up_delta(root: Path) -> list[str] | None:
             logger.info("watcher: %s has never been scanned; watching from now on, no catch-up", root)
             return []
         delta = []
+        skipped = folder_choices.unwatched_test(root)
         for f in scan_folder(root):
-            if not f.is_media:
+            if not f.is_media or skipped(f.path):
                 continue
             try:
                 rel = f.path.relative_to(root).as_posix()  # the same key ingest stores

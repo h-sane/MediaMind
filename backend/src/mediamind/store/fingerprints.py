@@ -20,6 +20,7 @@ from typing import Callable
 
 import numpy as np
 
+from mediamind.core import folder_choices
 from mediamind.core.hashing import EMPTY_HASH
 from mediamind.store import global_people as gp_store
 
@@ -150,6 +151,8 @@ def move_paths(gp: sqlite3.Connection, pairs: list[tuple[str, str]], libraries=N
     for src, dest in pairs:
         gp.execute("UPDATE OR REPLACE main.fingerprints SET path = ?, library_id = ? WHERE path = ?",
                    (str(dest), _library_of(str(dest), roots), str(src)))
+        if folder_choices.ignored_at(dest):
+            gp.execute("DELETE FROM main.fingerprints WHERE path = ?", (str(dest),))
     gp.commit()
 
 

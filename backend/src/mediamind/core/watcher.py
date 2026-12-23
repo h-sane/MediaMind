@@ -59,6 +59,7 @@ from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
 from mediamind.config import LIBRARY_DATA_DIRNAME
+from mediamind.core import folder_choices
 from mediamind.core.discovery import fixed_drive_roots
 from mediamind.core.libraries import Library, LibraryRegistry
 from mediamind.core.reachability import is_root_reachable
@@ -88,7 +89,7 @@ class _WatchdogHandler(FileSystemEventHandler):
         path = Path(raw_path)
         if LIBRARY_DATA_DIRNAME in path.parts or any(is_noise_dir(part) for part in path.parts):
             return  # e.g. our own thumbnail-cache writes under .mediamind
-        if kind_of(path) not in MEDIA_KINDS:
+        if kind_of(path) not in MEDIA_KINDS or folder_choices.unwatched_test(self._lib.root)(path):
             return
         self._watcher._mark_dirty(self._lib.id, str(path))
 
@@ -274,6 +275,10 @@ class LibraryWatcher:
             self._catching.add(lib.id)
             self._start_catch_up(lib)
 
+    def look_again(self) -> None:
+        """What is watched changed inside a watched folder: compare them with their index once more."""
+        self._caught_up.clear()
+
     def _start_catch_up(self, lib: Library) -> None:
         threading.Thread(target=self._catch_up, args=(lib,), name="watcher-catch-up", daemon=True).start()
 
@@ -438,8 +443,9 @@ class LibraryWatcher:
 
     def _snapshot(self, lib: Library) -> dict[str, float]:
         snap: dict[str, float] = {}
+        skipped = folder_choices.unwatched_test(lib.root)
         for f in scan_folder(lib.root):
-            if f.is_media:
+            if f.is_media and not skipped(f.path):
                 snap[str(f.path)] = f.mtime
         return snap
 

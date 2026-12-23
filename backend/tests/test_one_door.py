@@ -26,7 +26,7 @@ SCHEMA = re.compile(r"\s*(CREATE|DROP|ALTER|PRAGMA|VACUUM|REINDEX|ATTACH|DETACH)
 # separate databases the one-index work leaves alone.
 MAY_CONNECT = {
     "store/db.py", "store/unified_views.py", "store/global_people.py", "store/legacy_scrub.py", "store/migrate_index.py",
-    "core/discovery.py", "core/folder_stats.py", "core/media_index.py", "store/switch.py",
+    "core/discovery.py", "core/folder_stats.py", "core/media_index.py", "store/switch.py", "store/parked_files.py",
 }
 SEPARATE_DATABASES = {"core/discovery.py", "core/folder_stats.py", "core/media_index.py"}
 # Store files whose every write statement already names `main.<table>`.

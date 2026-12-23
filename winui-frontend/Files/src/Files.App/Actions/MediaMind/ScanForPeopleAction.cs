@@ -86,6 +86,10 @@ namespace Files.App.Actions
 				return;
 			}
 
+			// One folder: which folders inside it, first. Several selected ones are a choice already.
+			if (paths.Count == 1 && await Utils.MediaMind.FolderChoicesDialog.ShowAsync(paths[0], Utils.MediaMind.FolderChoicesFor.Scan) is null)
+				return;
+
 			for (var i = 0; i < paths.Count; i++)
 				await ScanOneAsync(paths[i], names[i]);
 		}
@@ -118,17 +122,18 @@ namespace Files.App.Actions
 				_logger.LogWarning(ex, "Scan for People failed to start for {FolderPath}", folderPath);
 
 				_statusCenter.RemoveItem(preparing);
-				ShowFailedCard(folderName);
+				// The engine says why it refused (already being scanned, ignored).
+				ShowFailedCard(folderName, (ex as Services.MediaMind.MediaMindApiException)?.Message);
 			}
 		}
 
-		private void ShowFailedCard(string folderName)
+		private void ShowFailedCard(string folderName, string? reason = null)
 		{
 			var failed = _statusCenter.AddItem(
 				string.Empty, string.Empty,
 				ReturnResult.Failed, FileOperationType.MediaMindScan,
 				source: null, destination: null, canProvideProgress: false);
-			failed.Header = Utils.MediaMind.Counts.Format(Strings.MediaMind_ScanFailed.GetLocalizedResource(), folderName);
+			failed.Header = reason ?? Utils.MediaMind.Counts.Format(Strings.MediaMind_ScanFailed.GetLocalizedResource(), folderName);
 		}
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)

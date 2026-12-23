@@ -13,6 +13,9 @@ namespace Files.App.Utils.MediaMind
 	{
 		public static event EventHandler? Changed;
 
+		public static void RaiseChanged()
+			=> Changed?.Invoke(null, EventArgs.Empty);
+
 		// Faces: arrivals also get faces found and sorted, not only the copy check. Null keeps the
 		// folder's own choice; a folder never watched starts copies only. Role: "inbox" (a source)
 		// or "people" (a destination) turns faces on too; null keeps the folder's role.

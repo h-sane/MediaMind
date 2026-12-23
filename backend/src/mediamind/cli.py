@@ -43,7 +43,7 @@ import uuid
 from pathlib import Path
 
 from mediamind.config import LIBRARY_DATA_DIRNAME, logs_dir
-from mediamind.core import kept_answers
+from mediamind.core import folder_choices, kept_answers
 from mediamind.core.pathsafe import within
 from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, DuplicateFile, keeper_key
 from mediamind.core.jobs import Job, JobContext
@@ -158,6 +158,9 @@ def cmd_faces_scan(args) -> int:
         lib = registry.add(Path(args.folder))
     except NotADirectoryError as exc:
         logger.error("Not a folder: %s", exc)
+        return 2
+    if folder := folder_choices.ignored_at(lib.root):
+        logger.error("%s is ignored; bring it back with: mediamind folder choices FOLDER --restore NAME", folder)
         return 2
     state = SimpleNamespace(registry=registry, settings=SettingsStore(), providers=ProviderManager(models_dir()))
     runner = build_scan_runner(state, lib, "faces")

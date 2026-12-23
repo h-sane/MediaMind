@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from mediamind.core import folder_role
+from mediamind.core import folder_choices, folder_role
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +44,7 @@ class WatchStatusOut(BaseModel):
     watched_inside: list[FolderRef]  # watched folders inside it
     faces: bool = False  # arrivals get faces found, not only the copy check (its own, or covered_by's)
     role: str | None = None  # "inbox" (a source) | "people" (a destination) | None: not said
+    ignored_by: str | None = None  # the ignored folder it is, or lies in (core/folder_choices.py)
 
 
 class WatchIn(BaseModel):
@@ -93,6 +94,7 @@ def _watch_status(registry, path: Path) -> WatchStatusOut:
         watched_inside=[_ref(x) for x in registry.watched_below(path)],
         faces=registry.faces_watched(path),
         role=lib.role if lib else None,
+        ignored_by=folder_choices.ignored_at(path),
     )
 
 
@@ -118,6 +120,10 @@ def set_watch(body: WatchIn, request: Request):
         raise HTTPException(status_code=422, detail="role is inbox, people or null")
     registry = request.app.state.registry
     lib = registry.find(Path(body.path))
+    if body.watched:
+        if folder := folder_choices.ignored_at(lib.root if lib else body.path):
+            raise HTTPException(status_code=409, detail=f"{Path(folder).name} is ignored. Stop ignoring it first.")
+        folder_choices.change(watch=[lib.root if lib else body.path])
     if lib is None and body.watched:
         try:
             lib = registry.add(Path(body.path))

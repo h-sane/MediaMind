@@ -1,0 +1,131 @@
+<!--  Copyright (c) Files Community. Licensed under the MIT License.  -->
+<UserControl
+	x:Class="Files.App.Views.MediaMind.FolderChoicesView"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:helpers="using:Files.App.Helpers"
+	xmlns:local="using:Files.App.Views.MediaMind"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	mc:Ignorable="d">
+
+	<!--  The folders inside a folder with a tick each: scanned, watched or ignored (Utils/MediaMind/FolderChoicesDialog.cs)  -->
+	<StackPanel Width="480" Spacing="12">
+		<TextBlock
+			x:Name="IntroText"
+			Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+			TextWrapping="Wrap" />
+
+		<InfoBar
+			x:Name="ErrorBar"
+			IsClosable="False"
+			Severity="Error" />
+
+		<StackPanel
+			x:Name="WaitingPanel"
+			Orientation="Horizontal"
+			Spacing="12">
+			<ProgressRing
+				Width="20"
+				Height="20"
+				IsActive="True" />
+			<TextBlock x:Name="WaitingText" VerticalAlignment="Center" />
+		</StackPanel>
+
+		<StackPanel
+			x:Name="ChoicesPanel"
+			Spacing="8"
+			Visibility="Collapsed">
+			<TextBox
+				x:Name="SearchBox"
+				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_FolderChoicesSearch}"
+				PlaceholderText="{helpers:ResourceString Name=MediaMind_FolderChoicesSearch}"
+				TextChanged="SearchBox_TextChanged" />
+
+			<Border
+				BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+				BorderThickness="1"
+				CornerRadius="{StaticResource ControlCornerRadius}">
+				<Grid>
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+					</Grid.RowDefinitions>
+					<!--  Lined up with the ticks below it  -->
+					<Grid
+						Padding="12,4"
+						BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+						BorderThickness="0,0,0,1"
+						ColumnSpacing="12">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="*" />
+							<ColumnDefinition Width="Auto" />
+						</Grid.ColumnDefinitions>
+						<CheckBox
+							x:Name="AllBox"
+							Click="AllBox_Click"
+							Content="{helpers:ResourceString Name=MediaMind_FolderChoicesAll}" />
+						<TextBlock
+							x:Name="CountText"
+							Grid.Column="1"
+							VerticalAlignment="Center"
+							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+							Style="{StaticResource CaptionTextBlockStyle}" />
+					</Grid>
+					<ListView
+						x:Name="FolderList"
+						Grid.Row="1"
+						Padding="0,4"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_FolderChoicesAll}"
+						IsItemClickEnabled="False"
+						SelectionMode="None">
+						<ListView.ItemContainerStyle>
+							<Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+								<Setter Property="Padding" Value="12,0" />
+								<Setter Property="MinHeight" Value="36" />
+								<Setter Property="IsTabStop" Value="False" />
+								<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+							</Style>
+						</ListView.ItemContainerStyle>
+						<ListView.ItemTemplate>
+							<DataTemplate x:DataType="local:FolderChoiceItem">
+								<CheckBox
+									HorizontalAlignment="Stretch"
+									HorizontalContentAlignment="Stretch"
+									AutomationProperties.Name="{x:Bind Name}"
+									IsChecked="{x:Bind IsTicked, Mode=TwoWay}"
+									IsEnabled="{x:Bind CanChange}">
+									<Grid ColumnSpacing="12">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="*" />
+											<ColumnDefinition Width="Auto" />
+										</Grid.ColumnDefinitions>
+										<TextBlock
+											Text="{x:Bind Name}"
+											TextTrimming="CharacterEllipsis"
+											ToolTipService.ToolTip="{x:Bind Name}" />
+										<TextBlock
+											Grid.Column="1"
+											MaxWidth="220"
+											VerticalAlignment="Center"
+											Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+											Style="{StaticResource CaptionTextBlockStyle}"
+											Text="{x:Bind Detail}"
+											TextTrimming="CharacterEllipsis" />
+									</Grid>
+								</CheckBox>
+							</DataTemplate>
+						</ListView.ItemTemplate>
+					</ListView>
+				</Grid>
+			</Border>
+
+			<!--  What pressing the button will do; two lines are kept so nothing moves as ticks change  -->
+			<TextBlock
+				x:Name="EffectText"
+				MinHeight="32"
+				Style="{StaticResource CaptionTextBlockStyle}"
+				TextWrapping="Wrap" />
+		</StackPanel>
+	</StackPanel>
+</UserControl>

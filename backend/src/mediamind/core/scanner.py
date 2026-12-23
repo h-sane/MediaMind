@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from mediamind.config import LIBRARY_DATA_DIRNAME
+from mediamind.core import folder_choices
 from mediamind.core.safety import is_junction
 from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
 from mediamind.core.reachability import mark_reachable
@@ -157,8 +158,12 @@ def scan_folder(
     stat_timeout_seconds: float = DEFAULT_STAT_TIMEOUT_SECONDS,
     should_cancel: Callable[[], bool] | None = None,
     use_listing_metadata: bool = True,
+    include_ignored: bool = False,
 ) -> Iterator[ScannedFile]:
     """Yield every file under `root`, classified, in stable sorted order.
+
+    Folders the user ignores (core/folder_choices.py) are not walked into, and an ignored `root`
+    yields nothing; `include_ignored` is for showing what is on disk.
 
     Directories named in `exclude_dirs` (MediaMind's own data folder by
     default) are pruned before descending into them, as is anything
@@ -199,6 +204,9 @@ def scan_folder(
     """
     given = root
     root = root.expanduser().resolve()
+    ignored = folder_choices.ignored_test()
+    if not include_ignored and ignored(root):
+        return
     collected: list[Path] = []
     # Size/mtime that arrived with the directory listing itself (on Windows a
     # DirEntry already carries them, no extra request). Only files missing here
@@ -263,6 +271,8 @@ def scan_folder(
                         is_link = False
                     if is_link or is_junction(entry):
                         continue  # symlink/junction to a directory — pruned, never recursed
+                    if not include_ignored and ignored(entry.path):
+                        continue
                     subdirs.append(Path(entry.path))
                 else:
                     _collect(entry)

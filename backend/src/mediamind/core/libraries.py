@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from mediamind.config import app_data_dir, replace_file
+from mediamind.core import folder_choices
 from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
 
 REGISTRY_FILENAME = "libraries.json"
@@ -191,10 +192,12 @@ class LibraryRegistry:
         return next((lib for lib in self._libraries.values() if lib.root == path), None)
 
     def watched_above(self, path: Path) -> Library | None:
-        """The nearest watched library that contains `path` (not `path` itself)."""
+        """The nearest watched library that contains `path` (not `path` itself) and whose watch
+        doesn't leave it out (core/folder_choices.py)."""
         path = _drive_root(path)
         above = [lib for lib in self._libraries.values()
-                 if lib.watched and lib.root != path and path.is_relative_to(lib.root)]
+                 if lib.watched and lib.root != path and path.is_relative_to(lib.root)
+                 and not folder_choices.unwatched_test(lib.root)(path)]
         return max(above, key=lambda lib: len(lib.root.parts), default=None)
 
     def faces_watched(self, path: Path) -> bool:
@@ -202,7 +205,8 @@ class LibraryRegistry:
         watched folder holding it (itself included). The watcher reports a nested watched folder's
         files under the outermost one, so this, not that library's own switch, decides."""
         path = _drive_root(path)
-        holders = [lib for lib in self._libraries.values() if lib.watched and path.is_relative_to(lib.root)]
+        holders = [lib for lib in self._libraries.values() if lib.watched and path.is_relative_to(lib.root)
+                   and not folder_choices.unwatched_test(lib.root)(path)]
         nearest = max(holders, key=lambda lib: len(lib.root.parts), default=None)
         return bool(nearest and nearest.watch_faces)
 

@@ -562,6 +562,10 @@ namespace Files.App.Data.Factories
 				{
 					IsVisible = Commands.ScanForPeople.IsExecutable,
 				}.Build(),
+				new ContextMenuFlyoutItemViewModelBuilder(Commands.IgnoreFolder)
+				{
+					IsVisible = itemsSelected && Commands.IgnoreFolder.IsExecutable,
+				}.Build(),
 				new ContextMenuFlyoutItemViewModelBuilder(Commands.UnpinFolderFromSidebar)
 				{
 					IsVisible = Commands.UnpinFolderFromSidebar.IsExecutable && UserSettingsService.GeneralSettingsService.ShowPinnedSection && UserSettingsService.GeneralSettingsService.ShowPinToSideBar,
