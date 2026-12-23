@@ -141,7 +141,8 @@
 											Style="{StaticResource CaptionTextBlockStyle}"
 											Text="{x:Bind Detail}"
 											TextTrimming="CharacterEllipsis"
-											TextWrapping="NoWrap" />
+											TextWrapping="NoWrap"
+											Visibility="{x:Bind DetailVisibility}" />
 									</StackPanel>
 									<ComboBox
 										Grid.Column="1"

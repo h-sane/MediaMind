@@ -189,6 +189,9 @@ namespace Files.App.Views.MediaMind
 
 		public string Detail { get; }
 
+		// Without it the name sits in the middle of its row.
+		public Visibility DetailVisibility => Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
 		public IReadOnlyList<string> Options { get; }
 
 		// What it is now; the window opens on it.

@@ -325,7 +325,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			// Just scanned for people: its new pictures are sorted against them too.
 			await SetWatchAsync(prompt.Path, true, prompt, faces: true);
 			if (chosen.Restored > 0)
-				await Utils.MediaMind.FolderChoicesDialog.ScanAgainAsync(prompt.Path);
+				await Utils.MediaMind.FolderChoicesDialog.ScanAgainAsync(prompt.Path, watching: true);
 		}
 
 		// "Look for faces too" on a copies-only line.

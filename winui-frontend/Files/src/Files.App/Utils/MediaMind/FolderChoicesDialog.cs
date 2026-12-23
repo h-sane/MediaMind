@@ -51,7 +51,7 @@ namespace Files.App.Utils.MediaMind
 			// Read here too, for when the window can't be shown and nothing else awaits it.
 			_ = loading.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 			await Task.WhenAny(loading, Task.Delay(300));
-			if (starting && loading.IsCompletedSuccessfully && NothingToAsk(loading.Result))
+			if (starting && loading.IsCompletedSuccessfully && NothingToAsk(loading.Result, watching))
 				return new(0, 0);
 
 			var root = MainWindow.Instance.Content.XamlRoot;
@@ -104,7 +104,7 @@ namespace Files.App.Utils.MediaMind
 				() => [askedAbout.Length > 0 ? Restore(askedAbout) : view.Changes(path)]);
 			// Before a scan or a watch, that one looks for what is missing.
 			if (purpose == FolderChoicesFor.WatchSettings && result?.Restored > 0)
-				await ScanAgainAsync(path);
+				await ScanAgainAsync(path, watching: true);
 			return result;
 		}
 
@@ -175,8 +175,9 @@ namespace Files.App.Utils.MediaMind
 				done.Restored > 0 ? Strings.MediaMind_FoldersSavedScan.GetLocalizedResource() : string.Empty,
 			}.Where(t => t.Length > 0));
 
-		// A folder that came back: its files are known, and a scan finds their faces again.
-		public static async Task ScanAgainAsync(string path)
+		// A folder that came back: its files are known, and a scan finds their faces again. `watching`:
+		// new files in folders left out of the watch stay alone.
+		public static async Task ScanAgainAsync(string path, bool watching = false)
 		{
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 			var (libraryId, _) = await MediaMindLibraryLookup.FindAsync(engine, path);
@@ -184,7 +185,7 @@ namespace Files.App.Utils.MediaMind
 				return;
 			try
 			{
-				await engine.Api.Scans.StartAsync(libraryId, "faces", withDuplicates: true);
+				await engine.Api.Scans.StartAsync(libraryId, "faces", withDuplicates: true, watching: watching);
 			}
 			// Being scanned already, or no face model yet: the folder is back either way.
 			catch (Exception ex)
@@ -193,8 +194,8 @@ namespace Files.App.Utils.MediaMind
 			}
 		}
 
-		private static bool NothingToAsk(FolderChoices choices)
-			=> choices.IgnoredBy is null && choices.Folders.Count == 0;
+		private static bool NothingToAsk(FolderChoices choices, bool watching)
+			=> choices.IgnoredBy is null && (watching || choices.DuplicatesOnlyBy is null) && choices.Folders.Count == 0;
 
 		private static FolderChoicesBody Restore(string folder)
 			=> new(folder, [], [], [string.Empty], [], []);

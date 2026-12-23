@@ -130,7 +130,7 @@ mediamind faces move-out "D:\Inbox" --person "Larch"   # dry run: her pictures i
 mediamind faces names "D:\Inbox"             # everyone named anywhere, by their folder
 mediamind faces closest "D:\Inbox" 123       # who else face 123 looks like
 mediamind folder role "D:\Inbox" inbox      # say a folder is an inbox (pictures arrive, then move out)
-mediamind folder choices "D:\People" --ignore Receipts   # leave a folder inside it out (--restore brings it back)
+mediamind folder choices "D:\People" --ignore Receipts   # leave a folder inside it out (--duplicates-only: copies but no faces; --restore: everything again)
 mediamind inbox list                       # copies, filed batches and new faces that arrived in watched folders
 mediamind inbox copy 12 remove-other --yes # keep the new copy, Recycle Bin the one already there
 mediamind app open "D:\Photos" --page duplicates  # drive the open app without taking the screen
