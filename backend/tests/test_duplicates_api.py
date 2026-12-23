@@ -407,6 +407,24 @@ def test_execute_job_busy_returns_409(lib_with_dups, client, monkeypatch):
     _wait_job(client, res1.json()["id"])
 
 
+def test_an_action_refused_by_arrivals_says_ask_again(lib_with_dups, client, monkeypatch):
+    """The app sends a request with this header again by itself (MediaMindApiClient.SendRequestAsync)."""
+    from mediamind.core.jobs import JobManager
+
+    lib_id, *_ = lib_with_dups
+    waits = JobManager.blocking_for
+    monkeypatch.setattr(JobManager, "blocking_for", lambda self, library_id, timeout=0: waits(self, library_id, 0))
+    url = f"/v1/libraries/{lib_id}/duplicates/dismissals"
+    jm = client.app.state.job_manager
+    with jm.mark_busy(lib_id, "ingest"):
+        res = client.delete(url)
+        assert res.status_code == 409 and res.headers["X-MediaMind-Busy"] == "background"
+    with jm.mark_busy(lib_id, "people-move"):  # the user's own job: said, not retried
+        res = client.delete(url)
+        assert res.status_code == 409 and "X-MediaMind-Busy" not in res.headers
+    assert client.delete(url).status_code == 200
+
+
 def test_named_files_go_whatever_else_is_marked(lib_with_dups, client):
     """A mark left by a removal that was refused neither blocks the next one nor is carried out."""
     lib_id, lib_dir, a, b = lib_with_dups

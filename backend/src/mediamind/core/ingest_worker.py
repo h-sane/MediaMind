@@ -295,7 +295,7 @@ class IngestWorker:
                 continue
             deferred = False
             for library_id, group in self._by_library(batch).items():
-                if self._exclusive_active(library_id):
+                if self._exclusive_active(library_id) or self._jm.user_waits(library_id):
                     self._requeue(library_id, group)
                     deferred = True
                     continue

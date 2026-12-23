@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from mediamind.core.jobs import Job, JobManager
+from mediamind.core.jobs import FolderBusy, Job, JobManager
 
 
 def _make_manager() -> JobManager:
@@ -213,6 +213,17 @@ def test_user_action_waits_out_background_ingest_but_not_a_user_job():
         start = time.monotonic()
         assert jm.blocking_for("lib", timeout=5).type == "people-move"
         assert time.monotonic() - start < 0.5  # a user's job blocks at once
+
+
+def test_background_work_never_refuses_a_user_for_good():
+    """What it says is "ask again", and nothing new starts in that folder while someone waits."""
+    jm = JobManager()
+    with jm.mark_busy("lib", "ingest"):
+        assert not jm.user_waits("lib")
+        with pytest.raises(FolderBusy):
+            jm.blocking_for("lib", timeout=0)
+    assert jm.user_waits("lib") and not jm.user_waits("other")
+    assert jm.blocking_for("lib", timeout=0) is None
 
 
 # ---------------------------------------------------------------------------

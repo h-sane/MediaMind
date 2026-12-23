@@ -22,7 +22,7 @@ from mediamind.logging_setup import attach_websocket_handler, detach_websocket_h
 from mediamind.core.folder_stats import FolderStatsIndex
 from mediamind.api import pages
 from mediamind.api.routes import notices, ready_everywhere, suggestions
-from mediamind.core.jobs import JobManager
+from mediamind.core.jobs import FolderBusy, JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
 from mediamind.core import foreground, marks, people_hub, placement, whos_who_cache
 from mediamind.core.media_index import MediaIndex
@@ -493,6 +493,12 @@ def create_app(
         # index yet. Not an error — the UI badges it "offline" and offers to
         # connect the drive. 409 (conflict with current state), not 500.
         return JSONResponse(status_code=409, content={"detail": "library_offline", "root": exc.root})
+
+    @app.exception_handler(FolderBusy)
+    async def folder_busy_handler(request: Request, exc: FolderBusy) -> JSONResponse:
+        # The header tells the app to send the same request again (MediaMindApiClient.SendRequestAsync).
+        logger.info("%s %s waits for background work (%s)", request.method, request.url.path, exc.job.type)
+        return JSONResponse(status_code=409, content={"detail": str(exc)}, headers={"X-MediaMind-Busy": "background"})
 
     @app.exception_handler(IndexMissing)
     @app.exception_handler(IndexMoved)

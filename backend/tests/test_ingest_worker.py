@@ -173,6 +173,26 @@ def test_exclusive_active_job_defers_rather_than_racing(tmp_path: Path) -> None:
     assert w.queue_size == 1  # requeued, not dropped
 
 
+def test_new_files_are_not_read_while_a_user_waits(tmp_path: Path) -> None:
+    reg, lib_id = _registry(tmp_path)
+    jm = JobManager()
+    calls: list[Path] = []
+    w = IngestWorker(reg, jm, ingest_fn=lambda conn, root, path, **kw: calls.append(path))
+    w._DEFER_BACKOFF_S = 0.05
+    jm._user_waits[lib_id] = time.monotonic() + 1.0
+    w.start()
+    try:
+        w.enqueue(lib_id, ["a.jpg"])
+        time.sleep(0.5)
+        assert calls == [] and w.busy  # kept for later, not dropped
+        deadline = time.monotonic() + 10
+        while not calls and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert len(calls) == 1
+    finally:
+        w.stop()
+
+
 def test_a_picture_never_waits_behind_a_video(tmp_path: Path) -> None:
     reg, lib_id = _registry(tmp_path)
     reading, release, seen = threading.Event(), threading.Event(), threading.Event()

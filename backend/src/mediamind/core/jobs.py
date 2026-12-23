@@ -231,8 +231,19 @@ class JobContext:
                 pass  # loop closed (e.g. test teardown)
 
 
+class FolderBusy(RuntimeError):
+    """Only background work (new files being read) kept a user's action from starting. Nothing was
+    done, so the same request may simply be sent again: the app does that by itself."""
+
+    def __init__(self, job: Job) -> None:
+        self.job = job
+        super().__init__("New files are still being read in this folder. Try again in a moment.")
+
+
 class JobManager:
     """Thread-safe registry of running and recently-finished jobs."""
+
+    _USER_FIRST_SECONDS = 10.0  # how long background work stands aside after a user's action last asked
 
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
@@ -243,6 +254,7 @@ class JobManager:
         self._loop: asyncio.AbstractEventLoop | None = None
         # Set by api/ws.py once the broadcast channel is ready.
         self._broadcast: Callable[[Job], None] | None = None
+        self._user_waits: dict[str, float] = {}  # library -> until when background work stands aside
         self.folder_of: Callable[[str], str] = lambda library_id: ""  # set by the app: a registered folder's path
 
     def set_event_loop(self, loop: asyncio.AbstractEventLoop) -> None:
@@ -285,16 +297,23 @@ class JobManager:
     def blocking_for(self, library_id: str, timeout: float = 60.0) -> Job | None:
         """`running_for(library_id)` for a user's action: the watcher's background work (an
         ingest of new arrivals, often set off by the user's own last move) is waited out
-        instead of refusing the action. Only a job the user started, or background work
-        still running after `timeout`, is returned as blocking."""
+        instead of refusing the action, and starts nothing new there meanwhile (user_waits).
+        Only a job the user started is returned as blocking; background work still running after
+        `timeout` raises FolderBusy. Call it before anything is changed."""
         deadline = time.monotonic() + timeout
         while True:
             job = self.running_for(library_id)
             if job is None or not (job.type == "ingest" or job.triggered_by == "watcher"):
                 return job
-            if time.monotonic() >= deadline:
-                return job
+            now = time.monotonic()
+            self._user_waits[library_id] = now + self._USER_FIRST_SECONDS
+            if now >= deadline:
+                raise FolderBusy(job)
             time.sleep(0.2)
+
+    def user_waits(self, library_id: str) -> bool:
+        """A user's action is waiting for this folder: background work starts nothing new in it."""
+        return self._user_waits.get(library_id, 0.0) > time.monotonic()
 
     def active_jobs(self) -> list[Job]:
         """Non-terminal jobs — sent as a snapshot to newly connected WS clients."""

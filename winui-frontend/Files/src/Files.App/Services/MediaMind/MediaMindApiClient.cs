@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -142,16 +143,14 @@ namespace Files.App.Services.MediaMind
 
 		private async Task<byte[]> GetBytesOnceAsync(string path, CancellationToken ct)
 		{
-			using var request = new HttpRequestMessage(HttpMethod.Get, path);
-			using var response = await SendRequestAsync(request, ct).ConfigureAwait(false);
+			using var response = await SendRequestAsync(HttpMethod.Get, path, null, ct).ConfigureAwait(false);
 			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
 			return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
 		}
 
 		internal async Task<byte[]> PostForBytesAsync<TBody>(string path, TBody body, JsonTypeInfo<TBody> bodyType, CancellationToken ct)
 		{
-			using var request = BuildRequest(HttpMethod.Post, path, JsonSerializer.Serialize(body, bodyType));
-			using var response = await SendRequestAsync(request, ct).ConfigureAwait(false);
+			using var response = await SendRequestAsync(HttpMethod.Post, path, JsonSerializer.Serialize(body, bodyType), ct).ConfigureAwait(false);
 			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
 			return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
 		}
@@ -165,8 +164,7 @@ namespace Files.App.Services.MediaMind
 		// Nothing here comes back to the calling thread, so replies are parsed off the UI thread.
 		private async Task<TResponse> SendAsync<TResponse>(HttpMethod method, string path, string? jsonBody, JsonTypeInfo<TResponse> responseType, CancellationToken ct)
 		{
-			using var request = BuildRequest(method, path, jsonBody);
-			using var response = await SendRequestAsync(request, ct).ConfigureAwait(false);
+			using var response = await SendRequestAsync(method, path, jsonBody, ct).ConfigureAwait(false);
 			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
 
 			if (response.StatusCode is HttpStatusCode.NoContent)
@@ -180,14 +178,32 @@ namespace Files.App.Services.MediaMind
 
 		private async Task SendAsync(HttpMethod method, string path, string? jsonBody, CancellationToken ct)
 		{
-			using var request = BuildRequest(method, path, jsonBody);
-			using var response = await SendRequestAsync(request, ct).ConfigureAwait(false);
+			using var response = await SendRequestAsync(method, path, jsonBody, ct).ConfigureAwait(false);
 			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
 		}
 
-		// HttpClient reports its own 100 s limit as a cancelled task, whose text means nothing on screen.
-		private async Task<HttpResponseMessage> SendRequestAsync(HttpRequestMessage request, CancellationToken ct)
+		private static readonly TimeSpan BusyLimit = TimeSpan.FromMinutes(15);
+
+		// An action the engine could not start only because new files are being read did nothing yet
+		// (X-MediaMind-Busy, FolderBusy in core/jobs.py): it is sent again until the folder is free, so
+		// no page has to handle it. The engine reads no further files there while an action waits.
+		private async Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string path, string? jsonBody, CancellationToken ct)
 		{
+			var started = Stopwatch.StartNew();
+			while (true)
+			{
+				var response = await SendOnceAsync(method, path, jsonBody, ct).ConfigureAwait(false);
+				if (!response.Headers.Contains("X-MediaMind-Busy") || started.Elapsed > BusyLimit)
+					return response;
+				response.Dispose();
+				await Task.Delay(1000, ct).ConfigureAwait(false);
+			}
+		}
+
+		// HttpClient reports its own 100 s limit as a cancelled task, whose text means nothing on screen.
+		private async Task<HttpResponseMessage> SendOnceAsync(HttpMethod method, string path, string? jsonBody, CancellationToken ct)
+		{
+			using var request = BuildRequest(method, path, jsonBody);
 			try
 			{
 				return await _http.SendAsync(request, ct).ConfigureAwait(false);
