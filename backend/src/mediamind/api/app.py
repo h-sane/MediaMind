@@ -373,6 +373,8 @@ class _SlowRequestLog:
         start = time.perf_counter()
         page = foreground.is_page(scope["path"])
         _SlowRequestLog.open += 1
+        waited = [0.0]
+        foreground.waited.set(waited)
         if page:
             foreground.opened()
         try:
@@ -383,7 +385,8 @@ class _SlowRequestLog:
                 foreground.closed()
             took = time.perf_counter() - start
             if took >= SLOW_REQUEST_SECONDS:
-                logger.info("slow request: %s %s took %.2f s", scope["method"], scope["path"], took)
+                logger.info("slow request: %s %s took %.2f s (%.2f s waiting for a turn)",
+                            scope["method"], scope["path"], took, waited[0])
 
 
 def create_app(

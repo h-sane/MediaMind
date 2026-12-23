@@ -16,8 +16,10 @@ See core/faces/teach.py.
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
+import time
 from collections import defaultdict
 from pathlib import Path
 
@@ -43,6 +45,7 @@ from mediamind.store.db import open_library_db, reads_unified
 from mediamind.store.persons import latest_faces_scan
 
 router = APIRouter(tags=["teach"])
+logger = logging.getLogger(__name__)
 
 # Someone whose own folder lies outside this folder is a guest here, and someone whose folder lies
 # inside it belongs here (teach_people). For people with no folder yet:
@@ -415,6 +418,7 @@ def face_frame(
     from mediamind.core import face_pictures
     from mediamind.store.persons import get_face
 
+    start = time.perf_counter()
     root = _library_root(request, library_id)
     conn = open_library_db(root)
     try:
@@ -423,11 +427,13 @@ def face_frame(
         conn.close()
     if info is None:
         raise HTTPException(status_code=404, detail="Unknown face id")
+    looked_up = locked = time.perf_counter()
 
     cache_path = face_pictures.frame_path(library_id, info.path, info.frame_no, info.bbox, size)
     if not cache_path.exists():
         abs_path = root / info.path
         with face_pictures.file_lock(abs_path):  # one decode of a file at a time (core/face_pictures.py)
+            locked = time.perf_counter()
             if not cache_path.exists():
                 if not abs_path.exists():
                     raise HTTPException(status_code=409, detail="The file isn't reachable right now. Is its drive connected?")
@@ -438,6 +444,10 @@ def face_frame(
                 if data is None:
                     raise HTTPException(status_code=422, detail="This file couldn't be decoded.")
                 face_pictures.keep(cache_path, data)
+    end = time.perf_counter()
+    if end - start >= 1.0:  # against the "slow request" line, the rest is the wait for a thread
+        logger.info("slow picture: face %d index %.2f s, file lock %.2f s, decode %.2f s",
+                    face_id, looked_up - start, locked - looked_up, end - locked)
     return FileResponse(cache_path, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
 
 

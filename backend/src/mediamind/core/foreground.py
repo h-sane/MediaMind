@@ -10,6 +10,7 @@ side do not share the time, they multiply it: the faces, people and questions of
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import heapq
 import itertools
 import threading
@@ -28,6 +29,10 @@ _waiting: list[tuple[int, int]] = []
 _numbers = itertools.count()
 _taken = 0
 _mine = threading.local()
+
+# Seconds the request being answered spent waiting for its turn, for the "slow request" line.
+# A one-item list, so a worker thread (which gets a copy of the context) adds to the same number.
+waited: contextvars.ContextVar[list[float] | None] = contextvars.ContextVar("waited", default=None)
 
 _open = 0  # page requests being answered; only the event loop changes it
 _idle = threading.Event()
@@ -62,12 +67,15 @@ def turn(who: int = REST, longest: float = LONGEST_WAIT_S) -> Iterator[None]:
         yield
         return
     me = (who, next(_numbers))
+    since = time.monotonic()
     with _turn:
         heapq.heappush(_waiting, me)
         _turn.wait_for(lambda: _taken == 0 and _waiting[0] == me, longest)
         _waiting.remove(me)
         heapq.heapify(_waiting)
         _taken += 1
+    if (total := waited.get()) is not None:
+        total[0] += time.monotonic() - since
     _mine.held = True
     try:
         yield

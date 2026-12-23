@@ -65,3 +65,25 @@ def test_a_read_that_hangs_holds_the_others_up_only_so_long():
     let_go.set()
     t.join(5)
     assert foreground._taken == 0 and not foreground._waiting
+
+
+def test_the_time_waited_for_a_turn_is_counted():
+    total = [0.0]
+    held = threading.Event()
+
+    def holder():
+        with foreground.turn():
+            held.set()
+            time.sleep(0.2)
+
+    thread = threading.Thread(target=holder)
+    thread.start()
+    held.wait(5)
+    token = foreground.waited.set(total)
+    try:
+        with foreground.turn():
+            pass
+    finally:
+        foreground.waited.reset(token)
+        thread.join()
+    assert total[0] >= 0.1
