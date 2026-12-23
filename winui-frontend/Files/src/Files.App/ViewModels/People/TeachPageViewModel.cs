@@ -110,6 +110,7 @@ namespace Files.App.ViewModels.People
 				{
 					OnPropertyChanged(nameof(GridVisibility));
 					OnPropertyChanged(nameof(EmptyVisibility));
+					OnPropertyChanged(nameof(ShownText));
 					OnPropertyChanged(nameof(ContentVisibility));
 					OnPropertyChanged(nameof(CanSort));
 				}
@@ -203,8 +204,9 @@ namespace Files.App.ViewModels.People
 			private set => SetProperty(ref title, value);
 		}
 
+		// Nothing while loading: "0 faces" would read as an empty folder.
 		public string ShownText
-			=> Utils.MediaMind.Counts.Format((SelectedFilter?.Kind == TeachFilterKind.Person ? Strings.MediaMind_TeachShownFiles : Strings.MediaMind_TeachShownCount).GetLocalizedResource(), VisibleFaces.Count);
+			=> IsLoading ? string.Empty : Utils.MediaMind.Counts.Format((SelectedFilter?.Kind == TeachFilterKind.Person ? Strings.MediaMind_TeachShownFiles : Strings.MediaMind_TeachShownCount).GetLocalizedResource(), VisibleFaces.Count);
 
 		private int selectedCount;
 		public int SelectedCount
@@ -508,6 +510,7 @@ namespace Files.App.ViewModels.People
 			if (firstLoad)
 				IsLoading = true;
 			var version = writeVersion;
+			var askAgain = 0;  // 1: nothing shown yet, load again; 2: refresh behind what is shown
 			if (!quiet)
 				BeginActivity(Strings.MediaMind_ActivityLoading.GetLocalizedResource());
 			try
@@ -652,13 +655,25 @@ namespace Files.App.ViewModels.People
 						ApplyFocus(last: true);
 					OnPropertyChanged(nameof(CanSort));
 				});
+				lateLoads = 0;
 				if (firstLoad)
-				{
 					_ = ForgetMissingAsync();
-					// Shown from before the app was closed: brought up to date in place.
-					if (api.KeptReplies != keptBefore)
-						_ = RefreshAsync();
-				}
+				// An answer from before (the last run, or before new files arrived): brought up to date in place.
+				if (api.KeptReplies != keptBefore)
+					_ = RefreshAsync();
+			}
+			// Busy, not broken: what is on screen stays, and it is asked for again, twice at most.
+			catch (TimeoutException ex) when (lateLoads < 2)
+			{
+				lateLoads++;
+				App.Logger.LogWarning(ex, "MediaMind: Who's who didn't answer in time, asking again");
+				askAgain = firstLoad && IsLoading ? 1 : 2;
+			}
+			catch (TimeoutException ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: Who's who didn't answer in time");
+				if (firstLoad && IsLoading)
+					BlockingText = ex.Message;
 			}
 			// A failed refresh keeps the page as it is and says so.
 			catch (MediaMindApiException ex) when (firstLoad)
@@ -672,7 +687,8 @@ namespace Files.App.ViewModels.People
 			catch (Exception ex)
 			{
 				App.Logger.LogWarning(ex, "MediaMind: could not refresh Who's who");
-				ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachLoadFailed.GetLocalizedResource(), ex.Message);
+				// Only the engine's own words are shown: another error's text means nothing to the user.
+				ShowStatus(InfoBarSeverity.Error, Strings.MediaMind_TeachLoadFailed.GetLocalizedResource(), ex is MediaMindApiException ? ex.Message : string.Empty);
 			}
 			finally
 			{
@@ -680,7 +696,14 @@ namespace Files.App.ViewModels.People
 				if (!quiet)
 					EndActivity();
 			}
+
+			if (askAgain == 1)
+				await LoadAsync(firstLoad: true, quiet);
+			else if (askAgain == 2)
+				_ = RefreshAsync();
 		}
+
+		private int lateLoads;
 
 		private void ApplyFaces(TeachFacesResult faces, IReadOnlyList<TeachPerson> people, IReadOnlyList<PendingMatch> pending)
 		{

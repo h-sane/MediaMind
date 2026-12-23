@@ -5234,7 +5234,13 @@
     <value>The MediaMind engine isn't running, so faces can't be loaded. Restart the app and try again.</value>
   </data>
   <data name="MediaMind_TeachLoadFailed" xml:space="preserve">
-    <value>Faces couldn't be loaded. Check that the folder's drive is connected, then open Who's who again.</value>
+    <value>Who's who couldn't be loaded. Open it again in a moment.</value>
+  </data>
+  <data name="MediaMind_TeachFolderLoading" xml:space="preserve">
+    <value>Loading folders…</value>
+  </data>
+  <data name="MediaMind_EngineBusy" xml:space="preserve">
+    <value>MediaMind is busy and didn't answer in time. Try again in a moment.</value>
   </data>
   <data name="MediaMind_TeachAllFolders" xml:space="preserve">
     <value>All folders</value>

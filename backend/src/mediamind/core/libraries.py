@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -76,6 +77,9 @@ class LibraryRegistry:
         self._path = registry_path or (app_data_dir() / REGISTRY_FILENAME)
         self._cache: dict[str, Library] = {}
         self._loaded_mtime: int | None = None
+        # One thread at a time reads the file in or changes the list: a reload on another thread
+        # replaced the list halfway through a change, which was then saved without it.
+        self._lock = threading.RLock()
         self._load()
 
     @property
@@ -83,13 +87,14 @@ class LibraryRegistry:
         """The app and the `mediamind` CLI share this file, so a change saved by the
         other process is picked up before every read or change here."""
         # ponytail: last writer wins if both save in the same instant; a file lock if that ever bites.
-        try:
-            mtime = os.stat(self._path).st_mtime_ns
-        except OSError:
-            mtime = None
-        if mtime != self._loaded_mtime:
-            self._load()
-        return self._cache
+        with self._lock:
+            try:
+                mtime = os.stat(self._path).st_mtime_ns
+            except OSError:
+                mtime = None
+            if mtime != self._loaded_mtime:
+                self._load()
+            return self._cache
 
     def _load(self) -> None:
         try:
@@ -145,37 +150,40 @@ class LibraryRegistry:
         if outcome is None:
             raise NotADirectoryError(str(path))
         root = outcome
-        for lib in self._libraries.values():
-            if Path(lib.path) == root:
-                return lib  # already registered — idempotent
-        reason = scratch_reason(root)
-        if reason:
-            raise ScratchFolderError(f"{root.name} was not added to your library: {reason}. "
-                                     "Use MediaMind (test) for it.")
-        lib = Library(id=uuid.uuid4().hex[:12], path=str(root), name=root.name)
-        self._libraries[lib.id] = lib
-        self._save()
-        return lib
+        with self._lock:
+            for lib in self._libraries.values():
+                if Path(lib.path) == root:
+                    return lib  # already registered — idempotent
+            reason = scratch_reason(root)
+            if reason:
+                raise ScratchFolderError(f"{root.name} was not added to your library: {reason}. "
+                                         "Use MediaMind (test) for it.")
+            lib = Library(id=uuid.uuid4().hex[:12], path=str(root), name=root.name)
+            self._libraries[lib.id] = lib
+            self._save()
+            return lib
 
     def set_watched(self, library_id: str, watched: bool, faces: bool | None = None) -> Library | None:
         """`faces` None keeps the folder's faces setting as it was."""
-        lib = self._libraries.get(library_id)
-        if lib is None:
-            return None
-        faces = lib.watch_faces if faces is None else faces
-        if lib.watched != watched or lib.watch_faces != faces:
-            lib.watched, lib.watch_faces = watched, faces
-            self._save()
-        return lib
+        with self._lock:
+            lib = self._libraries.get(library_id)
+            if lib is None:
+                return None
+            faces = lib.watch_faces if faces is None else faces
+            if lib.watched != watched or lib.watch_faces != faces:
+                lib.watched, lib.watch_faces = watched, faces
+                self._save()
+            return lib
 
     def set_role(self, library_id: str, role: str | None) -> Library | None:
-        lib = self._libraries.get(library_id)
-        if lib is None:
-            return None
-        if lib.role != role:
-            lib.role = role
-            self._save()
-        return lib
+        with self._lock:
+            lib = self._libraries.get(library_id)
+            if lib is None:
+                return None
+            if lib.role != role:
+                lib.role = role
+                self._save()
+            return lib
 
     def find(self, path: Path) -> Library | None:
         """The library registered at exactly this folder (no filesystem access)."""
@@ -207,8 +215,9 @@ class LibraryRegistry:
 
     def remove(self, library_id: str) -> bool:
         """Unregister only. Never touches the folder or its contents."""
-        if library_id in self._libraries:
-            del self._libraries[library_id]
-            self._save()
-            return True
-        return False
+        with self._lock:
+            if library_id in self._libraries:
+                del self._libraries[library_id]
+                self._save()
+                return True
+            return False

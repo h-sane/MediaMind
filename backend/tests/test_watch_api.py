@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pytest
@@ -122,3 +123,27 @@ def test_watch_refuses_an_unknown_role(client, tmp_path: Path):
     (tmp_path / "X").mkdir()
     res = client.put("/v1/libraries/watch", json={"path": str(tmp_path / "X"), "watched": True, "role": "garage"})
     assert res.status_code == 422
+
+
+def test_a_change_is_kept_while_other_threads_read_the_list(tmp_path: Path):
+    from mediamind.core.libraries import LibraryRegistry
+
+    registry = LibraryRegistry(tmp_path / "libraries.json")
+    stop = threading.Event()
+
+    def read():
+        while not stop.is_set():
+            registry.list()
+
+    readers = [threading.Thread(target=read) for _ in range(4)]
+    for t in readers:
+        t.start()
+    try:
+        for i in range(30):
+            (tmp_path / f"f{i}").mkdir()
+            registry.set_watched(registry.add(tmp_path / f"f{i}").id, True)
+    finally:
+        stop.set()
+        for t in readers:
+            t.join()
+    assert sum(lib.watched for lib in LibraryRegistry(tmp_path / "libraries.json").list()) == 30

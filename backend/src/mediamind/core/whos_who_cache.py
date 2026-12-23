@@ -48,7 +48,8 @@ _ON_SCREEN = {"faces", "people", "pending"}  # what Who's who shows first; the r
 _KEPT = _ON_SCREEN | {"names", "groups", "ready", "no-faces", "role", "stats"}
 _answers: dict[tuple, tuple[tuple, bytes, str]] = {}  # key -> (stamp, body, media type)
 _memos: dict[tuple, tuple[tuple, Any]] = {}
-_epoch = 0
+_epoch = 0  # the user wrote something: what was kept may be wrong, and goes
+_watched = 0  # the watcher took something in: what was kept is only behind, and may show once more
 _opened: dict[str, float] = {}  # library id -> when Who's who last asked about it
 _warm: dict[tuple, tuple[Callable[[], Any], float]] = {}  # memo name -> (make, when last asked)
 _warm_timer: threading.Timer | None = None
@@ -68,14 +69,19 @@ logger = logging.getLogger(__name__)
 
 def forget(by_watcher: bool = False) -> None:
     """Something was written through the engine: every answer is worked out afresh. `by_watcher`:
-    nobody asked for it, so the last run's answers may still be shown first after a start."""
-    global _epoch, _warm_timer
+    nobody asked for it, so the page's answers may still be shown once, marked so that it asks again
+    (`answer`): a folder files keep arriving in would otherwise never show a page without a wait."""
+    global _epoch, _watched, _warm_timer
     with _lock:
-        _epoch += 1
+        if by_watcher:
+            _watched += 1
+        else:
+            _epoch += 1
     if not by_watcher:
         kept_answers.drop()
     with _lock:
-        _answers.clear()
+        if not by_watcher:
+            _answers.clear()
         _memos.clear()
         cut = time.monotonic() - WARM_FOR_S
         wanted = any(at >= cut for _, at in _warm.values())
@@ -156,8 +162,8 @@ def stamp() -> tuple | None:
         return None
     data = app_data_dir()
     with _lock:
-        epoch = _epoch
-    return (str(data), unified_views.index_version(), _mtime(data / REGISTRY_FILENAME), epoch)
+        epoch, watched = _epoch, _watched
+    return (str(data), unified_views.index_version(), _mtime(data / REGISTRY_FILENAME), epoch, watched)
 
 
 def memo(name: tuple, make: Callable[[], Any], warm: bool = False, stale_ok: bool = False) -> Any:
@@ -242,11 +248,20 @@ def answer(library_id: str, key: tuple, make: Callable[[], Any], dump: Callable[
         if hit is not None and hit[0] == now:
             return Response(content=hit[1], media_type=hit[2])
         if hit is not None and _only_index_moved(hit[0], now):
-            # Something in the background committed (a watched file, video prints). The user's own
-            # writes and finished jobs drop the answers (`forget`), so this one is good enough to
-            # show at once; the new one is worked out behind it for the next ask.
-            _work_out_behind(full, make, dump, media_type)
-            return Response(content=hit[1], media_type=hit[2])
+            if hit[0][4] == now[4]:
+                # Something in the background committed (a watched file, video prints). The user's
+                # own writes and finished jobs drop the answers (`forget`), so this one is good
+                # enough to show at once; the new one is worked out behind it for the next ask.
+                _work_out_behind(full, make, dump, media_type)
+                return Response(content=hit[1], media_type=hit[2])
+            if full[1] in _ON_SCREEN and _for_next_start(full):
+                # Only what the page opens on, which it asks for again when marked; the rest is
+                # asked for one by one too (another folder picked), where an old one would stay.
+                # A watcher job has finished since: shown once, marked, so the page asks again,
+                # and gone, so that ask gets the new files.
+                with _lock:
+                    _answers.pop(full, None)
+                return Response(content=hit[1], media_type=hit[2], headers={kept_answers.KEPT_HEADER: "1"})
         kept = kept_answers.load(full, now[2]) if hit is None and _for_next_start(full) else None
         if kept is not None:
             _work_out_behind(full, make, dump, media_type)
@@ -261,7 +276,7 @@ def _for_next_start(full: tuple) -> bool:
 
 
 def _only_index_moved(then: tuple, now: tuple) -> bool:
-    return then[0] == now[0] and then[2:] == now[2:]
+    return then[0] == now[0] and then[2:4] == now[2:4]
 
 
 def _work_out_behind(full: tuple, make: Callable[[], Any], dump: Callable[[Any], bytes], media_type: str) -> None:

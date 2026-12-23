@@ -124,7 +124,7 @@ namespace Files.App.Services.MediaMind
 		internal async Task<byte[]> PostForBytesAsync<TBody>(string path, TBody body, JsonTypeInfo<TBody> bodyType, CancellationToken ct)
 		{
 			using var request = BuildRequest(HttpMethod.Post, path, JsonSerializer.Serialize(body, bodyType));
-			using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+			using var response = await SendRequestAsync(request, ct).ConfigureAwait(false);
 			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
 			return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
 		}
@@ -139,7 +139,7 @@ namespace Files.App.Services.MediaMind
 		private async Task<TResponse> SendAsync<TResponse>(HttpMethod method, string path, string? jsonBody, JsonTypeInfo<TResponse> responseType, CancellationToken ct)
 		{
 			using var request = BuildRequest(method, path, jsonBody);
-			using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+			using var response = await SendRequestAsync(request, ct).ConfigureAwait(false);
 			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
 
 			if (response.StatusCode is HttpStatusCode.NoContent)
@@ -154,8 +154,21 @@ namespace Files.App.Services.MediaMind
 		private async Task SendAsync(HttpMethod method, string path, string? jsonBody, CancellationToken ct)
 		{
 			using var request = BuildRequest(method, path, jsonBody);
-			using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+			using var response = await SendRequestAsync(request, ct).ConfigureAwait(false);
 			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+		}
+
+		// HttpClient reports its own 100 s limit as a cancelled task, whose text means nothing on screen.
+		private async Task<HttpResponseMessage> SendRequestAsync(HttpRequestMessage request, CancellationToken ct)
+		{
+			try
+			{
+				return await _http.SendAsync(request, ct).ConfigureAwait(false);
+			}
+			catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+			{
+				throw new TimeoutException(Strings.MediaMind_EngineBusy.GetLocalizedResource(), ex);
+			}
 		}
 
 		private static HttpRequestMessage BuildRequest(HttpMethod method, string path, string? jsonBody)

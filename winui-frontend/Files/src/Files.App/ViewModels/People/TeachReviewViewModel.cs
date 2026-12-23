@@ -530,7 +530,9 @@ namespace Files.App.ViewModels.People
 
 		private async Task LoadPreviewAsync(TeachReviewItemViewModel? item, bool videoFrame)
 		{
-			Preview = null;
+			// The face the list already has, enlarged, until the whole picture is here: the pane is never empty.
+			item?.EnsureThumbnail();
+			Preview = Picked is null ? item?.Thumbnail : null;
 			PreviewError = string.Empty;
 			if (item is null || item.IsVideo && !videoFrame)
 				return;

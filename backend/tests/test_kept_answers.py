@@ -73,10 +73,24 @@ def test_an_answer_nobody_asks_for_twice_is_not_kept(ask):
 def test_what_the_watcher_did_leaves_the_last_answer_to_show_first(ask):
     ask("old")
     ww.forget(by_watcher=True)
-    assert ask("new") == ("new", False)  # never an older one than this run has shown
+    assert ask("new") == ("old", True)  # at once, marked so the page asks again
+    assert ask("new") == ("new", False)  # and that ask has what arrived
     ww.forget(by_watcher=True)
     _restart()
     assert ask("newer") == ("new", True)
+
+
+def test_an_answer_the_page_never_asks_again_is_not_shown_old(ask):
+    ask("old", ("people-trees",))
+    ww.forget(by_watcher=True)
+    assert ask("new", ("people-trees",)) == ("new", False)
+
+
+def test_a_users_write_after_the_watchers_shows_nothing_old(ask):
+    ask("old")
+    ww.forget(by_watcher=True)
+    ww.forget()
+    assert ask("new") == ("new", False)
 
 
 def test_a_command_voids_what_was_kept(ask, monkeypatch):

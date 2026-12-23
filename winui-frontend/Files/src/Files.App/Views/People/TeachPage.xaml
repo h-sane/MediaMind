@@ -319,6 +319,7 @@
 						MaxWidth="420"
 						HorizontalAlignment="Left"
 						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_TeachFolderLabel}"
+						PlaceholderText="{helpers:ResourceString Name=MediaMind_TeachFolderLoading}"
 						ItemsSource="{x:Bind ViewModel.Folders, Mode=OneWay}"
 						SelectedItem="{x:Bind ViewModel.SelectedFolder, Mode=TwoWay}">
 						<ComboBox.ItemTemplate>

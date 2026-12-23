@@ -349,7 +349,9 @@ class LibraryWatcher:
                 self._reported_unreachable.add(lib.id)
                 logger.warning("watcher: %s unreachable — will watch it once it answers", lib.path)
             return False
-        self._reported_unreachable.discard(lib.id)
+        if lib.id in self._reported_unreachable:
+            self._reported_unreachable.discard(lib.id)
+            logger.info("watcher: %s answers again", lib.path)
         try:
             self._lib_watches[lib.id] = self._observer.schedule(_WatchdogHandler(self, lib), str(lib.root), recursive=True)
             self._native_roots.add(lib.id)

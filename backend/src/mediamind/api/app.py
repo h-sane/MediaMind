@@ -452,8 +452,9 @@ def create_app(
 
     # A network drive or vault that drops mid-request: out of reach for now, not a bug. Windows
     # error codes: 53/67 path or name not found, 59 network error, 64 name deleted, 121 timeout,
-    # 1117 I/O device error, 1231 network unreachable.
-    _DRIVE_GONE = {53, 59, 64, 67, 121, 1117, 1231}
+    # 1117 I/O device error, 1231 network unreachable, 1326 a locked vault ("user name or password
+    # is incorrect").
+    _DRIVE_GONE = {53, 59, 64, 67, 121, 1117, 1231, 1326}
 
     @app.exception_handler(OSError)
     async def drive_error_handler(request: Request, exc: OSError) -> JSONResponse:

@@ -25,7 +25,7 @@ from typing import Callable, NamedTuple
 import numpy as np
 
 from mediamind.core import copies as copies_elsewhere
-from mediamind.core import dedupe, example_cache, folder_role, home_prompts, keeper, misplaced, placement, unknown_faces, video_copies, video_signature
+from mediamind.core import dedupe, example_cache, folder_role, foreground, home_prompts, keeper, misplaced, placement, unknown_faces, video_copies, video_signature
 from mediamind.core.faces import teach
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO
 from mediamind.store import duplicates as duplicates_store
@@ -271,11 +271,14 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
 
             step(2, 4, "matching faces")
             if provider_id and any(found_faces.get(i) for i in ids):  # else 6 s of reading examples for nothing
-                example_cache.refresh_library(gp, library_id, conn)
-                foreign, display = example_cache.foreign_examples(
-                    gp, provider_id, library_id, {l.id for l in registry.list()})
-                teach.apply_teaching(conn, provider_id, foreign, display, inbox=folder_role.is_inbox(registry, library_id),
-                                     only_file_ids=set(ids))
+                # One piece of background reading: beside a page being answered it would multiply
+                # both their times (8 files took 80 s this way, 3 s alone; 2026-12-23).
+                with foreground.behind_pages():
+                    example_cache.refresh_library(gp, library_id, conn)
+                    foreign, display = example_cache.foreign_examples(
+                        gp, provider_id, library_id, {l.id for l in registry.list()})
+                    teach.apply_teaching(conn, provider_id, foreign, display,
+                                         inbox=folder_role.is_inbox(registry, library_id), only_file_ids=set(ids))
             marks = ",".join("?" * len(ids))
             if ids:
                 result["questions"] = conn.execute(
