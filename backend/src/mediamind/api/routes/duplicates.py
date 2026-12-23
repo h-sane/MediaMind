@@ -36,15 +36,17 @@ from mediamind.api.models import (
 from mediamind.config import library_data_dir
 from mediamind.core import copies, copy_sets, keeper
 from mediamind.core.dedupe import group_signature
+from mediamind.core.file_claims import claim
 from mediamind.core.jobs import JobContext, JobManager
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.safety import ExecutionReport, new_manifest_path, recycle_bin_supported, trash
-from mediamind.store.db import open_library_db
+from mediamind.store.db import open_library_db, when_free
 from mediamind.store.duplicates import (
     StoredScan,
     add_dismissals,
     clear_dismissals,
     dismiss_group,
+    get_members_left,
     get_trash_set,
     load_scan,
     mark_groups_ignored,
@@ -562,15 +564,17 @@ def _make_execute_runner(
     def runner(ctx: JobContext) -> dict:
         ctx.report_progress(0, len(member_ids), "checking")
 
-        report, skipped_ids, skip_entries, attempted = _run_trash(
-            library_root, member_ids, rel_paths, dry_run=False, permanent=permanent,
-            on_progress=lambda done, total: ctx.report_progress(done, total, "deleting"),
-            should_cancel=ctx.cancelled,
-        )
+        with claim(library_root / rel for rel in rel_paths):
+            report, skipped_ids, skip_entries, attempted = _run_trash(
+                library_root, member_ids, rel_paths, dry_run=False, permanent=permanent,
+                on_progress=lambda done, total: ctx.report_progress(done, total, "deleting"),
+                should_cancel=ctx.cancelled,
+            )
 
         conn = _open_library_db(library_root)
         try:
-            mark_members_trashed(conn, _trashed_ids(report, attempted))
+            # The files are gone by now: a busy index makes this wait, never fail.
+            when_free(conn, lambda: mark_members_trashed(conn, _trashed_ids(report, attempted)))
         finally:
             conn.close()
 
@@ -601,7 +605,21 @@ def _make_execute_runner(
     status_code=202,
 )
 def start_execute_job(library_id: str, body: ExecuteJobIn, request: Request):
+    """With `file_ids`, exactly those files go, and the job holds only them, so it never waits for
+    other work in the folder. Without, every file marked "trash" goes, once the folder is free."""
     jm = _job_manager(request)
+    if body.file_ids is not None:
+        _, library_root = _get_library_and_root(request, library_id)
+        conn = _open_library_db(library_root)
+        try:
+            chosen = get_members_left(conn, body.file_ids)
+        finally:
+            conn.close()
+        if not chosen or not len(chosen) == len(set(body.file_ids)) == body.expected_trash_count:
+            raise HTTPException(status_code=409, detail="These copies were checked again in the meantime. Nothing was removed; reload the page.")
+        runner = _make_execute_runner(library_root, [mid for mid, _ in chosen], [rel for _, rel in chosen], body.permanent)
+        return _snapshot(jm.start(library_id, "inbox-remove-copies", runner))
+
     running = jm.blocking_for(library_id)
     if running:
         raise HTTPException(

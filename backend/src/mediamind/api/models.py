@@ -270,6 +270,8 @@ class ExecuteIn(BaseModel):
 class ExecuteJobIn(BaseModel):
     expected_trash_count: int
     permanent: bool = False
+    # Exactly these files go, whatever else is marked "trash". None: every file marked "trash".
+    file_ids: list[int] | None = None
 
 
 class ManifestEntryOut(BaseModel):

@@ -657,13 +657,14 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// Results that are a plain count, so repeats of the same action can add up on one line.
 		private static string? DoneKeyOf(JobSnapshot job) => job.Type switch
 		{
-			"dedupe-execute" => ResultTrue(job, "permanent") ? "MediaMind_JobDoneDeleted" : "MediaMind_JobDoneRecycled",
+			"inbox-remove-copies" when ResultInt(job, "handled") == 0 => null,
+			"dedupe-execute" or "inbox-remove-copies" => ResultTrue(job, "permanent") ? "MediaMind_JobDoneDeleted" : "MediaMind_JobDoneRecycled",
 			"people-move" or "global-move-execute" or "auto-file" => "MediaMind_JobDoneMoved",
 			_ => null,
 		};
 
 		private static int DoneCountOf(JobSnapshot job)
-			=> ResultInt(job, job.Type == "dedupe-execute" ? "handled" : "moved");
+			=> ResultInt(job, job.Type is "dedupe-execute" or "inbox-remove-copies" ? "handled" : "moved");
 
 		private string? doneKey;
 		private int doneCount;

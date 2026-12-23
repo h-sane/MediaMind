@@ -407,6 +407,39 @@ def test_execute_job_busy_returns_409(lib_with_dups, client, monkeypatch):
     _wait_job(client, res1.json()["id"])
 
 
+def test_named_files_go_whatever_else_is_marked(lib_with_dups, client):
+    """A mark left by a removal that was refused neither blocks the next one nor is carried out."""
+    lib_id, lib_dir, a, b = lib_with_dups
+    ids = _member_ids(client, lib_id)
+    client.post(f"/v1/libraries/{lib_id}/duplicates/resolutions",
+                json={"resolutions": [{"file_id": ids[0], "action": "trash"}]})
+    url = f"/v1/libraries/{lib_id}/duplicates/execute-job"
+
+    assert client.post(url, json={"expected_trash_count": 2, "file_ids": [ids[1], 999999]}).status_code == 409
+    assert client.post(url, json={"expected_trash_count": 0, "file_ids": []}).status_code == 409
+    assert a.exists() and b.exists()
+
+    res = client.post(url, json={"expected_trash_count": 1, "file_ids": [ids[1]]})
+    assert res.status_code == 202
+    snap = _wait_job(client, res.json()["id"])
+    assert snap["result"]["ok"] is True and snap["result"]["handled"] == 1
+    assert a.exists() and not b.exists()
+    assert client.post(url, json={"expected_trash_count": 1, "file_ids": [ids[1]]}).status_code == 409
+
+
+def test_named_files_do_not_wait_for_arrivals(lib_with_dups, client):
+    lib_id, lib_dir, a, b = lib_with_dups
+    ids = _member_ids(client, lib_id)
+    with client.app.state.job_manager.mark_busy(lib_id, "ingest"):
+        started = time.monotonic()
+        res = client.post(f"/v1/libraries/{lib_id}/duplicates/execute-job",
+                          json={"expected_trash_count": 1, "file_ids": [ids[1]]})
+        assert res.status_code == 202
+        assert _wait_job(client, res.json()["id"])["result"]["ok"] is True
+        assert time.monotonic() - started < 20
+    assert not b.exists()
+
+
 class _StubCtx:
     """Minimal JobContext stand-in — the runner only needs cancelled() and
     report_progress(); mirrors test_face_scan_runner.py's _StubCtx."""

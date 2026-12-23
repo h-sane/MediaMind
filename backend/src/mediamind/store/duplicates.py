@@ -201,6 +201,13 @@ def get_trash_set(conn: sqlite3.Connection) -> list[tuple[int, str]]:
     return [(r["id"], r["path"]) for r in rows]
 
 
+def get_members_left(conn: sqlite3.Connection, member_ids: list[int]) -> list[tuple[int, str]]:
+    """(member_id, relative_path) of those of `member_ids` that are listed and not removed yet."""
+    wanted = set(member_ids)
+    rows = conn.execute("SELECT id, path FROM duplicate_members WHERE resolution IS NOT 'trashed'").fetchall()
+    return [(r["id"], r["path"]) for r in rows if r["id"] in wanted]
+
+
 def mark_members_trashed(conn: sqlite3.Connection, member_ids: list[int]) -> None:
     """After a successful trash operation, record the final state."""
     if not member_ids:

@@ -458,12 +458,12 @@ namespace Files.App.Services.MediaMind
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/duplicates/execute", new DuplicatesExecuteBody(dryRun, expectedTrashCount, permanent), MediaMindJsonContext.Default.DuplicatesExecuteBody, MediaMindJsonContext.Default.ExecutionReport, ct);
 
 			/// <summary>
-			/// Real deletion as a background job — track it to completion via the WS
+			/// Removes exactly the files named, as a background job — track it to completion via the WS
 			/// job broadcast (<see cref="MediaMindEngineService.JobEvents"/>) instead of
 			/// awaiting completion here, same pattern as client.ts's executeJob.
 			/// </summary>
-			public Task<JobSnapshot> ExecuteJobAsync(string libraryId, int expectedTrashCount, bool permanent = false, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/duplicates/execute-job", new DuplicatesExecuteJobBody(expectedTrashCount, permanent), MediaMindJsonContext.Default.DuplicatesExecuteJobBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+			public Task<JobSnapshot> ExecuteJobAsync(string libraryId, IReadOnlyList<long> fileIds, bool permanent = false, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/duplicates/execute-job", new DuplicatesExecuteJobBody(fileIds.Count, permanent, fileIds), MediaMindJsonContext.Default.DuplicatesExecuteJobBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 
 			// Sets with a copy in another folder: the files not kept go, in one job, each compared with a
 			// kept one first. The job's result lists the sets left alone ("skipped": id, reason).

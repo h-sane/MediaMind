@@ -1092,7 +1092,8 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record DuplicatesExecuteJobBody(
 		[property: JsonPropertyName("expected_trash_count")] int ExpectedTrashCount,
-		[property: JsonPropertyName("permanent")] bool Permanent);
+		[property: JsonPropertyName("permanent")] bool Permanent,
+		[property: JsonPropertyName("file_ids")] IReadOnlyList<long> FileIds);
 
 	public sealed record LicenseAcceptedBody(
 		[property: JsonPropertyName("license_accepted")] bool LicenseAccepted);

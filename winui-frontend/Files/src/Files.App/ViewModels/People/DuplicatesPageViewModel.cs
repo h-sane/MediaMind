@@ -831,8 +831,7 @@ namespace Files.App.ViewModels.People
 			Select([Groups[(Groups.IndexOf(Current) + 1) % Groups.Count]]);
 		}
 
-		// Removals run one at a time: the engine checks the expected count of files to remove
-		// against its own list, so two overlapping batches would refuse each other.
+		// Removals run one at a time, in the order they were chosen.
 		private readonly SemaphoreSlim removals = new(1, 1);
 
 		// Keep the chosen copy of each selected set and remove the others; with `deleteAll`, remove
@@ -866,12 +865,9 @@ namespace Files.App.ViewModels.People
 				if (remove.Count == 0)
 					return;
 				var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
-				await api.Duplicates.ResolveAsync(LibraryId, targets
-					.SelectMany(g => g.Members.Select(m => new DuplicateResolution(m.File.Id, m.IsKeeper && !deleteAll ? "keep" : "trash")))
-					.ToList());
 				// A job, so the strip at the bottom counts the removals ("Deleting 40 of 312")
 				// instead of a long silent call.
-				var job = await api.Duplicates.ExecuteJobAsync(LibraryId, expectedTrashCount: remove.Count, permanent: !recycleBin);
+				var job = await api.Duplicates.ExecuteJobAsync(LibraryId, remove.Select(m => m.File.Id).ToList(), permanent: !recycleBin);
 				while (job.State is not ("succeeded" or "failed" or "cancelled"))
 				{
 					await Task.Delay(700);
