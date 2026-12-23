@@ -14,12 +14,16 @@ namespace Files.App.ViewModels.People
 	// can be brought back, its faces returning with the names they had.
 	public sealed partial class TeachPageViewModel
 	{
+		public bool IsChoosingFolders { get; private set; }
+
 		// Which folders inside this one count at all (Choose folders beside the folder row).
 		public async Task ChooseFoldersAsync()
 		{
 			if (libraryPath.Length == 0)
 				return;
+			IsChoosingFolders = true;
 			var result = await FolderChoicesDialog.ShowAsync(libraryPath, FolderChoicesFor.Ignore);
+			IsChoosingFolders = false;
 			if (result is null || result.Ignored + result.Restored == 0)
 				return;
 			if (result.Restored > 0)

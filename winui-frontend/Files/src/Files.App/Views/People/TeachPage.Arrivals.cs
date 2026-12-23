@@ -21,12 +21,14 @@ namespace Files.App.Views.People
 		private void ListenForArrivals()
 		{
 			Ioc.Default.GetRequiredService<IMediaMindEngineService>().JobUpdated += Engine_JobUpdated;
+			Utils.MediaMind.FolderChoicesDialog.FoldersIgnored += FolderChoices_FoldersIgnored;
 			Loaded += Arrivals_PageLoaded;
 		}
 
 		private void StopListeningForArrivals()
 		{
 			Ioc.Default.GetRequiredService<IMediaMindEngineService>().JobUpdated -= Engine_JobUpdated;
+			Utils.MediaMind.FolderChoicesDialog.FoldersIgnored -= FolderChoices_FoldersIgnored;
 			Loaded -= Arrivals_PageLoaded;
 			arrivalsTimer?.Stop();
 			arrivalsWaiting = false;
@@ -42,6 +44,15 @@ namespace Files.App.Views.People
 				arrivalsWaiting = true;
 				WaitToShowArrivals();
 			});
+		}
+
+		// Ignored from another tab: its faces leave this page. This page's own Choose folders loads by itself.
+		private void FolderChoices_FoldersIgnored(object? sender, EventArgs e)
+		{
+			if (ViewModel.IsChoosingFolders)
+				return;
+			arrivalsWaiting = true;
+			WaitToShowArrivals();
 		}
 
 		private void Arrivals_PageLoaded(object sender, RoutedEventArgs e)
@@ -68,11 +79,12 @@ namespace Files.App.Views.People
 				sender.Stop();
 				return;
 			}
-			if (ViewModel.IsLoading || ViewModel.IsChoosing || VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any())
+			// A tooltip is a popup too, and one can stay open for as long as its button has the focus.
+			if (ViewModel.IsLoading || ViewModel.IsChoosing || VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(p => p.Child is not Microsoft.UI.Xaml.Controls.ToolTip))
 				return;
 			sender.Stop();
 			arrivalsWaiting = false;
-			App.Logger.LogInformation("MediaMind: Who's who reads again, new files arrived or a scan ended");
+			App.Logger.LogInformation("MediaMind: Who's who reads again, new files arrived, a scan ended or folders were ignored");
 			await ViewModel.RefreshAsync();
 		}
 	}

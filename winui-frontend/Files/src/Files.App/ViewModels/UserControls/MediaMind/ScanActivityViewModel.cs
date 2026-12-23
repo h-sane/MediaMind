@@ -318,6 +318,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				Prompts.Remove(prompt);
 				return;
 			}
+			// Which folders inside, as the toolbar's Watch asks; Cancel leaves the question standing.
+			if (await Utils.MediaMind.FolderChoicesDialog.ShowAsync(prompt.Path, Utils.MediaMind.FolderChoicesFor.Watch) is null)
+				return;
 			prompt.ShowBusy();
 			// Just scanned for people: its new pictures are sorted against them too.
 			await SetWatchAsync(prompt.Path, true, prompt, faces: true);

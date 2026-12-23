@@ -179,15 +179,21 @@ def restore(registry, folders: list[str]) -> int:
     folder_choices.change(restore=folders)
     still = folder_choices.ignored_test()
     back = 0
-    for lib in {lib.id: lib for folder in folders for lib in holding(registry, folder)}.values():
+    # A file lies in every registered folder around it: noted once, for the innermost.
+    notes: dict[str, tuple] = {}
+    inside = tuple(folder_choices.key(folder).rstrip("\\/") + os.sep for folder in folders)
+    libs = {lib.id: lib for folder in folders for lib in holding(registry, folder)}.values()
+    for lib in sorted(libs, key=lambda lib: len(lib.root.parts)):
         with closing(open_library_db(lib.root)) as conn:
             back += parked_files.unpark(conn, lib.root, lib.id, still)
             known = conn.execute("SELECT path, content_hash, size, phash FROM files WHERE content_hash IS NOT NULL").fetchall()
+        root = str(lib.root).rstrip("\\/")
         for r in known:
-            full = str(lib.root / r["path"])
-            if any(_relative(full, folder) for folder in folders):
-                fingerprints.note(lib.root, Path(full), r["content_hash"], r["size"], r["phash"] or None)
-    fingerprints.flush()
+            full = os.path.join(root, os.path.normpath(r["path"]))
+            at = os.path.normcase(full)
+            if at.startswith(inside):
+                notes[at] = (str(lib.root), full, r["content_hash"], r["size"], r["phash"] or None)
+    fingerprints.note_all(list(notes.values()))
     logger.info("stopped ignoring %d folder(s): %d files known again in %.1f s", len(folders), back, time.monotonic() - started)
     return back
 

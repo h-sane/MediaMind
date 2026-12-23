@@ -644,7 +644,7 @@ namespace Files.App.ViewModels.People
 					if (!firstLoad)
 					{
 						ApplyFaces(faces, people, pending);
-						AddNewFolders();
+						UpdateFolders();
 					}
 					OnInboxChanged();
 					// After the faces: a group picture shows the faces of the people in it.
@@ -900,11 +900,15 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(SelectedFolder));
 		}
 
-		// Folders a refresh found faces in for the first time (a scan, a folder no longer ignored). The
-		// list is added to, never rebuilt: that would drop the folder picked in it.
-		private void AddNewFolders()
+		// Folders whose faces came (a scan, a folder no longer ignored) or went (one ignored). The list
+		// is changed in place, never rebuilt: that would drop the folder picked in it.
+		private void UpdateFolders()
 		{
-			foreach (var g in allFaces.GroupBy(f => f.Folder))
+			var groups = allFaces.GroupBy(f => f.Folder).ToList();
+			for (var i = Folders.Count - 1; i > 0; i--)
+				if (Folders[i] != SelectedFolder && !groups.Any(g => g.Key.Equals(Folders[i].Path, StringComparison.OrdinalIgnoreCase)))
+					Folders.RemoveAt(i);
+			foreach (var g in groups)
 			{
 				if (g.Key.Length == 0 || Folders.Any(o => o.Path.Equals(g.Key, StringComparison.OrdinalIgnoreCase)))
 					continue;

@@ -8220,7 +8220,7 @@
     <value>{0} files</value>
   </data>
   <data name="MediaMind_FolderChoicesNotScanned" xml:space="preserve">
-    <value>Not scanned yet</value>
+    <value>No files known yet</value>
   </data>
   <data name="MediaMind_FolderChoicesOwner" xml:space="preserve">
     <value>{0}'s folder</value>
@@ -8289,7 +8289,7 @@
     <value>Ignore {0} folders?</value>
   </data>
   <data name="MediaMind_IgnoreFolderBody" xml:space="preserve">
-    <value>It is no longer scanned or watched, and its faces and duplicates leave MediaMind. No file is moved or deleted, and you can bring it back at any time.</value>
+    <value>Nothing in there is scanned or watched any more, and the faces and duplicates found there leave MediaMind. No file is moved or deleted, and you can undo this at any time.</value>
   </data>
   <data name="MediaMind_IgnoreFolderConfirm" xml:space="preserve">
     <value>Ignore</value>

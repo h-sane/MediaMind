@@ -57,6 +57,13 @@ def note(library_root: Path, abs_path: Path, content_hash: str, size: int, phash
         flush()
 
 
+def note_all(rows: list[tuple[str, str, str, int, str | None]]) -> None:
+    """`note` for many files at once, (root, absolute path, hash, size, phash) each: one write."""
+    with _lock:
+        _buffer.extend(rows)
+    flush()
+
+
 def _roots(libs) -> dict[str, str]:
     return {os.path.normcase(str(lib.root)).rstrip("\\/"): lib.id for lib in libs}
 

@@ -25,6 +25,9 @@ namespace Files.App.Utils.MediaMind
 	// changes until its main button is pressed.
 	internal static class FolderChoicesDialog
 	{
+		// Folders were ignored or brought back: what an open page shows of them is out of date.
+		public static event EventHandler? FoldersIgnored;
+
 		// Null: cancelled, nothing changed and nothing should start. Otherwise what was changed;
 		// a folder without folders inside has nothing to ask and answers at once.
 		public static async Task<FolderChoicesResult?> ShowAsync(string path, FolderChoicesFor purpose)
@@ -210,6 +213,8 @@ namespace Files.App.Utils.MediaMind
 					result = total;
 					saving = false;
 					WatchedFolders.RaiseChanged();
+					if (total.Ignored + total.Restored > 0)
+						FoldersIgnored?.Invoke(null, EventArgs.Empty);
 					if (doneText is null)
 					{
 						dialog.Hide();
