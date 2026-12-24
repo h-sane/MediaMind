@@ -96,6 +96,30 @@ def test_a_copy_deleted_in_explorer_is_not_paired_from_an_old_listing(client, tw
     assert _page(client, inbox_id)["groups"] == []
 
 
+def test_no_drive_is_asked_while_the_index_is_held_for_writing(client, two, monkeypatch):
+    far, inbox, _, inbox_id = two
+    shutil.copy(_picture(far / "second.png", 3), inbox / "second again.png")
+    _index(far, far / "second.png")
+    held, connections, real, opened = [], [], copies.Presence.missing, copies.gp_store.open_global_db
+
+    def open_global_db(*args, **kw):
+        connections.append(opened(*args, **kw))
+        return connections[-1]
+
+    def missing(self, path):
+        for c in connections:
+            try:
+                held.append(c.in_transaction)
+            except Exception:  # closed, or another thread's
+                pass
+        return real(self, path)
+
+    monkeypatch.setattr(copies.gp_store, "open_global_db", open_global_db)
+    monkeypatch.setattr(copies.Presence, "missing", missing)
+    assert _check(client, inbox_id)["elsewhere"] == 2
+    assert held and not any(held)
+
+
 def test_a_set_that_lost_a_file_stays_closed_after_a_restart(client, two, monkeypatch):
     far, inbox, _, inbox_id = two
     _check(client, inbox_id)

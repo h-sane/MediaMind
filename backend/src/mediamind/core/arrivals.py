@@ -63,7 +63,16 @@ def record_copies(gp: sqlite3.Connection, registry, library_id: str, copies: lis
     out = []
     now = time.time()
     presence = copies_elsewhere.Presence(registry.list())
+    # Drives are asked before the first write: every other writer waits for this one to end.
+    waiting = {(r["path"], os.path.normcase(r["other_path"])) for r in gp.execute(
+        "SELECT path, other_path FROM arrival_copies WHERE resolved IS NULL")}
+    gone = {p for p in {c.other_path for c in copies if (c.arrival.path, os.path.normcase(c.other_path)) not in waiting}
+            if presence.missing(p)}
+    for p in gone:
+        departed.note(p)  # the index and an older listing still had it
     for c in copies:
+        if c.other_path in gone:
+            continue
         a = c.arrival
         row = None
         for r in gp.execute("SELECT id, content_hash, other_path FROM arrival_copies WHERE path = ? AND resolved IS NULL", (a.path,)).fetchall():
@@ -72,9 +81,6 @@ def record_copies(gp: sqlite3.Connection, registry, library_id: str, copies: lis
             elif os.path.normcase(r["other_path"]) == os.path.normcase(c.other_path):
                 row = r
         folder = other_folder(registry, c.other_path, c.other_library_id)
-        if row is None and presence.missing(c.other_path):
-            departed.note(c.other_path)  # the index and an older listing still had it
-            continue
         if row is None:
             cid = inbox_writes.add_arrival_copy(
                 gp, c.kind, library_id, a.path, a.content_hash, a.size, c.other_path, c.other_library_id, folder, now)
