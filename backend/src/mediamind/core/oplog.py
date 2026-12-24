@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from mediamind.config import fs_ops_dir
+from mediamind.core import departed
 
 
 def _oplog_path() -> Path:
@@ -103,6 +104,7 @@ def _move_back(current: Path, wanted: Path) -> None:
     moved = current if current.parent == wanted.parent else fsops.move_one(current, wanted.parent)
     if moved != wanted and not wanted.exists():
         os.rename(moved, wanted)
+        departed.moved(moved, wanted)
 
 
 def undo_last() -> UndoResult:
@@ -130,6 +132,7 @@ def undo_last() -> UndoResult:
             if _taken(old_path, new_path):
                 raise fsops.FsOpError("Original name is occupied again")
             os.rename(new_path, old_path)
+            departed.moved(new_path, old_path)
         elif kind == "new_folder":
             folder = Path(op["path"])
             if folder.exists():
@@ -224,6 +227,7 @@ def redo_last() -> RedoResult:
             if not old_path.exists():
                 raise fsops.FsOpError("Original item no longer exists")
             os.rename(old_path, new_path)
+            departed.moved(old_path, new_path)
         elif kind == "new_folder":
             folder = Path(op["path"])
             if folder.exists():

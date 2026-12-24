@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mediamind.config import fs_ops_dir
-from mediamind.core import safety, video_signature
+from mediamind.core import departed, safety, video_signature
 from mediamind.core.copies import Pair, Roots, Side, under
 from mediamind.core.file_claims import claim
 from mediamind.core.hashing import same_bytes, same_slices, whole_in_slices
@@ -121,7 +121,9 @@ def _changed(f: Target) -> str | None:
     try:
         st = os.stat(f.path)
     except FileNotFoundError:
-        return f"{name} is gone."
+        if os.path.isdir(os.path.dirname(f.path)):  # its folder is there: the page drops it now
+            departed.note(f.path)
+        return f"{name} isn't there any more."
     except OSError as exc:
         return f"{name} couldn't be read right now, so its drive may be busy or locked ({exc.strerror or type(exc).__name__})."
     # 2 s: FAT drives round file times that far.
@@ -205,7 +207,7 @@ def remove(library_root: Path, keep: list[Target], gone: list[Target], roots: li
             if os.path.normcase(f.path) not in known:
                 raise Refused(f"{os.path.basename(f.path)} is not in this set any more.")
             if problem := _changed(f):
-                raise Refused(problem)
+                raise Refused(problem + (" It is the copy you keep, so nothing was removed." if f in keep and "any more" in problem else ""))
         for f in gone:
             if not f.permanent and not safety.recycle_bin_supported(Path(f.path)):
                 raise Refused("This drive has no Recycle Bin.")

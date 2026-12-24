@@ -24,13 +24,13 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
-from mediamind.core import folder_role, foreground
+from mediamind.core import departed, folder_role, foreground
 from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
 from mediamind.core.drives import picture_readers
 from mediamind.core.reachability import mark_reachable, reachable_now
 from mediamind.core.safety import recycle_bin_supported
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, kind_of
-from mediamind.store import fingerprints, video_prints
+from mediamind.store import fingerprints, inbox_writes, video_prints
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import LibraryOffline, open_library_db
 from mediamind.store.file_lookup import file_id_for, file_rows_for
@@ -79,6 +79,8 @@ def relative(path: str, folder: str) -> str:
 
 PAGE_WAIT_SECONDS = 0.3  # what one read of a page may wait for drives, all its folders together
 JOB_WAIT_SECONDS = 20.0  # what a job may wait for one drive, all its folders together
+CLOSE_SECONDS = 30.0  # what one check may spend asking whether files of open pairs are still there
+ASK_DEAD_SECONDS = 3600.0  # and how long a pair is left alone after that: a question a file, maybe on a vault
 MEASURE_SECONDS = 20.0  # what one check may spend reading the sizes of pictures
 
 UNKNOWN = object()  # a folder never listed yet, its drive still reading
@@ -132,6 +134,13 @@ def names_in(folder: str) -> dict[str, int | None] | None:
     return names
 
 
+def _listing_began(folder: str) -> float:
+    """When the listing kept of `folder` was begun (time.time()), 0 without one."""
+    with _listings_lock:
+        hit = _listings.get(folder)
+    return time.time() - (time.monotonic() - hit[0]) - hit[3] if hit is not None else 0.0
+
+
 def forget_listings(paths) -> None:
     """Files deleted or moved by the app: their folders are listed again, also on a vault that does
     not move a folder's date."""
@@ -175,6 +184,7 @@ class Presence:
         self._up: dict[str, bool] = {}
         self._asked: dict[str, bool | None] = {}
         self._names: dict[str, object] = {}
+        self._began: dict[str, float] = {}  # folder -> when that listing was begun
         self._patient = patient
         self._left: dict[str, float] = {}
 
@@ -199,10 +209,11 @@ class Presence:
 
     def state(self, path: str) -> str:
         root = self.root_of(path)
+        gone_at = departed.when(path)
         if root not in self._up:
             self._up[root] = reachable_now(Path(root))
         if not self._up[root]:
-            return OFFLINE
+            return GONE if gone_at is not None else OFFLINE
         folder = os.path.dirname(path)
         if folder not in self._names:
             started = time.monotonic()
@@ -211,7 +222,10 @@ class Presence:
             left = self._left.get(drive, most)
             self._names[folder] = _listing(root, folder, left)
             self._left[drive] = left - (time.monotonic() - started)
+            self._began[folder] = _listing_began(folder)
         names = self._names[folder]
+        if gone_at is not None and self._began[folder] <= gone_at + 0.05:  # two clocks, 16 ms a tick
+            return GONE  # it left after that folder was listed
         if names is None:  # this folder can't be read, which alone doesn't make its drive away
             return OK if not self._patient and self._still_up(root) is not False else OFFLINE
         if names is UNKNOWN:
@@ -225,6 +239,20 @@ class Presence:
             return GONE if names and not self._patient else OFFLINE
         return GONE if up else OFFLINE
 
+
+    def missing(self, path: str) -> bool:
+        """Whether this one file is surely not there: asked of the file itself, no folder listed.
+        False when its drive is away or too busy to say."""
+        def ask() -> bool:
+            try:
+                os.stat(path)
+            except (FileNotFoundError, NotADirectoryError):
+                return True
+            except OSError:
+                pass
+            return False
+
+        return run_with_timeout(ask, 5.0) is True and self._still_up(self.root_of(path)) is True
 
     def size(self, path: str) -> int | None:
         """The file's size as its folder's listing gave it, no drive asked; None when it is not known."""
@@ -352,6 +380,44 @@ def pairs(registry, root: str, presence: Presence | None = None) -> list[Pair]:
     return out
 
 
+_asked_dead: dict[int, float] = {}  # open pair -> when its files were last asked for
+
+
+def close_dead(registry, root: str) -> int:
+    """End the open pairs of this folder that lost a file. Until then only a listing hid them, so
+    after a restart sets the user had answered days ago were back (2026-12-25). A pair whose file
+    comes back is found again."""
+    presence, inside, until = Presence(registry.list(), patient=True), _prefix(root), time.monotonic() + CLOSE_SECONDS
+    gp = gp_store.open_global_db()
+    try:
+        rows = [(r["id"], *sorted((r["path"], r["other_path"]), key=lambda p: not os.path.normcase(p).startswith(inside)))
+                for r in gp.execute("SELECT id, path, other_path FROM arrival_copies WHERE resolved IS NULL")
+                if time.monotonic() - _asked_dead.get(r["id"], float("-inf")) > ASK_DEAD_SECONDS
+                and any(os.path.normcase(p).startswith(inside) for p in (r["path"], r["other_path"]))]
+        known: dict[str, bool] = {}
+
+        def missing(path: str) -> bool:
+            if path not in known:
+                known[path] = presence.missing(path)
+            return known[path]
+
+        dead = []
+        for row_id, mine, other in rows:
+            if time.monotonic() > until:
+                break
+            _asked_dead[row_id] = time.monotonic()
+            if missing(mine) or missing(other):
+                dead.append(row_id)
+        for row_id in dead:
+            inbox_writes.resolve_arrival_copy(gp, row_id, "stale")
+        gp.commit()
+    finally:
+        gp.close()
+    if dead:
+        logger.info("Copies in other folders: %d of %d open pairs closed, a file of each is gone", len(dead), len(rows))
+    return len(dead)
+
+
 def settled(registry):
     """rank(path) for keeper.choose: 3 in someone's own folder, 2 in a folder of sorted people, 0 in
     one that pictures arrive in, 1 anywhere else."""
@@ -398,6 +464,8 @@ def record_folder(registry, library_id: str, say=lambda text: None) -> int:
         at = now
 
     say("Looking for copies in your other folders")
+    close_dead(registry, str(lib.root))
+    done("gone files")
     fingerprints.flush()
     conn = open_library_db(lib.root)
     try:

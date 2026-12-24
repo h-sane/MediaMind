@@ -25,7 +25,7 @@ from typing import Callable, NamedTuple
 import numpy as np
 
 from mediamind.core import copies as copies_elsewhere
-from mediamind.core import dedupe, example_cache, folder_role, foreground, home_prompts, keeper, misplaced, placement, unknown_faces, video_copies, video_signature
+from mediamind.core import dedupe, departed, example_cache, folder_role, foreground, home_prompts, keeper, misplaced, placement, unknown_faces, video_copies, video_signature
 from mediamind.core.faces import teach
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO
 from mediamind.store import duplicates as duplicates_store
@@ -72,6 +72,9 @@ def record_copies(gp: sqlite3.Connection, registry, library_id: str, copies: lis
             elif os.path.normcase(r["other_path"]) == os.path.normcase(c.other_path):
                 row = r
         folder = other_folder(registry, c.other_path, c.other_library_id)
+        if row is None and presence.missing(c.other_path):
+            departed.note(c.other_path)  # the index and an older listing still had it
+            continue
         if row is None:
             cid = inbox_writes.add_arrival_copy(
                 gp, c.kind, library_id, a.path, a.content_hash, a.size, c.other_path, c.other_library_id, folder, now)

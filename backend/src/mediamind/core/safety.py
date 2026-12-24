@@ -26,7 +26,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Callable
 
-from mediamind.core import journal
+from mediamind.core import departed, journal
 from mediamind.core.file_claims import claim
 
 logger = logging.getLogger(__name__)
@@ -334,6 +334,7 @@ def _deliver(source: Path, source_ops: list[FileOp], places: _Places, dry_run: b
                     # file that appeared there after the name was picked.
                     (os.rename if sys.platform == "win32" else os.replace)(str(source), str(dest))
                     entries.append(ManifestEntry(str(source), "moved", str(dest)))
+                    departed.moved(source, dest)
                     return 1, entries
                 copy_durably(source, dest)
                 handled = 1
@@ -362,6 +363,7 @@ def _deliver(source: Path, source_ops: list[FileOp], places: _Places, dry_run: b
                 for d in copied_dest_dirs:
                     _fsync_dir(d)
                 source.unlink()
+                departed.moved(source, dest)
             except OSError as exc:
                 failed(exc, "copied but not deleted: ")
     return handled, entries
@@ -497,6 +499,8 @@ def trash(
             else:
                 send2trash(str(path))
                 report.entries.append(ManifestEntry(str(path), "trashed", ""))
+            if not dry_run:
+                departed.note(path)
             report.handled += 1
         except Exception as exc:
             message = str(exc) if permanent else _friendly_trash_error(path, exc)

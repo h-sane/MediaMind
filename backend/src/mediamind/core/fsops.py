@@ -34,6 +34,7 @@ import subprocess
 from pathlib import Path
 
 from mediamind.config import fs_ops_dir
+from mediamind.core import departed
 from mediamind.core.oplog import append_op_log
 from mediamind.core.safety import (
     copy_durably,
@@ -162,6 +163,7 @@ def rename(path: Path, new_name: str) -> Path:
     if dest.exists() and not (validated.lower() == path.name.lower() and os.path.samefile(path, dest)):
         raise FsNameCollisionError(f'"{validated}" already exists here')
     os.rename(path, dest)
+    departed.moved(path, dest)
     append_op_log({"kind": "rename", "old_path": str(path), "new_path": str(dest)})
     return dest
 
@@ -194,6 +196,7 @@ def delete_entries(paths: list[Path], permanent: bool, dry_run: bool = False) ->
                     send2trash(str(path))
                 report.entries.append(ManifestEntry(str(path), action, "", ""))
                 deleted.append({"path": str(path), "permanent": permanent})
+                departed.note(path)
             report.handled += 1
         except Exception as exc:  # a bad item never aborts the rest of the batch
             entry = ManifestEntry(str(path), "error", "", str(exc))
@@ -298,6 +301,7 @@ def move_one(source: Path, dest_folder: Path) -> Path:
     else:
         copy_durably(source, target)
         source.unlink()
+    departed.moved(source, target)
     return target
 
 

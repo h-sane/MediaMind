@@ -110,9 +110,11 @@ async def _lifespan(app: FastAPI):
         task=lambda folder: app.state.job_manager.task("", "copies-recheck", folder=folder))
     app.state.example_refresher = example_cache.Refresher(app.state.registry, on_startup=_backfill)
 
+    from mediamind.core import departed
     from mediamind.core.jobs import FILE_JOB_TYPES
 
     marks.drop(marks.MOVING)  # left by an engine that was killed
+    marks.drop(departed.NAME)  # nothing listed before this start is kept
     notices_watch = asyncio.create_task(_follow_notices())
 
     def _broadcast_job(job) -> None:
