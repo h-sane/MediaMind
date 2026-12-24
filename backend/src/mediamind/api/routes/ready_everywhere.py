@@ -23,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from mediamind.api.routes.folder_inbox import _plan
-from mediamind.core import folder_role, placement
+from mediamind.core import folder_role, move_copies, placement
 from mediamind.core.faces import teach
 from mediamind.core.jobs import FolderBusy
 from mediamind.core.reachability import is_root_reachable
@@ -162,7 +162,8 @@ def move_everywhere(body: MoveEverywhereIn, request: Request):
                 entry["skipped"] = f"busy: {busy.type}"
                 continue
             with jm.mark_busy(lib.id, "people-move"):
-                moves, _, summary = _plan(registry, lib, body.person, None, None)
+                moves, there, summary = _plan(registry, lib, body.person, None, None)
+                move_copies.send(registry, there)
                 copies += summary["already_there_files"]
                 if not moves:
                     continue

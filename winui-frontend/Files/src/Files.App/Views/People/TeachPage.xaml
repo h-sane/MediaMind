@@ -134,9 +134,9 @@
 					</StackPanel>
 				</Button>
 				<Button
-					x:Name="CompareCopiesButton"
+					x:Name="CopiesInDuplicatesButton"
 					AutomationProperties.Name="{x:Bind ViewModel.CopiesText, Mode=OneWay}"
-					Click="CompareCopies_Click"
+					Click="OpenDuplicates_Click"
 					Content="{x:Bind ViewModel.CopiesText, Mode=OneWay}"
 					Visibility="{x:Bind ViewModel.CopiesVisibility, Mode=OneWay}" />
 				<Button
@@ -2089,6 +2089,12 @@
 						Content="{helpers:ResourceString Name=MediaMind_Undo}"
 						Visibility="{x:Bind ViewModel.StatusUndoVisibility, Mode=OneWay}" />
 				</InfoBar.ActionButton>
+				<HyperlinkButton
+					x:Name="StatusDuplicatesButton"
+					Margin="0,0,0,8"
+					Click="OpenDuplicates_Click"
+					Content="{helpers:ResourceString Name=MediaMind_OpenDuplicatesPage}"
+					Visibility="{x:Bind ViewModel.StatusCopiesVisibility, Mode=OneWay}" />
 			</InfoBar>
 		</StackPanel>
 

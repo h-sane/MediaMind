@@ -1207,8 +1207,11 @@ namespace Files.App.ViewModels.People
 
 		// The message floats over the bottom of the page, so a result closes by itself after a few
 		// seconds; an error stays until the user closes it.
+		// A move left copies behind: the message leads to Duplicates.
+		public Visibility StatusCopiesVisibility { get; private set; } = Visibility.Collapsed;
+
 		// With `undo`, the message offers Undo for the move it reports and stays until closed.
-		private void ShowStatus(InfoBarSeverity severity, string title, string message, bool undo = false)
+		private void ShowStatus(InfoBarSeverity severity, string title, string message, bool undo = false, bool copies = false)
 		{
 			MainWindow.Instance.DispatcherQueue.TryEnqueue(async () =>
 			{
@@ -1217,9 +1220,11 @@ namespace Files.App.ViewModels.People
 				StatusMessage = message;
 				statusUndo = undo;
 				OnPropertyChanged(nameof(StatusUndoVisibility));
+				StatusCopiesVisibility = copies ? Visibility.Visible : Visibility.Collapsed;
+				OnPropertyChanged(nameof(StatusCopiesVisibility));
 				StatusOpen = true;
 				var version = ++statusVersion;
-				if (undo || severity is InfoBarSeverity.Error or InfoBarSeverity.Warning)
+				if (undo || copies || severity is InfoBarSeverity.Error or InfoBarSeverity.Warning)
 					return;
 				// Long enough to read, then gone (2026-10-12: 8 seconds per answer piled up).
 				await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(1.5 + (title.Length + message.Length) / 30.0, 2.5, 6)));

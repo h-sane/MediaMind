@@ -15,13 +15,14 @@ from contextlib import closing
 from pathlib import Path
 from typing import Callable
 
-from mediamind.core import folder_choices, placement
+from mediamind.core import downloading, folder_choices, placement
 from mediamind.core.concurrency import MAX_FILE_TIMEOUT_SECONDS, TIMED_OUT, run_with_timeout
 from mediamind.core.faces.engine import extract_file_faces
-from mediamind.core.faces.scan import MAX_LEAKED_STALL_THREADS, SECOND_CHANCE_TIMEOUT_SECONDS, file_facts, why_not
+from mediamind.core.faces.scan import MAX_LEAKED_STALL_THREADS, SECOND_CHANCE_TIMEOUT_SECONDS, file_facts
 from mediamind.core.ingest import _match_faces_to_existing_persons, lookup_file_cache, store_file_cache
 from mediamind.core.reachability import is_root_reachable
 from mediamind.core.scanner import ScannedFile, kind_of
+from mediamind.core.video_file import why_not
 from mediamind.providers.base import FaceProvider
 from mediamind.store.db import library_index_exists, open_library_db, when_free
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
@@ -54,7 +55,7 @@ def make_rescan_runner(library_root: Path, paths: list[str], provider_factory: C
 
     def runner(ctx) -> dict:
         stats = {"files": len(paths), "found": 0, "faces": 0, "no_face": 0, "unreadable": 0,
-                 "ignored": 0, "restored": 0}
+                 "ignored": 0, "restored": 0, "arriving": 0}
         limiter = threading.Semaphore(MAX_LEAKED_STALL_THREADS)
         provider: FaceProvider | None = None
         new_faces = 0
@@ -69,6 +70,10 @@ def make_rescan_runner(library_root: Path, paths: list[str], provider_factory: C
             if listed is TIMED_OUT:
                 return "read_timeout"
             scanned = ScannedFile(path=path, kind=kind_of(path), size=listed.st_size, mtime=listed.st_mtime)
+            if downloading.is_arriving(scanned):
+                stats["arriving"] += 1
+                downloading.hand_over(library_root, [str(path)])
+                return None
             if scanned.size == 0:
                 return "empty"
             known = lookup_file_cache(conn, library_root, scanned, accept_sampled=True)

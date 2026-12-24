@@ -614,7 +614,9 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("no_faces")] int NoFaces,
 		[property: JsonPropertyName("kept")] int Kept,
 		// Files of someone whose own folder is outside this one, waiting for the user to confirm them.
-		[property: JsonPropertyName("confirm")] int Confirm = 0);
+		[property: JsonPropertyName("confirm")] int Confirm = 0,
+		// Files whose folder already has an exact copy: they wait on Duplicates.
+		[property: JsonPropertyName("copies")] int Copies = 0);
 
 	public sealed record PrimaryLocationBody(
 		[property: JsonPropertyName("path")] string? Path,
@@ -731,7 +733,9 @@ namespace Files.App.Services.MediaMind
 		// True when this person's own folder is outside this one: they are a guest here.
 		[property: JsonPropertyName("leaving")] bool Leaving = false,
 		// Their pictures with other people named too (group pictures), by where each stands.
-		[property: JsonPropertyName("groups")] InboxPersonGroups? Groups = null);
+		[property: JsonPropertyName("groups")] InboxPersonGroups? Groups = null,
+		// Files with an exact copy in this person's folder already: answered on Duplicates.
+		[property: JsonPropertyName("copies")] IReadOnlyList<string>? Copies = null);
 
 	// Library-relative paths of a person's group pictures in this folder that are not in anyone's
 	// own folder: a question in Group pictures, answered earlier (they stay where they are), moved
@@ -761,15 +765,17 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("homes")] IReadOnlyList<string>? Homes = null,
 		// Confirmed files ready to go out to folders outside this one, and files still waiting a confirm.
 		[property: JsonPropertyName("guests_ready_total")] int GuestsReadyTotal = 0,
-		[property: JsonPropertyName("confirm_total")] int ConfirmTotal = 0);
+		[property: JsonPropertyName("confirm_total")] int ConfirmTotal = 0,
+		// Files whose folder already has an exact copy: they wait on Duplicates.
+		[property: JsonPropertyName("copies_total")] int CopiesTotal = 0);
 
-	// A file still waiting and the identical one already in the person's folder, to compare.
-	public sealed record CopyPair(
-		[property: JsonPropertyName("library_id")] string LibraryId,
+	// A file another program is still writing: its size so far, and the scanned folders it lies in.
+	public sealed record DownloadingFile(
 		[property: JsonPropertyName("path")] string Path,
-		[property: JsonPropertyName("abs_path")] string AbsPath,
+		[property: JsonPropertyName("size")] long Size,
+		[property: JsonPropertyName("library_ids")] IReadOnlyList<string> LibraryIds,
 		[property: JsonPropertyName("folder")] string Folder,
-		[property: JsonPropertyName("existing")] string Existing);
+		[property: JsonPropertyName("watched")] bool Watched);
 
 	// Under: the subfolder the page is narrowed to; a move takes only what is in it.
 	// Guests: with no person, move only the confirmed files going out to folders outside this one.
@@ -793,12 +799,6 @@ namespace Files.App.Services.MediaMind
 	public sealed record GroupAskAgainResult(
 		[property: JsonPropertyName("pictures")] int Pictures,
 		[property: JsonPropertyName("rules")] int Rules);
-
-	public sealed record ResolveCopyBody(
-		[property: JsonPropertyName("path")] string Path,
-		[property: JsonPropertyName("existing")] string Existing,
-		[property: JsonPropertyName("action")] string Action,
-		[property: JsonPropertyName("permanent")] bool Permanent);
 
 	public sealed record AutoFileLibraries(
 		[property: JsonPropertyName("library_ids")] IReadOnlyList<string> LibraryIds);

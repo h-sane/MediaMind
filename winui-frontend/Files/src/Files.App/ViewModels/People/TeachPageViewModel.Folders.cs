@@ -21,7 +21,9 @@ namespace Files.App.ViewModels.People
 		private TeachStats? stats;
 
 		public string StatsText => stats is null ? string.Empty
-			: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachStats.GetLocalizedResource(), stats.Total, stats.Sorted, stats.Unsorted, stats.NoFaces);
+			: Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachStats.GetLocalizedResource(), stats.Total, stats.Sorted, stats.Unsorted, stats.NoFaces)
+				+ (Utils.MediaMind.Downloads.CountIn(LibraryId) is > 0 and var coming
+					? "  " + Utils.MediaMind.Counts.Format(Strings.MediaMind_DownloadingHere.GetLocalizedResource(), coming) : string.Empty);
 
 		// "Sorted" says someone in a file is named, not that it is in its place: this line says how
 		// many still lie in the folder itself and why. Hidden when none do.
@@ -34,6 +36,7 @@ namespace Files.App.ViewModels.People
 				var parts = new (int Count, string Format)[]
 				{
 					(here.Ready, Strings.MediaMind_TeachLooseReady.GetLocalizedResource()),
+					(here.Copies, Strings.MediaMind_TeachLooseCopies.GetLocalizedResource()),
 					(here.ReadyElsewhere, Strings.MediaMind_TeachLooseReadyElsewhere.GetLocalizedResource()),
 					(here.Confirm, Strings.MediaMind_TeachLooseConfirm.GetLocalizedResource()),
 					(here.Check, Strings.MediaMind_TeachLooseCheck.GetLocalizedResource()),

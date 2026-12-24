@@ -38,6 +38,7 @@ from mediamind.core.hashing import EMPTY_HASH, identity_hash, is_sampled
 from mediamind.core.loaders import register_heif
 from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile, kind_of
 from mediamind.core.thumbnails import media_thumbnail_jpeg
+from mediamind.core.video_file import why_not
 from mediamind.providers.base import FaceProvider
 from mediamind.store.fingerprints import tells_apart
 from mediamind.store.file_lookup import file_row_for, same_date
@@ -426,7 +427,7 @@ def _detect_and_cache(
         when_free(conn, lambda: put_cached_faces(conn, content_hash, provider_id, cached_faces))
         forget_unprocessed(conn, rel)
     else:
-        note_unprocessed(conn, rel, scanned.kind, scanned.size, "decode_failed")
+        note_unprocessed(conn, rel, scanned.kind, scanned.size, why_not(scanned.path))
     try:
         upsert_file(conn, rel, scanned.kind, scanned.size, scanned.mtime, content_hash, mf.decoded_ok)
         conn.commit()

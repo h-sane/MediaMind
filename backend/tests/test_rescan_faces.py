@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -187,6 +189,8 @@ def test_a_file_lost_to_a_busy_index_is_noted_and_swept_up(root, monkeypatch):
 
 def test_half_a_video_is_named_so_and_not_tried_over_and_over(root):
     (root / "half.mp4").write_bytes(b"\x00\x00\x00\x18ftypisom" + bytes(12) + b"\x00\x10\x00\x00mdat" + b"x" * 500)
+    long_ago = time.time() - 30 * 24 * 3600  # a download that stopped, not one still on its way
+    os.utime(root / "half.mp4", (long_ago, long_ago))
     take_in(root, "half.mp4", None)
     out = rescan.make_rescan_runner(root, ["half.mp4"], FakeColorProvider, PROVIDER)(ctx())
     assert out["unreadable"] == 1

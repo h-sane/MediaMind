@@ -28,7 +28,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from mediamind.core import folder_role, placement
+from mediamind.core import folder_role, move_copies, placement
 from mediamind.core import whos_who_cache as ww
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.reachability import is_root_reachable, same_drive_name
@@ -284,7 +284,7 @@ def _question_out(q: placement.GroupQuestion) -> dict:
     }
 
 
-def _plan(registry, lib, name: str, ctx=None) -> tuple[list[placement.Placement], dict]:
+def _plan(registry, lib, name: str, ctx=None) -> tuple[list[placement.Placement], list[placement.Placement], dict]:
     """Every picture and video of this person in this folder that isn't in their folder yet,
     minus those whose identical copy is already there. Group pictures without a rule are counted
     but not moved: they wait for a choice. With a job `ctx`, each step reports progress."""
@@ -305,9 +305,9 @@ def _plan(registry, lib, name: str, ctx=None) -> tuple[list[placement.Placement]
             conn.close()
     finally:
         gp.close()
-    moves, there = placement.already_there(
+    moves, there = move_copies.split(
         moves, (lambda d, t, what: ctx.report_progress(d, t, "comparing", what)) if ctx else None)
-    return moves, {
+    return moves, there, {
         "name": name, "primary_location": primary, "moves": len(moves),
         "to_group_folders": sum(1 for m in moves if m.dest != primary),
         "groups_waiting": len(questions), "already_there": len(there), "plan_hash": placement.plan_hash(moves),
@@ -320,7 +320,7 @@ def move_plan(library_id: str, person_id: int, request: Request):
     """What "Move files" would do (see _plan). Blocks; the app uses the job below."""
     name, _ = _person(request, library_id, person_id)
     try:
-        return _plan(request.app.state.registry, _library(request, library_id), name)[1]
+        return _plan(request.app.state.registry, _library(request, library_id), name)[2]
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
@@ -333,7 +333,7 @@ def start_move_plan(library_id: str, person_id: int, request: Request):
 
     name, _ = _person(request, library_id, person_id)
     registry, lib = request.app.state.registry, _library(request, library_id)
-    job = request.app.state.job_manager.start(library_id, "people-move-plan", lambda ctx: _plan(registry, lib, name, ctx)[1], person=name)
+    job = request.app.state.job_manager.start(library_id, "people-move-plan", lambda ctx: _plan(registry, lib, name, ctx)[2], person=name)
     return _snapshot(job)
 
 
@@ -349,17 +349,17 @@ def move_person_files(library_id: str, person_id: int, body: MoveIn, request: Re
         raise HTTPException(status_code=409, detail=f"A {running.type} job is still running here. Try again when it's done.")
 
     def runner(ctx) -> dict:
-        moves, summary = _plan(registry, lib, name, ctx)
+        moves, there, summary = _plan(registry, lib, name, ctx)
         if placement.plan_hash(moves) != body.expected_plan_hash:
             raise ValueError("The files changed since you looked. Open Move files again.")
-        copies = summary["already_there_files"]
+        copies = {"already_there_files": summary["already_there_files"], "to_duplicates": move_copies.send(registry, there)}
         if not moves:
-            return {"planned": 0, "moved": 0, "errors": [], "already_there_files": copies}
+            return {"planned": 0, "moved": 0, "errors": []} | copies
         gp = gp_store.open_global_db()
         try:
             return placement.execute_moves(
                 gp, registry, moves, label=f"move-{placement.name_key(name)}",
-                on_progress=_moving(ctx, moves), should_cancel=ctx.cancelled) | {"already_there_files": copies}
+                on_progress=_moving(ctx, moves), should_cancel=ctx.cancelled) | copies
         finally:
             gp.close()
 
@@ -444,12 +444,13 @@ def place_group_picture(library_id: str, body: PlaceIn, request: Request):
             return {"moved": 0, "remembered": body.remember}
         if body.choice == "new":
             placement.forget_group_folders()
-        moves, _ = placement.already_there([placement.Placement(o.file, dest) for o in same])
+        moves, there = move_copies.split([placement.Placement(o.file, dest) for o in same])
     finally:
         gp.close()
         conn.close()
+    copies = move_copies.send(registry, there)
     if not moves:
-        return {"moved": 0, "remembered": body.remember, "dest": dest}
+        return {"moved": 0, "remembered": body.remember, "dest": dest, "to_duplicates": copies}
 
     def runner(ctx) -> dict:
         g = gp_store.open_global_db()
@@ -462,7 +463,7 @@ def place_group_picture(library_id: str, body: PlaceIn, request: Request):
     placement.forget_group_folders()  # listed before the move, a folder made by it was missing
     if job.state == "failed":
         raise HTTPException(status_code=500, detail=job.error or "The move failed.")
-    return {**job.result, "remembered": body.remember, "dest": dest}
+    return {**job.result, "remembered": body.remember, "dest": dest, "to_duplicates": copies}
 
 
 @router.get("/auto-file")

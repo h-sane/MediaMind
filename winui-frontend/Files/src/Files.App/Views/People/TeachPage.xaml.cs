@@ -47,7 +47,6 @@ namespace Files.App.Views.People
 				? new TeachPageViewModel(libraryId, rest, string.Empty)
 				: new TeachPageViewModel(string.Empty, string.Empty, rest);
 			ViewModel.PropertyChanged += ViewModel_PropertyChanged;
-			ViewModel.CopiesFound += ViewModel_CopiesFound;
 			ViewModel.Review.PropertyChanged += Review_PropertyChanged;
 			ViewModel.Viewer.PropertyChanged += Viewer_PropertyChanged;
 			Bindings.Update();

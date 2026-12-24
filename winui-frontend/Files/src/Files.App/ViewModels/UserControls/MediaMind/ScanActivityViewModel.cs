@@ -45,7 +45,30 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		// page that is busy; the page adds itself while its action runs and removes itself after.
 		public ObservableCollection<Files.App.ViewModels.People.TeachPageViewModel> PageActivities { get; } = [];
 
-		private int ItemCount => Rows.Count + Prompts.Count + Arrivals.Count + PageActivities.Count;
+		// Files other programs are still writing: one line for each folder, for as long as it lasts.
+		public ObservableCollection<DownloadsLineViewModel> Downloading { get; } = [];
+
+		private int downloadsTick;
+
+		private void ShowDownloads()
+		{
+			var folders = Utils.MediaMind.Downloads.Files.GroupBy(f => f.LibraryIds[0] + (f.Watched ? "" : "-")).ToList();
+			foreach (var gone in Downloading.Where(d => folders.All(g => g.Key != d.Key)).ToList())
+				Downloading.Remove(gone);
+			foreach (var folder in folders)
+			{
+				var line = Downloading.FirstOrDefault(d => d.Key == folder.Key);
+				if (line is null)
+				{
+					line = new DownloadsLineViewModel(folder.Key);
+					Downloading.Add(line);
+				}
+				line.Update(folder.ToList());
+			}
+			NotifySummary();
+		}
+
+		private int ItemCount => Rows.Count + Prompts.Count + Arrivals.Count + PageActivities.Count + Downloading.Count;
 
 		public Visibility StripVisibility => ItemCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -129,6 +152,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				SummaryText = done.CompactText;
 			else if (Prompts.FirstOrDefault() is { } answered)
 				SummaryText = Line(answered.Text, answered.WhereText);
+			else if (Downloading.FirstOrDefault() is { } coming)
+				SummaryText = coming.Text;
 			else
 				SummaryText = "MediaMind_TasksIdle".GetLocalizedResource();
 
@@ -156,6 +181,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			Prompts.CollectionChanged += (_, _) => NotifySummary();
 			Arrivals.CollectionChanged += (_, _) => NotifySummary();
 			PageActivities.CollectionChanged += (_, _) => NotifySummary();
+			Utils.MediaMind.Downloads.Changed += (_, _) => ShowDownloads();
 			NotifySummary();
 
 			timer = MainWindow.Instance.DispatcherQueue.CreateTimer();
@@ -262,6 +288,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		private void Tick()
 		{
+			if (downloadsTick++ % 4 == 0)
+				_ = Utils.MediaMind.Downloads.RefreshAsync();
+
 			foreach (var prompt in Prompts.Where(p => DateTimeOffset.UtcNow > p.CloseAt).ToList())
 				Prompts.Remove(prompt);
 
@@ -999,6 +1028,30 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			IsBusy = false;
 			IsError = true;
 			Text = F("MediaMind_WatchFailed", Utils.MediaMind.WatchedFolders.FolderName(Path), message);
+		}
+	}
+
+	// "3 files still downloading in Arrivals", with their names on hover.
+	public sealed partial class DownloadsLineViewModel(string key) : ObservableObject
+	{
+		public string Key { get; } = key;
+
+		public string Text { get; private set; } = string.Empty;
+
+		public string DetailText { get; private set; } = string.Empty;
+
+		public string NamesText { get; private set; } = string.Empty;
+
+		// The folder most of them lie in, to open.
+		public string FolderPath { get; private set; } = string.Empty;
+
+		public void Update(List<DownloadingFile> files)
+		{
+			Text = Utils.MediaMind.Counts.Format(Strings.MediaMind_DownloadingLine.GetLocalizedResource(), files.Count, files[0].Folder);
+			DetailText = (files[0].Watched ? Strings.MediaMind_DownloadingWatched : Strings.MediaMind_DownloadingNotWatched).GetLocalizedResource();
+			NamesText = string.Join("\n", files.Take(20).Select(f => SystemIO.Path.GetFileName(f.Path)));
+			FolderPath = Utils.MediaMind.MediaMindPaths.OnMappedDrive(files.GroupBy(f => SystemIO.Path.GetDirectoryName(f.Path) ?? "").OrderByDescending(g => g.Count()).First().Key);
+			OnPropertyChanged(string.Empty);
 		}
 	}
 }

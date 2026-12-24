@@ -13,12 +13,13 @@ import sqlite3
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from contextlib import closing
 from pathlib import Path
 from typing import Callable
 
 import numpy as np
 
-from mediamind.core import folder_choices
+from mediamind.core import downloading, folder_choices
 from mediamind.core.concurrency import MAX_FILE_TIMEOUT_SECONDS, TIMED_OUT, hash_timeout_for, run_with_timeout
 from mediamind.core.drives import picture_readers, read_workers
 from mediamind.core.reachability import mark_reachable
@@ -35,7 +36,7 @@ from mediamind.core.hashing import hash_bytes
 from mediamind.core.ingest import IN_MEMORY_MAX_BYTES, content_hash_of, lookup_file_cache, picture_facts, store_file_cache
 from mediamind.core.jobs import JobContext
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile, scan_folder
-from mediamind.core.video_file import unfinished
+from mediamind.core.video_file import why_not
 from mediamind.providers.base import FaceProvider
 from mediamind.store import face_writes, frame_backfill, renamed
 from mediamind.store.db import open_library_db
@@ -99,12 +100,6 @@ def file_facts(scanned: ScannedFile) -> tuple[str, str | None, int, int]:
         return hash_bytes(data), phash, width, height
     width, height, phash = picture_facts(scanned.path)
     return content_hash_of(scanned), phash, width, height
-
-
-def why_not(path: Path) -> str:
-    """The reason to show for a file that was read but could not be decoded."""
-    why = unfinished(path)
-    return "empty" if why == "empty" else "incomplete" if why and why != "cannot be read yet" else "decode_failed"
 
 
 def extract_workers(provider: FaceProvider) -> int:
@@ -171,6 +166,8 @@ def make_face_scan_runner(
             return {}
         if only is not None:
             scanned_files = only(library_root, scanned_files)
+        with closing(open_library_db(library_root)) as known:
+            scanned_files, arriving = downloading.set_apart(library_root, scanned_files, known)
         total = len(scanned_files)
         logger.info("Face scan: %d files found — detecting faces", total)
 
@@ -629,6 +626,7 @@ def make_face_scan_runner(
             ctx.report_progress(0, 0, "clustering")
             ctx.report_progress(0, 0, "saving")
             final_summary = cluster_and_persist(total)
+            final_summary["arriving"] = len(arriving)
             if teach_after is not None:
                 ctx.report_progress(0, 0, "sorting")
                 try:

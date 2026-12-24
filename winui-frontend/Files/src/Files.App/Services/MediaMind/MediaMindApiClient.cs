@@ -263,6 +263,10 @@ namespace Files.App.Services.MediaMind
 			public Task<WatchStatus> WatchStatusAsync(string path, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/watch?path={Q(path)}", MediaMindJsonContext.Default.WatchStatus, ct);
 
+			// Files still being written by another program; no scan reads them until they are whole.
+			public Task<List<DownloadingFile>> DownloadingAsync(CancellationToken ct = default)
+				=> c.GetAsync("/v1/downloading", MediaMindJsonContext.Default.ListDownloadingFile, ct);
+
 			public Task<WatchStatus> WatchStatusOfLibraryAsync(string libraryId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/watch?library_id={Q(libraryId)}", MediaMindJsonContext.Default.WatchStatus, ct);
 
@@ -921,9 +925,6 @@ namespace Files.App.Services.MediaMind
 			// Marks a guest's files as checked, so they may move out to that person's own folder.
 			public Task<InboxConfirmResult> ConfirmMovesAsync(string libraryId, string person, IReadOnlyList<string> paths, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/confirm", new InboxConfirmBody(person, paths), MediaMindJsonContext.Default.InboxConfirmBody, MediaMindJsonContext.Default.InboxConfirmResult, ct);
-
-			public Task<OkResult> ResolveCopyAsync(string libraryId, ResolveCopyBody body, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/copies/resolve", body, MediaMindJsonContext.Default.ResolveCopyBody, MediaMindJsonContext.Default.OkResult, ct);
 
 			// "member": belongs to this folder; "guest": only in a few of its pictures.
 			public Task<TeachMembershipResult> SetMembershipAsync(string libraryId, long personId, string membership, CancellationToken ct = default)

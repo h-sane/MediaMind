@@ -241,7 +241,7 @@ FOLDERS_CACHE_SECONDS = 300.0
 
 def existing_group_folders(parent: Path, near: list[str] | tuple[str, ...] = (), limit: int = 300) -> list[str]:
     """Folders that already exist under `parent`, so a group picture can go into one made
-    earlier (PRISM\OT4) instead of only a new one, plus the folders inside those of them that
+    earlier (PRISM/OT4) instead of only a new one, plus the folders inside those of them that
     hold one of the pictured people's own folders (`near`): under BANDS, everything in ORBIT and
     COMET for a picture of TANSY and YUCCA. Hidden and system folders are left out.
 
@@ -665,7 +665,7 @@ def library_questions(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, lib
 
 HERE_REASONS = ("home", "ready", "ready_elsewhere", "confirm", "check", "no_folder", "groups_waiting",
                 "groups_no_folder",  # always 0, kept for the app
-                "groups_kept", "added_no_move", "unnamed", "no_faces", "kept")
+                "groups_kept", "added_no_move", "unnamed", "no_faces", "kept", "copies")
 
 
 def _why_here(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRule], settled: set[str],
@@ -713,7 +713,10 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
       added_no_move    no face; the user added it to a person, which labels it but doesn't move it
       unnamed          it has faces, nobody named
       no_faces         no face found, not answered yet
-      kept             no face found, the user kept it here"""
+      kept             no face found, the user kept it here
+      copies           would be ready, but its folder has an exact copy: answered on Duplicates"""
+    from mediamind.core import move_copies
+
     folder = (under or "").strip("/\\").replace("\\", "/").casefold()
 
     no_faces = folder_choices.no_faces_inside(root)
@@ -739,10 +742,14 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
     def waits(f: NamedFile, dest: str) -> bool:
         return not inbox and not within(dest, str(root)) and (f.content_hash, next(iter(f.names))) not in confirmed
 
+    going: list[tuple[str, Placement]] = []
     for r in rows:
         f = named.get(r["id"])
         if f is not None:
             reason = _why_here(f, primaries, rules, settled, moves_to, waits)
+            if reason.startswith("ready"):
+                rule = rules.get(group_key(set(f.names)))
+                going.append((reason, Placement(f, primaries[next(iter(f.names))] if len(f.names) == 1 else rule.dest)))
         elif r["tagged"]:
             reason = "added_no_move"
         elif r["has_faces"]:
@@ -750,6 +757,11 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
         else:
             reason = "kept" if r["kept"] else "no_faces"
         out[reason] += 1
+    copies = move_copies.listed(gp_conn, conn, root, [m for _, m in going])
+    for reason, m in going:
+        if m.file.path in copies:
+            out[reason] -= 1
+            out["copies"] += 1
     return out
 
 def loose_by_folder(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id: str, root: Path,

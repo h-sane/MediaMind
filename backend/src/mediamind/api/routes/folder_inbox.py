@@ -33,7 +33,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from mediamind.core import folder_role, placement, whos_who_cache
+from mediamind.core import folder_role, move_copies, placement, whos_who_cache
 from mediamind.api.routes.inbox import VERIFY_BUDGET_S
 from mediamind.core.faces import teach
 from mediamind.store import fingerprints, global_people as gp_store
@@ -161,7 +161,7 @@ def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None,
     if person is None:
         moves = ([m for m in moves if placement.leaves(m, lib.root)] if guests and lib.role != folder_role.INBOX
                  else _everyone(lib, moves, under))
-    moves, there = placement.already_there(
+    moves, there = move_copies.split(
         moves, (lambda d, t, what: ctx.report_progress(d, t, "comparing", what)) if ctx else None)
     per_dest: dict[str, dict] = {}
     for m in moves:
@@ -195,6 +195,13 @@ def ready_for(lib, under: str | None = None) -> dict:
         rules, settled = placement.group_rules(gp), placement.settled_groups(gp)
         moves, questions = placement.classify(files, folders, rules, settled=settled)
         moves, waiting = _split(lib, gp, conn, moves)
+        # Their folder has an exact copy: answered on Duplicates, not ready to move.
+        listed = move_copies.listed(gp, conn, lib.root, moves)
+        copies: dict[str, list[str]] = {}
+        for m in moves:
+            if m.file.path in listed and len(m.file.names) == 1:
+                copies.setdefault(next(iter(m.file.names)), []).append(m.file.path)
+        moves = [m for m in moves if m.file.path not in listed]
         ids = {}
         for r in conn.execute("SELECT id, name FROM persons WHERE name IS NOT NULL ORDER BY id"):
             ids.setdefault(teach.name_key(r["name"]), r["id"])
@@ -244,6 +251,7 @@ def ready_for(lib, under: str | None = None) -> dict:
                "folder": folders.get(k), "check": check.get(k, []), "other": other.get(k, []),
                # Waiting for the user to look at them before they leave this folder.
                "confirm": confirm.get(k, []),
+               "copies": copies.get(k, []),
                "groups": groups.get(k, {s: [] for s in placement.GROUP_STATES}),
                # Their folder is outside this one: their files here leave it when moved.
                "leaving": not inbox and folders.get(k) is not None and not placement.within(folders[k], str(lib.root))}
@@ -254,6 +262,7 @@ def ready_for(lib, under: str | None = None) -> dict:
             # those still waiting to be looked at. Both 0 in an inbox.
             "guests_ready_total": 0 if inbox else sum(1 for m in moves if placement.leaves(m, lib.root)),
             "confirm_total": len(waiting),
+            "copies_total": len(listed),
             "no_folder_files": sum(1 for f in files if len(f.names) == 1 and next(iter(f.names)) not in folders),
             # People's own folders inside this one (library-relative): the page shows only the
             # files that lie in this folder itself, not those already in someone's folder below.
@@ -285,20 +294,20 @@ def move(library_id: str, body: InboxMoveIn, request: Request):
         raise HTTPException(status_code=409, detail=f"A {running.type} job is still running here. Try again when it's done.")
 
     def runner(ctx) -> dict:
-        moves, _, summary = _plan(registry, lib, body.person, ctx, body.under, body.guests)
+        moves, there, summary = _plan(registry, lib, body.person, ctx, body.under, body.guests)
         # No hash: the app asks from the ready counts and queues at once; the plan is worked out here.
         if body.expected_plan_hash is not None and summary["plan_hash"] != body.expected_plan_hash:
             raise ValueError("The files changed since you looked. Open Move again.")
-        copies = summary["already_there_files"]
+        copies = {"already_there_files": summary["already_there_files"], "to_duplicates": move_copies.send(registry, there)}
         if not moves:
-            return {"planned": 0, "moved": 0, "errors": [], "already_there_files": copies}
+            return {"planned": 0, "moved": 0, "errors": []} | copies
         label = "inbox-" + (placement.name_key(body.person) if body.person else "guests" if body.guests else "everyone")
         gp = gp_store.open_global_db()
         try:
             return placement.execute_moves(
                 gp, registry, moves, label=label, should_cancel=ctx.cancelled,
                 on_progress=lambda d, t: ctx.report_progress(d, t, "moving", Path(moves[min(d, len(moves) - 1)].file.path).name)
-            ) | {"already_there_files": copies}
+            ) | copies
         finally:
             gp.close()
 

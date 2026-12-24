@@ -323,6 +323,13 @@ def add_found(conn: sqlite3.Connection, found: list[tuple[dict, dict, str]],
     added."""
     if not found:
         return 0
+    scan_id = latest_check(conn, now)
+    return _add_to(conn, scan_id, found, keeper)
+
+
+def latest_check(conn: sqlite3.Connection, now: float | None = None) -> str:
+    """The folder's latest duplicate check, or an empty one started for it: without any, the
+    Duplicates page shows nothing, not even copies in other folders."""
     now = time.time() if now is None else now
     row = conn.execute("SELECT id FROM scans WHERE type = 'dedupe' ORDER BY started_at DESC LIMIT 1").fetchone()
     if row is None:
@@ -330,9 +337,11 @@ def add_found(conn: sqlite3.Connection, found: list[tuple[dict, dict, str]],
         scoped.insert(conn, "scans", {
             "id": scan_id, "type": "dedupe", "state": "succeeded", "params": json.dumps({"type": "dedupe", "from": "watch"}),
             "started_at": now, "finished_at": now, "summary": json.dumps({"from": "watch"})})
-    else:
-        scan_id = row["id"]
+        return scan_id
+    return row["id"]
 
+
+def _add_to(conn: sqlite3.Connection, scan_id: str, found: list[tuple[dict, dict, str]], keeper: Callable[[dict], tuple]) -> int:
     def group_of(path: str) -> int | None:
         r = conn.execute(
             """SELECT m.group_id FROM duplicate_members m JOIN duplicate_groups g ON g.id = m.group_id

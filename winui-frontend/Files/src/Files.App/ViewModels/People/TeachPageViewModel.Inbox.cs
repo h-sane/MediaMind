@@ -68,12 +68,10 @@ namespace Files.App.ViewModels.People
 
 		public InboxReady? Ready => inboxReady;
 
-		public string CopiesText => Utils.MediaMind.Counts.Format(Strings.MediaMind_CopiesCompare.GetLocalizedResource(), Utils.MediaMind.FoundCopies.Of(LibraryId).Count);
+		// Files not moved because their folder has an exact copy: they are answered on Duplicates.
+		public string CopiesText => Utils.MediaMind.Counts.Format(Strings.MediaMind_CopiesInDuplicates.GetLocalizedResource(), inboxReady?.CopiesTotal ?? 0);
 
-		public Visibility CopiesVisibility => Utils.MediaMind.FoundCopies.Of(LibraryId).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-		// A move just left exact copies behind: the page shows them when nothing else is waiting.
-		public event EventHandler? CopiesFound;
+		public Visibility CopiesVisibility => inboxReady is { CopiesTotal: > 0 } ? Visibility.Visible : Visibility.Collapsed;
 
 		public string MoveAllText => Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxMoveAll.GetLocalizedResource(), ReadyTotal);
 
@@ -143,7 +141,7 @@ namespace Files.App.ViewModels.People
 			{
 				watched = library?.Watched ?? false;
 				role = await api.Teach.RoleAsync(LibraryId);
-				inboxReady = WithoutCopies(await api.Teach.InboxReadyAsync(LibraryId, SelectedFolder?.Path));
+				inboxReady = await api.Teach.InboxReadyAsync(LibraryId, SelectedFolder?.Path);
 				autoFile = IsInbox && watched && (await api.Teach.AutoFileAsync(LibraryId)).Enabled;
 			}
 			catch (Exception)
@@ -163,7 +161,7 @@ namespace Files.App.ViewModels.People
 			InboxReady? ready;
 			try
 			{
-				ready = WithoutCopies(await api.Teach.InboxReadyAsync(LibraryId, under));
+				ready = await api.Teach.InboxReadyAsync(LibraryId, under);
 			}
 			// Engine busy or gone: the next load of the page catches up.
 			catch (Exception)
@@ -180,20 +178,6 @@ namespace Files.App.ViewModels.People
 				BuildFilters(lastPeople);
 				ApplyFilter(keepOrder: true);
 			});
-		}
-
-		// The engine counts by name; files a move already found as exact copies would not move.
-		private InboxReady WithoutCopies(InboxReady ready)
-		{
-			var copies = Utils.MediaMind.FoundCopies.Of(LibraryId).Where(c => c.LibraryId == LibraryId).ToList();
-			if (copies.Count == 0)
-				return ready;
-			int There(string? folder) => copies.Count(c => string.Equals(c.Folder.TrimEnd('\\'), folder?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
-			return ready with
-			{
-				ReadyTotal = Math.Max(0, ready.ReadyTotal - copies.Count),
-				People = ready.People.Select(p => p with { Ready = Math.Max(0, p.Ready - There(p.Folder)) }).ToList(),
-			};
 		}
 
 		// Watch was switched while the page is open: "Move by itself" comes and goes with it.
@@ -279,29 +263,14 @@ namespace Files.App.ViewModels.People
 				}
 				var moved = job.Result is { } r && r.TryGetValue("moved", out var m) && int.TryParse(m?.ToString(), out var n) ? n : expected;
 				undoManifest = job.Result is { } u && u.TryGetValue("manifest_path", out var p) && p is JsonElement { ValueKind: JsonValueKind.String } s ? s.GetString() : null;
-				var copies = CopiesIn(job);
-				ShowStatus(copies == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
+				var copies = job.Result is { } d && d.TryGetValue("to_duplicates", out var c2) && int.TryParse(c2?.ToString(), out var nd) ? nd : 0;
+				ShowStatus(copies == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Informational,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxMovedTitle.GetLocalizedResource(), moved, where),
 					copies == 0 ? Strings.MediaMind_InboxMovedMessage.GetLocalizedResource()
 						: Utils.MediaMind.Counts.Format(Strings.MediaMind_CopiesFound.GetLocalizedResource(), copies),
-					undo: moved > 0);
+					undo: moved > 0, copies: copies > 0);
 				_ = App.PeopleManager.RefreshAsync();
 			}, queue: guests ? GuestsMoveKey : MoveKey(person));
-
-		// Keeps the exact copies a move left behind for the compare view; how many there are.
-		private int CopiesIn(JobSnapshot job)
-		{
-			if (job.Result is not { } r || !r.TryGetValue("already_there_files", out var v) || v is not JsonElement list
-				|| list.Deserialize(MediaMindJsonContext.Default.ListCopyPair) is not { Count: > 0 } found)
-				return 0;
-			Utils.MediaMind.FoundCopies.Add(LibraryId, found);
-			OnUi(() =>
-			{
-				OnInboxChanged();
-				CopiesFound?.Invoke(this, EventArgs.Empty);
-			});
-			return found.Count;
-		}
 
 		// Another job here (a scan, a plan being made): wait for it instead of giving up the move.
 		private async Task<JobSnapshot> StartWhenFreeAsync(Func<Task<JobSnapshot>> start)
@@ -319,13 +288,6 @@ namespace Files.App.ViewModels.People
 					await Task.Delay(5000);
 				}
 			}
-		}
-
-		// The compare view closed: counts and lists follow what was decided.
-		public void CopiesDecided()
-		{
-			OnInboxChanged();
-			_ = RefreshAsync();
 		}
 
 		// The message's Undo: puts that move back, files and names (by its manifest, so a file

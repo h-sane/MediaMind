@@ -32,6 +32,7 @@ from mediamind.core.ingest import IN_MEMORY_MAX_BYTES, _hex_to_imagehash, lookup
 from mediamind.core import keeper, video_signature
 from mediamind.core.loaders import register_heif
 from mediamind.core.scanner import KIND_IMAGE, KIND_VIDEO, ScannedFile
+from mediamind.core.video_file import why_not
 from mediamind.store import renamed
 from mediamind.store.duplicates import (cached_tails, cached_video_signature, load_scan, set_match, store_tails,
                                         store_video_signatures)
@@ -591,6 +592,8 @@ def _video_signatures(
     started = time.monotonic()
     videos = [i for i, e in enumerate(entries) if e.kind == KIND_VIDEO]
     rel = {i: entries[i].path.relative_to(library_root).as_posix() for i in videos} if conn is not None else {}
+    # Fingerprinted before anyone knew that only half of the file is there.
+    half = {r["path"] for r in conn.execute("SELECT path FROM unprocessed_files WHERE reason = 'incomplete'")} if conn is not None else set()
     found: dict[int, video_signature.VideoSignature] = {}
     todo: list[int] = []
     unreadable = 0
@@ -615,6 +618,8 @@ def _video_signatures(
             continue
         if sig is None:
             unreadable += 1
+        elif rel and rel[i] in half:
+            todo.append(i)
         else:
             found[i] = sig
     cached = len(videos) - len(todo)
@@ -622,8 +627,15 @@ def _video_signatures(
     def _one(i: int):
         """(fingerprint, failure reason, remember it: "broken" for the file's own fault, "slow" for a timeout)."""
         path = entries[i].path
+
+        def _compute():
+            # Half a video opens and shows its first frames, so it would pass for another version of the whole one.
+            if why_not(path) != "decode_failed":
+                raise ValueError("only part of this file is here")
+            return video_signature.compute(path)
+
         try:
-            outcome = run_with_timeout(lambda: video_signature.compute(path), _VIDEO_SIGNATURE_TIMEOUT_SECONDS, limiter)
+            outcome = run_with_timeout(_compute, _VIDEO_SIGNATURE_TIMEOUT_SECONDS, limiter)
         except Exception as exc:
             # Undecodable data, no video stream or no duration is the file's own fault: remember it.
             # Anything else (file locked or gone, decoder library missing) may pass: retry next scan.

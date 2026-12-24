@@ -1199,3 +1199,10 @@ Get-Content "$env:APPDATA\MediaMind\logs\engine.log" -Tail 50
   that folder's next scan.
 - Windows only for now.
 
+## Files still downloading
+
+A file that is still downloading or being copied is left alone: no scan reads it, and it is not listed in Who's who or Duplicates. The bar at the bottom of the window says how many there are, and each one carries a download mark in its folder. In a watched folder it is checked by itself once it is complete; in any other folder, scan again then. A download that stopped long ago is listed under No faces found, Not scanned, with the reason.
+
+## Copies met during a move
+
+If a person's folder already has an exact copy of a file, the file stays where it is and waits on the Duplicates page, where you choose which copy to keep. If you choose to keep both, the next Move takes it.

@@ -86,6 +86,12 @@ def unfinished(path: Path | str) -> str | None:
     return None
 
 
+def why_not(path: Path | str) -> str:
+    """The reason to show (store/unprocessed.REASONS) for a file that was read but could not be decoded."""
+    why = unfinished(path)
+    return "empty" if why == "empty" else "incomplete" if why and why != "cannot be read yet" else "decode_failed"
+
+
 def _has_box(f, size: int, kind: bytes) -> bool:
     offset = 0
     while offset + 8 <= size:

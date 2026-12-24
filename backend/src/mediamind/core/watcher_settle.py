@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Callable
 
 from mediamind.core import folder_choices
-from mediamind.core.scanner import scan_folder
-from mediamind.core.scanner import KIND_VIDEO, kind_of
+from mediamind.core.downloading import DAMAGED_VIDEO_SECONDS, damaged_after
+from mediamind.core.scanner import kind_of, scan_folder
 from mediamind.core.shared_open import held_for_writing, open_shared
 from mediamind.core.video_file import unfinished
 from mediamind.store.db import LibraryOffline, open_library_db
@@ -27,19 +27,11 @@ from mediamind.store.db import LibraryOffline, open_library_db
 logger = logging.getLogger("mediamind.watcher")
 
 SETTLE_SECONDS = 2.0
-# A file nobody is writing that has not changed for this long and is still not whole is damaged,
-# not downloading: it is read as it is, so that no file is left out. A video download can sit
-# paused for hours; a picture takes seconds.
-_DAMAGED_PICTURE_SECONDS = 600.0
-_DAMAGED_VIDEO_SECONDS = 24 * 3600.0
+_SHOWN_AFTER_SECONDS = 3.0  # a file waiting longer than this is listed as still downloading
 _NOT_LOOKED = object()
 _UNREADABLE_RETRY_SECONDS = 600.0  # a damaged file on a drive that answers: asked again this seldom
 _STALLED_WARN_SECONDS = 600.0  # a stalled download keeps waiting; it is logged once after this
 _MTIME_TOLERANCE_SECONDS = 1.0  # FAT stores 2 s resolution; sub-second drift is not a change
-
-
-def _damaged_after(path: str) -> float:
-    return _DAMAGED_VIDEO_SECONDS if kind_of(Path(path)) == KIND_VIDEO else _DAMAGED_PICTURE_SECONDS
 
 
 def _folder_answers(path: str) -> bool:
@@ -65,17 +57,29 @@ class SettleTracker:
         self._clock = clock
         self._lock = threading.Lock()
         # lib_id -> path -> [last (size, mtime), time it was first seen so, time first held, warned,
-        #                    why it is not whole (None: it is)]
+        #                    why it is not whole (None: it is), listed as still downloading]
         self._held: dict[str, dict[str, list]] = {}
         self._away: set[str] = set()  # libraries whose drive didn't answer on the last pass
         self._unreadable: dict[str, float] = {}  # path -> when to ask again
+        self._newly_arriving: list[str] = []
 
     def hold(self, lib_id: str, paths: list[str]) -> None:
         now = self._clock()
         with self._lock:
             held = self._held.setdefault(lib_id, {})
             for p in paths:
-                held.setdefault(p, [None, now, now, False, _NOT_LOOKED])
+                held.setdefault(p, [None, now, now, False, _NOT_LOOKED, False])
+
+    def arriving(self) -> list[tuple[str, str, int]]:
+        """(library, path, size so far) of the files still being downloaded or copied."""
+        with self._lock:
+            return [(lib_id, p, entry[0][0]) for lib_id, held in self._held.items() for p, entry in held.items() if entry[5]]
+
+    def take_newly_arriving(self) -> list[str]:
+        """Files found to be still downloading since the last call."""
+        with self._lock:
+            out, self._newly_arriving = self._newly_arriving, []
+        return out
 
     def changing(self, within: float) -> bool:
         """Whether any held file is new or changed in the last `within` seconds: something is
@@ -134,18 +138,30 @@ class SettleTracker:
                 with self._lock:
                     del self._unreadable[path]
             stamp = (st.st_size, st.st_mtime_ns)
+            grew = entry[0] is not None and stamp != entry[0]
             if stamp != entry[0]:
                 entry[0], entry[1], entry[4] = stamp, now, _NOT_LOOKED
             steady = now - entry[1]
             # Looked at once per (size, mtime), not once per pass, and only once it opens: what
             # cannot be read yet must not be remembered as whole.
-            readable = steady >= self._settle and not held_for_writing(path) and _opens(path)
+            writing = steady >= self._settle and held_for_writing(path)
+            readable = steady >= self._settle and not writing and _opens(path)
             if readable and entry[4] is _NOT_LOOKED:
                 entry[4] = unfinished(path)
-            damaged = entry[4] != "empty" and steady >= _damaged_after(path)
+            limit = damaged_after(kind_of(Path(path)))
+            damaged = entry[4] != "empty" and steady >= limit
             if readable and (entry[4] is None or damaged):
                 done.append((lib_id, path, entry, True))
-            elif not entry[3] and now - entry[2] >= _STALLED_WARN_SECONDS:
+                continue
+            # One that stopped half way long ago waits here too, but nothing is downloading it.
+            if writing or grew or (readable and time.time() - st.st_mtime < limit):
+                if not entry[5] and now - entry[2] >= _SHOWN_AFTER_SECONDS:
+                    with self._lock:
+                        entry[5] = True
+                        self._newly_arriving.append(path)
+            elif readable:
+                entry[5] = False
+            if not entry[3] and now - entry[2] >= _STALLED_WARN_SECONDS:
                 entry[3] = True
                 logger.warning("watcher: %s is still not ready to read after %d s; still waiting",
                                Path(path).name, _STALLED_WARN_SECONDS)
@@ -176,6 +192,7 @@ def catch_up_delta(root: Path) -> list[str] | None:
         conn = open_library_db(root)
         try:
             indexed = {r["path"]: (r["size"], r["mtime"]) for r in conn.execute("SELECT path, size, mtime FROM files")}
+            half = {r["path"] for r in conn.execute("SELECT path FROM unprocessed_files WHERE reason IN ('incomplete', 'empty')")}
         finally:
             conn.close()
         if not indexed:
@@ -191,7 +208,9 @@ def catch_up_delta(root: Path) -> list[str] | None:
             except ValueError:
                 continue
             known = indexed.get(rel)
-            if known is None or known[0] != f.size or abs(known[1] - f.mtime) > _MTIME_TOLERANCE_SECONDS:
+            # Indexed while it was still downloading, and not grown since: it still waits for the rest.
+            waits = (not f.size or rel in half) and time.time() - f.mtime < DAMAGED_VIDEO_SECONDS
+            if known is None or waits or known[0] != f.size or abs(known[1] - f.mtime) > _MTIME_TOLERANCE_SECONDS:
                 delta.append(str(f.path))
         return delta
     except (LibraryOffline, OSError):

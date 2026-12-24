@@ -1315,6 +1315,15 @@
 												Fill="{ThemeResource SystemFillColorSuccessBrush}"
 												ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ViaPlacementTooltip}" />
 
+											<!--  MediaMind: still being downloaded, so it may not open yet  -->
+											<FontIcon
+												x:Name="DownloadingBadge"
+												x:Load="{x:Bind IsDownloading, Mode=OneWay}"
+												FontSize="14"
+												Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+												Glyph="&#xE896;"
+												ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_DownloadingTooltip}" />
+
 											<!--  MediaMind: ADR-0004 offline badge — the source
 											      drive is currently unmounted; content-hash
 											      thumbnail still shown.  -->

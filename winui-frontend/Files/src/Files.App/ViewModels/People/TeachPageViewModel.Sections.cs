@@ -337,9 +337,11 @@ namespace Files.App.ViewModels.People
 			// Someone else is named in the file: it waits in Groups, not here.
 			var grouped = allFaces.Where(f => !string.IsNullOrEmpty(f.Face.PersonName)
 				&& !string.Equals(f.Face.PersonName, filter.Name, StringComparison.CurrentCultureIgnoreCase)).Select(f => f.Face.FileId).ToHashSet();
+			// Their folder has an exact copy: answered on Duplicates.
+			var copies = (person.Copies ?? []).Select(Posix).ToHashSet(StringComparer.OrdinalIgnoreCase);
 			// A people folder is their home already: its first tab shows all of their files there.
 			var ready = IsInbox
-				? OnePerFile(mine.Where(f => !held.Contains(Posix(f.Face.Path)) && !grouped.Contains(f.Face.FileId))).ToList()
+				? OnePerFile(mine.Where(f => !held.Contains(Posix(f.Face.Path)) && !grouped.Contains(f.Face.FileId) && !copies.Contains(Posix(f.Face.Path)))).ToList()
 				: OnePerFile(mine).ToList();
 
 			readyCount = ready.Count;

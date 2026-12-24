@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 
-from mediamind.core import misplaced, placement
+from mediamind.core import misplaced, move_copies, placement
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import file_rows_for
@@ -91,8 +91,9 @@ def move(item_id: int, request: Request) -> dict:
     def runner(ctx) -> dict:
         g = gp_store.open_global_db()
         try:
-            moves, there = placement.already_there([plan])
-            if there:  # the same file is already in that folder: nothing to move, it stays
+            moves, there = move_copies.split([plan])
+            if there:  # the same file is already in that folder: it stays, and waits on Duplicates
+                move_copies.send(registry, there)
                 return {"moved": 0, "already_there": 1}
             res = placement.execute_moves(g, registry, moves, label=MOVE_LABEL,
                                           on_progress=lambda d, t: ctx.report_progress(d, t, "moving"),

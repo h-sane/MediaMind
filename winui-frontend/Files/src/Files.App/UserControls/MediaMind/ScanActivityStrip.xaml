@@ -434,6 +434,42 @@
 				</ItemsControl.ItemTemplate>
 			</ItemsControl>
 
+			<!--  Files still downloading: no scan reads them until they are whole  -->
+			<ItemsControl ItemsSource="{x:Bind ViewModel.Downloading, Mode=OneWay}">
+				<ItemsControl.ItemTemplate>
+					<DataTemplate x:DataType="mm:DownloadsLineViewModel">
+						<Grid Style="{StaticResource TaskRowStyle}" ToolTipService.ToolTip="{x:Bind NamesText, Mode=OneWay}">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="16" />
+								<ColumnDefinition Width="*" />
+								<ColumnDefinition Width="Auto" />
+							</Grid.ColumnDefinitions>
+							<FontIcon
+								FontSize="16"
+								Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+								Glyph="&#xE896;" />
+							<StackPanel Grid.Column="1" VerticalAlignment="Center">
+								<TextBlock
+									MaxLines="1"
+									Text="{x:Bind Text, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis" />
+								<TextBlock
+									Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+									MaxLines="1"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind DetailText, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis" />
+							</StackPanel>
+							<Button
+								Grid.Column="2"
+								Click="ShowDownloads_Click"
+								Content="{helpers:ResourceString Name=MediaMind_DownloadingShow}"
+								Tag="{x:Bind}" />
+						</Grid>
+					</DataTemplate>
+				</ItemsControl.ItemTemplate>
+			</ItemsControl>
+
 		</StackPanel>
 	</ScrollViewer>
 </UserControl>

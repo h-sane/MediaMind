@@ -21,6 +21,7 @@ from mediamind.config import browse_index_db_path, discovery_db_path, folder_sta
 from mediamind.logging_setup import attach_websocket_handler, detach_websocket_handler, watch_loop
 from mediamind.core.folder_stats import FolderStatsIndex
 from mediamind.api import pages
+from mediamind.api.routes import downloading as downloading_routes
 from mediamind.api.routes import notices, ready_everywhere, suggestions
 from mediamind.core.jobs import FolderBusy, JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
@@ -259,12 +260,29 @@ async def _lifespan(app: FastAPI):
         finally:
             conn.close()
 
+    from mediamind.core import downloading
+
+    def _on_downloading(paths: list[str]) -> None:
+        """What an earlier scan recorded of them goes. On a thread: the index may be busy."""
+        def run() -> None:
+            try:
+                if downloading.forget(app.state.registry, paths):
+                    suggestions.forget_all()
+                    notices.forget_all()
+                    whos_who_cache.forget(by_watcher=True)
+            except Exception:
+                logger.exception("files still downloading could not be taken out of the index")
+
+        threading.Thread(target=run, name="still-downloading", daemon=True).start()
+
     app.state.watcher = LibraryWatcher(
         app.state.registry,
         _on_watcher_change,
         mode=lambda: app.state.settings.auto_scan_mode,
         on_discovery=_on_discovery,
+        on_downloading=_on_downloading,
     )
+    downloading.hand_over = app.state.watcher.wait_for
     app.state.watcher.start()
     from mediamind.store import missing_files
 
@@ -615,6 +633,7 @@ def create_app(
     app.include_router(ignored_files.router, prefix="/v1")
     app.include_router(folder_choices.router, prefix="/v1")
     app.include_router(inbox.router, prefix="/v1")
+    app.include_router(downloading_routes.router, prefix="/v1")
     app.include_router(misplaced.router, prefix="/v1")
     app.include_router(suggestions.router, prefix="/v1")
     app.include_router(notices.router, prefix="/v1")

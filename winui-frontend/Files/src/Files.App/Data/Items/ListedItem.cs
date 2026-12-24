@@ -157,6 +157,14 @@ namespace Files.App.Utils
 			set => SetProperty(ref isOffline, value);
 		}
 
+		// MediaMind: another program is still writing this file (Utils/MediaMind/Downloads.cs).
+		private bool isDownloading;
+		public bool IsDownloading
+		{
+			get => isDownloading;
+			set => SetProperty(ref isDownloading, value);
+		}
+
 		// MediaMind: set by PeopleSearch from PersonMediaItem.ViaPlacement (ADR-0010) —
 		// file attributed to the person by folder placement, not a face match.
 		private bool viaPlacement;

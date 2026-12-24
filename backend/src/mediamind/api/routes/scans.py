@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import logging
 import time
+from contextlib import closing
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 
 from mediamind.api.models import JobSnapshot, RescanIn, ScanIn, job_snapshot
-from mediamind.core import copies, folder_choices, ignored_folders
+from mediamind.core import copies, downloading, folder_choices, ignored_folders
 from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, find_duplicates, group_signature
 from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobContext, JobManager
 from mediamind.core.libraries import LibraryRegistry
@@ -103,6 +104,9 @@ def _make_dedupe_runner(library_root: Path, threshold: int, elsewhere=None, only
         if only is not None:
             files = only(library_root, files)
 
+        with closing(open_library_db(library_root)) as known:
+            files, arriving = downloading.set_apart(library_root, files, known)
+
         media_count = sum(1 for f in files if f.is_media)
         logger.info(
             "Dedupe scan: %d files found (%d media) — comparing for duplicates",
@@ -155,6 +159,7 @@ def _make_dedupe_runner(library_root: Path, threshold: int, elsewhere=None, only
                 "groups": len(groups),
                 "files": total_files,
                 "reclaimable_bytes": reclaimable,
+                "arriving": len(arriving),
             }
 
             persist_scan(

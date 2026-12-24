@@ -166,7 +166,9 @@ class LibraryWatcher:
         interval: float = DEFAULT_INTERVAL_SECONDS,
         settle_seconds: float = SETTLE_SECONDS,
         clock: Callable[[], float] = time.monotonic,
+        on_downloading: Callable[[list[str]], None] = lambda paths: None,
     ) -> None:
+        self._on_downloading = on_downloading
         self._registry = registry
         self._on_change = on_change
         self._mode = mode
@@ -412,6 +414,17 @@ class LibraryWatcher:
             dirty = [p for held in self._native_dirty.values() for p in held]
         return dirty + self._settle.held()
 
+    def downloading(self) -> list[tuple[str, str, int]]:
+        """(library, path, size so far) of the files known to be still downloading, each once."""
+        return list({os.path.normcase(p): (lib_id, p, size) for lib_id, p, size in self._settle.arriving()}.values())
+
+    def wait_for(self, root: Path, paths: list[str]) -> None:
+        """A scan of `root` left these out because they are still downloading. In a folder that is
+        not watched they are only listed until they are whole."""
+        lib = self._registry.watched_above(root) or self._registry.find(root)
+        if lib is not None:
+            self._settle.hold(lib.id, paths)
+
     def take_caught_up(self, paths: list[str]) -> set[str]:
         """Which of `paths` a catch-up found (normcased), forgotten as they are handed out."""
         with self._caught_up_lock:
@@ -420,7 +433,11 @@ class LibraryWatcher:
         return found
 
     def _deliver_settled(self) -> None:
-        for lib_id, paths in self._settle.release().items():
+        settled = self._settle.release()
+        if started := self._settle.take_newly_arriving():
+            logger.info("watcher: %d files are still downloading; each is read once it is whole", len(started))
+            self._on_downloading(started)
+        for lib_id, paths in settled.items():
             lib = self._registry.get(lib_id)
             if lib is not None and lib.watched:
                 logger.info("watcher: %s changed (%d files) — auto-ingesting", lib.path, len(paths))

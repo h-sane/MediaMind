@@ -9,6 +9,7 @@
     mediamind faces move-out <inbox> [--person NAME] [--yes]   empty an inbox into people's folders
     mediamind folder role <folder> [inbox|people|auto]         what kind of folder it is
     mediamind folder loose <folder> [--under SUB]              what still lies in it, and why
+    mediamind folder downloading <folder>                      how many files are still downloading
     mediamind people list [--search TEXT]                      everyone, their file counts and tags
     mediamind people files NAME... [--part home|elsewhere] [--together]   a person's files
     mediamind people tag NAME [--set family,friend]            show or set a person's tags

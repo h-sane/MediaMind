@@ -102,35 +102,7 @@ namespace Files.App.Views.People
 			await ViewModel.MoveInboxAsync(person, count, where, guests);
 		}
 
-		private async void CompareCopies_Click(object sender, RoutedEventArgs e)
-			=> await ShowCopiesAsync();
-
-		// Shown by itself after a move only when nothing else is queued or open.
-		private async void ViewModel_CopiesFound(object? sender, EventArgs e)
-		{
-			// The signal comes from inside the queued move: give it a moment to let go of the queue.
-			for (var tries = 0; tries < 10 && Utils.MediaMind.LibraryQueue.IsBusy(ViewModel.LibraryId); tries++)
-				await Task.Delay(300);
-			if (IsLoaded && !Utils.MediaMind.LibraryQueue.IsBusy(ViewModel.LibraryId))
-				await ShowCopiesAsync();
-		}
-
-		private async Task ShowCopiesAsync()
-		{
-			StopVideo();
-			StopViewerVideo();
-			StopGroupVideo();
-			StopNoFaceVideo();
-			try
-			{
-				await CompareCopiesView.ShowAsync(XamlRoot, ViewModel.LibraryId);
-			}
-			// Another dialog is open: the button in the header brings this one up later.
-			catch (Exception ex)
-			{
-				App.Logger.LogWarning(ex, "MediaMind: could not show the copies");
-			}
-			ViewModel.CopiesDecided();
-		}
+		private void OpenDuplicates_Click(object sender, RoutedEventArgs e)
+			=> AppInstance.NavigateToPath($"duplicates:{ViewModel.LibraryId}::", typeof(DuplicatesPage));
 	}
 }

@@ -17,6 +17,13 @@ namespace Files.App.UserControls.MediaMind
 			InitializeComponent();
 		}
 
+		// Their folder, where each of them carries the downloading mark.
+		private void ShowDownloads_Click(object sender, RoutedEventArgs e)
+		{
+			if ((sender as FrameworkElement)?.Tag is DownloadsLineViewModel { FolderPath.Length: > 0 } line)
+				_ = NavigationHelpers.OpenPathInNewTab(line.FolderPath, true);
+		}
+
 		private void ReviewDuplicates_Click(object sender, RoutedEventArgs e)
 		{
 			if ((sender as FrameworkElement)?.Tag is not ScanJobRowViewModel row)

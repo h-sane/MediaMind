@@ -744,6 +744,7 @@ namespace Files.App.ViewModels
 			fileTagsSettingsService.OnSettingImportedEvent += FileTagsSettingsService_OnSettingUpdated;
 			fileTagsSettingsService.OnTagsUpdated += FileTagsSettingsService_OnSettingUpdated;
 			folderSizeProvider.SizeChanged += FolderSizeProvider_SizeChanged;
+			Utils.MediaMind.Downloads.Changed += Downloads_Changed;
 			folderSettings.LayoutModeChangeRequested += LayoutModeChangeRequested;
 			StorageTrashBinService.Watcher.ItemAdded += RecycleBinItemCreatedAsync;
 			StorageTrashBinService.Watcher.ItemDeleted += RecycleBinItemDeletedAsync;
@@ -1097,6 +1098,15 @@ namespace Files.App.ViewModels
 				.Unwrap();
 		}
 
+
+		// MediaMind: the mark on files that are still downloading. Asked every few seconds while there
+		// are any, so a folder opened meanwhile gets its marks too.
+		private void Downloads_Changed(object? sender, EventArgs e)
+			=> dispatcherQueue.TryEnqueue(() =>
+			{
+				foreach (var item in filesAndFolders.ToList())
+					item.IsDownloading = Utils.MediaMind.Downloads.Has(item.ItemPath);
+			});
 
 		// Apply changes immediately after manipulating on filesAndFolders completed
 		public async Task ApplyFilesAndFoldersChangesAsync()
@@ -3469,6 +3479,7 @@ namespace Files.App.ViewModels
 			fileTagsSettingsService.OnSettingImportedEvent -= FileTagsSettingsService_OnSettingUpdated;
 			fileTagsSettingsService.OnTagsUpdated -= FileTagsSettingsService_OnSettingUpdated;
 			folderSizeProvider.SizeChanged -= FolderSizeProvider_SizeChanged;
+			Utils.MediaMind.Downloads.Changed -= Downloads_Changed;
 			folderSettings.LayoutModeChangeRequested -= LayoutModeChangeRequested;
 
 			addFilesCTS.Cancel();

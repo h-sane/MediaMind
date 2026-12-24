@@ -101,6 +101,25 @@ def cmd_loose(args) -> int:
     return 0
 
 
+def cmd_downloading(args) -> int:
+    """How many files of a folder are still being downloaded; no scan reads those."""
+    from contextlib import closing
+
+    from mediamind.cli import _emit
+    from mediamind.core import downloading
+    from mediamind.core.scanner import scan_folder
+    from mediamind.store.db import open_library_db
+
+    lib = _lib(LibraryRegistry(), args.folder)
+    if lib is None:
+        return 2
+    with closing(open_library_db(lib.root)) as conn:
+        whole, arriving = downloading.set_apart(lib.root, list(scan_folder(lib.root)), conn)
+    _emit({"folder": lib.name, "downloading": len(arriving), "others": len(whole),
+           "bytes_so_far": sum(f.size for f in arriving)}, args.json)
+    return 0
+
+
 def cmd_move_out(args) -> int:
     """Move an inbox's named pictures into their people's folders: one person (--person) or
     everyone ready. A dry run without --yes."""
@@ -236,6 +255,9 @@ def add_parsers(sub, faces) -> list:
     lo.add_argument("folder", help="a scanned folder")
     lo.add_argument("--under", help="a folder inside it, relative to it (the one picked in Who's who)")
     lo.set_defaults(func=cmd_loose)
+    dl = folder.add_parser("downloading", help="how many of its files are still downloading (left out of every scan)")
+    dl.add_argument("folder", help="a scanned folder")
+    dl.set_defaults(func=cmd_downloading)
     m = faces.add_parser("move-out", help="move an inbox's named pictures into their people's folders "
                                           "(dry run without --yes; undo in the app)")
     m.add_argument("folder")
