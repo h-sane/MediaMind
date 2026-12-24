@@ -19,7 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from mediamind.api.app import create_app
+from mediamind.api.app import create_app
 from mediamind.core.dedupe import DuplicateFile, DuplicateGroup
 from mediamind.store.db import open_library_db
 from mediamind.store.duplicates import persist_scan
@@ -423,6 +423,24 @@ def test_an_action_refused_by_arrivals_says_ask_again(lib_with_dups, client, mon
         res = client.delete(url)
         assert res.status_code == 409 and "X-MediaMind-Busy" not in res.headers
     assert client.delete(url).status_code == 200
+
+
+def test_an_answer_given_while_the_index_is_being_saved_is_sent_again(lib_with_dups, client, monkeypatch):
+    import sqlite3
+
+    from mediamind.api.routes import duplicates, persons
+
+    lib_id, *_ = lib_with_dups
+
+    def locked(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(persons, "_open_library_db", locked)
+    monkeypatch.setattr(duplicates, "_open_library_db", locked)
+    res = client.post(f"/v1/libraries/{lib_id}/faces/1/reject")
+    assert res.status_code == 409 and res.headers["X-MediaMind-Busy"] == "index"
+    res = client.post(f"/v1/libraries/{lib_id}/duplicates/execute-job", json={"expected_trash_count": 1, "file_ids": [1]})
+    assert res.status_code == 409 and "X-MediaMind-Busy" not in res.headers  # touches files: never repeated by itself
 
 
 def test_named_files_go_whatever_else_is_marked(lib_with_dups, client):

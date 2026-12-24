@@ -550,8 +550,14 @@ def create_app(
         if "locked" not in str(exc) and "busy" not in str(exc):
             return await unhandled_exception_handler(request, exc)
         logger.warning("Index busy on %s %s: %s", request.method, request.url.path, exc)
+        # An answer that only writes the index did nothing yet: the app sends it again by itself until
+        # it is saved (SendRequestAsync), so the user goes on answering meanwhile.
+        from mediamind.api import pages
+
+        again = request.method != "GET" and pages.answered_here(request.method, request.url.path)
         return JSONResponse(status_code=409, content={
-            "detail": "MediaMind is busy saving another change. Try again in a moment."})
+            "detail": "MediaMind is busy saving another change. Try again in a moment."},
+            headers={"X-MediaMind-Busy": "index"} if again else None)
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
