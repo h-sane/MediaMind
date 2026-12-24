@@ -3,10 +3,10 @@ Nothing reads them until they are whole (core/downloading.py)."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
+
+from mediamind.core.copies import Roots
 
 router = APIRouter(tags=["downloading"])
 
@@ -22,11 +22,15 @@ class DownloadingFile(BaseModel):
 @router.get("/downloading", response_model=list[DownloadingFile])
 def downloading(request: Request):
     registry = request.app.state.registry
-    libs = registry.list()
+    libs = {lib.id: lib for lib in registry.list()}
+    ids: dict[str, list[str]] = {}
+    for lib in libs.values():
+        ids.setdefault(lib.path, []).append(lib.id)
+    roots = Roots(ids)  # asked every few seconds: no path objects for each file and folder
     out = []
     for lib_id, path, size in request.app.state.watcher.downloading():
-        lib = registry.get(lib_id)
+        lib = libs.get(lib_id)
         if lib is not None:
             out.append(DownloadingFile(path=path, size=size, folder=lib.name, watched=lib.watched,
-                                       library_ids=[x.id for x in libs if Path(path).is_relative_to(x.root)]))
+                                       library_ids=[i for r in roots.above(path) for i in ids[r]] or [lib_id]))
     return sorted(out, key=lambda f: f.path.casefold())
