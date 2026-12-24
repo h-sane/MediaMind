@@ -27,7 +27,7 @@ import numpy as np
 from mediamind.core import dedupe, foreground, video_signature
 from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
 from mediamind.core.drives import drive_key
-from mediamind.core.reachability import reachable_now
+from mediamind.core.reachability import is_root_reachable
 from mediamind.store import video_prints
 from mediamind.store.db import LibraryOffline, library_index_exists, open_library_db
 from mediamind.store.duplicates import cached_tails, cached_video_signature, store_tails
@@ -203,7 +203,7 @@ class Filler:
         self._stop.set()
 
     def _missing(self, lib) -> list[tuple[str, int, float]]:
-        if not library_index_exists(lib.root) or not reachable_now(Path(lib.root)):
+        if not library_index_exists(lib.root) or not is_root_reachable(Path(lib.root)):
             return []
         with closing(open_library_db(Path(lib.root))) as conn:
             return video_prints.videos_without(conn)

@@ -38,6 +38,7 @@ from mediamind.core import copies, copy_sets, keeper
 from mediamind.core.dedupe import group_signature
 from mediamind.core.file_claims import claim
 from mediamind.core.jobs import JobContext, JobManager
+from mediamind.core.reachability import is_root_reachable
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.safety import ExecutionReport, new_manifest_path, recycle_bin_supported, trash
 from mediamind.store.db import open_library_db, when_free
@@ -420,6 +421,31 @@ def reset_dismissals(library_id: str, request: Request):
 # Execute (dry-run + real) — shared stat-check-then-trash logic
 # ---------------------------------------------------------------------------
 
+def _keeper_unreadable(library_root: Path, members: list, going: set[int]) -> set[int]:
+    """Those of `going` whose set keeps a copy, but none that can be read right now. A set that goes
+    whole is the user's choice, and one whose other files are gone has no copy left to wait for."""
+    kept: dict[int, list[str]] = {}
+    for r in members:
+        if r["id"] not in going and r["resolution"] != "trashed":
+            kept.setdefault(r["group_id"], []).append(r["path"])
+
+    def unreadable(paths: list[str]) -> bool:
+        busy = False
+        for p in paths:
+            try:
+                (library_root / p).stat()
+                return False
+            except FileNotFoundError:
+                continue
+            except OSError:
+                busy = True
+        return busy
+
+    sets = {r["group_id"] for r in members if r["id"] in going}
+    held = {g for g in sets if unreadable(kept.get(g, []))}
+    return {r["id"] for r in members if r["id"] in going and r["group_id"] in held}
+
+
 def _run_trash(
     library_root: Path,
     member_ids: list[int],
@@ -444,12 +470,23 @@ def _run_trash(
 
     conn = _open_library_db(library_root)
     try:
-        seen = {r["id"]: (r["size"], r["mtime"]) for r in conn.execute("SELECT id, size, mtime FROM duplicate_members")}
+        members = conn.execute("SELECT id, group_id, path, size, mtime, resolution FROM duplicate_members").fetchall()
     finally:
         conn.close()
+    seen = {r["id"]: (r["size"], r["mtime"]) for r in members}
+    held = _keeper_unreadable(library_root, members, set(member_ids))
 
     for mid, rel in zip(member_ids, rel_paths):
         abs_path = library_root / rel
+        if mid in held:
+            skipped_ids.append(mid)
+            skip_entries.append(ManifestEntryOut(
+                source=str(abs_path),
+                action="error",
+                destination="",
+                error="the copy you keep can't be read right now, so this one was kept too. Try again in a moment",
+            ))
+            continue
         try:
             stat = abs_path.stat()
         except OSError:
@@ -687,8 +724,8 @@ def get_thumbnail(
 
 
 def thumbnail_response(path: Path, kind: str, size: int, content_hash: str | None) -> StreamingResponse:
-    """The preview, or why there is none: 404 the file is gone, 503 its drive is away, 422 it is
-    there but can't be read as a picture or video."""
+    """The preview, or why there is none: 404 the file is gone, 503 its drive is away, 504 its drive
+    is too busy to answer, 422 it is there but can't be read as a picture or video."""
     from mediamind.core.thumbnails import media_thumbnail_jpeg
 
     jpeg_bytes = media_thumbnail_jpeg(path, kind, size, content_hash=content_hash)
@@ -698,6 +735,8 @@ def thumbnail_response(path: Path, kind: str, size: int, content_hash: str | Non
             raise HTTPException(status_code=404, detail="The file is no longer there")
         if state == copies.OFFLINE:
             raise HTTPException(status_code=503, detail="The file's drive is not connected")
+        if not is_root_reachable(path.parent):  # never tried: the page asks again
+            raise HTTPException(status_code=504, detail="The file's drive is busy")
         raise HTTPException(status_code=422, detail="Cannot decode file")
 
     # Same reasoning as the /fs thumbnail: let the browser reuse tiles across

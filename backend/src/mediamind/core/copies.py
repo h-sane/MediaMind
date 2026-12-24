@@ -25,7 +25,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from mediamind.core import folder_role, foreground
-from mediamind.core.concurrency import run_with_timeout
+from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
 from mediamind.core.drives import picture_readers
 from mediamind.core.reachability import mark_reachable, reachable_now
 from mediamind.core.safety import recycle_bin_supported
@@ -173,7 +173,7 @@ class Presence:
         self._roots = Roots(str(lib.root) for lib in libraries)
         self._root: dict[str, str] = {}  # folder -> root_of
         self._up: dict[str, bool] = {}
-        self._asked: set[str] = set()
+        self._asked: dict[str, bool | None] = {}
         self._names: dict[str, object] = {}
         self._patient = patient
         self._left: dict[str, float] = {}
@@ -185,6 +185,17 @@ class Presence:
         if folder not in self._root:
             self._root[folder] = next(reversed(self._roots.above(path)), folder)
         return self._root[folder]
+
+    def _still_up(self, root: str) -> bool | None:
+        """Whether the drive answers this moment, asked once a read. None: too busy to say."""
+        if root not in self._asked:
+            outcome = run_with_timeout(lambda: os.path.isdir(root), 5.0)
+            self._asked[root] = None if outcome is TIMED_OUT else bool(outcome)
+            if outcome is True:
+                mark_reachable(Path(root))
+            elif outcome is False:
+                self._up[root] = False
+        return self._asked[root]
 
     def state(self, path: str) -> str:
         root = self.root_of(path)
@@ -201,20 +212,18 @@ class Presence:
             self._names[folder] = _listing(root, folder, left)
             self._left[drive] = left - (time.monotonic() - started)
         names = self._names[folder]
-        if names is None:
-            return OFFLINE
+        if names is None:  # this folder can't be read, which alone doesn't make its drive away
+            return OK if not self._patient and self._still_up(root) is not False else OFFLINE
         if names is UNKNOWN:
             return OFFLINE if self._patient else OK
         if os.path.basename(path).casefold() in names:
             return OK
         # Not there. That the drive is up may be an answer of seconds ago, and a drive just unplugged
         # must not read as files deleted: ask it again, once, before calling anything gone.
-        if root not in self._asked:
-            self._asked.add(root)
-            self._up[root] = run_with_timeout(lambda: os.path.isdir(root), 5.0) is True
-            if self._up[root]:
-                mark_reachable(Path(root))
-        return GONE if self._up[root] else OFFLINE
+        up = self._still_up(root)
+        if up is None:  # too busy to say: for a page, a listing with other files in it settles it
+            return GONE if names and not self._patient else OFFLINE
+        return GONE if up else OFFLINE
 
 
     def size(self, path: str) -> int | None:

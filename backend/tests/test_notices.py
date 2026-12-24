@@ -106,6 +106,7 @@ def test_a_folder_that_cant_be_reached_has_no_entries(tmp_path, monkeypatch):
     with TestClient(create_app()) as client:
         _setup(tmp_path, monkeypatch, client)
         monkeypatch.setattr(notices, "is_root_reachable", lambda root: False)
+        monkeypatch.setattr(notices, "reachable_now", lambda root: False)
         notices.forget_all()
         body = client.get("/v1/notices").json()
         assert body["entries"] == [] and body["unreachable"] == 1

@@ -416,6 +416,10 @@ remembers every file it has read. Its card says "Its drive isn't connected",
 and the picture appears by itself a few seconds after you connect the drive.
 Until then nothing in that set can be removed, since the two files have to be
 compared again first. A file that is there but can't be read says that instead.
+A drive that is connected but busy (a vault being scanned, say) is not called
+disconnected: a picture that isn't ready says "No preview right now" and is
+asked for again. Before a copy goes, the one you keep is read again, and if it
+can't be, nothing is removed.
 
 If you open Duplicates in a subfolder whose pictures are newer than the last
 check, or in a subfolder of a scanned folder that was never checked, the page

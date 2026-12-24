@@ -45,7 +45,7 @@ from mediamind.api.routes.duplicates import folder_duplicates
 from mediamind.api.routes.pending import pending_matches
 from mediamind.core import copies, foreground, misplaced, placement
 from mediamind.core.libraries import LibraryRegistry
-from mediamind.core.reachability import is_root_reachable
+from mediamind.core.reachability import is_root_reachable, reachable_now
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.missing_files import forget_missing
@@ -108,6 +108,8 @@ def folder_part(lib) -> dict:
     """This folder's entries, read now."""
     root = Path(lib.root)
     if not is_root_reachable(root):
+        if reachable_now(root):  # shown from its last read meanwhile, and read again
+            raise TimeoutError("its drive is too busy to answer")
         return {"unreachable": True, "entries": []}
     foreground.wait_for_pages()
     conn = open_library_db(root)

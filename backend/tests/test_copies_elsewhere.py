@@ -156,6 +156,20 @@ def test_a_drive_unplugged_a_moment_ago_is_away_not_emptied(client, two):
     assert [f["state"] for f in groups[0]["files"]] == ["ok", "offline"]
 
 
+def test_a_busy_drive_is_not_away_and_its_missing_files_are_not_offline(tmp_path, monkeypatch):
+    """2026-12-25: a deleted file on an open but busy vault was shown as "drive isn't connected"."""
+    from types import SimpleNamespace
+
+    _picture(tmp_path / "there.png", 1)
+    page, job = (copies.Presence([SimpleNamespace(root=tmp_path)], patient=p) for p in (False, True))
+    monkeypatch.setattr(copies, "run_with_timeout", lambda *a, **k: copies.TIMED_OUT)
+    names = ("there.png", "a.png", "b.png")
+    assert [page.state(str(tmp_path / n)) for n in names] == ["ok", "gone", "gone"]
+    assert [job.state(str(tmp_path / n)) for n in names] == ["ok", "offline", "offline"]  # nothing forgotten on a guess
+    monkeypatch.setattr(copies, "_listing", lambda *a: None)
+    assert copies.Presence([SimpleNamespace(root=tmp_path)]).state(str(tmp_path / "there.png")) == "ok"
+
+
 def test_a_set_follows_a_file_moved_by_the_app(client, tmp_path):
     """Moved deeper into the same folder the set stays whole; moved to another folder it is a pair."""
     inbox, far = tmp_path / "INBOX", tmp_path / "ARCHIVE"

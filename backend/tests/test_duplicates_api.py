@@ -445,6 +445,36 @@ def test_named_files_go_whatever_else_is_marked(lib_with_dups, client):
     assert client.post(url, json={"expected_trash_count": 1, "file_ids": [ids[1]]}).status_code == 409
 
 
+def test_nothing_goes_while_the_kept_copy_cannot_be_read(lib_with_dups, client, monkeypatch):
+    lib_id, lib_dir, a, b = lib_with_dups
+    ids = _member_ids(client, lib_id)
+    real = Path.stat
+
+    def stat(self, **kw):
+        if self.name == a.name:
+            raise OSError(121, "The semaphore timeout period has expired")
+        return real(self, **kw)
+
+    url = f"/v1/libraries/{lib_id}/duplicates/execute-job"
+    with monkeypatch.context() as m:
+        m.setattr(Path, "stat", stat)
+        res = client.post(url, json={"expected_trash_count": 1, "file_ids": [ids[1]]})
+        assert _wait_job(client, res.json()["id"])["result"]["error_count"] == 1
+    assert a.exists() and b.exists()
+
+
+def test_a_preview_on_a_busy_drive_is_not_called_damaged(lib_with_dups, client, monkeypatch):
+    import mediamind.api.routes.duplicates as routes
+    from mediamind.core import thumbnails
+
+    lib_id, *_ = lib_with_dups
+    monkeypatch.setattr(thumbnails, "media_thumbnail_jpeg", lambda *a, **k: None)
+    url = f"/v1/libraries/{lib_id}/duplicates/files/{_member_ids(client, lib_id)[0]}/thumbnail"
+    assert client.get(url).status_code == 422
+    monkeypatch.setattr(routes, "is_root_reachable", lambda root: False)
+    assert client.get(url).status_code == 504
+
+
 def test_named_files_do_not_wait_for_arrivals(lib_with_dups, client):
     lib_id, lib_dir, a, b = lib_with_dups
     ids = _member_ids(client, lib_id)

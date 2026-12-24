@@ -80,6 +80,49 @@ def test_a_busy_drive_is_not_reported_closed_when_the_probe_slots_are_full(monke
     assert str(never_seen) not in reachability._cache
 
 
+class _Drive:
+    """A folder whose drive answers `up` once `free` is set."""
+
+    def __init__(self, key: str, up: bool = True) -> None:
+        self._key, self.up, self.free = key, up, threading.Event()
+
+    def __str__(self) -> str:
+        return self._key
+
+    def is_dir(self):
+        self.free.wait(10)
+        return self.up
+
+
+def _until(what) -> bool:
+    end = time.monotonic() + 5
+    while not what() and time.monotonic() < end:
+        time.sleep(0.01)
+    return what()
+
+
+def test_a_drive_too_busy_to_answer_is_never_shown_as_away(monkeypatch) -> None:
+    """Bug reproduction (2026-12-25): an open vault took over 5 s to answer during a scan, and its
+    files were shown with "drive isn't connected"."""
+    monkeypatch.setattr(reachability, "_PROBE_TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(reachability, "_REFRESH_SECONDS", 0.0)
+    monkeypatch.setattr(reachability, "_probe_limiter", threading.Semaphore(reachability._MAX_CONCURRENT_PROBES))
+    busy = _Drive("V:/busy")
+    assert reachability.is_root_reachable(busy) is False  # work that must not hang stays away
+    assert all(reachability.reachable_now(busy) for _ in range(5))
+    busy.free.set()
+    assert _until(lambda: reachability._cache["V:/busy"][1])  # the late answer counts at once
+
+
+def test_a_drive_that_says_no_late_is_shown_as_away(monkeypatch) -> None:
+    monkeypatch.setattr(reachability, "_PROBE_TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(reachability, "_probe_limiter", threading.Semaphore(reachability._MAX_CONCURRENT_PROBES))
+    dead = _Drive("V:/dead", up=False)
+    assert reachability.reachable_now(dead) is True
+    dead.free.set()
+    assert _until(lambda: not reachability.reachable_now(dead))
+
+
 def test_many_offline_roots_dont_pay_full_timeout_each(monkeypatch) -> None:
     """A cold sweep across many hung roots (e.g. 44 offline libraries) must
     not cost N * timeout — only the first _MAX_CONCURRENT_PROBES roots should

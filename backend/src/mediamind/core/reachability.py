@@ -11,12 +11,15 @@ probe each root at most once per cache window, not once per call.
 
 from __future__ import annotations
 
+import logging
 import sys
 import threading
 import time
 from pathlib import Path
 
 from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
+
+logger = logging.getLogger(__name__)
 
 _PROBE_TIMEOUT_SECONDS = 5.0
 _CACHE_TTL_SECONDS = 60.0
@@ -36,18 +39,47 @@ _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
 
+# What each root last said itself. No answer in time is not in here: a vault serving a scan can take
+# half a minute over one question, and that is a busy drive, not one that is away.
+_answers: dict[str, bool] = {}
+_told_slow: set[str] = set()
+
+
 def _lock_for(key: str) -> threading.Lock:
     with _locks_guard:
         lock = _locks.setdefault(key, threading.Lock())
     return lock
 
 
+def _answered(key: str, up: bool, why: str = "") -> None:
+    before = _answers.get(key)
+    _answers[key] = up
+    _cache[key] = (time.monotonic(), up)
+    slow = key in _told_slow
+    _told_slow.discard(key)
+    if up and (before is False or slow):
+        logger.info("Folder answers again: %s", key)
+    elif not up and before is not False:
+        logger.info("Folder is not there (%s): %s", why, key)
+
+
+def _probe(root: Path) -> bool:
+    """Ask the drive. The answer is kept whenever it comes, also after the caller stopped waiting."""
+    try:
+        up, why = root.is_dir(), "not found"
+    except OSError as exc:
+        up, why = False, f"{type(exc).__name__} {getattr(exc, 'winerror', None) or exc.errno}"
+    _answered(str(root), up, why)
+    return up
+
+
 def is_root_reachable(root: Path) -> bool:
-    """True if `root` is a directory, probed with a bounded timeout and
+    """True if `root` is a directory that answers now, probed with a bounded timeout and
     cached so a chronically offline root is only ever actually stat-ed once
     per `_CACHE_TTL_SECONDS` — and only by one caller at a time, so concurrent
     callers racing on the same cold root don't each leak their own probe
-    thread."""
+    thread. False also for a drive too busy to answer in time: for work that must not hang on it.
+    To tell the user a drive is away, ask `reachable_now`."""
     key = str(root)
 
     def _cached() -> bool | None:
@@ -65,71 +97,58 @@ def is_root_reachable(root: Path) -> bool:
         if hit is not None:
             return hit
 
-        def _probe() -> bool:
-            try:
-                return root.is_dir()
-            except OSError:
-                return False
-
+        before = _cache.get(key)
         started = time.monotonic()
-        outcome = run_with_timeout(_probe, _PROBE_TIMEOUT_SECONDS, limiter=_probe_limiter)
-        if outcome is TIMED_OUT and time.monotonic() - started < _PROBE_TIMEOUT_SECONDS / 2:
+        outcome = run_with_timeout(lambda: _probe(root), _PROBE_TIMEOUT_SECONDS, limiter=_probe_limiter)
+        if outcome is not TIMED_OUT:
+            return bool(outcome)
+        if time.monotonic() - started < _PROBE_TIMEOUT_SECONDS / 2:
             # Refused at once: every probe slot is held by a slow probe, so nothing was asked.
             # A busy drive is not a closed one (2026-12-05: a face scan kept an open vault busy
             # and 150 of its folders were called offline); keep the last answer, cache nothing.
-            last = _cache.get(key)
-            return last[1] if last is not None else False
-        reachable = False if outcome is TIMED_OUT else bool(outcome)
-        _cache[key] = (time.monotonic(), reachable)
-        return reachable
+            return before[1] if before is not None else False
+        if _cache.get(key) is not before:  # it answered just now
+            return _cache[key][1]
+        _cache[key] = (time.monotonic(), False)
+        if key not in _told_slow:
+            _told_slow.add(key)
+            logger.info("Folder gave no answer in %.0f s, its drive is busy: %s", _PROBE_TIMEOUT_SECONDS, key)
+        return False
 
 
 _REFRESH_SECONDS = 3.0
 _refreshing: set[str] = set()
-_slow: set[str] = set()  # timed out once just now
 
 
 def reachable_now(root: Path) -> bool:
-    """`is_root_reachable` for a page that asks every few seconds and must see a drive come back
-    at once: the last answer, never waited for, while one older than _REFRESH_SECONDS is asked
-    again in the background for the next question. Only the first question ever waits."""
+    """Whether to show `root` as connected, for a page that asks every few seconds and must see a
+    drive come back at once: False only when the drive itself said it is not there, never because
+    it was slow to answer. An answer older than _REFRESH_SECONDS is asked again in the background
+    for the next question; only the first question ever waits."""
     key = str(root)
     cached = _cache.get(key)
     if cached is None:
-        return is_root_reachable(root)
-    if time.monotonic() - cached[0] >= _REFRESH_SECONDS:
+        is_root_reachable(root)
+    elif time.monotonic() - cached[0] >= _REFRESH_SECONDS:
         with _locks_guard:
             start = key not in _refreshing
             _refreshing.add(key)
         if start:
             threading.Thread(target=_refresh, args=(root,), name="reachability", daemon=True).start()
-    return cached[1]
+    return _answers.get(key, True)
 
 
 def _refresh(root: Path) -> None:
-    key = str(root)
-
-    def _probe() -> bool:
-        try:
-            return root.is_dir()
-        except OSError:
-            return False
-
+    """Waits for as long as the drive takes, one question a root at a time."""
     try:
-        started = time.monotonic()
-        outcome = run_with_timeout(_probe, _PROBE_TIMEOUT_SECONDS, limiter=_probe_limiter)
-        if outcome is TIMED_OUT and time.monotonic() - started < _PROBE_TIMEOUT_SECONDS / 2:
-            return  # every probe slot is busy: nothing was asked (see is_root_reachable)
-        # One slow answer is a busy drive (a vault serving a scan); away is two in a row.
-        if outcome is TIMED_OUT and key not in _slow and _cache.get(key, (0, False))[1]:
-            _slow.add(key)
-            _cache[key] = (time.monotonic(), True)
-            return
-        _slow.discard(key)
-        _cache[key] = (time.monotonic(), False if outcome is TIMED_OUT else bool(outcome))
+        if _probe_limiter.acquire(blocking=False):  # else every slot is busy: the next question asks
+            try:
+                _probe(root)
+            finally:
+                _probe_limiter.release()
     finally:
         with _locks_guard:
-            _refreshing.discard(key)
+            _refreshing.discard(str(root))
 
 
 def resolve_or_keep(path: Path) -> Path:
@@ -159,4 +178,4 @@ def mark_reachable(root: Path) -> None:
     """Record that `root` was just read successfully. A probe that timed out while the drive
     was busy (a vault serving another scan) is otherwise cached as offline for a minute, and a
     folder the scanner has just listed was refused as offline (2026-09-28)."""
-    _cache[str(root)] = (time.monotonic(), True)
+    _answered(str(root), True)
