@@ -3,6 +3,7 @@
 
 using Files.App.Services.MediaMind;
 using Files.App.Utils.MediaMind;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
