@@ -6019,7 +6019,10 @@
     <value>It will be made in {0}</value>
   </data>
   <data name="MediaMind_TeachNewFolderChangePlace" xml:space="preserve">
-    <value>Change place</value>
+    <value>Browse…</value>
+  </data>
+  <data name="MediaMind_TeachNewFolderPlace" xml:space="preserve">
+    <value>Make it in</value>
   </data>
   <data name="MediaMind_TeachNewFolderCreate" xml:space="preserve">
     <value>Create</value>

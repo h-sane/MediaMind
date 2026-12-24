@@ -429,22 +429,46 @@
 												Header="{helpers:ResourceString Name=MediaMind_TeachNewFolderName}"
 												KeyDown="NewFolderNameBox_KeyDown"
 												Text="{x:Bind ViewModel.NewFolderName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+											<Grid ColumnSpacing="8">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*" />
+													<ColumnDefinition Width="Auto" />
+												</Grid.ColumnDefinitions>
+												<ComboBox
+													x:Name="NewFolderPlaceBox"
+													HorizontalAlignment="Stretch"
+													Header="{helpers:ResourceString Name=MediaMind_TeachNewFolderPlace}"
+													ItemsSource="{x:Bind ViewModel.NewFolderPlaces}"
+													MaxDropDownHeight="360"
+													SelectedItem="{x:Bind ViewModel.SelectedNewFolderPlace, Mode=TwoWay}">
+													<ComboBox.ItemTemplate>
+														<DataTemplate x:DataType="vm:NewFolderPlace">
+															<TextBlock
+																Text="{x:Bind Label}"
+																TextTrimming="CharacterEllipsis"
+																ToolTipService.ToolTip="{x:Bind Path}" />
+														</DataTemplate>
+													</ComboBox.ItemTemplate>
+												</ComboBox>
+												<Button
+													x:Name="NewFolderBrowseButton"
+													Grid.Column="1"
+													VerticalAlignment="Bottom"
+													Click="NewFolderPlace_Click"
+													Content="{helpers:ResourceString Name=MediaMind_TeachNewFolderChangePlace}" />
+											</Grid>
 											<TextBlock
 												Opacity="0.8"
 												Style="{StaticResource CaptionTextBlockStyle}"
 												Text="{x:Bind ViewModel.NewFolderWhereText, Mode=OneWay}"
 												TextWrapping="Wrap" />
-											<StackPanel
+											<Button
+												x:Name="NewFolderCreateButton"
 												HorizontalAlignment="Right"
-												Orientation="Horizontal"
-												Spacing="8">
-												<Button Click="NewFolderPlace_Click" Content="{helpers:ResourceString Name=MediaMind_TeachNewFolderChangePlace}" />
-												<Button
-													Click="CreateFolder_Click"
-													Content="{helpers:ResourceString Name=MediaMind_TeachNewFolderCreate}"
-													IsEnabled="{x:Bind ViewModel.CanCreateFolder, Mode=OneWay}"
-													Style="{StaticResource AccentButtonStyle}" />
-											</StackPanel>
+												Click="CreateFolder_Click"
+												Content="{helpers:ResourceString Name=MediaMind_TeachNewFolderCreate}"
+												IsEnabled="{x:Bind ViewModel.CanCreateFolder, Mode=OneWay}"
+												Style="{StaticResource AccentButtonStyle}" />
 										</StackPanel>
 									</Flyout>
 								</Button.Flyout>

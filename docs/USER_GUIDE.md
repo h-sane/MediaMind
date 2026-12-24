@@ -682,9 +682,11 @@ In Who's who, select a person. The bar under the folder row has:
   moves yet.
 - **Create folder** (shown while the person has no folder) makes a new
   folder for them and sets it as their folder in one step. It is named after
-  the person and goes beside other people's folders (or into the folder you
-  are looking at); you can change the name, and **Change place** picks where
-  it goes. A folder of that name already there is used as it is. Nothing
+  the person and goes into the folder you are looking at (or the subfolder
+  you picked in it). You can change the name, and **Make it in** lists that
+  folder's subfolders and the places other people's folders are in;
+  **Browse…** picks anywhere else. The next folder you make from here starts
+  at the place you used last, until you close the app. A folder of that name already there is used as it is. Nothing
   moves yet.
 - **Move 12 to LARCH** moves that person's pictures and videos that are in
   the folder you are looking at (and in the subfolder you picked in it) into

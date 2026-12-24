@@ -23,7 +23,7 @@ namespace Files.App.Views.People
 				_ = ViewModel.SetPrimaryFolderAsync(folder);
 		}
 
-		// Create folder: named after the person, placed beside other people's folders; both can be changed.
+		// Create folder: named after the person, placed in the folder on screen; both can be changed.
 		private bool reopeningNewFolder;
 
 		private void CreateFolderFlyout_Opening(object sender, object e)
@@ -31,7 +31,7 @@ namespace Files.App.Views.People
 			if (reopeningNewFolder)
 				reopeningNewFolder = false;
 			else
-				ViewModel.PrepareNewFolder();
+				_ = ViewModel.PrepareNewFolderAsync();
 		}
 
 		private void CreateFolderFlyout_Opened(object sender, object e)
@@ -43,8 +43,8 @@ namespace Files.App.Views.People
 		// The folder picker is a window of its own and closes the flyout: it opens again on the new place.
 		private void NewFolderPlace_Click(object sender, RoutedEventArgs e)
 		{
-			if (Utils.MediaMind.FolderPicker.Pick(out var parent, ViewModel.NewFolderParent))
-				ViewModel.NewFolderParent = parent;
+			if (Utils.MediaMind.FolderPicker.Pick(out var parent, ViewModel.NewFolderParent, nearFirst: true))
+				ViewModel.UseNewFolderPlace(parent);
 			reopeningNewFolder = true;
 			CreateFolderFlyout.ShowAt(CreateFolderButton);
 		}

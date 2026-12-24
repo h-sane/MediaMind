@@ -14,9 +14,10 @@ namespace Files.App.Utils.MediaMind
 		private const string LastFolderKey = "MediaMind.LastFolder";
 
 		// near: where to open when nothing is remembered yet (the folder being worked on).
-		public static bool Pick(out string folder, string? near = null)
+		// nearFirst: open there even so, for a dialog that changes a place already on screen.
+		public static bool Pick(out string folder, string? near = null, bool nearFirst = false)
 		{
-			var start = Existing(LastFolder) ?? Existing(near);
+			var start = (nearFirst ? Existing(near) : null) ?? Existing(LastFolder) ?? Existing(near);
 			var picked = Ioc.Default.GetRequiredService<ICommonDialogService>().Open_FileOpenDialog(
 				MainWindow.Instance.WindowHandle, true, [], Environment.SpecialFolder.MyPictures, out folder, null, start);
 			if (!picked || string.IsNullOrWhiteSpace(folder))

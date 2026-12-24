@@ -108,45 +108,132 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
-		private string newFolderParent = string.Empty;
-		public string NewFolderParent
+		// Where the new folder can go, offered in the box itself: the folder on screen, its
+		// subfolders, and the places other people's folders are in.
+		public ObservableCollection<NewFolderPlace> NewFolderPlaces { get; } = [];
+
+		private NewFolderPlace? newFolderPlace;
+		public NewFolderPlace? SelectedNewFolderPlace
 		{
-			get => newFolderParent;
+			get => newFolderPlace;
 			set
 			{
-				if (SetProperty(ref newFolderParent, value))
-					OnPropertyChanged(nameof(NewFolderWhereText));
+				// The list being refilled hands back null; the place stays.
+				if (value is not null)
+					ShowNewFolderPlace(value);
 			}
 		}
 
-		public string NewFolderWhereText => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachNewFolderWhere.GetLocalizedResource(), newFolderParent);
-
-		public bool CanCreateFolder => newFolderName.Trim().Length > 0 && newFolderParent.Length > 0;
-
-		// The new folder is named after the person and goes beside other people's folders (the
-		// place most of them share), else into the folder on screen.
-		public void PrepareNewFolder()
+		private void ShowNewFolderPlace(NewFolderPlace? place)
 		{
-			if (SelectedPerson is not { } person)
+			if (!SetProperty(ref newFolderPlace, place, nameof(SelectedNewFolderPlace)))
+				return;
+			OnPropertyChanged(nameof(NewFolderWhereText));
+			OnPropertyChanged(nameof(CanCreateFolder));
+		}
+
+		public string NewFolderParent => newFolderPlace?.Path ?? string.Empty;
+
+		public string NewFolderWhereText => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachNewFolderWhere.GetLocalizedResource(), MediaMindPaths.OnMappedDrive(NewFolderParent));
+
+		public bool CanCreateFolder => newFolderName.Trim().Length > 0 && NewFolderParent.Length > 0;
+
+		// The place last used from each folder on screen, until the app closes: several people in a
+		// row often go to the same one.
+		private static readonly Dictionary<string, string> lastNewFolderPlaces = new(StringComparer.OrdinalIgnoreCase);
+
+		// The new folder is named after the person and goes into the folder on screen, never into a
+		// place that only other folders' people use (2026-12-25).
+		public async Task PrepareNewFolderAsync()
+		{
+			if (SelectedPerson is not { } person || WorkingFolder is not { Length: > 0 } here)
 				return;
 			NewFolderName = person.Name;
-			NewFolderParent = lastPeople
-				.Select(p => p.PrimaryLocation is { Length: > 0 } l ? SystemIO.Path.GetDirectoryName(l.TrimEnd('\\')) : null)
+			ShowNewFolderPlace(null);
+			NewFolderPlaces.Clear();
+			NewFolderPlaces.Add(PlaceOf(here, here));
+			var homes = lastPeople.Select(p => p.PrimaryLocation).OfType<string>().Where(l => l.Length > 0).ToList();
+			foreach (var parent in homes
+				.Select(l => SystemIO.Path.GetDirectoryName(l.TrimEnd('\\')))
 				.OfType<string>()
-				.GroupBy(p => p, StringComparer.OrdinalIgnoreCase)
-				.OrderByDescending(g => g.Count())
-				.Select(g => g.Key)
-				.FirstOrDefault() ?? WorkingFolder;
+				.GroupBy(MediaMindPaths.Canonical, StringComparer.OrdinalIgnoreCase)
+				.OrderByDescending(g => MediaMindPaths.IsUnder(g.Key, here))
+				.ThenByDescending(g => g.Count())
+				.Take(6)
+				.Select(g => g.First()))
+				FindOrAddPlace(parent, here);
+			ShowNewFolderPlace(lastNewFolderPlaces.TryGetValue(here, out var last) ? FindOrAddPlace(last, here) : NewFolderPlaces[0]);
+
+			// A vault or network drive can take a while to list: the box is usable meanwhile.
+			var first = NewFolderPlaces[0];
+			var names = await Task.Run(() => SubfolderNames(here));
+			if (NewFolderPlaces.Count == 0 || !ReferenceEquals(NewFolderPlaces[0], first))
+				return;
+			var taken = homes.Select(MediaMindPaths.Canonical).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var at = 1;
+			foreach (var name in names)
+			{
+				var path = SystemIO.Path.Combine(here, name);
+				// One person's own folder is no place for another's.
+				if (!taken.Contains(MediaMindPaths.Canonical(path)) && FindPlace(path) is null)
+					NewFolderPlaces.Insert(at++, PlaceOf(path, here));
+			}
+		}
+
+		// A place picked in the folder dialog.
+		public void UseNewFolderPlace(string path)
+			=> ShowNewFolderPlace(FindOrAddPlace(path, WorkingFolder));
+
+		private NewFolderPlace? FindPlace(string path)
+			=> NewFolderPlaces.FirstOrDefault(p => MediaMindPaths.Canonical(p.Path).Equals(MediaMindPaths.Canonical(path), StringComparison.OrdinalIgnoreCase));
+
+		private NewFolderPlace FindOrAddPlace(string path, string here)
+		{
+			if (FindPlace(path) is { } known)
+				return known;
+			var place = PlaceOf(path, here);
+			NewFolderPlaces.Add(place);
+			return place;
+		}
+
+		// Inside the folder on screen: from its own name down. Elsewhere: the path.
+		private static NewFolderPlace PlaceOf(string path, string here)
+		{
+			var root = MediaMindPaths.Canonical(here);
+			var name = SystemIO.Path.GetFileName(here.TrimEnd('\\'));
+			return new NewFolderPlace(path, name.Length > 0 && MediaMindPaths.IsUnder(path, here)
+				? name + MediaMindPaths.Canonical(path)[root.Length..]
+				: MediaMindPaths.Short(path));
+		}
+
+		private static List<string> SubfolderNames(string folder)
+		{
+			try
+			{
+				return new SystemIO.DirectoryInfo(MediaMindPaths.OnMappedDrive(folder)).EnumerateDirectories("*", new SystemIO.EnumerationOptions())
+					.Select(d => d.Name)
+					.Where(n => !n.StartsWith('.'))
+					.Order(StringComparer.CurrentCultureIgnoreCase)
+					.ToList();
+			}
+			// A drive that is away: the other places and Browse still work.
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "MediaMind: could not list subfolders for a new person folder");
+				return [];
+			}
 		}
 
 		public Task CreatePrimaryFolderAsync()
 		{
 			if (SelectedPerson is not { PersonId: long id } person || !CanCreateFolder)
 				return Task.CompletedTask;
-			var path = SystemIO.Path.Combine(newFolderParent, newFolderName.Trim());
+			var (parent, here) = (NewFolderParent, WorkingFolder);
+			var path = SystemIO.Path.Combine(parent, newFolderName.Trim());
 			return RunAsync(Utils.MediaMind.Counts.Format(Strings.MediaMind_ActivityCreatingFolder.GetLocalizedResource(), person.Name), async api =>
 			{
 				var result = await api.Teach.SetPrimaryLocationAsync(LibraryId, id, path, create: true);
+				lastNewFolderPlaces[here] = parent;
 				ShowStatus(InfoBarSeverity.Success,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFolderCreatedTitle.GetLocalizedResource(), person.Name),
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachFolderSetMessage.GetLocalizedResource(), result.PrimaryLocation));
@@ -264,6 +351,9 @@ namespace Files.App.ViewModels.People
 			}
 		}
 	}
+
+	// Path is where the folder is made; Label is how the list shows it.
+	public sealed record NewFolderPlace(string Path, string Label);
 
 	public sealed partial class TeachGroupItem : ObservableObject
 	{
