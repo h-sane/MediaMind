@@ -302,6 +302,8 @@ def test_the_sorted_copy_stays_unless_the_new_one_is_clearly_better():
     assert stays(home(), new(duration=60.2))
     assert not stays(home(duration=30.0), new())  # the new one is twice as long
     assert not stays(home(), new(pixels=1920 * 1080))  # sharper
+    assert stays(home(size=790_000), new())  # the same picture in another encoding (2026-12-25)
+    assert not stays(new(size=790_000), new())  # in equally settled places the bigger file stays
     assert not stays(home(size=400_000), new())  # much less compressed
     assert stays(home(pixels=0), new())  # a size nobody knows is no reason
 

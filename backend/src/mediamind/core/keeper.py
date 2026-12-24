@@ -1,7 +1,9 @@
 """Which copy of a set is suggested to stay. One rule for a folder's own sets and for copies across
 folders (the maintainer, 2026-12-20): a copy that is clearly better stays, wherever it is: the longer
 video, the larger picture, the one much less compressed. Between copies that are as good as each
-other, the one already sorted into its folder stays and the one that just arrived goes."""
+other, the one already sorted into its folder stays and the one that just arrived goes. Another file
+size at the same length and pixels is mostly another encoding, so it counts only when it is far
+apart (the maintainer, 2026-12-25), or between copies in equally settled places."""
 
 from __future__ import annotations
 
@@ -11,8 +13,10 @@ from typing import Callable, Sequence
 
 from mediamind.core.video_signature import durations_close
 
-# A copy with at least this share of the best one's pixels, and of its bytes, is as good as it.
+# A copy with at least this share of the best one's pixels is as good as it.
 AS_GOOD = 0.9
+# One with less than this share of the biggest one's bytes was compressed much harder.
+MUCH_SMALLER = 0.5
 
 # Folder names that signal "not yet organized": a named folder (a person's or group's name)
 # reflects a deliberate choice and a generic one doesn't.
@@ -42,7 +46,7 @@ def choose(files: Sequence[Candidate], rank: Callable[[str], int] = lambda path:
     pixels = max(files[i].pixels for i in pool)
     pool = [i for i in pool if not files[i].pixels or files[i].pixels >= AS_GOOD * pixels]
     size = max(files[i].size for i in pool)
-    pool = [i for i in pool if files[i].size >= AS_GOOD * size]
+    pool = [i for i in pool if files[i].size >= MUCH_SMALLER * size]
 
     def key(i: int) -> tuple:
         f = files[i]

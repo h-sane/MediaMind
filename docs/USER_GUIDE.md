@@ -455,9 +455,10 @@ in pixels.
 
 **Which copy is suggested to stay.** A copy that is clearly better stays,
 wherever it is: the longer video, the larger picture, the one much less
-compressed. When they are as good as each other (the same length, and size in
-pixels and file size within about a tenth), the one in the person's own folder
-stays and the one that just arrived is the one to remove. Example: a photo in
+compressed (more than twice the file size). When they are as good as each other
+(the same length and size in pixels), the one in the person's own folder stays
+and the one that just arrived is the one to remove, also when its file is
+somewhat bigger: that is only another encoding. Example: a photo in
 your chat downloads that Kestrel's folder already has is suggested for removal;
 a one-minute video whose copy in Kestrel's folder has only the first 30 seconds
 is suggested to stay.
