@@ -35,11 +35,12 @@ from mediamind.core.oplog import append_op_log
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.safety import FileOp, is_junction, execute as safety_execute
 from mediamind.core.scanner import MEDIA_KINDS
-from mediamind.store import face_writes, fingerprints, inbox_writes, missing_files
+from mediamind.store import face_writes, fingerprints, inbox_writes, missing_files, rejected_matches
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import file_rows_for
 from mediamind.core.reachability import same_drive_name
+from mediamind.store.face_assignments import ASSIGNMENT_IOU_THRESHOLD
 from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
 from mediamind.store.unprocessed import NO_POINT, REASONS, TRIES, list_unprocessed
 
@@ -49,10 +50,18 @@ logger = logging.getLogger(__name__)
 # SQL below spells it with MEDIA_IN so a kind the scanner learns is never left out of a list.
 MEDIA_IN = "(" + ", ".join(f"'{k}'" for k in MEDIA_KINDS) + ")"
 
-# A person the user said No to in a file (and did not also name there) does not count in it.
-# For queries over `files fi` and `persons p`.
-NOT_ANSWERED_NO = """NOT (EXISTS (SELECT 1 FROM rejected_matches rm
-                                WHERE rm.content_hash = fi.content_hash AND rm.person_id = p.id)
+# A face the user said is not that person does not count as theirs. The No is about that face
+# alone: ignoring a stranger the sort had asked about ("Is this Ana?") also records a No to Ana,
+# and must not take Ana's own faces out of the file with it.
+# For queries over `files fi`, `faces f` and `persons p`.
+_OVERLAP = ("(MAX(0, MIN(rm.bbox_x2, f.bbox_x2) - MAX(rm.bbox_x1, f.bbox_x1))"
+            " * MAX(0, MIN(rm.bbox_y2, f.bbox_y2) - MAX(rm.bbox_y1, f.bbox_y1)))")
+NOT_ANSWERED_NO = f"""NOT (EXISTS (SELECT 1 FROM rejected_matches rm
+                                WHERE rm.content_hash = fi.content_hash AND rm.person_id = p.id
+                                  AND (rm.frame_no IS NULL OR f.frame_no IS NULL OR rm.frame_no = f.frame_no)
+                                  AND {_OVERLAP} >= {ASSIGNMENT_IOU_THRESHOLD}
+                                      * ((rm.bbox_x2 - rm.bbox_x1) * (rm.bbox_y2 - rm.bbox_y1)
+                                         + (f.bbox_x2 - f.bbox_x1) * (f.bbox_y2 - f.bbox_y1) - {_OVERLAP}))
                         AND NOT EXISTS (SELECT 1 FROM face_assignments fa
                                         WHERE fa.content_hash = fi.content_hash AND fa.person_id = p.id
                                           AND fa.source = 'user'))"""
@@ -330,8 +339,10 @@ def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tupl
         part = file_ids[i:i + 900]
         marks = ",".join("?" * len(part))
         rows = conn.execute(
-            f"""SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.person_id
-                FROM main.faces f WHERE f.file_id IN ({marks})""", part).fetchall()
+            f"""SELECT f.id, f.file_id, f.frame_no, f.bbox_x2 - f.bbox_x1 AS w, f.person_id, f.provider_id,
+                       f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+                FROM main.faces f JOIN main.files fi ON fi.id = f.file_id
+                WHERE f.file_id IN ({marks})""", part).fetchall()
         # The likeliest open question about each face, named as the folder's people are.
         suggestion: dict[int, tuple[float, str]] = {}
         for q in conn.execute(
@@ -347,6 +358,7 @@ def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tupl
         for ws in frames.values():
             ws.sort(reverse=True)
         named: dict[int, list[int]] = {}  # file -> its named faces
+        person = {r["id"]: r["person_id"] for r in rows}
         for r in rows:
             if names.get(r["person_id"]) is not None:
                 named.setdefault(r["file_id"], []).append(r["id"])
@@ -358,12 +370,17 @@ def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tupl
         units = {r["id"]: _unit(r["embedding"]) for r in conn.execute(
             "SELECT id, embedding FROM main.faces WHERE id IN (SELECT value FROM json_each(?))",
             (json.dumps(wanted),))} if wanted else {}
+        said_no = {p: rejected_matches.load_for(conn, p, {r["content_hash"] for r in unnamed if r["provider_id"] == p})
+                   for p in {r["provider_id"] for r in unnamed}}
         for r in unnamed:
             # A face that looks like someone already named in this file is that person again
-            # (another frame, another angle), not someone else.
+            # (another frame, another angle), not someone else, unless the user said it is not them.
             look = units.get(r["id"])
+            box = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
             if look is not None and any(
                     units[f].shape == look.shape and float(look @ units[f]) >= SAME_FACE_SIM
+                    and not rejected_matches.is_rejected(said_no[r["provider_id"]], r["content_hash"], box,
+                                                         person[f], r["frame_no"])
                     for f in named.get(r["file_id"], ()) if f in units):
                 continue
             held.setdefault(r["file_id"], []).append(
@@ -404,9 +421,7 @@ def _named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids
 
 
 def _read_named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids: list[int] | None = None) -> list[NamedFile]:
-    # A person the user said No to (or whose face they ignored) in this file doesn't count in
-    # it, even if other frames of them were attached by themselves, unless the user also named
-    # them in it. The same rule the review uses to settle a file for a person.
+    # Only faces the user has not said No to for that person count (NOT_ANSWERED_NO).
     sql = """SELECT fi.id, fi.path, fi.size, fi.content_hash, fi.kind, p.name FROM files fi
              JOIN faces f ON f.file_id = fi.id JOIN persons p ON p.id = f.person_id
              WHERE p.name IS NOT NULL AND """ + NOT_ANSWERED_NO
@@ -665,7 +680,7 @@ def library_questions(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, lib
 
 HERE_REASONS = ("home", "ready", "ready_elsewhere", "confirm", "check", "no_folder", "groups_waiting",
                 "groups_no_folder",  # always 0, kept for the app
-                "groups_kept", "added_no_move", "unnamed", "no_faces", "kept", "copies")
+                "groups_kept", "added_no_move", "unnamed", "no_faces", "kept", "copies", "ignored")
 
 
 def _why_here(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRule], settled: set[str],
@@ -695,6 +710,11 @@ def _why_here(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRul
     return "groups_waiting"
 
 
+def _dest_of(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRule]) -> str:
+    """Where a file `_why_here` calls ready goes."""
+    return primaries[next(iter(f.names))] if len(f.names) == 1 else rules[group_key(set(f.names))].dest
+
+
 def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, library_id: str, root: Path,
                    under: str | None = None, *, inbox: bool = False) -> dict:
     """Every picture and video lying in the folder itself (not in a folder below it), and why
@@ -714,7 +734,8 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
       unnamed          it has faces, nobody named
       no_faces         no face found, not answered yet
       kept             no face found, the user kept it here
-      copies           would be ready, but its folder has an exact copy: answered on Duplicates"""
+      copies           would be ready, but its folder has an exact copy: answered on Duplicates
+      ignored          a file the user ignored (Who's who, Ignored)"""
     from mediamind.core import move_copies
 
     folder = (under or "").strip("/\\").replace("\\", "/").casefold()
@@ -728,7 +749,8 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
         """SELECT fi.id, fi.path,
                   EXISTS(SELECT 1 FROM faces f WHERE f.file_id = fi.id) AS has_faces,
                   EXISTS(SELECT 1 FROM manual_tags t WHERE t.path = fi.path) AS tagged,
-                  EXISTS(SELECT 1 FROM no_face_kept k WHERE k.path = fi.path) AS kept
+                  EXISTS(SELECT 1 FROM no_face_kept k WHERE k.path = fi.path) AS kept,
+                  EXISTS(SELECT 1 FROM ignored_files ig WHERE ig.content_hash = fi.content_hash) AS ignored
            FROM files fi WHERE fi.kind IN """ + MEDIA_IN) if lies_here(r["path"])]
     out = {"files": len(rows)} | dict.fromkeys(HERE_REASONS, 0)
     if not rows:
@@ -748,8 +770,9 @@ def here_breakdown(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, librar
         if f is not None:
             reason = _why_here(f, primaries, rules, settled, moves_to, waits)
             if reason.startswith("ready"):
-                rule = rules.get(group_key(set(f.names)))
-                going.append((reason, Placement(f, primaries[next(iter(f.names))] if len(f.names) == 1 else rule.dest)))
+                going.append((reason, Placement(f, _dest_of(f, primaries, rules))))
+        elif r["ignored"]:
+            reason = "ignored"
         elif r["tagged"]:
             reason = "added_no_move"
         elif r["has_faces"]:
@@ -770,11 +793,14 @@ def loose_by_folder(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, libra
     (Suggestions' to-do list asks this of every watched folder). Folder under the library, with
     "/" and its own spelling ("" for the top) -> that folder's breakdown. A folder with no
     picture or video lying in it is left out."""
+    from mediamind.core import move_copies
+
     rows = conn.execute(
         """SELECT fi.id, fi.path,
                   EXISTS(SELECT 1 FROM faces f WHERE f.file_id = fi.id) AS has_faces,
                   EXISTS(SELECT 1 FROM manual_tags t WHERE t.path = fi.path) AS tagged,
-                  EXISTS(SELECT 1 FROM no_face_kept k WHERE k.path = fi.path) AS kept
+                  EXISTS(SELECT 1 FROM no_face_kept k WHERE k.path = fi.path) AS kept,
+                  EXISTS(SELECT 1 FROM ignored_files ig WHERE ig.content_hash = fi.content_hash) AS ignored
            FROM files fi WHERE fi.kind IN """ + MEDIA_IN).fetchall()
     if not rows:
         return {}
@@ -789,6 +815,7 @@ def loose_by_folder(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, libra
     out: dict[str, dict] = {}
     inside_here: dict[tuple[str, str], bool] = {}
     no_faces = folder_choices.no_faces_inside(root)
+    going: list[tuple[dict, str, Placement]] = []
 
     for r in rows:
         if no_faces(r["path"]):
@@ -809,6 +836,10 @@ def loose_by_folder(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, libra
                     inside_here[(_key, dest)] = inside(dest, scope(root, _under))
                 return inside_here[(_key, dest)]
             reason = _why_here(f, primaries, rules, settled, moves_to, waits)
+            if reason.startswith("ready"):
+                going.append((part, reason, Placement(f, _dest_of(f, primaries, rules))))
+        elif r["ignored"]:
+            reason = "ignored"
         elif r["tagged"]:
             reason = "added_no_move"
         elif r["has_faces"]:
@@ -816,7 +847,13 @@ def loose_by_folder(gp_conn: sqlite3.Connection, conn: sqlite3.Connection, libra
         else:
             reason = "kept" if r["kept"] else "no_faces"
         part[reason] = part.get(reason, 0) + 1
+    copies = move_copies.listed(gp_conn, conn, root, [m for _, _, m in going])
+    for part, reason, m in going:
+        if m.file.path in copies:
+            part[reason] -= 1
+            part["copies"] += 1
     return out
+
 
 # --- already in the destination -----------------------------------------------------------
 

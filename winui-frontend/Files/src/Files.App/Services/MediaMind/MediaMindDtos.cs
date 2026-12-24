@@ -616,7 +616,9 @@ namespace Files.App.Services.MediaMind
 		// Files of someone whose own folder is outside this one, waiting for the user to confirm them.
 		[property: JsonPropertyName("confirm")] int Confirm = 0,
 		// Files whose folder already has an exact copy: they wait on Duplicates.
-		[property: JsonPropertyName("copies")] int Copies = 0);
+		[property: JsonPropertyName("copies")] int Copies = 0,
+		// Files the user chose to ignore.
+		[property: JsonPropertyName("ignored")] int Ignored = 0);
 
 	public sealed record PrimaryLocationBody(
 		[property: JsonPropertyName("path")] string? Path,
@@ -735,7 +737,10 @@ namespace Files.App.Services.MediaMind
 		// Their pictures with other people named too (group pictures), by where each stands.
 		[property: JsonPropertyName("groups")] InboxPersonGroups? Groups = null,
 		// Files with an exact copy in this person's folder already: answered on Duplicates.
-		[property: JsonPropertyName("copies")] IReadOnlyList<string>? Copies = null);
+		[property: JsonPropertyName("copies")] IReadOnlyList<string>? Copies = null,
+		// What their page lists first: the files counted in Ready, or, with no folder yet, the files
+		// that wait for one.
+		[property: JsonPropertyName("files")] IReadOnlyList<string>? Files = null);
 
 	// Library-relative paths of a person's group pictures in this folder that are not in anyone's
 	// own folder: a question in Group pictures, answered earlier (they stay where they are), moved
@@ -767,7 +772,9 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("guests_ready_total")] int GuestsReadyTotal = 0,
 		[property: JsonPropertyName("confirm_total")] int ConfirmTotal = 0,
 		// Files whose folder already has an exact copy: they wait on Duplicates.
-		[property: JsonPropertyName("copies_total")] int CopiesTotal = 0);
+		[property: JsonPropertyName("copies_total")] int CopiesTotal = 0,
+		// The part of ReadyTotal on nobody's page: group pictures a saved choice has a folder for.
+		[property: JsonPropertyName("groups_ready")] IReadOnlyList<string>? GroupsReady = null);
 
 	// A file another program is still writing: its size so far, and the scanned folders it lies in.
 	public sealed record DownloadingFile(

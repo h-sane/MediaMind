@@ -206,7 +206,7 @@ namespace Files.App.ViewModels.People
 
 		// Nothing while loading: "0 faces" would read as an empty folder.
 		public string ShownText
-			=> IsLoading ? string.Empty : Utils.MediaMind.Counts.Format((SelectedFilter?.Kind == TeachFilterKind.Person ? Strings.MediaMind_TeachShownFiles : Strings.MediaMind_TeachShownCount).GetLocalizedResource(), VisibleFaces.Count);
+			=> IsLoading ? string.Empty : Utils.MediaMind.Counts.Format((SelectedFilter?.Kind is TeachFilterKind.Person or TeachFilterKind.GroupsReady ? Strings.MediaMind_TeachShownFiles : Strings.MediaMind_TeachShownCount).GetLocalizedResource(), VisibleFaces.Count);
 
 		private int selectedCount;
 		public int SelectedCount
@@ -462,7 +462,10 @@ namespace Files.App.ViewModels.People
 
 		private void EndWrite()
 		{
-			if (--writing == 0 && refreshWanted)
+			if (--writing > 0)
+				return;
+			_ = LoadReadyAsync();
+			if (refreshWanted)
 				_ = RefreshAsync();
 		}
 
@@ -623,7 +626,7 @@ namespace Files.App.ViewModels.People
 				var groups = await groupsTask;
 				var noFaces = await noFacesTask;
 				var ignored = await ignoredTask;
-				await inboxTask;
+				var inbox = await inboxTask;
 				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
 				{
 					// Answered while this was being read: read again.
@@ -640,6 +643,7 @@ namespace Files.App.ViewModels.People
 						libraryName = library.Name;
 					}
 					allNames = names;
+					ApplyInbox(inbox, answered: version != writeVersion);
 					// On a first load they are on screen already, and may have been answered since.
 					if (!firstLoad)
 					{
@@ -710,10 +714,12 @@ namespace Files.App.ViewModels.People
 
 		private void ApplyFaces(TeachFacesResult faces, IReadOnlyList<TeachPerson> people, IReadOnlyList<PendingMatch> pending)
 		{
-			var keep = allFaces.ToDictionary(f => f.Face.FaceId);
+			var keep = allFaces.Concat(backgroundFaces).ToDictionary(f => f.Face.FaceId);
+			TeachFaceTileViewModel Tile(TeachFace f)
+				=> keep.TryGetValue(f.FaceId, out var old) && old.IsSameFace(f) ? old.Update(f) : new TeachFaceTileViewModel(LibraryId, f);
 			backgroundNamedFiles = faces.Faces.Where(f => f.Background && !f.IsExample && !string.IsNullOrEmpty(f.PersonName)).Select(f => f.FileId).ToHashSet();
-			allFaces = faces.Faces.Where(f => !f.Background || f.IsExample)
-				.Select(f => keep.TryGetValue(f.FaceId, out var old) && old.IsSameFace(f) ? old.Update(f) : new TeachFaceTileViewModel(LibraryId, f)).ToList();
+			backgroundFaces = faces.Faces.Where(f => f.Background && !f.IsExample && !string.IsNullOrEmpty(f.PersonName)).Select(Tile).ToList();
+			allFaces = faces.Faces.Where(f => !f.Background || f.IsExample).Select(Tile).ToList();
 			lastPeople = people;
 			lastPending = pending;
 		}
@@ -772,8 +778,12 @@ namespace Files.App.ViewModels.People
 			if (IsInbox)
 				AddInboxPeople(rows, people, ForPerson);
 			else
+			{
+				if (GroupsReady.Count > 0)
+					rows.Add(TeachFilterItem.ForGroupsReady(GroupsReady.Count));
 				foreach (var p in people.Where(p => !p.Guest))
 					rows.Add(ForPerson(p));
+			}
 			// Guests are only the people with files in the folder on screen. Names from other folders
 			// still come from the engine (names to type, faces to match against), but a name with no
 			// file here is not a guest of this folder and is not listed.
@@ -937,6 +947,8 @@ namespace Files.App.ViewModels.People
 			var sorted = filter.Kind is TeachFilterKind.NoOneNamed or TeachFilterKind.Others ? SortedFiles() : [];
 			if (filter.Kind == TeachFilterKind.Person)
 				q = PersonFiles(filter, q);
+			if (filter.Kind == TeachFilterKind.GroupsReady)
+				q = TilesOf(GroupsReady);
 			UpdateGuestSplit(filter);
 			q = filter.Kind switch
 			{
@@ -986,6 +998,9 @@ namespace Files.App.ViewModels.People
 
 		private HashSet<long> backgroundNamedFiles = [];
 
+		// The named background faces themselves: the tile of a file that has no clearer face of anyone (TilesOf).
+		private List<TeachFaceTileViewModel> backgroundFaces = [];
+
 		// Files in which someone already has a name: their other faces need nothing from the user.
 		private HashSet<long> SortedFiles()
 			=> allFaces.Where(f => !string.IsNullOrEmpty(f.Face.PersonName)).Select(f => f.Face.FileId).Concat(backgroundNamedFiles).ToHashSet();
@@ -1025,7 +1040,7 @@ namespace Files.App.ViewModels.People
 
 		private void ShowFaces(HashSet<long> ids, Func<TeachFace, TeachFace> change)
 		{
-			foreach (var tile in allFaces.Where(f => ids.Contains(f.Face.FaceId)))
+			foreach (var tile in allFaces.Concat(backgroundFaces).Where(f => ids.Contains(f.Face.FaceId)))
 				tile.Update(change(tile.Face));
 			BuildFilters(lastPeople);
 			ApplyFilter(keepOrder: true);
@@ -1234,7 +1249,7 @@ namespace Files.App.ViewModels.People
 		}
 	}
 
-	public enum TeachFilterKind { Review, Groups, NoFaces, NoOneNamed, Others, All, Person, GuestsHeader, Ignored }
+	public enum TeachFilterKind { Review, Groups, NoFaces, NoOneNamed, Others, All, Person, GuestsHeader, Ignored, GroupsReady }
 
 	// One row of the left pane: "Faces without a name", "All faces", or a person.
 	public sealed partial class TeachFilterItem : ObservableObject
@@ -1290,6 +1305,16 @@ namespace Files.App.ViewModels.People
 			Name = Strings.MediaMind_TeachGroupsTab.GetLocalizedResource(),
 			Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachGroupsDetail.GetLocalizedResource(), count),
 			Glyph = "",
+		};
+
+		// Group pictures a saved choice has a folder for: ready to move, and on nobody's page.
+		public static TeachFilterItem ForGroupsReady(int count) => new()
+		{
+			Kind = TeachFilterKind.GroupsReady,
+			Key = "groupsready",
+			Name = Strings.MediaMind_TeachGroupsReadyTab.GetLocalizedResource(),
+			Detail = Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachLooseReady.GetLocalizedResource(), count),
+			Glyph = "\uE8DE",
 		};
 
 		// A label row in the people list ("Ready to move", "Needs a folder"): not a filter.

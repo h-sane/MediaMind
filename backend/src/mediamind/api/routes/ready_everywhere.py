@@ -48,8 +48,8 @@ class MoveEverywhereIn(BaseModel):
 
 
 def _ready_in(lib, primaries: dict[str, str], rules, settled) -> dict[str, tuple[str, int]]:
-    """name key -> (name as shown, pictures ready to move) in this one folder. A picture counts
-    for everyone in it whose Move would take it: one person alone, or a group with a rule."""
+    """name key -> (name as shown, pictures of them alone ready to move) in this one folder, which
+    is what their Move takes."""
     root = Path(lib.root)
     if not is_root_reachable(root):
         return {}
@@ -68,6 +68,8 @@ def _ready_in(lib, primaries: dict[str, str], rules, settled) -> dict[str, tuple
         conn.close()
     out: dict[str, tuple[str, int]] = {}
     for m in moves:
+        if len(m.file.names) > 1:
+            continue
         for key, name in m.file.names.items():
             shown, n = out.get(key, (name, 0))
             out[key] = (shown, n + 1)

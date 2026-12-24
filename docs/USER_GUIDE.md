@@ -622,9 +622,14 @@ to each person's own folder. Other folders are where people's pictures **live**
   for example, chat apps save the pictures you're sent in folders like this
   one). Answer once; change it later from the **Inbox** / **People folder**
   button at the top. Changing it never moves a file.
-- In an inbox the list on the left shows **Ready to move** (people who have a
-  folder: "9 ready, 12 here, going to LARCH") and **Needs a folder** (choose one for them
-  first). Each list starts with the person who has the most files ready to move
+- In an inbox the list on the left has three parts. **Ready to move**: people with
+  files that can go to their folder now, and one row for group pictures you
+  already chose a folder for. **Nothing ready yet**: people who have a folder,
+  but whose files here all wait for an answer. **Needs a folder**: choose one for
+  them first. Under each name you see where every file of theirs stands, for
+  example "9 ready to move, 1 to check, 2 with other faces, 3 group pictures".
+  Each number is the number of files on that tab, and the rows under Ready to
+  move add up to the number on **Move everyone ready**. Each list starts with the person who has the most files ready to move
   (the others by files here), so the biggest moves come first; the order follows
   the counts as files move. There are no Guests and no Belongs to this folder switch, and
   everyone in the inbox is sorted alike.
@@ -636,7 +641,10 @@ to each person's own folder. Other folders are where people's pictures **live**
   has named or been asked about: mostly bystanders, so remove them with the minus
   one by one, or name them). A tiny background face never holds a file back. A
   file with two named people is not here: it waits in **Groups**. When you
-  answer a face the file moves to Ready on its own.
+  answer the other face (name it, or remove it), the file goes to Ready and the
+  number on **Move everyone ready** goes up with it. For someone with no folder
+  yet the first tab is called **Their files**, because nothing can move until
+  you choose a folder.
 - Select a person and press **Move 12 to LARCH**: only that person's pictures in
   **this** folder move, into their folder. **Move everyone ready** at the top
   does it for everyone who has a folder at once. You see what goes where

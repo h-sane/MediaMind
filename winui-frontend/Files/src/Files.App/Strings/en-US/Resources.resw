@@ -7347,7 +7347,7 @@
     <value>Ready to move</value>
   </data>
   <data name="MediaMind_InboxReadyDetail" xml:space="preserve">
-    <value>Their pictures can go to their folders</value>
+    <value>Move everyone ready takes all of these</value>
   </data>
   <data name="MediaMind_InboxNoFolderHeader" xml:space="preserve">
     <value>Needs a folder</value>
@@ -7355,11 +7355,35 @@
   <data name="MediaMind_InboxNoFolderDetail" xml:space="preserve">
     <value>Choose a folder for them first</value>
   </data>
-  <data name="MediaMind_InboxPersonReady" xml:space="preserve">
-    <value>{0} ready, {1} here, going to {2}</value>
+  <data name="MediaMind_InboxPartCheck" xml:space="preserve">
+    <value>{0} to check</value>
   </data>
-  <data name="MediaMind_InboxPersonNoFolder" xml:space="preserve">
-    <value>{0} here, no folder yet</value>
+  <data name="MediaMind_InboxPartOther" xml:space="preserve">
+    <value>{0} with other faces</value>
+  </data>
+  <data name="MediaMind_InboxPartCopies" xml:space="preserve">
+    <value>{0} already in their folder</value>
+  </data>
+  <data name="MediaMind_InboxPartGroups" xml:space="preserve">
+    <value>{0} group pictures</value>
+  </data>
+  <data name="MediaMind_InboxHeldHeader" xml:space="preserve">
+    <value>Nothing ready yet</value>
+  </data>
+  <data name="MediaMind_InboxHeldDetail" xml:space="preserve">
+    <value>They have a folder. Answer the other faces and group pictures first</value>
+  </data>
+  <data name="MediaMind_TeachGroupsReadyTab" xml:space="preserve">
+    <value>Group pictures with a folder</value>
+  </data>
+  <data name="MediaMind_InboxPlanGroupsReady" xml:space="preserve">
+    <value>{0} group pictures to the folders you chose for them</value>
+  </data>
+  <data name="MediaMind_InboxTheirFolders" xml:space="preserve">
+    <value>their folders</value>
+  </data>
+  <data name="MediaMind_TeachLooseIgnored" xml:space="preserve">
+    <value>{0} that you ignored</value>
   </data>
   <data name="MediaMind_ActivityRole" xml:space="preserve">
     <value>Saving</value>

@@ -158,7 +158,10 @@ def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None,
     finally:
         gp.close()
         conn.close()
-    if person is None:
+    if person is not None:
+        # What that person's page counts as ready. Group pictures with a folder go with everyone's.
+        moves = [m for m in moves if len(m.file.names) == 1]
+    else:
         moves = ([m for m in moves if placement.leaves(m, lib.root)] if guests and lib.role != folder_role.INBOX
                  else _everyone(lib, moves, under))
     moves, there = move_copies.split(
@@ -214,13 +217,15 @@ def ready_for(lib, under: str | None = None) -> dict:
         for k, n in f.names.items():
             here[k] += 1
             display.setdefault(k, n)
-    ready_n: Counter = Counter(next(iter(m.file.names)) for m in moves if len(m.file.names) == 1)
-    ready_sample: dict[str, list[str]] = {}
+    ready_files: dict[str, list[str]] = {}
     for m in moves:
         if len(m.file.names) == 1:
-            sample = ready_sample.setdefault(next(iter(m.file.names)), [])
-            if len(sample) < READY_SAMPLE:
-                sample.append(m.file.path)
+            ready_files.setdefault(next(iter(m.file.names)), []).append(m.file.path)
+    # People with no folder yet: the files of them alone, which a folder would make ready.
+    no_folder: dict[str, list[str]] = {}
+    for f in files:
+        if len(f.names) == 1 and not f.held and (k := next(iter(f.names))) not in folders:
+            no_folder.setdefault(k, []).append(f.path)
     confirm: dict[str, list[str]] = {}
     for m in waiting:
         confirm.setdefault(next(iter(m.file.names)), []).append(m.file.path)
@@ -246,8 +251,11 @@ def ready_for(lib, under: str | None = None) -> dict:
         pick = max(asked or f.held, key=lambda h: h.width)
         (check if asked else other).setdefault(key, []).append(
             {"path": f.path, "face_id": pick.face_id, "suggestion": pick.suggestion or None})
-    people = [{"person_id": ids.get(k), "name": display[k], "files_here": n, "ready": ready_n.get(k, 0),
-               "ready_sample": ready_sample.get(k, []),  # a few of them (library-relative), for pictures
+    people = [{"person_id": ids.get(k), "name": display[k], "files_here": n, "ready": len(ready_files.get(k, [])),
+               # What their page lists first, exactly: the files counted in `ready`, or, with no
+               # folder yet, their files that wait for one.
+               "files": ready_files.get(k, []) if k in folders else no_folder.get(k, []),
+               "ready_sample": ready_files.get(k, [])[:READY_SAMPLE],  # a few of them, for pictures
                "folder": folders.get(k), "check": check.get(k, []), "other": other.get(k, []),
                # Waiting for the user to look at them before they leave this folder.
                "confirm": confirm.get(k, []),
@@ -257,7 +265,10 @@ def ready_for(lib, under: str | None = None) -> dict:
                "leaving": not inbox and folders.get(k) is not None and not placement.within(folders[k], str(lib.root))}
               for k, n in here.items()]
     people.sort(key=lambda p: (p["folder"] is None, -p["files_here"], p["name"].casefold()))
-    return {"people": people, "ready_total": len(_everyone(lib, moves, under)), "groups_waiting": len(questions),
+    everyone = _everyone(lib, moves, under)
+    return {"people": people, "ready_total": len(everyone), "groups_waiting": len(questions),
+            # The part of ready_total on nobody's page: group pictures a saved choice has a folder for.
+            "groups_ready": [m.file.path for m in everyone if len(m.file.names) > 1],
             # Guests' files the user confirmed, ready for their own folders (a separate Move), and
             # those still waiting to be looked at. Both 0 in an inbox.
             "guests_ready_total": 0 if inbox else sum(1 for m in moves if placement.leaves(m, lib.root)),

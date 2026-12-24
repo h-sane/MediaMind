@@ -283,11 +283,12 @@
 									TextTrimming="CharacterEllipsis"
 									ToolTipService.ToolTip="{x:Bind Name}" />
 								<TextBlock
-									MaxLines="1"
+									MaxLines="3"
 									Opacity="0.7"
 									Style="{StaticResource CaptionTextBlockStyle}"
 									Text="{x:Bind Detail, Mode=OneWay}"
 									TextTrimming="CharacterEllipsis"
+									TextWrapping="Wrap"
 									ToolTipService.ToolTip="{x:Bind Detail, Mode=OneWay}" />
 							</StackPanel>
 						</Grid>

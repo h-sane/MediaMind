@@ -83,6 +83,8 @@ def test_every_loose_file_in_the_folder_has_a_reason(tmp_path, monkeypatch):
             "unnamed": 1,           # a face nobody named
             "no_faces": 1,
             "kept": 1,              # no face, kept where it is
+            "copies": 0,
+            "ignored": 0,
         }
         # The reasons cover every file lying there.
         here = stats["here"]

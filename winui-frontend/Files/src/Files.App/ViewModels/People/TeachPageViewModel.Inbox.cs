@@ -134,27 +134,45 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(CopiesVisibility));
 		}
 
-		// Part of every load; a folder the engine can't answer for stays a people folder.
-		private async Task<bool> LoadInboxAsync(MediaMindApiClient api, Library? library)
+		private sealed record InboxLoad(FolderRoleInfo Role, InboxReady Ready, string? Under, bool Watched, bool AutoFile);
+
+		// Part of every load, shown with the faces it belongs to (ApplyInbox). Null when it couldn't
+		// be read this time: what is on screen stays.
+		private async Task<InboxLoad?> LoadInboxAsync(MediaMindApiClient api, Library? library)
 		{
 			try
 			{
-				watched = library?.Watched ?? false;
-				role = await api.Teach.RoleAsync(LibraryId);
-				inboxReady = await api.Teach.InboxReadyAsync(LibraryId, SelectedFolder?.Path);
-				autoFile = IsInbox && watched && (await api.Teach.AutoFileAsync(LibraryId)).Enabled;
+				var under = SelectedFolder?.Path;
+				var isWatched = library?.Watched ?? false;
+				var kind = await api.Teach.RoleAsync(LibraryId);
+				var ready = await api.Teach.InboxReadyAsync(LibraryId, under);
+				var files = kind is { Role: "inbox", Guessed: false } && isWatched && (await api.Teach.AutoFileAsync(LibraryId)).Enabled;
+				return new(kind, ready, under, isWatched, files);
 			}
-			catch (Exception)
+			catch (Exception ex)
 			{
-				role = null;
-				inboxReady = null;
+				App.Logger.LogWarning(ex, "MediaMind: could not read what is ready to move; keeping what is on screen");
+				return null;
 			}
-			return true;
 		}
 
-		// A subfolder was picked: what is ready to move is counted again, for it alone.
+		// `answered`: the user answered something while this was read, so its counts may be behind.
+		private void ApplyInbox(InboxLoad? load, bool answered)
+		{
+			if (load is null)
+				return;
+			role = load.Role;
+			watched = load.Watched;
+			autoFile = load.AutoFile;
+			if (inboxReady is null || !answered && string.Equals(load.Under, SelectedFolder?.Path, StringComparison.OrdinalIgnoreCase))
+				inboxReady = load.Ready;
+		}
+
+		// Counted again without reading the whole page: a subfolder was picked, or an answer was
+		// saved, so the file it freed is on Ready and in the button's number at once.
 		private async Task LoadReadyAsync()
 		{
+			var version = writeVersion;
 			if (await ApiAsync() is not { } api)
 				return;
 			var under = SelectedFolder?.Path;
@@ -171,7 +189,8 @@ namespace Files.App.ViewModels.People
 			OnUi(() =>
 			{
 				// Another subfolder was picked meanwhile: its own count is on the way.
-				if (!string.Equals(under, SelectedFolder?.Path, StringComparison.OrdinalIgnoreCase))
+				// Answered again meanwhile: that answer counts again too.
+				if (version != writeVersion || !string.Equals(under, SelectedFolder?.Path, StringComparison.OrdinalIgnoreCase))
 					return;
 				inboxReady = ready;
 				OnInboxChanged();
@@ -211,7 +230,11 @@ namespace Files.App.ViewModels.People
 				ShowStatus(InfoBarSeverity.Success, (autoFile ? Strings.MediaMind_InboxAutoFileOn : Strings.MediaMind_InboxAutoFileOff).GetLocalizedResource(), string.Empty);
 			});
 
-		// The left list in an inbox: who can move now, then who needs a folder first. People only
+		// Group pictures that move with "Move everyone": a saved choice says which folder.
+		private IReadOnlyList<string> GroupsReady => inboxReady?.GroupsReady ?? [];
+
+		// The left list in an inbox: who can move now, who has a folder but nothing ready, then who
+		// needs a folder first. The rows under Ready to move add up to the button's number. People only
 		// named elsewhere, with nothing here, are left out: there is nothing of theirs to sort.
 		// Each list runs from the most files ready to move down, so the biggest moves come first.
 		private void AddInboxPeople(List<TeachFilterItem> rows, IReadOnlyList<TeachPerson> people, Func<TeachPerson, TeachFilterItem> row)
@@ -219,12 +242,21 @@ namespace Files.App.ViewModels.People
 			var by = StringComparer.CurrentCultureIgnoreCase;
 			var here = (inboxReady?.People ?? []).ToDictionary(p => p.Name, StringComparer.CurrentCultureIgnoreCase);
 			var listed = people.Where(p => p.PersonId is not null && here.ContainsKey(p.Name)).ToList();
-			var ready = listed.Where(p => here[p.Name].Folder is not null).OrderByDescending(p => here[p.Name].Ready).ThenByDescending(p => here[p.Name].FilesHere).ThenBy(p => p.Name, by).ToList();
+			var ready = listed.Where(p => here[p.Name] is { Folder: not null, Ready: > 0 }).OrderByDescending(p => here[p.Name].Ready).ThenByDescending(p => here[p.Name].FilesHere).ThenBy(p => p.Name, by).ToList();
+			var held = listed.Where(p => here[p.Name] is { Folder: not null, Ready: 0 }).OrderByDescending(p => here[p.Name].FilesHere).ThenBy(p => p.Name, by).ToList();
 			var homeless = listed.Where(p => here[p.Name].Folder is null).OrderByDescending(p => here[p.Name].FilesHere).ThenBy(p => p.Name, by).ToList();
-			if (ready.Count > 0)
+			if (ready.Count > 0 || GroupsReady.Count > 0)
 			{
 				rows.Add(TeachFilterItem.Header(Strings.MediaMind_InboxReadyHeader.GetLocalizedResource(), Strings.MediaMind_InboxReadyDetail.GetLocalizedResource()));
 				foreach (var p in ready)
+					rows.Add(row(p).WithDetail(InboxDetail(here[p.Name])));
+				if (GroupsReady.Count > 0)
+					rows.Add(TeachFilterItem.ForGroupsReady(GroupsReady.Count));
+			}
+			if (held.Count > 0)
+			{
+				rows.Add(TeachFilterItem.Header(Strings.MediaMind_InboxHeldHeader.GetLocalizedResource(), Strings.MediaMind_InboxHeldDetail.GetLocalizedResource()));
+				foreach (var p in held)
 					rows.Add(row(p).WithDetail(InboxDetail(here[p.Name])));
 			}
 			if (homeless.Count > 0)
@@ -235,10 +267,20 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
+		// Where each of their files here stands. Every file is in one part, so the parts add up, and
+		// each number is the one on the tab or list it names.
 		private static string InboxDetail(InboxPerson p)
-			=> p.Folder is { } folder
-				? Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxPersonReady.GetLocalizedResource(), p.Ready, p.FilesHere, SystemIO.Path.GetFileName(folder.TrimEnd('\\')))
-				: Utils.MediaMind.Counts.Format(Strings.MediaMind_InboxPersonNoFolder.GetLocalizedResource(), p.FilesHere);
+		{
+			var parts = new (int Count, string Text)[]
+			{
+				(p.Files?.Count ?? p.Ready, p.Folder is null ? Strings.MediaMind_TeachFileCount : Strings.MediaMind_TeachLooseReady),
+				(p.Check.Count, Strings.MediaMind_InboxPartCheck),
+				(p.Other.Count, Strings.MediaMind_InboxPartOther),
+				(p.Copies?.Count ?? 0, Strings.MediaMind_InboxPartCopies),
+				(p.Groups?.All.Count() ?? 0, Strings.MediaMind_InboxPartGroups),
+			};
+			return string.Join(", ", parts.Where(x => x.Count > 0).Select(x => Utils.MediaMind.Counts.Format(x.Text.GetLocalizedResource(), x.Count)));
+		}
 
 		public string? SelectedPersonName => SelectedFilter is { Kind: TeachFilterKind.Person } f ? f.Name : null;
 

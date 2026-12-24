@@ -48,6 +48,7 @@ namespace Files.App.ViewModels.People
 					(here.Unnamed, Strings.MediaMind_TeachLooseUnnamed.GetLocalizedResource()),
 					(here.NoFaces, Strings.MediaMind_TeachLooseNoFaces.GetLocalizedResource()),
 					(here.Kept, Strings.MediaMind_TeachLooseKept.GetLocalizedResource()),
+					(here.Ignored, Strings.MediaMind_TeachLooseIgnored.GetLocalizedResource()),
 				};
 				var why = string.Join(", ", parts.Where(p => p.Count > 0).Select(p => Utils.MediaMind.Counts.Format(p.Format, p.Count)));
 				return Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachLoose.GetLocalizedResource(), here.Files - here.Home, why);

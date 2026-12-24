@@ -68,6 +68,9 @@ namespace Files.App.Views.People
 			if (count == 0)
 				return;
 			var lines = people.Select(p => F("MediaMind_InboxPlanLine", p.Ready, Leaf(p.Folder!))).ToList();
+			var groups = person is null && !guests ? ready.GroupsReady?.Count ?? 0 : 0;
+			if (groups > 0)
+				lines.Add(F("MediaMind_InboxPlanGroupsReady", groups));
 			if (!guests && ready.GroupsWaiting > 0)
 				lines.Add(F("MediaMind_InboxPlanGroups", ready.GroupsWaiting));
 			if (person is null && !guests && ViewModel.NoFolderFiles > 0)
@@ -98,7 +101,7 @@ namespace Files.App.Views.People
 			};
 			if (await dialog.ShowAsync() != ContentDialogResult.Primary)
 				return;
-			var where = people.Count == 1 ? Leaf(people[0].Folder!) : F("MediaMind_InboxFolders", people.Count);
+			var where = groups > 0 ? "MediaMind_InboxTheirFolders".GetLocalizedResource() : people.Count == 1 ? Leaf(people[0].Folder!) : F("MediaMind_InboxFolders", people.Count);
 			await ViewModel.MoveInboxAsync(person, count, where, guests);
 		}
 

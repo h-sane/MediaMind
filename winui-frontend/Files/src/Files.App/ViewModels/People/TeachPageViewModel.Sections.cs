@@ -49,7 +49,7 @@ namespace Files.App.ViewModels.People
 		}
 
 		public string ReadyLabel => Utils.MediaMind.Counts.Format(
-			(IsInbox ? Strings.MediaMind_TeachSectionReady : Strings.MediaMind_TeachSectionTheirs).GetLocalizedResource(), readyCount);
+			(IsInbox && SelectedInboxPerson is not { Folder: null } ? Strings.MediaMind_TeachSectionReady : Strings.MediaMind_TeachSectionTheirs).GetLocalizedResource(), readyCount);
 
 		public string CheckLabel => Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachSectionCheck.GetLocalizedResource(), checkCount);
 
@@ -187,7 +187,7 @@ namespace Files.App.ViewModels.People
 			foreach (var tile in tiles)
 			{
 				if (SelectedFilter?.Kind == TeachFilterKind.Person && tile.Face.PersonId is long person)
-					ids.AddRange(allFaces.Where(f => f.Face.FileId == tile.Face.FileId && f.Face.PersonId == person).Select(f => f.Face.FaceId));
+					ids.AddRange(allFaces.Concat(backgroundFaces).Where(f => f.Face.FileId == tile.Face.FileId && f.Face.PersonId == person).Select(f => f.Face.FaceId));
 				else
 					ids.Add(tile.Face.FaceId);
 			}
@@ -288,6 +288,19 @@ namespace Files.App.ViewModels.People
 				SelectedFilter = groups;
 		}
 
+		// One tile for each of these files (the engine's paths): a named face in it, `name`'s when given.
+		// A file whose only named face is a small one in the background still gets its tile.
+		private List<TeachFaceTileViewModel> TilesOf(IEnumerable<string> paths, string? name = null)
+		{
+			var wanted = paths.Select(Posix).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			return allFaces.Concat(backgroundFaces)
+				.Where(f => !string.IsNullOrEmpty(f.Face.PersonName) && wanted.Contains(Posix(f.Face.Path)) && InFolder(f.Face.Path)
+					&& (name is null || string.Equals(f.Face.PersonName, name, StringComparison.CurrentCultureIgnoreCase)))
+				.GroupBy(f => f.Face.FileId)
+				.Select(g => g.OrderByDescending(f => f.IsExample).ThenByDescending(f => f.Face.Width).First())
+				.ToList();
+		}
+
 		// One tile per file for the person; in an inbox, the group the Section tab asks for.
 		private IEnumerable<TeachFaceTileViewModel> PersonFiles(TeachFilterItem filter, IEnumerable<TeachFaceTileViewModel> inFolder)
 		{
@@ -333,16 +346,10 @@ namespace Files.App.ViewModels.People
 			var other = Held(person.Other);
 			var waiting = (person.Confirm ?? []).Select(Posix).ToHashSet(StringComparer.OrdinalIgnoreCase);
 			var confirm = OnePerFile(mine.Where(f => waiting.Contains(Posix(f.Face.Path)))).ToList();
-			var held = person.Check.Concat(person.Other).Select(h => Posix(h.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-			// Someone else is named in the file: it waits in Groups, not here.
-			var grouped = allFaces.Where(f => !string.IsNullOrEmpty(f.Face.PersonName)
-				&& !string.Equals(f.Face.PersonName, filter.Name, StringComparison.CurrentCultureIgnoreCase)).Select(f => f.Face.FileId).ToHashSet();
-			// Their folder has an exact copy: answered on Duplicates.
-			var copies = (person.Copies ?? []).Select(Posix).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			// An inbox's first tab is the engine's own list, never worked out again here: the row's
+			// number, the buttons and what Move takes count the same files.
 			// A people folder is their home already: its first tab shows all of their files there.
-			var ready = IsInbox
-				? OnePerFile(mine.Where(f => !held.Contains(Posix(f.Face.Path)) && !grouped.Contains(f.Face.FileId) && !copies.Contains(Posix(f.Face.Path)))).ToList()
-				: OnePerFile(mine).ToList();
+			var ready = IsInbox ? TilesOf(person.Files ?? [], filter.Name) : OnePerFile(mine).ToList();
 
 			readyCount = ready.Count;
 			checkCount = check.Count;
