@@ -14,6 +14,10 @@ from mediamind.store.face_assignments import ASSIGNMENT_IOU_THRESHOLD, BBox, sam
 from mediamind.store.rejected_faces import _iou
 
 
+def same_face(a: BBox, a_frame: int | None, b: BBox, b_frame: int | None) -> bool:
+    return same_frame(a_frame, b_frame) and _iou(a, b) >= ASSIGNMENT_IOU_THRESHOLD
+
+
 def record(conn: sqlite3.Connection, content_hash: str, provider_id: str, bbox: BBox, person_id: int,
            frame_no: int | None = None) -> None:
     conn.execute(
@@ -35,7 +39,7 @@ def forget(conn: sqlite3.Connection, content_hash: str, provider_id: str, bbox: 
         (content_hash, provider_id, person_id),
     ).fetchall():
         box = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
-        if _iou(box, bbox) >= ASSIGNMENT_IOU_THRESHOLD and same_frame(r["frame_no"], frame_no):
+        if same_face(box, r["frame_no"], bbox, frame_no):
             conn.execute("DELETE FROM main.rejected_matches WHERE id = ?", (r["id"],))
 
 

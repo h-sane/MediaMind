@@ -119,9 +119,14 @@ def open_index() -> sqlite3.Connection:
     if not index.exists():
         raise FileNotFoundError(f"there is no {index.name} yet")
     conn = sqlite3.connect(index)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 10000")
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA busy_timeout = 10000")
+        _bring_up_to_date(conn, index)
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 
@@ -228,7 +233,7 @@ def open_unified(root: Path, factory: type[sqlite3.Connection], busy_ms: int) ->
         folder = conn.execute("SELECT volume_id, path FROM main.folders WHERE id = ?", (library.id,)).fetchone()
         if folder is None:
             folder = _add_folder(conn, library)
-        _add_new_tables(conn, index)
+        _bring_up_to_date(conn, index)
         conn.folder_id, conn.folder_path = library.id, folder["path"]
         conn.volume_id = folder["volume_id"]
         conn.key_prefix = f"{folder['path'].casefold()}/" if folder["path"] else ""
@@ -239,19 +244,21 @@ def open_unified(root: Path, factory: type[sqlite3.Connection], busy_ms: int) ->
     return conn
 
 
-_tables_added: set[str] = set()
+_up_to_date: set[str] = set()
 
 
-def _add_new_tables(conn: sqlite3.Connection, index: Path) -> None:
-    """Tables added after an index was built: it has no migrations, so they are created here, once
-    per process (a read finds them; only the first open after an update writes)."""
-    from mediamind.store.db import IGNORED_FILES_DDL  # db imports this module
+def _bring_up_to_date(conn: sqlite3.Connection, index: Path) -> None:
+    """Tables and columns added after an index was built: it has no migrations, so they are made
+    here, once per process (a read finds them; only the first open after an update writes)."""
+    from mediamind.store.db import IGNORED_FILES_DDL, add_learn_column  # db imports this module
 
-    if str(index) in _tables_added:
+    if str(index) in _up_to_date:
         return
     if conn.execute("SELECT 1 FROM main.sqlite_master WHERE name = 'ignored_files'").fetchone() is None:
         conn.executescript(IGNORED_FILES_DDL.format(schema="main."))
-    _tables_added.add(str(index))
+    if "learn" not in {r["name"] for r in conn.execute("PRAGMA main.table_info(face_assignments)")}:
+        add_learn_column(conn, "main.face_assignments")
+    _up_to_date.add(str(index))
 
 
 _column_names: dict[str, list[str]] = {}  # the template's schema is the code's: it never changes while running

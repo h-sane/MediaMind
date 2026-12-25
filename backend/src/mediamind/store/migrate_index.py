@@ -367,7 +367,8 @@ class _Build:
             else:
                 self.folded["names"] += 1  # a cluster's guess never replaces what is there
                 return
-        self._insert("face_assignments", r, person_id=person, source=r["source"])
+        learn = r["learn"] if "learn" in r.keys() else 1  # a folder index from before that column
+        self._insert("face_assignments", r, person_id=person, source=r["source"], learn=learn)
         self.carried["names"] += 1
 
     def _apply_answers(self) -> None:

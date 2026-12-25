@@ -45,7 +45,8 @@ CREATE TABLE face_assignments (
     bbox_x1 REAL NOT NULL, bbox_y1 REAL NOT NULL, bbox_x2 REAL NOT NULL, bbox_y2 REAL NOT NULL,
     frame_no INTEGER,
     person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
-    source TEXT NOT NULL, created_at REAL NOT NULL
+    source TEXT NOT NULL, created_at REAL NOT NULL,
+    learn INTEGER NOT NULL DEFAULT 1     -- 0: named by the user, not to be used as an example
 );
 CREATE INDEX idx_face_assignments_key ON face_assignments(content_hash, provider_id);
 CREATE TABLE rejected_matches (

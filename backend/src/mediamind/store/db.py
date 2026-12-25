@@ -26,7 +26,7 @@ from mediamind.store import legacy_scrub, unified_views
 
 logger = logging.getLogger("mediamind.store.db")
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 BUSY_TIMEOUT_MS = 30000  # the tests lower it, so a connection that blocks itself fails fast
 
 # Two connections racing to create/migrate the SAME brand-new database file
@@ -528,6 +528,17 @@ CREATE TABLE IF NOT EXISTS {schema}ignored_files (
 """
 
 
+def add_learn_column(conn: sqlite3.Connection, table: str = "face_assignments") -> None:
+    """Schema v22: `learn` = 0 is a face the user named and does not want used as an example. Also
+    run on the one index, which has no migrations (store/unified_views.py)."""
+    try:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN learn INTEGER NOT NULL DEFAULT 1")
+    except sqlite3.OperationalError as exc:
+        if "duplicate column" not in str(exc):
+            raise
+    conn.commit()
+
+
 _MIGRATIONS: list[tuple[int, str | Callable[[sqlite3.Connection], None]]] = [
     (2, _V2_ADDITIONS),
     (3, _v3_migration),
@@ -549,6 +560,7 @@ _MIGRATIONS: list[tuple[int, str | Callable[[sqlite3.Connection], None]]] = [
     (19, _V19),
     (20, _v20_migration),
     (21, _v21_migration),
+    (22, add_learn_column),
 ]
 
 
