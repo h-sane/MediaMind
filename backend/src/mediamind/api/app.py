@@ -64,6 +64,9 @@ async def _pages_lifespan(app: FastAPI):
     app.state.connection_manager = ConnectionManager()
     example_cache.only_shown()
     whos_who_cache.follow_marks()
+    from mediamind.api.routes.people_view import people_layout
+
+    people_hub.warm(app.state.registry, people_layout(app.state))
     loop_watch = asyncio.create_task(watch_loop())
     yield
     loop_watch.cancel()
@@ -350,6 +353,8 @@ async def _lifespan(app: FastAPI):
 # The People page's POSTs that only read: they must not throw its snapshot away.
 # A tag is written into the snapshot in place (core/people_hub.retag).
 _PEOPLE_READS = frozenset({"/v1/people-view/files", "/v1/people-view/export", "/v1/people-view/verify",
+                           "/v1/people-view/person/move-plan", "/v1/people-view/person/move",
+                           "/v1/people-view/person/recheck",  # a job writes later, and says so as it ends
                            "/v1/people-view/people-tags"})
 
 
@@ -604,6 +609,7 @@ def create_app(
     from mediamind.api.routes import global_people
     from mediamind.api.routes import people_view
     from mediamind.api.routes import people_hub as people_hub_routes
+    from mediamind.api.routes import person_page
     from mediamind.api.routes import unprocessed
     from mediamind.api.routes import teach
     from mediamind.api.routes import teach_pick
@@ -634,6 +640,7 @@ def create_app(
     app.include_router(global_people.router, prefix="/v1")
     app.include_router(people_view.router, prefix="/v1")
     app.include_router(people_hub_routes.router, prefix="/v1")
+    app.include_router(person_page.router, prefix="/v1")
     app.include_router(unprocessed.router, prefix="/v1")
     app.include_router(teach.router, prefix="/v1")
     app.include_router(teach_pick.router, prefix="/v1")

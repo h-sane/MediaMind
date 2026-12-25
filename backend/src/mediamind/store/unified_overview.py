@@ -69,15 +69,17 @@ def _faces_per_folder(conn: sqlite3.Connection, providers: dict[str, str]):
     holding = folders_holding(conn)
     holders: dict[tuple[int, str], list[str]] = {}  # directory -> the scanned folders holding it
     place: dict[int, tuple[int, str]] = {}
-    for file_id, volume_id, path_key in conn.execute(
-            "SELECT id, volume_id, path_key FROM files WHERE id IN (SELECT file_id FROM faces)"):
+    plain = conn.cursor()
+    plain.row_factory = None  # and read at once: a row object per face took longer than the read
+    for file_id, volume_id, path_key in plain.execute(
+            "SELECT id, volume_id, path_key FROM files WHERE id IN (SELECT file_id FROM faces)").fetchall():
         at = place[file_id] = (volume_id, path_key.rpartition("/")[0])
         if at not in holders:
             holders[at] = [lib for lib in holding(volume_id, path_key) if lib in providers]
     here: dict[tuple, list] = {}  # (directory, provider, person) -> [faces, files, [(-area, face id)]]
-    for face_id, provider, person_id, file_id, area in conn.execute(
+    for face_id, provider, person_id, file_id, area in plain.execute(
             "SELECT id, provider_id, person_id, file_id, (bbox_x2 - bbox_x1) * (bbox_y2 - bbox_y1)"
-            " FROM faces WHERE person_id IS NOT NULL"):
+            " FROM faces WHERE person_id IS NOT NULL").fetchall():
         at = place.get(file_id)
         if at is None or not holders[at]:
             continue

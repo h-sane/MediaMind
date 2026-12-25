@@ -41,11 +41,15 @@ from mediamind.store.people_layout import PeopleLayoutStore
 router = APIRouter(tags=["people-view"], prefix="/people-view")
 
 
-def _layout(request: Request) -> PeopleLayoutStore:
-    store = getattr(request.app.state, "people_layout", None)
+def people_layout(state) -> PeopleLayoutStore:
+    store = getattr(state, "people_layout", None)
     if store is None:
-        store = request.app.state.people_layout = PeopleLayoutStore()
+        store = state.people_layout = PeopleLayoutStore()
     return store
+
+
+def _layout(request: Request) -> PeopleLayoutStore:
+    return people_layout(request.app.state)
 
 
 def _entry_out(e: Entry) -> PeopleEntryOut:

@@ -420,6 +420,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			"provider-download" => "MediaMind_JobRunning_ModelDownload".GetLocalizedResource(),
 			"global-move-execute" or "people-move-everywhere" or "faces-merge-execute" or "faces-materialize-execute" => "MediaMind_JobRunning_PeopleMove".GetLocalizedResource(),
 			"people-export" => "MediaMind_JobRunning_PeopleExport".GetLocalizedResource(),
+			"people-recheck" => "MediaMind_JobRunning_PeopleRecheck".GetLocalizedResource(),
 			// Never a raw code on screen.
 			_ => "MediaMind_JobRunning_Other".GetLocalizedResource(),
 		};

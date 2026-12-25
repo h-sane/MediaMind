@@ -41,7 +41,7 @@ def _file(key: tuple) -> Path:
 
 
 @lru_cache(maxsize=1)
-def _code() -> int:
+def code_version() -> int:
     """Changes with the engine's code: an answer of another version may have another shape."""
     if getattr(sys, "frozen", False):
         return Path(sys.executable).stat().st_mtime_ns
@@ -84,7 +84,7 @@ def load(key: tuple, folders: int) -> tuple[bytes, str] | None:
     except (OSError, ValueError):
         logger.warning("A kept answer could not be read", exc_info=True)
         return None
-    if about != {"generation": generation, "code": _code(), "folders": folders, "size": len(body), "type": about.get("type")}:
+    if about != {"generation": generation, "code": code_version(), "folders": folders, "size": len(body), "type": about.get("type")}:
         return None
     return body, about["type"]
 
@@ -105,7 +105,7 @@ def save(key: tuple, folders: int, body: bytes, media_type: str, current: Callab
                     old.unlink(missing_ok=True)
                 generation = uuid.uuid4().hex
                 (folder / "generation").write_text(generation, "ascii")
-        head = {"generation": generation, "code": _code(), "folders": folders, "size": len(body), "type": media_type}
+        head = {"generation": generation, "code": code_version(), "folders": folders, "size": len(body), "type": media_type}
         aside = _file(key).with_suffix(f".answer-{uuid.uuid4().hex}")
         aside.write_bytes(json.dumps(head).encode() + b"\n" + body)
         os.replace(aside, _file(key))

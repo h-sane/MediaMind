@@ -158,14 +158,16 @@ def named_examples(conn: sqlite3.Connection, provider_id: str) -> dict[str, list
     return dict(out)
 
 
-def refused_faces(conn: sqlite3.Connection, provider_id: str) -> dict:
+def refused_faces(conn: sqlite3.Connection, provider_id: str, persons: list[int] | None = None) -> dict:
     """{person key: faces the user said are not that person}, keyed as `apply_teaching` keys people.
-    Read from the tables themselves: in the app-wide index that is every folder's answers."""
+    Read from the tables themselves: in the app-wide index that is every folder's answers.
+    `persons`: only the answers about these."""
     nos: dict[str, list] = defaultdict(list)
     for r in conn.execute(
             """SELECT m.content_hash, m.bbox_x1, m.bbox_y1, m.bbox_x2, m.bbox_y2, m.frame_no, m.person_id, p.name
-               FROM main.rejected_matches m JOIN main.persons p ON p.id = m.person_id WHERE m.provider_id = ?""",
-            (provider_id,)):
+               FROM main.rejected_matches m JOIN main.persons p ON p.id = m.person_id WHERE m.provider_id = ?"""
+            + (" AND m.person_id IN (SELECT value FROM json_each(?))" if persons is not None else ""),
+            (provider_id,) if persons is None else (provider_id, json.dumps(persons))):
         nos[r["content_hash"]].append(r)
     if not nos:
         return {}
@@ -435,11 +437,13 @@ def apply_teaching(
     foreign_display: dict[str, str] | None = None,
     inbox: bool = False,
     only_file_ids: set[int] | None = None,
+    refused: dict | None = None,
 ) -> dict:
     """Re-sort this library's faces against every example (local + foreign). An `inbox` (pictures
     arrive there to be sorted out, core/folder_role.py) has no members, so no guests either.
     With `only_file_ids` only the faces of those files are sorted (an arrival batch): comparing
     every face of a big folder with every example took over a minute for one new picture.
+    `refused`: `refused_faces`, for a caller that sorts several folders and has them already.
     Returns {"people": [{person_id, name, files, examples}], "attached", "pending", "detached"}."""
     # An older engine on the same index (MediaMind stable) saves records without a frame.
     frame_backfill.migrate(conn)
@@ -483,7 +487,7 @@ def apply_teaching(
     todo = [r for r in scope if r["id"] not in example_ids]
     verdicts = clf.classify(
         np.asarray([np.frombuffer(r["embedding"], dtype=np.float32) for r in todo], dtype=np.float32).reshape(len(todo), -1),
-        examples, guests=guests, refused=refused_faces(conn, provider_id),
+        examples, guests=guests, refused=refused_faces(conn, provider_id) if refused is None else refused,
     ) if todo else []
     verdicts = _one_per_frame(todo, _video_votes(todo, verdicts))
 

@@ -107,7 +107,7 @@ def test_an_answer_that_may_not_fit_any_more_is_not_shown(ask, monkeypatch, chan
     ask("old")
     _restart()
     if change == "code":
-        monkeypatch.setattr(kept_answers, "_code", lambda: 1)
+        monkeypatch.setattr(kept_answers, "code_version", lambda: 1)
     elif change == "folders":
         monkeypatch.setattr(ww, "_mtime", lambda path: 1)
     else:
