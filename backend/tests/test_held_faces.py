@@ -47,3 +47,28 @@ def test_a_second_face_that_needs_the_user_holds_the_file(tmp_path):
 
     moves, _ = placement.classify(list(files.values()), {name_key("Ana"): str(tmp_path / "Ana")}, {})
     assert sorted(m.file.path for m in moves) == ["again.jpg", "alone.jpg", "small.jpg"]
+
+
+def test_a_guess_of_someone_already_in_the_file_does_not_hold_it(tmp_path):
+    """The sort doubts that a face is Ana, and Ana is in the file: in another frame that is her
+    again; beside her in one shot it may be somebody else, and still holds the file."""
+    root = tmp_path / "Inbox"
+    root.mkdir()
+    conn = open_library_db(root)
+    ana, other = [1, 0, 0, 0], [0.35, 0.94, 0, 0]
+    named, ids = [], {}
+    for rel, frame in (("later.jpg", 1), ("beside.jpg", 0)):
+        fid = _file(conn, rel)
+        named.append(_face(conn, fid, ana, 100))
+        ids[rel] = _face(conn, fid, other, 100, frame)
+    conn.commit()
+    teach.add_examples(conn, named, name="Ana")
+    person = conn.execute("SELECT id FROM persons WHERE name = 'Ana'").fetchone()[0]
+    for face in ids.values():
+        insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.35)", (face, person))
+    conn.commit()
+
+    files = {f.path: f for f in placement._named_files(conn, "lib", root)}
+    conn.close()
+    assert not files["later.jpg"].held
+    assert [h.suggestion for h in files["beside.jpg"].held] == ["Ana"]

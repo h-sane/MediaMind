@@ -27,6 +27,7 @@ from mediamind.core.faces import corrections, teach
 from mediamind.core.people_hub import Person, Snapshot
 from mediamind.store import face_answers, face_assignments, face_writes
 from mediamind.store.db import open_library_db
+from mediamind.store.pending_repeats import open_folded
 from mediamind.store.unified_overview import app_wide, folders_holding
 
 logger = logging.getLogger(__name__)
@@ -86,10 +87,14 @@ def evidence(snap: Snapshot, p: Person) -> dict:
     persons, key = _persons(p), teach.name_key(p.entry.name or "")
     with closing(app_wide()) as conn:
         provider, rows, answered = _faces_of(conn, persons)
-        asked = conn.execute(
-            _FACE + "JOIN pending_matches pm ON pm.face_id = f.id"
-            " WHERE pm.decision IS NULL AND pm.person_id IN (SELECT value FROM json_each(?)) ORDER BY pm.confidence DESC",
-            (json.dumps(persons),)).fetchall()
+        # The questions Who's who would ask, by the same rule (store/pending_repeats.py): one a file,
+        # none about a face that has a name or a file that already has them.
+        first_of = {i: first for first, rest in open_folded(conn, set(persons)).items() for i in (first, *rest)}
+        question = {face: first_of[i] for i, face in conn.execute(
+            "SELECT id, face_id FROM pending_matches WHERE id IN (SELECT value FROM json_each(?))",
+            (json.dumps(list(first_of)),))}
+        asked = conn.execute(_FACE + "WHERE f.id IN (SELECT value FROM json_each(?))",
+                             (json.dumps(list(question)),)).fetchall()
         refused = teach.refused_faces(conn, provider, persons).get(key) if provider else None
         # Where each file lies: a face that is only asked about can then be shown, played and deleted.
         paths = {r["id"]: str(Path(r["root"]) / r["path"]) for r in conn.execute(
@@ -120,10 +125,10 @@ def evidence(snap: Snapshot, p: Person) -> dict:
         no = clf._doubted(E, L, refused) if refused is not None else np.zeros(len(faces), dtype=bool)
         return [(r, float(s), learned[n]["id"], bool(d)) for r, s, n, d in zip(faces, score, near, no)]
 
-    def folded(found: list[tuple]) -> list[dict]:
-        groups: dict[tuple, list[tuple]] = defaultdict(list)
+    def folded(found: list[tuple], together=_seen_as) -> list[dict]:
+        groups: dict = defaultdict(list)
         for f in found:
-            groups[_seen_as(f[0])].append(f)
+            groups[together(f[0])].append(f)
         shown = []
         for g in groups.values():
             _, score, near, no = max(g, key=lambda f: (not f[3], f[1] if f[1] is not None else -1.0))
@@ -132,7 +137,7 @@ def evidence(snap: Snapshot, p: Person) -> dict:
                              near=near, like_refused=no, sure=score is not None and score >= bar and not no))
         return shown
 
-    by_itself, questions = folded(scored(filed)), folded(scored(asked))
+    by_itself, questions = folded(scored(filed)), folded(scored(asked), lambda r: question[r["id"]])
     decides = Counter(e["near"] for e in by_itself)
     alike = {}
     if L is not None and len(learned) > 1:
@@ -174,8 +179,8 @@ def overview(snap: Snapshot) -> dict[str, dict]:
             """SELECT id, file_id, frame_no, ROUND(bbox_x1), ROUND(bbox_y1) FROM faces
                WHERE id IN (SELECT value FROM json_each(?))""", (json.dumps([e.face_id for e in answered]),))}
         asked = plain.execute(
-            """SELECT pm.person_id, f.file_id, f.frame_no, ROUND(f.bbox_x1), ROUND(f.bbox_y1)
-               FROM pending_matches pm JOIN faces f ON f.id = pm.face_id WHERE pm.decision IS NULL""").fetchall()
+            """SELECT pm.person_id, f.file_id FROM pending_matches pm JOIN faces f ON f.id = pm.face_id
+               WHERE pm.id IN (SELECT value FROM json_each(?))""", (json.dumps(list(open_folded(conn))),)).fetchall()
     own: dict[str, dict[tuple, bool]] = defaultdict(dict)  # person -> answered face -> learned from
     files: dict[str, set] = defaultdict(set)  # person -> what holds an answered face of them
     looks: dict[str, list] = defaultdict(list)
@@ -188,8 +193,8 @@ def overview(snap: Snapshot) -> dict[str, dict]:
         if e.learn:
             looks[i].append(e.embedding)
     questions: dict[str, set] = defaultdict(set)
-    for person_id, file_id, *face in asked:
-        if (i := who.get(person_id)) is not None and (content[file_id], *face) not in own[i]:
+    for person_id, file_id in asked:
+        if (i := who.get(person_id)) is not None:
             questions[i].add(content[file_id])
     return {i: {"examples": sum(own[i].values()), "left_out": len(own[i]) - sum(own[i].values()),
                 "filed": len({content[f] for f in q.seen if f in content} - files[i]), "questions": len(questions[i]),
@@ -366,9 +371,7 @@ def recheck(registry, p: Who, *, more: bool = False, bare: bool = False, files=(
                                  inbox=folder_role.is_inbox(registry, library_id))
     with closing(app_wide()) as conn:
         now = {r["id"] for r in _faces_of(conn, persons)[1]}
-        questions = conn.execute(
-            "SELECT COUNT(DISTINCT face_id) FROM pending_matches WHERE decision IS NULL"
-            " AND person_id IN (SELECT value FROM json_each(?))", (json.dumps(persons),)).fetchone()[0]
+        questions = len(open_folded(conn, set(persons)))
     had = {r["id"] for r in before[1]}
     logger.info("recheck of one person: %d files in %d folders, %d faces taken back, %d added, %d questions open",
                 len(wanted), len(by_folder), len(had - now), len(now - had), questions)

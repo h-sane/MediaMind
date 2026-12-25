@@ -35,6 +35,7 @@ from mediamind.config import face_thumb_cache_dir
 logger = logging.getLogger(__name__)
 
 BUBBLE_SIZE = 128  # FileFacesViewModel's bubbles
+TILE_SIZE = 192  # a face in a grid (the person page, Who's who)
 FRAME_SIZE = 1600  # the review's picture (MediaMindApiClient.FrameAsync)
 AHEAD = 3  # questions made ready after the one asked about
 
@@ -256,5 +257,6 @@ def prepare(library_id: str, root: Path, face_id: int) -> None:
                     out = frame_path(library_id, path, frame_no, bbox, FRAME_SIZE)
                     if not out.exists() and (data := frame_jpeg(frame, bbox, FRAME_SIZE)) is not None:
                         keep(out, data)
-            crops_of_frame(library_id, path, frame_no, frame,
-                           [box[i] for i, n in frame_of.items() if n == frame_no], BUBBLE_SIZE)
+            for size in (BUBBLE_SIZE, TILE_SIZE):
+                crops_of_frame(library_id, path, frame_no, frame,
+                               [box[i] for i, n in frame_of.items() if n == frame_no], size)

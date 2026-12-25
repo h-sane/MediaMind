@@ -358,6 +358,7 @@ def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tupl
             ws.sort(reverse=True)
         named: dict[int, list[int]] = {}  # file -> its named faces
         person = {r["id"]: r["person_id"] for r in rows}
+        frame = {r["id"]: r["frame_no"] for r in rows}
         for r in rows:
             if names.get(r["person_id"]) is not None:
                 named.setdefault(r["file_id"], []).append(r["id"])
@@ -382,8 +383,14 @@ def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tupl
                                                          person[f], r["frame_no"])
                     for f in named.get(r["file_id"], ()) if f in units):
                 continue
-            held.setdefault(r["file_id"], []).append(
-                HeldFace(r["id"], r["w"], suggestion[r["id"]][1] if r["id"] in suggestion else None))
+            doubt = suggestion[r["id"]][1] if r["id"] in suggestion else None
+            # The sort's best guess is someone already in this file: in another frame it is them
+            # again (right 506 times of 513 in a replay of the answers). Beside them in one shot
+            # it may well be somebody else, so it still holds the file.
+            theirs = [f for f in named.get(r["file_id"], ()) if doubt and name_key(names[person[f]]) == name_key(doubt)]
+            if theirs and all(frame[f] != r["frame_no"] for f in theirs):
+                continue
+            held.setdefault(r["file_id"], []).append(HeldFace(r["id"], r["w"], doubt))
     return {k: tuple(v) for k, v in held.items()}
 
 

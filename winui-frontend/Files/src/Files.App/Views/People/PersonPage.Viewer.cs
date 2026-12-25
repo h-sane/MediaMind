@@ -95,6 +95,7 @@ namespace Files.App.Views.People
 				return;
 			ViewerMedia.ResetZoom(true);
 			PlayVideo();
+			ShowAskAgain();
 			if (ViewModel.Viewer.IsOpen)
 				DispatcherQueue.TryEnqueue(() => ViewerBackButton.Focus(FocusState.Programmatic));
 		}
@@ -153,11 +154,22 @@ namespace Files.App.Views.People
 		private void ViewerFullScreen_Click(object sender, RoutedEventArgs e)
 			=> SetFullScreen(!maximized);
 
+		private void ShowAskAgain()
+			=> ViewerAskAgainLink.Visibility = ViewerDelete.Unasked ? Visibility.Visible : Visibility.Collapsed;
+
+		private void ViewerAskAgain_Click(object sender, RoutedEventArgs e)
+		{
+			ViewerDelete.AskAgain();
+			ShowAskAgain();
+		}
+
 		private async void ViewerDelete_Click(object sender, RoutedEventArgs e)
 		{
 			if (ViewModel.Viewer.Current?.Path is not string path || appInstance is null)
 				return;
-			switch (await ViewerDelete.DeleteAsync(appInstance, XamlRoot, path, StopVideo))
+			var deleted = await ViewerDelete.DeleteAsync(appInstance, XamlRoot, path, StopVideo);
+			ShowAskAgain();
+			switch (deleted)
 			{
 				case true:
 					ViewModel.Viewer.TakeOutFile(path);

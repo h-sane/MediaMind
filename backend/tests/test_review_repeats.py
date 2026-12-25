@@ -223,3 +223,16 @@ def test_a_copy_of_a_file_already_answered_is_not_asked(lib):
     _ask(conn, b, maple)
     conn.commit()
     assert open_folded(conn) == {}
+
+
+def test_a_face_that_has_a_name_is_not_asked_about(lib):
+    """A question left behind on a face that was named since: by that person or by anyone."""
+    conn = open_library_db(lib)
+    maple, willow = _person(conn, "Maple"), _person(conn, "Willow")
+    rng = np.random.default_rng(4)
+    a = _file(conn, "a.mp4", "ha", [(_unit(rng.normal(size=64)), maple)])[0]
+    b = _file(conn, "b.mp4", "hb", [(_unit(rng.normal(size=64)), willow)])[0]
+    _ask(conn, a, maple)
+    _ask(conn, b, maple)
+    conn.commit()
+    assert open_folded(conn) == {}

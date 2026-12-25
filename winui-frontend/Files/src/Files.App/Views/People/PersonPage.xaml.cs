@@ -61,7 +61,7 @@ namespace Files.App.Views.People
 				instance.GitRepositoryPath = null;
 				instance.IsGitRepository = false;
 				instance.IsPageTypeReleaseNotes = false;
-				shell.ToolbarViewModel.CanRefresh = false;
+				shell.ToolbarViewModel.CanRefresh = true;
 				shell.ToolbarViewModel.CanGoBack = shell.CanNavigateBackward;
 				shell.ToolbarViewModel.CanGoForward = shell.CanNavigateForward;
 				shell.ToolbarViewModel.CanNavigateToParent = false;
@@ -117,6 +117,10 @@ namespace Files.App.Views.People
 			=> key.GetLocalizedResource();
 
 		// ---- where to go from here ------------------------------------------------------
+
+		/// <summary>Where this page is now, its tab included: what Refresh opens again.</summary>
+		internal string Address
+			=> MediaMindPages.PersonAddress(ViewModel.Person, null, ViewModel.Tab);
 
 		private void GoTo(string address)
 			=> appInstance?.NavigateToPath(address, MediaMindPages.PageTypeFor(address));

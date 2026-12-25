@@ -45,9 +45,9 @@ def test_a_damaged_video_is_still_read_in_the_end(tmp_path):
     tracker = SettleTracker(settle_seconds=2, clock=lambda: clock[0])
     tracker.hold("lib", [str(video)])
     tracker.release()
-    clock[0] = 6 * 3600.0
-    assert tracker.release() == {}  # a paused download is left alone for hours
-    clock[0] = 25 * 3600.0
+    clock[0] = 0.5 * 3600.0
+    assert tracker.release() == {}  # a paused download is left alone for a while
+    clock[0] = 2 * 3600.0
     assert tracker.release() == {"lib": [str(video)]}
 
 

@@ -303,7 +303,7 @@ namespace Files.App.Views.People
 
 		private void UpdateAskAgainLink()
 		{
-			var shown = Utils.MediaMind.DeleteConfirmation.IsSkipped(DeleteWithoutAskingKey);
+			var shown = Utils.MediaMind.DeleteConfirmation.IsSkippedAny(DeleteWithoutAskingKey);
 			AskAgainLink.Opacity = shown ? 1 : 0;
 			AskAgainLink.IsEnabled = shown;
 			AskAgainLink.IsTabStop = shown;

@@ -28,6 +28,8 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from mediamind.core import face_pictures
+
 from mediamind.api.routes.people_hub import NOT_ONE_INDEX, _snap
 from mediamind.core import foreground, people_hub, person_faces, person_page, placement, who
 from mediamind.core.faces.teach import name_key
@@ -124,7 +126,14 @@ def faces(request: Request, person: str = Query(...)):
     if snap is None:
         return NOT_ONE_INDEX
     with foreground.turn():
-        return JSONResponse(person_faces.evidence(snap, p))
+        seen = person_faces.evidence(snap, p)
+    # The page asks these in this order: as in Who's who, the next ones' pictures are made ahead.
+    queues: dict[str, list] = {}
+    for q in seen["questions"]:
+        queues.setdefault(q["library_id"], []).append((q["face_id"], 0))
+    for library_id, queue in queues.items():
+        face_pictures.remember_queue(library_id, queue)
+    return JSONResponse(seen)
 
 
 @router.get("/insights")

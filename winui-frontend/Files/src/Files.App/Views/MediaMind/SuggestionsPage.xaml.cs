@@ -32,7 +32,7 @@ namespace Files.App.Views.MediaMind
 			instance.GitRepositoryPath = null;
 			instance.IsGitRepository = false;
 			instance.IsPageTypeReleaseNotes = false;
-			shell.ToolbarViewModel.CanRefresh = false;
+			shell.ToolbarViewModel.CanRefresh = true;
 			shell.ToolbarViewModel.CanGoBack = shell.CanNavigateBackward;
 			shell.ToolbarViewModel.CanGoForward = shell.CanNavigateForward;
 			shell.ToolbarViewModel.CanNavigateToParent = false;

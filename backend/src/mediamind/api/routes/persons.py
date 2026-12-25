@@ -540,7 +540,8 @@ def render_face_thumb(library_id: str, library_root: Path, info, size: int, sibl
         if jpeg_bytes is None:
             return "crop_failed", None
         face_pictures.keep(cache_path, jpeg_bytes)
-        face_pictures.crops_of_frame(library_id, info.path, info.frame_no, frame,
-                                     [b for b in siblings if tuple(b) != tuple(info.bbox)], size)
+        # The same face is asked for small as a bubble and larger as a tile: one decode for both.
+        for each in {size, face_pictures.BUBBLE_SIZE, face_pictures.TILE_SIZE}:
+            face_pictures.crops_of_frame(library_id, info.path, info.frame_no, frame, [*siblings, info.bbox], each)
 
     return "ok", StreamingResponse(io.BytesIO(jpeg_bytes), media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)

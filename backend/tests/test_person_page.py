@@ -387,3 +387,18 @@ def _layout(band):
     from mediamind.api.routes.people_view import people_layout
 
     return people_layout(band.client.app.state)
+
+
+def test_their_page_asks_only_what_is_still_open(band):
+    """One question a file, none about a face that has a name, none once they are in the file."""
+    with closing(open_library_db(band.root)) as conn:
+        band.add(conn, "inbox/twice.png", 40, (_like(NETTLE, 0.45, 40), None), (_like(NETTLE, 0.44, 41), None))
+        nettle = conn.execute("SELECT id FROM persons WHERE name = 'Nettle'").fetchone()[0]
+        for face in (band.faces["inbox/twice.png", 0], band.faces["inbox/twice.png", 1], band.faces["orbit/Jasper/b.png", 0]):
+            insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.35)", (face, nettle))
+        conn.commit()
+    people_hub.forget()
+    question, = band.get("person/faces", person="n:nettle")["questions"]
+    assert [n["questions"] for n in band.get("insights")["people"].values() if n["questions"]] == [1]
+    band.done(band.post("person/answer", person="n:nettle", faces=question["ids"], say="yes")["job"])
+    assert band.get("person/faces", person="n:nettle")["questions"] == []

@@ -15,6 +15,7 @@ from __future__ import annotations
 import io
 import logging
 import threading
+from itertools import islice
 from pathlib import Path
 from typing import Iterator
 
@@ -120,10 +121,12 @@ def sample_gif_frames(path: Path, n: int) -> Iterator[np.ndarray]:
         yield np.ascontiguousarray(np.array(frame)[:, :, ::-1])
 
 
-def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = _VIDEO_OPENS) -> Iterator[np.ndarray]:
+def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = _VIDEO_OPENS,
+                        only: int | None = None) -> Iterator[np.ndarray]:
     """Yield up to `n` evenly spaced BGR frames from a video. Nothing when its drive doesn't
     answer or other videos are being opened for too long. `opens`: the gate to wait at
-    (SCAN_VIDEO_OPENS for scans)."""
+    (SCAN_VIDEO_OPENS for scans). `only`: just the frame at that position of the sequence, with one
+    seek: reading up to it took ten seeks across the network for one face's picture."""
     import cv2
 
     # The video's own folder, not the drive root: a vault's \\server\share\ root is never a folder.
@@ -145,7 +148,10 @@ def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = 
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         got = False
         if total > 0:
-            for idx in sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist())):
+            wanted = sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist()))
+            # ponytail: a frame that could not be read shifted the later numbers when they were
+            # given out; such a video gets a neighbouring frame here.
+            for idx in wanted if only is None else wanted[only:only + 1]:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
                 ok, frame = cap.read()
                 # Landing far short means the file ends before here (cut off): every later
@@ -155,6 +161,12 @@ def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = 
                 if ok and frame is not None:
                     got = True
                     yield frame
+        if not got and only is not None:
+            # Past the end, or a video that cannot seek: the whole sequence finds the frame.
+            frame = next(islice(sample_video_frames(path, n, opens), only, None), None)
+            if frame is not None:
+                yield frame
+            return
         if not got:
             # Unknown length, or a stream that cannot seek (some .ts files): read from the start.
             # Every step-th frame is kept and the step doubles when full, so at most 2n are held.

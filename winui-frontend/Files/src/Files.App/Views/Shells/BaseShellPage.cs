@@ -592,11 +592,18 @@ namespace Files.App.Views.Shells
 
 		public async Task Refresh_Click()
 		{
-			// MediaMind: Who's who, Duplicates and the Studio reload themselves.
-			if (TabBarItemParameter?.NavigationParameter is string address && Utils.MediaMind.MediaMindPages.PageTypeFor(address) is Type page
-				&& Utils.MediaMind.MediaMindPages.IsFolderPage(address))
+			// MediaMind: its own pages read everything again when opened again.
+			if (TabBarItemParameter?.NavigationParameter is string address && Utils.MediaMind.MediaMindPages.PageTypeFor(address) is Type page)
 			{
+				// A person's page stays on the tab being looked at.
+				if (ItemDisplay.Content is Views.People.PersonPage person)
+					address = person.Address;
+				var back = ItemDisplay.BackStack.Count;
 				NavigateToPath(address, page);
+				// Back leads where it led before, not to the page as it was before the reload.
+				if (ItemDisplay.BackStack.Count > back)
+					ItemDisplay.BackStack.RemoveAt(back);
+				ToolbarViewModel.CanGoBack = CanNavigateBackward;
 				return;
 			}
 

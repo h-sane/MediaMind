@@ -598,8 +598,9 @@ background, files of named people first.
 - **Delete files** is on the bar whenever you have files or faces picked, here
   and in Who's who. It names the files and asks first. Where the drive has a
   Recycle Bin they go there; a drive without one (a vault, for example) deletes
-  them for good, and the question says so every time (there is no "don't ask
-  again" for that).
+  them for good, and the question says so. Tick **Don't ask again, even though
+  it can't be undone** to delete in one press from then on; **Ask before
+  deleting again**, under the large view's buttons, brings the question back.
 - **Export as zip** saves what is shown (or picked) in one zip file in a folder
   you pick. It never writes over a file that is already there. Files that can't
   be read (a drive that's away) are left out, and the line says how many.

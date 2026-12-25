@@ -1,6 +1,8 @@
 """Which review questions are asked: one per file and person, never one already answered.
 
 Every open pending match is checked against the user's durable answers first. It is not asked if:
+  - that face already has a name, whoever's: naming it was the answer, and a wrong name is
+    corrected on the face itself (2026-12-25: "is this Maple?" under a face already named Maple);
   - that face already has a user answer (face_assignments, source 'user');
   - the same file content was already confirmed for that person (a Yes on one face of a video
     settles the video for that person; its other frames add nothing the user needs to answer);
@@ -53,6 +55,7 @@ _ROWS = """
     JOIN faces f ON f.id = pm.face_id
     JOIN files fi ON fi.id = f.file_id
     WHERE pm.decision IS NULL
+      AND NOT EXISTS (SELECT 1 FROM main.persons n WHERE n.id = f.person_id AND n.name IS NOT NULL)
 """
 
 

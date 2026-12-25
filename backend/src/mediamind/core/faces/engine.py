@@ -212,6 +212,9 @@ def load_frame(
             mark_reachable(path.parent)
             found = loaders.sample_keyframes(path, video_frames, only=frame_no - loaders.KEYFRAME_BASE)
             return next((frame for _, frame in found), None)
+        if kind == KIND_VIDEO:
+            mark_reachable(path.parent)
+            return next(loaders.sample_video_frames(path, video_frames, only=frame_no), None)
         for i, frame in enumerate(_frames_for(stub, video_frames, gif_frames)):  # type: ignore[arg-type]
             if i == frame_no:
                 return frame

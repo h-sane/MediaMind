@@ -19,22 +19,33 @@ namespace Files.App.Utils.MediaMind
 			catch (Exception) { return false; }
 		}
 
+		// The tick given for deleting for good is kept apart from the one for the Recycle Bin.
+		private const string ForGood = ".Permanent";
+
+		// Either tick.
+		public static bool IsSkippedAny(string settingKey)
+			=> IsSkipped(settingKey) || IsSkipped(settingKey + ForGood);
+
+		// Asking again (skipped: false) takes back both ticks.
 		public static void SetSkipped(string settingKey, bool skipped)
 		{
-			try { Windows.Storage.ApplicationData.Current.LocalSettings.Values[settingKey] = skipped; }
+			try
+			{
+				Windows.Storage.ApplicationData.Current.LocalSettings.Values[settingKey] = skipped;
+				if (!skipped)
+					Windows.Storage.ApplicationData.Current.LocalSettings.Values[settingKey + ForGood] = false;
+			}
 			catch (Exception) { }
 		}
 
 		// True to go ahead. Returns at once when the user chose not to be asked.
-		public static async Task<bool> ConfirmAsync(XamlRoot xamlRoot, IReadOnlyList<string> paths, bool toRecycleBin, string? settingKey)
+		public static async Task<bool> ConfirmAsync(XamlRoot xamlRoot, IReadOnlyList<string> paths, bool toRecycleBin, string settingKey)
 		{
-			// No key: asked every time, with no "don't ask again".
-			if (settingKey is not null && IsSkipped(settingKey))
+			if (IsSkipped(settingKey))
 				return true;
 			var dontAsk = new CheckBox
 			{
-				Content = Strings.MediaMind_ReviewDeleteDontAsk.GetLocalizedResource(),
-				Visibility = settingKey is null ? Visibility.Collapsed : Visibility.Visible,
+				Content = (toRecycleBin ? Strings.MediaMind_ReviewDeleteDontAsk : Strings.MediaMind_ReviewDeleteDontAskForGood).GetLocalizedResource(),
 			};
 			var dialog = new ContentDialog
 			{
@@ -73,7 +84,7 @@ namespace Files.App.Utils.MediaMind
 				App.Logger.LogWarning(ex, "MediaMind: could not ask before deleting");
 				return false;
 			}
-			if (settingKey is not null && dontAsk.IsChecked == true)
+			if (dontAsk.IsChecked == true)
 				SetSkipped(settingKey, true);
 			return true;
 		}
@@ -81,20 +92,20 @@ namespace Files.App.Utils.MediaMind
 		// Removing one copy: to the Recycle Bin where its drive has one, otherwise deleted for good, which
 		// is asked about on its own (a "don't ask" given for the Recycle Bin doesn't cover it).
 		// Returns whether the removal is permanent, or null when the user cancelled.
-		public static async Task<bool?> ConfirmRemoveAsync(XamlRoot xamlRoot, string path, string settingKey, bool alwaysAskPermanent = false)
+		public static async Task<bool?> ConfirmRemoveAsync(XamlRoot xamlRoot, string path, string settingKey)
 		{
 			var toRecycleBin = await Ioc.Default.GetRequiredService<IStorageTrashBinService>().CanGoTrashBin(path);
-			if (!await ConfirmAsync(xamlRoot, [path], toRecycleBin, toRecycleBin ? settingKey : alwaysAskPermanent ? null : settingKey + ".Permanent"))
+			if (!await ConfirmAsync(xamlRoot, [path], toRecycleBin, toRecycleBin ? settingKey : settingKey + ForGood))
 				return null;
 			return !toRecycleBin;
 		}
 
 		// Removing many: deleted for good only when none of them can go to the Recycle Bin; when some
 		// can, the others are left where they are (the engine says which). Null when cancelled.
-		public static async Task<bool?> ConfirmRemoveManyAsync(XamlRoot xamlRoot, IReadOnlyList<string> paths, string settingKey, bool alwaysAskPermanent = false)
+		public static async Task<bool?> ConfirmRemoveManyAsync(XamlRoot xamlRoot, IReadOnlyList<string> paths, string settingKey)
 		{
 			if (paths.Count == 1)
-				return await ConfirmRemoveAsync(xamlRoot, paths[0], settingKey, alwaysAskPermanent);
+				return await ConfirmRemoveAsync(xamlRoot, paths[0], settingKey);
 			var trash = Ioc.Default.GetRequiredService<IStorageTrashBinService>();
 			var anyToRecycleBin = false;
 			foreach (var folder in paths.Select(SystemIO.Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -103,7 +114,7 @@ namespace Files.App.Utils.MediaMind
 					anyToRecycleBin = true;
 					break;
 				}
-			if (!await ConfirmAsync(xamlRoot, paths, anyToRecycleBin, anyToRecycleBin ? settingKey : alwaysAskPermanent ? null : settingKey + ".Permanent"))
+			if (!await ConfirmAsync(xamlRoot, paths, anyToRecycleBin, anyToRecycleBin ? settingKey : settingKey + ForGood))
 				return null;
 			return !anyToRecycleBin;
 		}

@@ -17,11 +17,21 @@ namespace Files.App.Utils.MediaMind
 		// A separate "don't ask": agreeing to lose one file unasked does not cover many.
 		private const string ManyWithoutAskingKey = "MediaMind.Picked.DeleteWithoutAsking";
 
+		// A "don't ask" was ticked for one of these deletes.
+		public static bool Unasked
+			=> DeleteConfirmation.IsSkippedAny(WithoutAskingKey) || DeleteConfirmation.IsSkippedAny(ManyWithoutAskingKey);
+
+		public static void AskAgain()
+		{
+			DeleteConfirmation.SetSkipped(WithoutAskingKey, false);
+			DeleteConfirmation.SetSkipped(ManyWithoutAskingKey, false);
+		}
+
 		// The same for everything picked in a list. Null: cancelled.
 		public static async Task<(int Deleted, int Left)?> DeleteManyAsync(IShellPage shell, XamlRoot xamlRoot, IReadOnlyList<string> paths)
 		{
 			var files = paths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-			if (files.Count == 0 || await DeleteConfirmation.ConfirmRemoveManyAsync(xamlRoot, files, ManyWithoutAskingKey, alwaysAskPermanent: true) is not bool permanent)
+			if (files.Count == 0 || await DeleteConfirmation.ConfirmRemoveManyAsync(xamlRoot, files, ManyWithoutAskingKey) is not bool permanent)
 				return null;
 			var targets = files;
 			// Some go to the Recycle Bin: one on a drive without it stays, as nobody agreed to lose it for good.
@@ -45,7 +55,7 @@ namespace Files.App.Utils.MediaMind
 		// null: cancelled. False: the file is still there. stopPlayback: a playing file cannot be deleted.
 		public static async Task<bool?> DeleteAsync(IShellPage shell, XamlRoot xamlRoot, string path, Action stopPlayback)
 		{
-			if (await DeleteConfirmation.ConfirmRemoveAsync(xamlRoot, path, WithoutAskingKey, alwaysAskPermanent: true) is null)
+			if (await DeleteConfirmation.ConfirmRemoveAsync(xamlRoot, path, WithoutAskingKey) is null)
 				return null;
 			stopPlayback();
 			return (await RemoveAsync(shell, [path])).Count > 0;

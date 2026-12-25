@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sqlite3
@@ -32,6 +33,7 @@ from mediamind.store import duplicates as duplicates_store
 from mediamind.store import face_writes, fingerprints, inbox_writes
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
+from mediamind.store.pending_repeats import open_folded
 from mediamind.store.file_lookup import file_rows_for
 
 logger = logging.getLogger(__name__)
@@ -293,10 +295,13 @@ def run_batch(registry, library_id: str, paths: list[str], provider_id: str | No
                                          inbox=folder_role.is_inbox(registry, library_id), only_file_ids=set(ids))
             marks = ",".join("?" * len(ids))
             if ids:
-                result["questions"] = conn.execute(
-                    f"""SELECT COUNT(*) FROM (SELECT DISTINCT f.file_id, pm.person_id FROM pending_matches pm
-                        JOIN faces f ON f.id = pm.face_id WHERE pm.decision IS NULL AND f.file_id IN ({marks}))""",
-                    ids).fetchone()[0]
+                of_these = ("FROM pending_matches pm JOIN faces f ON f.id = pm.face_id"
+                            f" WHERE pm.decision IS NULL AND f.file_id IN ({marks})")
+                people = {r[0] for r in conn.execute("SELECT DISTINCT pm.person_id " + of_these, ids)}
+                if people:  # the ones that are really asked (store/pending_repeats.py)
+                    result["questions"] = conn.execute(
+                        "SELECT COUNT(*) " + of_these + " AND pm.id IN (SELECT value FROM json_each(?))",
+                        (*ids, json.dumps(list(open_folded(conn, people))))).fetchone()[0]
 
             step(3, 4, "looking for new faces")
             unknown_faces.prune(gp, library_id, conn)

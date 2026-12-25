@@ -5571,6 +5571,9 @@
   <data name="MediaMind_ReviewDeleteDontAsk" xml:space="preserve">
     <value>Don't ask again on this page</value>
   </data>
+  <data name="MediaMind_ReviewDeleteDontAskForGood" xml:space="preserve">
+    <value>Don't ask again, even though it can't be undone</value>
+  </data>
   <data name="MediaMind_ReviewDeleteConfirm" xml:space="preserve">
     <value>Delete</value>
   </data>

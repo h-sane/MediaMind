@@ -1321,6 +1321,12 @@
 						Style="{StaticResource CaptionTextBlockStyle}"
 						Text="{helpers:ResourceString Name=MediaMind_PP_Keys}"
 						TextWrapping="Wrap" />
+					<HyperlinkButton
+						x:Name="ViewerAskAgainLink"
+						Padding="0"
+						Click="ViewerAskAgain_Click"
+						Content="{helpers:ResourceString Name=MediaMind_ReviewAskAgain}"
+						Visibility="Collapsed" />
 				</StackPanel>
 			</ScrollViewer>
 		</Grid>

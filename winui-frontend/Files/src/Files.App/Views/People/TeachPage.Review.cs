@@ -262,7 +262,7 @@ namespace Files.App.Views.People
 		private const string DeleteWithoutAskingKey = "MediaMind.Review.DeleteWithoutAsking";
 
 		private void UpdateAskAgainLink()
-			=> ReviewAskAgainLink.Visibility = Utils.MediaMind.DeleteConfirmation.IsSkipped(DeleteWithoutAskingKey) ? Visibility.Visible : Visibility.Collapsed;
+			=> ReviewAskAgainLink.Visibility = Utils.MediaMind.DeleteConfirmation.IsSkippedAny(DeleteWithoutAskingKey) ? Visibility.Visible : Visibility.Collapsed;
 
 		private void ReviewAskAgain_Click(object sender, RoutedEventArgs e)
 		{
