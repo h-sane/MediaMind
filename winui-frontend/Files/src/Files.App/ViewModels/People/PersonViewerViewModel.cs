@@ -10,7 +10,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 namespace Files.App.ViewModels.People
 {
 	// What the viewer of a person's page walks through: their files, or the faces of the Faces tab.
-	public sealed record PersonViewerItem(string Name, string? Path, bool IsVideo, PersonFileViewModel? File, PersonFaceViewModel? Face, string? NearFace, string Where, string About);
+	public sealed record PersonViewerItem(string Name, string? Path, bool IsVideo, PersonFileViewModel? File, PersonFaceViewModel? Face, PersonFaceViewModel? Near, string Where, string About);
 
 	// One picture or video, full height, with everyone in it and where it lies beside it. A face shows
 	// the frame it was found in with the face outlined; a video plays at once.
@@ -85,6 +85,8 @@ namespace Files.App.ViewModels.People
 			private set => SetProperty(ref image, value);
 		}
 
+		public string NearText => (Current?.Face?.Section == PersonFaceViewModel.Question ? "MediaMind_PP_NearAsked" : "MediaMind_PP_Near").GetLocalizedResource();
+
 		// The example the face on screen is closest to, to compare it with.
 		private BitmapImage? nearImage;
 		public BitmapImage? NearImage
@@ -132,6 +134,15 @@ namespace Files.App.ViewModels.People
 			GoTo(items.Count == 0 ? -1 : Math.Min(index, items.Count - 1));
 		}
 
+		// The examples changed: each face is compared with another one now, the picture stays as it is.
+		public void Relink(Func<PersonFaceViewModel, PersonFaceViewModel?> near)
+		{
+			items = items.Select(i => i.Face is null ? i : i with { Near = near(i.Face) }).ToList();
+			NearImage = null;
+			if (Current?.Near is { } example)
+				_ = ShowNearAsync(example.FaceKey, load);
+		}
+
 		// Windows has no codec for it: a frame of it shows instead.
 		public void PlayFailed()
 		{
@@ -165,7 +176,7 @@ namespace Files.App.ViewModels.People
 			Error = string.Empty;
 			IsLoading = false;
 			foreach (var name in new[] { nameof(IsOpen), nameof(Visibility), nameof(Name), nameof(Where), nameof(About), nameof(AboutVisibility),
-				nameof(PositionText), nameof(CanGoBack), nameof(CanGoForward), nameof(FaceVisibility), nameof(FileVisibility), nameof(FirstText), nameof(NoText) })
+				nameof(PositionText), nameof(CanGoBack), nameof(CanGoForward), nameof(FaceVisibility), nameof(FileVisibility), nameof(FirstText), nameof(NoText), nameof(NearText) })
 				OnPropertyChanged(name);
 			PlayingChanged();
 			OnPropertyChanged(nameof(Current));
@@ -179,8 +190,8 @@ namespace Files.App.ViewModels.People
 			_ = item.Face is PersonFaceViewModel face ? FileFaces.LoadAsync(face.LibraryId, face.Face.FaceId) : FileFaces.LoadByPathAsync(item.Path!);
 			if (!IsPlaying)
 				_ = ShowImageAsync();
-			if (item.NearFace is string near)
-				_ = ShowNearAsync(near, load);
+			if (item.Near is { } near)
+				_ = ShowNearAsync(near.FaceKey, load);
 		}
 
 		private async Task ShowNearAsync(string near, int mine)

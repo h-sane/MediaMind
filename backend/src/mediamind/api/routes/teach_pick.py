@@ -159,7 +159,13 @@ def closest(
 @router.get("/faces/in-file")
 def in_file_by_path(request: Request, path: str) -> dict:
     # A file with no faces on record is an empty list, not an error.
-    return faces_of_path(request.app.state.registry.list(), path) or {"library_id": None, "kind": "image", "faces": []}
+    libraries = request.app.state.registry.list()
+    out = faces_of_path(libraries, path)
+    if out is None:
+        return {"library_id": None, "kind": "image", "faces": []}
+    if out["faces"] and (lib := next((l for l in libraries if l.id == out["library_id"]), None)) is not None:
+        face_pictures.prepare_now(lib.id, Path(lib.path), out["faces"][0]["face_id"])
+    return out
 
 
 @router.get("/libraries/{library_id}/teach/faces/{face_id}/in-file")
@@ -173,5 +179,6 @@ def in_file(library_id: str, face_id: int, request: Request) -> dict:
     if out is None:
         raise HTTPException(status_code=404, detail="Unknown face")
     # The review is on this question: the next ones' pictures are made while it is looked at.
+    face_pictures.prepare_now(library_id, root, face_id)
     face_pictures.prepare_after(library_id, root, face_id)
     return out

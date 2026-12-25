@@ -15,9 +15,8 @@ from __future__ import annotations
 import io
 import logging
 import threading
-from itertools import islice
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Sequence
 
 import numpy as np
 
@@ -121,21 +120,18 @@ def sample_gif_frames(path: Path, n: int) -> Iterator[np.ndarray]:
         yield np.ascontiguousarray(np.array(frame)[:, :, ::-1])
 
 
-def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = _VIDEO_OPENS,
-                        only: int | None = None) -> Iterator[np.ndarray]:
-    """Yield up to `n` evenly spaced BGR frames from a video. Nothing when its drive doesn't
-    answer or other videos are being opened for too long. `opens`: the gate to wait at
-    (SCAN_VIDEO_OPENS for scans). `only`: just the frame at that position of the sequence, with one
-    seek: reading up to it took ten seeks across the network for one face's picture."""
+def _open_video(path: Path, opens: threading.BoundedSemaphore):
+    """An open capture, or None when its drive doesn't answer, other videos are being opened for
+    too long, or OpenCV can't open it."""
     import cv2
 
     # The video's own folder, not the drive root: a vault's \\server\share\ root is never a folder.
     if not is_root_reachable(Path(path).parent):
         logger.warning("Video %s not read: its folder doesn't answer", Path(path).name)
-        return
+        return None
     if not opens.acquire(timeout=_VIDEO_OPEN_WAIT_SECONDS):
         logger.warning("Video %s not read: other videos took over %d s to open", Path(path).name, _VIDEO_OPEN_WAIT_SECONDS)
-        return
+        return None
     try:
         cap = cv2.VideoCapture(str(path))
     finally:
@@ -143,15 +139,55 @@ def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = 
     if not cap.isOpened():
         cap.release()
         logger.warning("Video %s not read: OpenCV could not open it", Path(path).name)
+        return None
+    return cap
+
+
+def video_frames_at(path: Path, n: int, positions, opens: threading.BoundedSemaphore = _VIDEO_OPENS
+                    ) -> Iterator[tuple[int, np.ndarray]]:
+    """(position, frame) for those positions of `sample_video_frames(path, n)`: one opening and one
+    seek each. Reading up to a face's frame took ten seeks across the network."""
+    import cv2
+
+    if (cap := _open_video(path, opens)) is None:
+        return
+    missing = set(positions)
+    try:
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        if total > 0:
+            wanted = sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist()))
+            # ponytail: a frame that could not be read shifted the later numbers when they were
+            # given out; such a video gets a neighbouring frame here.
+            for position in sorted(missing):
+                if position >= len(wanted):
+                    continue
+                cap.set(cv2.CAP_PROP_POS_FRAMES, wanted[position])
+                ok, frame = cap.read()
+                if ok and frame is not None:
+                    missing.discard(position)
+                    yield position, frame
+    finally:
+        cap.release()
+    if missing:
+        # Past the end, or a video that cannot seek: the whole sequence finds them.
+        for position, frame in enumerate(sample_video_frames(path, n, opens)):
+            if position in missing:
+                yield position, frame
+
+
+def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = _VIDEO_OPENS) -> Iterator[np.ndarray]:
+    """Yield up to `n` evenly spaced BGR frames from a video. Nothing when its drive doesn't
+    answer or other videos are being opened for too long. `opens`: the gate to wait at
+    (SCAN_VIDEO_OPENS for scans)."""
+    import cv2
+
+    if (cap := _open_video(path, opens)) is None:
         return
     try:
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         got = False
         if total > 0:
-            wanted = sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist()))
-            # ponytail: a frame that could not be read shifted the later numbers when they were
-            # given out; such a video gets a neighbouring frame here.
-            for idx in wanted if only is None else wanted[only:only + 1]:
+            for idx in sorted(set(np.linspace(0, total - 1, min(n, total)).astype(int).tolist())):
                 cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
                 ok, frame = cap.read()
                 # Landing far short means the file ends before here (cut off): every later
@@ -161,12 +197,6 @@ def sample_video_frames(path: Path, n: int, opens: threading.BoundedSemaphore = 
                 if ok and frame is not None:
                     got = True
                     yield frame
-        if not got and only is not None:
-            # Past the end, or a video that cannot seek: the whole sequence finds the frame.
-            frame = next(islice(sample_video_frames(path, n, opens), only, None), None)
-            if frame is not None:
-                yield frame
-            return
         if not got:
             # Unknown length, or a stream that cannot seek (some .ts files): read from the start.
             # Every step-th frame is kept and the step doubles when full, so at most 2n are held.
@@ -196,10 +226,10 @@ KEYFRAME_BASE = 100
 
 
 def sample_keyframes(path: Path, n: int, opens: threading.BoundedSemaphore = _VIDEO_OPENS,
-                     only: int | None = None) -> Iterator[tuple[int, np.ndarray]]:
+                     only: Sequence[int] | None = None) -> Iterator[tuple[int, np.ndarray]]:
     """(frame number, BGR frame) at `n` evenly spaced times, one seek each: the keyframe before
     the time, decoded alone. A keyframe further back than half a step (short clips) is decoded
-    forward to the time instead. `only`: just that position, giving the same frame again.
+    forward to the time instead. `only`: just those positions, giving the same frames again.
     Yields nothing when the file cannot be read this way; the caller then samples it the old way."""
     if not is_root_reachable(Path(path).parent) or not opens.acquire(timeout=_VIDEO_OPEN_WAIT_SECONDS):
         return
@@ -221,7 +251,7 @@ def sample_keyframes(path: Path, n: int, opens: threading.BoundedSemaphore = _VI
             duration = con.duration / av.time_base
             start = (con.start_time or 0) / av.time_base
             step = duration / max(n - 1, 1)
-            for i in (range(n) if only is None else (only,)):
+            for i in (range(n) if only is None else sorted(only)):
                 at = start + min(i * step, max(duration - 0.5, 0.0))
                 con.seek(int(at * av.time_base), backward=True)
                 packet = next((p for p in con.demux(stream) if p.is_keyframe and p.size), None)

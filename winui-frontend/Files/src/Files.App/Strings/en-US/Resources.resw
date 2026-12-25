@@ -9112,6 +9112,14 @@
     <value>Next</value>
     <comment>Button.</comment>
   </data>
+  <data name="MediaMind_PP_NearAsked" xml:space="preserve">
+    <value>Asked because it looks like this example</value>
+    <comment>Over the closest example.</comment>
+  </data>
+  <data name="MediaMind_PP_LeftOutDone" xml:space="preserve">
+    <value>{0} faces are no longer used as examples.</value>
+    <comment>Message.</comment>
+  </data>
   <data name="MediaMind_PP_Near" xml:space="preserve">
     <value>Filed because it looks like this example</value>
     <comment>Over the closest example.</comment>

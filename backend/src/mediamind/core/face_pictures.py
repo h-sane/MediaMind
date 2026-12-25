@@ -42,6 +42,8 @@ AHEAD = 3  # questions made ready after the one asked about
 _locks_guard = threading.Lock()
 _locks: dict[str, threading.Lock] = {}
 _ahead = ThreadPoolExecutor(max_workers=1, thread_name_prefix="face-pictures")
+_now = ThreadPoolExecutor(max_workers=2, thread_name_prefix="face-pictures-now")
+_latest: dict[str, int] = {}  # library -> the face whose file is on screen
 _queued: OrderedDict[tuple[str, int], None] = OrderedDict()  # (library, face) made ready or on the way
 _queues: dict[str, list[int]] = {}  # library -> the review's question faces, in its order
 _queue_pos: dict[str, dict[int, int]] = {}
@@ -184,6 +186,18 @@ def remember_queue(library_id: str, questions: list[tuple[int, int]]) -> None:
         _queue_pos[library_id] = {f: i for i, f in enumerate(face_ids)}
 
 
+def prepare_now(library_id: str, root: Path, face_id: int) -> None:
+    """The file on screen: its bubbles from one opening of it, not one for each. A file already
+    moved past is left alone."""
+    _latest[library_id] = face_id
+
+    def run() -> None:
+        if _latest.get(library_id) == face_id:
+            _prepare(library_id, root, face_id)
+
+    _now.submit(run)
+
+
 def prepare_after(library_id: str, root: Path, face_id: int) -> None:
     """The client is on the question about `face_id`: make the next ones' pictures and bubbles."""
     with _locks_guard:
@@ -213,6 +227,7 @@ def _prepare(library_id: str, root: Path, face_id: int) -> None:
 def prepare(library_id: str, root: Path, face_id: int) -> None:
     """What the review shows for the question about `face_id`: its picture outlined (photos; a
     video plays itself) and a bubble for each face in the file."""
+    from mediamind.core.faces.engine import load_video_frames
     from mediamind.core.faces.in_file import faces_in_file
     from mediamind.store.db import open_library_db
 
@@ -248,11 +263,12 @@ def prepare(library_id: str, root: Path, face_id: int) -> None:
     if not abs_path.exists():
         return
     with file_lock(abs_path):
-        for frame_no, jobs in wanted.items():
-            frame = decode(abs_path, kind, frame_no)
-            if frame is None:
-                continue
-            for what, bbox in jobs:
+        if kind == "video":
+            frames = load_video_frames(abs_path, list(wanted))
+        else:
+            frames = ((n, frame) for n in wanted if (frame := decode(abs_path, kind, n)) is not None)
+        for frame_no, frame in frames:
+            for what, bbox in wanted[frame_no]:
                 if what == "frame":
                     out = frame_path(library_id, path, frame_no, bbox, FRAME_SIZE)
                     if not out.exists() and (data := frame_jpeg(frame, bbox, FRAME_SIZE)) is not None:

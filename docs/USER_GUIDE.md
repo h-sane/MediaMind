@@ -582,8 +582,12 @@ pictures to decide**. You can find a file by its name, sort them, and open a
 folder with the button beside its name. Click a file to pick it; **View** or a
 double-click shows it large, with everyone in it on the right.
 
-In the large view a video plays at once. **Delete file** is at the top right of
-the picture and always asks first. A face with no name is picked for you, with
+In the large view a video plays at once. **Full screen** (the button at the top
+right of the picture, or F) gives the picture the whole screen, with the answers
+still beside it; Esc brings the page back. **Delete file** is next to it and asks
+first, unless you have ticked "don't ask again". When a face is compared with one
+of the examples, **Stop using** and **Not them** sit beside that example, so a
+blurry or wrong one can go while you answer. A face with no name is picked for you, with
 the people it looks most like under it: click one, or press 1 to 5, to name it.
 Pictures that have been shown once appear at once; the others are made in the
 background, files of named people first.

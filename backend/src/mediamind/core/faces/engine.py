@@ -185,6 +185,21 @@ def extract_faces(
     return results
 
 
+def load_video_frames(
+    path: Path, frame_nos, *, video_frames: int = DEFAULT_VIDEO_FRAMES
+) -> Iterator[tuple[int, np.ndarray]]:
+    """(frame_no, frame) for each of those numbers: the video is opened once per sampler that
+    numbered them, not once per frame."""
+    mark_reachable(path.parent)
+    base = loaders.KEYFRAME_BASE
+    seeks = [n for n in frame_nos if n < base]
+    keys = [n - base for n in frame_nos if n >= base]
+    if seeks:
+        yield from loaders.video_frames_at(path, video_frames, seeks)
+    if keys:
+        yield from loaders.sample_keyframes(path, video_frames, only=keys)
+
+
 def load_frame(
     path: Path,
     kind: str,
@@ -208,13 +223,8 @@ def load_frame(
 
     stub = _Stub(path, kind)
     try:
-        if kind == KIND_VIDEO and frame_no >= loaders.KEYFRAME_BASE:
-            mark_reachable(path.parent)
-            found = loaders.sample_keyframes(path, video_frames, only=frame_no - loaders.KEYFRAME_BASE)
-            return next((frame for _, frame in found), None)
         if kind == KIND_VIDEO:
-            mark_reachable(path.parent)
-            return next(loaders.sample_video_frames(path, video_frames, only=frame_no), None)
+            return next((frame for _, frame in load_video_frames(path, [frame_no], video_frames=video_frames)), None)
         for i, frame in enumerate(_frames_for(stub, video_frames, gif_frames)):  # type: ignore[arg-type]
             if i == frame_no:
                 return frame

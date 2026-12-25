@@ -192,7 +192,7 @@ namespace Files.App.ViewModels.People
 			foreach (var face in some)
 				face.IsBusy = true;
 			var ids = some.SelectMany(f => f.Ids).Distinct().ToList();
-			if (!await RunAsync(async api => Answered(await api.PeopleView.AnswerAsync(new(Person, say, ids, [], name)), some.Count, say switch { "no" => null, "yes" => ShownName, _ => name ?? string.Empty }, say == "yes")))
+			if (!await RunAsync(async api => Answered(await api.PeopleView.AnswerAsync(new(Person, say, ids, [], name)), some.Count, say switch { "no" => null, "yes" => ShownName, _ => name ?? string.Empty }, say == "yes", say == "leave_out")))
 			{
 				foreach (var face in some)
 					face.IsBusy = false;
@@ -210,7 +210,7 @@ namespace Files.App.ViewModels.People
 		private int answers;
 
 		// name: null for "not them", empty when they stay theirs, else who they are.
-		private void Answered(PersonAnswerResult result, int count, string? name, bool confirmed = false)
+		private void Answered(PersonAnswerResult result, int count, string? name, bool confirmed = false, bool leftOut = false)
 		{
 			var mine = ++answers;
 			if (name != string.Empty)
@@ -218,6 +218,8 @@ namespace Files.App.ViewModels.People
 				var text = name is null ? "MediaMind_PP_NotThemDone" : confirmed ? "MediaMind_PP_YesDone" : "MediaMind_PP_SomeoneDone";
 				Say(Counts.Format(text.GetLocalizedResource(), count, name ?? ShownName), answer: result.Undo);
 			}
+			else if (leftOut)
+				Say(Counts.Format("MediaMind_PP_LeftOutDone".GetLocalizedResource(), count), answer: result.Undo);
 			if (result.Job is not JobSnapshot job)
 			{
 				_ = LoadAsync();

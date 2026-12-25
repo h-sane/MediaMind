@@ -74,7 +74,7 @@ def test_every_sampled_frame_can_be_fetched_again(tmp_path):
         assert [number for number, _ in sampled] == list(range(KEYFRAME_BASE, KEYFRAME_BASE + 10))
         assert len({int(frame.mean()) for _, frame in sampled}) >= 9  # ten times, ten pictures
         for number, frame in sampled:
-            again = next(sample_keyframes(video, 10, only=number - KEYFRAME_BASE))
+            again = next(sample_keyframes(video, 10, only=[number - KEYFRAME_BASE]))
             assert again[0] == number and np.array_equal(again[1], frame)
 
 

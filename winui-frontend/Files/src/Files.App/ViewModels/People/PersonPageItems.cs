@@ -448,7 +448,7 @@ namespace Files.App.ViewModels.People
 		public override string ToString() => Face.Name;
 
 		public bool SameAs(PersonFaceViewModel other)
-			=> Section == other.Section && Caption == other.Caption && Tip == other.Tip && !IsBusy && Ids.SequenceEqual(other.Ids);
+			=> Section == other.Section && Face.Near == other.Face.Near && Caption == other.Caption && Tip == other.Tip && !IsBusy && Ids.SequenceEqual(other.Ids);
 
 		private async Task LoadAsync()
 			=> Image = await FaceCrops.LoadAsync(FaceKey, 192);

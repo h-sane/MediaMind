@@ -19,14 +19,24 @@ namespace Files.App.ViewModels.People
 		public void View(PersonFaceViewModel face)
 		{
 			var shown = FaceGroups.FirstOrDefault(g => g.Contains(face))?.ToList() ?? [face];
-			var examples = faces.Where(f => f.Section == PersonFaceViewModel.Learns).ToDictionary(f => f.Face.FaceId, f => f.FaceKey);
+			var examples = ExamplesById();
 			Viewer.Open(shown.Select(f => ItemOf(f, examples)).ToList(), Math.Max(shown.IndexOf(face), 0));
 		}
+
+		// After an example was taken away, the faces in the viewer are compared with what is left.
+		public void RelinkViewer()
+		{
+			var examples = ExamplesById();
+			Viewer.Relink(shown => faces.FirstOrDefault(f => f.FaceKey == shown.FaceKey)?.Face.Near is long id ? examples.GetValueOrDefault(id) : null);
+		}
+
+		private Dictionary<long, PersonFaceViewModel> ExamplesById()
+			=> faces.Where(f => f.Section == PersonFaceViewModel.Learns).ToDictionary(f => f.Face.FaceId);
 
 		private PersonViewerItem ItemOf(PersonFileViewModel file)
 			=> new(file.FileName, file.Path, file.IsVideo, file, null, null, FolderText(file.Path), WhyText(file.Why));
 
-		private PersonViewerItem ItemOf(PersonFaceViewModel face, IReadOnlyDictionary<long, string> examples)
+		private PersonViewerItem ItemOf(PersonFaceViewModel face, IReadOnlyDictionary<long, PersonFaceViewModel> examples)
 		{
 			// A face that is only asked about is in a file that is not theirs (yet): the engine says where.
 			var file = fileById.GetValueOrDefault(face.Face.FileId);

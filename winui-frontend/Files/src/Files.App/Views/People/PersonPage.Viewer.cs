@@ -6,7 +6,9 @@ using Files.App.ViewModels.People;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using System.ComponentModel;
 using Windows.Media.Playback;
@@ -18,7 +20,10 @@ namespace Files.App.Views.People
 	// a face, 1-5 name the picked face as one of the top matches, F fills the screen, Esc goes back.
 	public sealed partial class PersonPage
 	{
-		private bool maximized;
+		// Full screen: the viewer and the message line, lifted out of the page over the whole window.
+		private Popup? screen;
+		private bool screenWasMaximized;
+		private AppWindowPresenterKind screenWasKind;
 
 		private void Page_KeyDown(object sender, KeyRoutedEventArgs e)
 		{
@@ -38,7 +43,10 @@ namespace Files.App.Views.People
 			switch (key)
 			{
 				case VirtualKey.Escape:
-					CloseViewer();
+					if (screen is null)
+						CloseViewer();
+					else
+						SetFullScreen(false);
 					return true;
 				case VirtualKey.Left:
 					ViewModel.Viewer.Previous();
@@ -47,7 +55,7 @@ namespace Files.App.Views.People
 					ViewModel.Viewer.Next();
 					return true;
 				case VirtualKey.F:
-					SetFullScreen(!maximized);
+					SetFullScreen(screen is null);
 					return true;
 				case >= VirtualKey.Number1 and <= VirtualKey.Number5:
 					_ = ViewModel.Viewer.FileFaces.PickClosestAsync(key - VirtualKey.Number1);
@@ -75,18 +83,63 @@ namespace Files.App.Views.People
 			ViewModel.Viewer.Close();
 		}
 
-		// The viewer covers the page already; this gives it the whole screen.
+		// The picture gets the whole screen, past the app's own tabs, bars and sidebar; the answers
+		// keep their column on the right. A page cannot grow past its frame, so the viewer leaves it.
 		private void SetFullScreen(bool on)
 		{
-			if (on == maximized || MainWindow.Instance.AppWindow.Presenter is not OverlappedPresenter presenter)
+			if (on == (screen is not null))
 				return;
-			if (on && presenter.State is OverlappedPresenterState.Maximized)
-				return;
-			maximized = on;
+			var window = MainWindow.Instance.AppWindow;
 			if (on)
-				presenter.Maximize();
-			else if (presenter.State is OverlappedPresenterState.Maximized)
-				presenter.Restore();
+			{
+				var home = (Panel)ViewerPanel.Parent;
+				var at = home.Children.IndexOf(ViewerPanel);
+				var host = new Grid { RequestedTheme = ActualTheme, Tag = (home, at) };
+				foreach (FrameworkElement part in new FrameworkElement[] { ViewerPanel, MessageBar })
+				{
+					home.Children.Remove(part);
+					host.Children.Add(part);
+				}
+				// Outside the page its key handler is not reached by itself.
+				ViewerPanel.KeyDown += Page_KeyDown;
+				screenWasKind = window.Presenter.Kind;
+				screenWasMaximized = window.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
+				screen = new Popup { XamlRoot = XamlRoot, Child = host };
+				window.SetPresenter(AppWindowPresenterKind.FullScreen);
+				XamlRoot.Changed += Screen_Changed;
+				FitScreen();
+				screen.IsOpen = true;
+			}
+			else
+			{
+				var host = (Grid)screen!.Child;
+				var (home, at) = ((Panel, int))host.Tag;
+				XamlRoot.Changed -= Screen_Changed;
+				screen.IsOpen = false;
+				screen = null;
+				ViewerPanel.KeyDown -= Page_KeyDown;
+				host.Children.Clear();
+				home.Children.Insert(at, ViewerPanel);
+				home.Children.Insert(at + 1, MessageBar);
+				window.SetPresenter(screenWasKind);
+				if (screenWasMaximized && window.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Maximized } presenter)
+					presenter.Maximize();
+			}
+			ViewerFullScreenIcon.Glyph = ((char)(on ? 0xE73F : 0xE740)).ToString();
+			var label = (on ? Strings.MediaMind_ReviewExitFullScreen : Strings.MediaMind_ReviewFullScreen).GetLocalizedResource();
+			AutomationProperties.SetName(ViewerFullScreenButton, label);
+			ToolTipService.SetToolTip(ViewerFullScreenButton, label);
+			if (ViewModel.Viewer.IsOpen)
+				DispatcherQueue.TryEnqueue(() => ViewerFullScreenButton.Focus(FocusState.Programmatic));
+		}
+
+		private void Screen_Changed(XamlRoot sender, XamlRootChangedEventArgs args)
+			=> FitScreen();
+
+		private void FitScreen()
+		{
+			if (screen?.Child is FrameworkElement host)
+				(host.Width, host.Height) = (XamlRoot.Size.Width, XamlRoot.Size.Height);
 		}
 
 		private void Viewer_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -96,7 +149,9 @@ namespace Files.App.Views.People
 			ViewerMedia.ResetZoom(true);
 			PlayVideo();
 			ShowAskAgain();
-			if (ViewModel.Viewer.IsOpen)
+			if (!ViewModel.Viewer.IsOpen)
+				SetFullScreen(false);
+			else
 				DispatcherQueue.TryEnqueue(() => ViewerBackButton.Focus(FocusState.Programmatic));
 		}
 
@@ -152,7 +207,7 @@ namespace Files.App.Views.People
 			=> ViewModel.Viewer.Next();
 
 		private void ViewerFullScreen_Click(object sender, RoutedEventArgs e)
-			=> SetFullScreen(!maximized);
+			=> SetFullScreen(screen is null);
 
 		private void ShowAskAgain()
 			=> ViewerAskAgainLink.Visibility = ViewerDelete.Unasked ? Visibility.Visible : Visibility.Collapsed;
@@ -191,6 +246,23 @@ namespace Files.App.Views.People
 		{
 			if (ViewModel.Viewer.Current?.Face is PersonFaceViewModel face)
 				await ViewerSaysAsync(face, "no");
+		}
+
+		private async void ViewerExampleStop_Click(object sender, RoutedEventArgs e)
+			=> await ViewerExampleAsync("leave_out");
+
+		private async void ViewerExampleNot_Click(object sender, RoutedEventArgs e)
+			=> await ViewerExampleAsync("no");
+
+		// The example the face is compared with, dealt with from beside it. The face on screen stays
+		// to be answered, now against the closest of the examples that are left.
+		private async Task ViewerExampleAsync(string say)
+		{
+			if (ViewModel.Viewer.Current?.Near is PersonFaceViewModel example && await ViewModel.AnswerAsync([example], say))
+			{
+				await ViewModel.LoadAsync();
+				ViewModel.RelinkViewer();
+			}
 		}
 
 		private async void ViewerSomeone_Click(object sender, RoutedEventArgs e)

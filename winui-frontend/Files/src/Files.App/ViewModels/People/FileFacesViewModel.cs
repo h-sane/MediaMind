@@ -296,8 +296,9 @@ namespace Files.App.ViewModels.People
 			shown = now;
 			Selected = null;
 			Faces.Clear();
+			var built = ++tiles;
 			foreach (var f in file.Faces)
-				Faces.Add(new FileFaceViewModel(file.LibraryId ?? libraryId, f, markAsked));
+				Faces.Add(new FileFaceViewModel(file.LibraryId ?? libraryId, f, markAsked, () => built == tiles));
 			UnnamedChanged();
 			titleKey = file.Kind == "video" ? Strings.MediaMind_FileFacesVideo : Strings.MediaMind_FileFacesPicture;
 			Header = Faces.Count == 0 ? string.Empty : Utils.MediaMind.Counts.Format(titleKey.GetLocalizedResource(), Faces.Count);
@@ -306,9 +307,13 @@ namespace Files.App.ViewModels.People
 				Select(unnamed);
 		}
 
+		// Which set of tiles is on screen: a picture for an older set is no longer asked for.
+		private int tiles;
+
 		public void Clear()
 		{
 			load++;
+			tiles++;
 			shownFor = string.Empty;
 			shown = string.Empty;
 			Selected = null;
@@ -372,18 +377,24 @@ namespace Files.App.ViewModels.People
 			private set => SetProperty(ref thumbnail, value);
 		}
 
-		public FileFaceViewModel(string libraryId, FileFace face, bool markAsked)
+		// A line of their own, apart from the grids': these are on screen now.
+		private static readonly SemaphoreSlim turns = new(3);
+
+		public FileFaceViewModel(string libraryId, FileFace face, bool markAsked, Func<bool> wanted)
 		{
 			Face = face;
 			LibraryId = libraryId;
 			IsAsked = markAsked && face.Asked;
-			_ = LoadAsync(libraryId);
+			_ = LoadAsync(libraryId, wanted);
 		}
 
-		private async Task LoadAsync(string libraryId)
+		private async Task LoadAsync(string libraryId, Func<bool> wanted)
 		{
+			await turns.WaitAsync();
 			try
 			{
+				if (!wanted())
+					return;
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 				if (engine.Api is null)
 					return;
@@ -394,6 +405,10 @@ namespace Files.App.ViewModels.People
 			// Best-effort: the tile keeps its initials.
 			catch (Exception)
 			{
+			}
+			finally
+			{
+				turns.Release();
 			}
 		}
 	}

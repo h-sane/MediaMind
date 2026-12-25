@@ -4,7 +4,7 @@ there, what they are known by, answers about it, and moving their files home."""
 from __future__ import annotations
 
 import json
-import time
+import threading
 from contextlib import closing
 from pathlib import Path
 
@@ -254,10 +254,12 @@ def test_an_answer_can_be_taken_back(band):
 
 def test_quick_answers_are_sorted_by_one_job_at_a_time(band, monkeypatch):
     _with_filed(band, **{f"f{i}": _like(NETTLE, 0.9, 50 + i) for i in range(6)})
-    sort, runs = person_faces.recheck, []
-    monkeypatch.setattr(person_faces, "recheck", lambda *a, **how: (time.sleep(0.3), runs.append(how), sort(*a, **how))[-1])
+    sort, runs, answered = person_faces.recheck, [], threading.Event()
+    # Held until every answer is in: a sort between two of them can take a face before it is answered.
+    monkeypatch.setattr(person_faces, "recheck", lambda *a, **how: (answered.wait(20), runs.append(how), sort(*a, **how))[-1])
     faces = [band.faces[f"inbox/f{i}.png", 0] for i in range(6)]
     jobs = {band.post("person/answer", person="n:nettle", faces=[f], say="no")["job"]["id"] for f in faces}
+    answered.set()
     for job in jobs:
         _job(band.client, job)
     assert len(runs) < 6 and {band.person_of(f) for f in faces} == {None}
