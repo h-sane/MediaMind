@@ -533,7 +533,8 @@ def ingest_file(
     faced = time.perf_counter()
     if warm_thumbnail and scanned.kind in (KIND_IMAGE, KIND_GIF, KIND_VIDEO):
         try:
-            media_thumbnail_jpeg(scanned.path, scanned.kind, DEFAULT_GRID_THUMB_SIZE)
+            media_thumbnail_jpeg(scanned.path, scanned.kind, DEFAULT_GRID_THUMB_SIZE,
+                                 content_hash=cache.content_hash)
         except Exception:
             logger.warning("ingest: thumbnail warm failed for %s", scanned.path, exc_info=True)
 

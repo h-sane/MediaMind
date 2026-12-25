@@ -52,7 +52,7 @@ namespace Files.App.ViewModels.People
 		public string Path => Tile?.Address ?? Folder ?? string.Empty;
 
 		// Everyone in the picked photo.
-		public FileFacesViewModel FileFaces { get; } = new();
+		public FileFacesViewModel FileFaces { get; } = new() { Suggests = true };
 
 		// The names shown on top of a group: "Nettle, Jasper and 3 more".
 		public string GroupTitle { get; }

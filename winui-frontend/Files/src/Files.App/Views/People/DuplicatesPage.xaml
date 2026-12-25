@@ -708,6 +708,18 @@
 			</Grid.ColumnDefinitions>
 			<Grid Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource OverlayCornerRadius}">
 				<local:MediaZoomView x:Name="CopyMedia" Margin="8" OpenRequested="CopyViewerOpen_Click" />
+				<!--  Over the picture, top right, as in Who's who  -->
+				<Border
+					Margin="16"
+					Padding="6"
+					HorizontalAlignment="Right"
+					VerticalAlignment="Top"
+					Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+					BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+					BorderThickness="1"
+					CornerRadius="{StaticResource OverlayCornerRadius}">
+					<local:DeleteFileButton Click="CopyViewerDelete_Click" />
+				</Border>
 				<ProgressRing
 					x:Name="CopyViewerRing"
 					Width="32"
@@ -764,7 +776,6 @@
 						HorizontalAlignment="Stretch"
 						Click="CopyViewerKeep_Click"
 						Style="{ThemeResource AccentButtonStyle}" />
-					<local:DeleteFileButton HorizontalAlignment="Stretch" Click="CopyViewerDelete_Click" />
 					<TextBlock
 						Margin="0,8,0,0"
 						Opacity="0.6"

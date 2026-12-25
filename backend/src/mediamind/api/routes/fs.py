@@ -63,7 +63,8 @@ from mediamind.core.recent import RecentFilesStore
 from mediamind.core.scanner import MEDIA_KINDS, kind_of
 from mediamind.core.settings import SettingsStore
 from mediamind.core.search import DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, iter_search_hits
-from mediamind.core.thumbnails import media_metadata, media_thumbnail_jpeg
+from mediamind.core.thumbnails import cached_thumbnail, media_metadata, media_thumbnail_jpeg
+from mediamind.store import file_lookup
 
 router = APIRouter(prefix="/fs", tags=["fs"])
 
@@ -319,7 +320,17 @@ _THUMB_CACHE_HEADERS = {"Cache-Control": "private, max-age=3600"}
 def thumbnail(
     path: str = Query(...),
     size: int = Query(default=256, ge=64, le=1024),
+    cached: bool = Query(default=False, description="Only a kept one: 204 when there is none yet"),
 ):
+    # A kept one is answered from the index alone, so it never waits for the file's drive.
+    row = file_lookup.indexed_media(path)
+    if row is not None:
+        data = cached_thumbnail(Path(path).name, row["kind"], size, row["size"], row["mtime"], row["content_hash"])
+        if data is not None:
+            return Response(content=data, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
+    if cached:
+        return Response(status_code=204)
+
     resolved = resolve_os_path(path)
     if resolved is None or not resolved.is_file():
         raise HTTPException(status_code=404, detail="File not found")
@@ -328,7 +339,9 @@ def thumbnail(
     if kind not in MEDIA_KINDS:
         raise HTTPException(status_code=422, detail="Not a media file")
 
-    data = media_thumbnail_jpeg(resolved, kind, size)
+    # Kept by content only when the file is still the one the index knows.
+    same = row is not None and resolved.stat().st_size == row["size"]
+    data = media_thumbnail_jpeg(resolved, kind, size, content_hash=row["content_hash"] if same else None)
     if data is None:
         raise HTTPException(status_code=422, detail="Cannot decode file")
 

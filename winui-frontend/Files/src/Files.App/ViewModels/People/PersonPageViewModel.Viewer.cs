@@ -28,10 +28,11 @@ namespace Files.App.ViewModels.People
 
 		private PersonViewerItem ItemOf(PersonFaceViewModel face, IReadOnlyDictionary<long, string> examples)
 		{
-			// A face that is only asked about is in a file that is not theirs (yet): no path for it.
+			// A face that is only asked about is in a file that is not theirs (yet): the engine says where.
 			var file = fileById.GetValueOrDefault(face.Face.FileId);
 			var near = face.Face.Near is long id ? examples.GetValueOrDefault(id) : null;
-			return new(face.Face.Name, file?.Path, face.Face.Kind == "video", file, face, near, file is null ? string.Empty : FolderText(file.Path), face.Caption);
+			var path = file?.Path ?? face.Face.Path;
+			return new(face.Face.Name, path, face.Face.Kind == "video", file, face, near, path is null ? string.Empty : FolderText(path), face.Caption);
 		}
 
 		private static string FolderText(string path)

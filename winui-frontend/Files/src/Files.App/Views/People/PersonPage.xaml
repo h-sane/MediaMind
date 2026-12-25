@@ -1118,6 +1118,30 @@
 					ImageVisibility="{x:Bind ViewModel.Viewer.ImageVisibility, Mode=OneWay}"
 					OpenRequested="ViewerOpen_Click"
 					PlayerVisibility="{x:Bind ViewModel.Viewer.PlayerVisibility, Mode=OneWay}" />
+				<!--  Over the picture, top right, as in Who's who  -->
+				<Border
+					Margin="16"
+					Padding="6"
+					HorizontalAlignment="Right"
+					VerticalAlignment="Top"
+					Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+					BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+					BorderThickness="1"
+					CornerRadius="{StaticResource OverlayCornerRadius}">
+					<StackPanel Orientation="Horizontal" Spacing="6">
+						<Button
+							x:Name="ViewerFullScreenButton"
+							AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_ReviewFullScreen}"
+							Click="ViewerFullScreen_Click"
+							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ReviewFullScreen}">
+							<FontIcon FontSize="14" Glyph="&#xE740;" />
+						</Button>
+						<local:DeleteFileButton
+							x:Name="ViewerDeleteButton"
+							Click="ViewerDelete_Click"
+							Visibility="{x:Bind ViewModel.Viewer.FileVisibility, Mode=OneWay}" />
+					</StackPanel>
+				</Border>
 				<ProgressRing
 					Width="32"
 					Height="32"
@@ -1230,12 +1254,6 @@
 						Model="{x:Bind ViewModel.Viewer.FileFaces, Mode=OneWay}" />
 
 					<StackPanel Spacing="8" Visibility="{x:Bind ViewModel.Viewer.FileVisibility, Mode=OneWay}">
-						<Button
-							x:Name="ViewerPlayButton"
-							HorizontalAlignment="Stretch"
-							Click="ViewerPlay_Click"
-							Content="{helpers:ResourceString Name=MediaMind_PP_Play}"
-							Visibility="{x:Bind ViewModel.Viewer.PlayVisibility, Mode=OneWay}" />
 						<Button
 							x:Name="ViewerOpenButton"
 							HorizontalAlignment="Stretch"

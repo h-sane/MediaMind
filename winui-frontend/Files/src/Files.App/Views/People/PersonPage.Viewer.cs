@@ -14,7 +14,7 @@ using Windows.System;
 namespace Files.App.Views.People
 {
 	// One picture or video at full height, the answers beside it. Left and Right walk, Y and N answer
-	// a face, F fills the screen, Esc goes back.
+	// a face, 1-5 name the picked face as one of the top matches, F fills the screen, Esc goes back.
 	public sealed partial class PersonPage
 	{
 		private bool maximized;
@@ -47,6 +47,12 @@ namespace Files.App.Views.People
 					return true;
 				case VirtualKey.F:
 					SetFullScreen(!maximized);
+					return true;
+				case >= VirtualKey.Number1 and <= VirtualKey.Number5:
+					_ = ViewModel.Viewer.FileFaces.PickClosestAsync(key - VirtualKey.Number1);
+					return true;
+				case >= VirtualKey.NumberPad1 and <= VirtualKey.NumberPad5:
+					_ = ViewModel.Viewer.FileFaces.PickClosestAsync(key - VirtualKey.NumberPad1);
 					return true;
 				case VirtualKey.Y when ViewModel.Viewer.Current?.Face is not null:
 					ViewerFirst_Click(this, new RoutedEventArgs());
@@ -102,8 +108,9 @@ namespace Files.App.Views.People
 			try
 			{
 				var player = new MediaPlayer { AutoPlay = true, IsLoopingEnabled = true };
-				player.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+				player.MediaFailed += (_, args) => DispatcherQueue.TryEnqueue(() =>
 				{
+					App.Logger.LogWarning("MediaMind: a video would not play: {Error} {Detail}", args.Error, args.ErrorMessage);
 					// A replaced player reports a failure as it is disposed; only the live one counts.
 					if (ViewerMedia.Player != player)
 						return;
@@ -112,6 +119,9 @@ namespace Files.App.Views.People
 				});
 				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(MediaMindPaths.FileUri(path));
 				ViewerMedia.SetPlayer(player);
+				// A face being judged: from the moment it was seen.
+				if (viewer.Current?.Face?.Face.At is double at)
+					FileFacesStrip.Seek(player, at);
 			}
 			catch (Exception)
 			{
@@ -139,8 +149,24 @@ namespace Files.App.Views.People
 		private void ViewerNext_Click(object sender, RoutedEventArgs e)
 			=> ViewModel.Viewer.Next();
 
-		private void ViewerPlay_Click(object sender, RoutedEventArgs e)
-			=> ViewModel.Viewer.Play();
+		private void ViewerFullScreen_Click(object sender, RoutedEventArgs e)
+			=> SetFullScreen(!maximized);
+
+		private async void ViewerDelete_Click(object sender, RoutedEventArgs e)
+		{
+			if (ViewModel.Viewer.Current?.Path is not string path || appInstance is null)
+				return;
+			switch (await ViewerDelete.DeleteAsync(appInstance, XamlRoot, path, StopVideo))
+			{
+				case true:
+					ViewModel.Viewer.TakeOutFile(path);
+					await ViewModel.LoadAsync();
+					break;
+				case false:
+					PlayVideo();
+					break;
+			}
+		}
 
 		private async void ViewerFirst_Click(object sender, RoutedEventArgs e)
 		{

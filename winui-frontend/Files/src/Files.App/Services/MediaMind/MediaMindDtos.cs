@@ -1397,7 +1397,9 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("near")] long? Near = null,
 		[property: JsonPropertyName("like_refused")] bool LikeRefused = false,
 		[property: JsonPropertyName("sure")] bool Sure = false,
-		[property: JsonPropertyName("same_file")] bool SameFile = false);
+		[property: JsonPropertyName("same_file")] bool SameFile = false,
+		[property: JsonPropertyName("path")] string? Path = null,
+		[property: JsonPropertyName("at")] double? At = null);
 
 	public sealed record PersonFacesResult(
 		[property: JsonPropertyName("ready")] bool Ready,
