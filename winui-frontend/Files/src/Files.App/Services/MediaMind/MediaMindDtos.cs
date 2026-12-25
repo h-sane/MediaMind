@@ -1236,7 +1236,9 @@ namespace Files.App.Services.MediaMind
 		// What their page is opened by; when their newest file changed; faces to show them by ("{library}/{face}").
 		[property: JsonPropertyName("ref")] string? Ref = null,
 		[property: JsonPropertyName("last")] double Last = 0,
-		[property: JsonPropertyName("faces")] IReadOnlyList<string>? Faces = null);
+		[property: JsonPropertyName("faces")] IReadOnlyList<string>? Faces = null,
+		// Without a name and in one file: how many other files their face turns up in. Null for everyone else.
+		[property: JsonPropertyName("again")] int? Again = null);
 
 	// POST /people-view/files: one person (part all | home | elsewhere) or several (any, or together).
 	public sealed record PeopleFilesBody(

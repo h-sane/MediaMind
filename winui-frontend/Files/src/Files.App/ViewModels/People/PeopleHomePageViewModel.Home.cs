@@ -53,6 +53,10 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
+		// Something the user did with them: never hidden.
+		private static bool IsKept(PeopleEntry entry)
+			=> entry.Pinned || entry.CollectionId is not null || entry.Tags is { Count: > 0 };
+
 		// How much of it there is for a person: 0 when the lens does not show them.
 		private static int Measure(string lens, PeopleEntry entry)
 		{
@@ -63,7 +67,8 @@ namespace Files.App.ViewModels.People
 				"one_look" => known is { Looks: <= 1 } && known.Filed >= ManyFiles ? known.Filed : 0,
 				"outside" => entry.Name is not null && entry.Home is not null ? entry.ElsewhereFiles ?? 0 : 0,
 				"no_folder" => entry.Name is not null && entry.Home is null && entry.Files >= ManyFiles ? entry.Files ?? 0 : 0,
-				"unnamed" => entry.Name is null ? entry.Files ?? entry.MediaCount : 0,
+				// A face seen once and nowhere else, likely a stranger, waits until it turns up again.
+				"unnamed" => entry.Name is null && (entry.Again != 0 || IsKept(entry)) ? entry.Files ?? entry.MediaCount : 0,
 				_ => 1,
 			};
 		}
@@ -151,6 +156,7 @@ namespace Files.App.ViewModels.People
 				"questions" => Counts.Format("MediaMind_PH_NoteQuestions".GetLocalizedResource(), Measure(Lens, entry)),
 				"one_look" => Counts.Format((IsUnchecked(entry) ? "MediaMind_PH_NoteNoLook" : "MediaMind_PH_NoteOneLook").GetLocalizedResource(), Measure(Lens, entry)),
 				"outside" => Counts.Format("MediaMind_PH_NoteOutside".GetLocalizedResource(), Measure(Lens, entry)),
+				"unnamed" when entry.Again > 0 => Counts.Format("MediaMind_PH_NoteAgain".GetLocalizedResource(), entry.Again),
 				_ => null,
 			};
 

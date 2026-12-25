@@ -24,8 +24,11 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
+
 from mediamind.config import app_data_dir, people_layout_path, replace_file
 from mediamind.core import folder_choices, foreground, kept_answers, marks, people_files, placement
+from mediamind.core.faces.clustering import DEFAULT_EPS
 from mediamind.core.faces.teach import name_key
 from mediamind.core.libraries import REGISTRY_FILENAME, LibraryRegistry
 from mediamind.core.people_overview import Entry, load_overview
@@ -54,6 +57,7 @@ class Person:
     seen: frozenset[int]  # files their face is in, or they were tagged in by hand
     home_files: frozenset[int] = frozenset()
     last: float = 0.0  # when the newest file they are in was last changed
+    again: int | None = None  # no name and one file only: in how many other files their face turns up
     faces: list[tuple[str, int]] = field(default_factory=list)  # (folder id, face id) to show them by, best first
 
     @property
@@ -320,6 +324,10 @@ def _build(registry: LibraryRegistry, layout: PeopleLayoutStore) -> Snapshot:
     tree.mark_homes(homes)
     lap("people", t)
 
+    t = time.monotonic()
+    _seen_again(people)
+    lap("seen again", t)
+
     pairs = sorted({tuple(sorted((e.id, other))) + (round(sim, 4),)
                     for e in entries for other, sim in e.duplicates}, key=lambda p: -p[2])
     took = time.monotonic() - started
@@ -329,6 +337,42 @@ def _build(registry: LibraryRegistry, layout: PeopleLayoutStore) -> Snapshot:
                     pins=pins, collections=collections, tree=tree, roots=roots, took_s=took, timings=timings,
                     forest=forest, by_ref={p.ref: i for i, p in people.items()}, tops=tops)
     return snap
+
+
+def _seen_again(people: dict[str, Person]) -> None:
+    """For each person without a name who is in one file: in how many other files is their face?
+    A face in a new file joins a person by itself only when almost identical, so the files of a
+    person don't say it. Only faces nobody has named are looked at, by the bar a scan groups by."""
+    unnamed = {m.local_person_id: i for i, p in people.items() if not p.entry.name for m in p.entry.members}
+    if not unnamed:
+        return
+    with closing(open_index()) as conn:
+        rows = conn.execute(
+            "SELECT f.person_id, f.provider_id, fi.content_hash, f.embedding FROM faces f"
+            " JOIN files fi ON fi.id = f.file_id LEFT JOIN persons p ON p.id = f.person_id"
+            " WHERE p.name IS NULL AND f.embedding IS NOT NULL AND fi.content_hash IS NOT NULL").fetchall()
+    for provider in {r[1] for r in rows}:
+        faces = [r for r in rows if r[1] == provider]
+        own: dict[str, list[int]] = defaultdict(list)
+        for i, r in enumerate(faces):
+            if r[0] in unnamed:
+                own[unnamed[r[0]]].append(i)
+        once = {entry: at for entry, at in own.items() if len({faces[i][2] for i in at}) == 1}
+        if not once:
+            continue
+        units = np.stack([np.frombuffer(r[3], dtype=np.float32) for r in faces])
+        units = units / (np.linalg.norm(units, axis=1, keepdims=True) + 1e-12)
+        asked = [(entry, i) for entry, at in once.items() for i in at]
+        others: dict[str, set[str]] = {entry: set() for entry in once}
+        for start in range(0, len(asked), 256):
+            chunk = asked[start:start + 256]
+            alike = units[[i for _, i in chunk]] @ units.T >= 1.0 - DEFAULT_EPS
+            for row, other in zip(*np.nonzero(alike)):
+                entry, i = chunk[row]
+                if faces[other][2] != faces[i][2]:
+                    others[entry].add(faces[other][2])
+        for entry, files in others.items():
+            people[entry].again = len(files)
 
 
 def _files_side():

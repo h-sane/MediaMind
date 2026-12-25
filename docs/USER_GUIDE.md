@@ -574,7 +574,9 @@ is worth doing about them.
 - **Everyone** is below: everybody you have named, with the number of files each
   is in. Sort them by files, name or newest with the button beside the search.
   People without a name are under **Not named yet**, where each has a box to
-  type it in.
+  type it in. Someone whose face is in one file and nowhere else is left out of
+  that list; they appear by themselves once the face turns up in another file,
+  and search still finds them.
 - **Pin** people you look at often (move the mouse over a face), and put people
   into **Collections** for what your folders don't say.
 - **Possible duplicates** flags two entries that may be one person: their faces

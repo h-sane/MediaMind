@@ -869,6 +869,7 @@ class PeopleEntryOut(BaseModel):
     ref: str = ""  # what the app opens their page by: the name, or the first key of somebody unnamed
     last: float = 0  # when the newest file they are in was last changed
     faces: list[str] = []  # "<folder id>/<face id>" to show them by, best first
+    again: int | None = None  # no name, one file: how many other files their face turns up in
 
 
 class PeopleNodeOut(BaseModel):

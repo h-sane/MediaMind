@@ -28,7 +28,10 @@ by their entry (`p:{library}:{number}`). `Utils/MediaMind/MediaMindPages.cs` bui
    says how much of it there is, and a click opens the tab where it is dealt with.
 3. "Worth a look": at most three cards, the person each of the first three matters most for.
 4. Pinned people and folders, groups, collections, tags, then everyone. Everyone lists named people; the unnamed stay
-   behind the "Not named yet" chip and search.
+   behind the "Not named yet" chip and search. That chip leaves out a face seen in one file and nowhere else
+   (`again == 0`: no unnamed or unassigned face in another file matches it at the clustering bar), unless it is
+   pinned, tagged or in a collection. A file count alone would not do: a face in a new file joins a person by itself
+   only when almost identical, so the person would stay at one file and never come back.
 
 Search puts names that start with what was typed first, then names that contain it, then people found by a tag
 or a folder. A name typed on a tile belongs to that person (`NameDraft`), never to the box: the grid

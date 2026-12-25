@@ -162,6 +162,7 @@ def overview(request: Request, kept: bool = False):
             e.elsewhere_files, e.home = len(p.seen - p.home_files), p.home
             e.tags, e.folder_tags = list(p.tags), list(p.folder_tags)
             e.ref, e.last = p.ref, round(p.last)
+            e.again = p.again
             e.faces = [f"{library_id}/{face_id}" for library_id, face_id in p.faces]
         out.families = people_hub.families(snap)
         _count_files(out.tree, snap.tree)
