@@ -567,7 +567,9 @@ is worth doing about them.
   inside the group `Bands`. You don't set anything up, and moving a person's
   folder moves them to the other group. Open a group to see one tile for each
   person whose folder is in it, followed by the named people who only appear in
-  its files (marked **Seen here in N files**). **Show all its files**, **Open the
+  its files (marked **Seen here in N files**). **Folders without a person**, below
+  them, lists the folders in there that are nobody's own, with their file count;
+  one with faces to name opens Who's who. **Show all its files**, **Open the
   folder** and **Pin** are above them.
 - **Everyone** is below: everybody you have named, with the number of files each
   is in. Sort them by files, name or newest with the button beside the search.

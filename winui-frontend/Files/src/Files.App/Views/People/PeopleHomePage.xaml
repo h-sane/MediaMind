@@ -181,6 +181,13 @@
 						<RowDefinition Height="Auto" />
 						<RowDefinition Height="Auto" />
 					</Grid.RowDefinitions>
+					<FontIcon
+						Height="40"
+						HorizontalAlignment="Left"
+						FontSize="24"
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Glyph="&#xE8B7;"
+						Visibility="{x:Bind FolderIconVisibility}" />
 					<ItemsControl ItemsSource="{x:Bind People}">
 						<ItemsControl.ItemsPanel>
 							<ItemsPanelTemplate>
@@ -403,6 +410,21 @@
 				ItemsSource="{x:Bind ViewModel.MainPeople, Mode=OneWay}"
 				SelectionChanged="PeopleGrid_SelectionChanged"
 				SelectionMode="None">
+				<GridView.Footer>
+					<StackPanel
+						Margin="0,12,8,0"
+						Spacing="8"
+						Visibility="{x:Bind ViewModel.LooseVisibility, Mode=OneWay}">
+						<TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.LooseTitle, Mode=OneWay}" />
+						<GridView
+							IsItemClickEnabled="True"
+							ItemClick="Card_ItemClick"
+							ItemContainerStyle="{StaticResource CardItemStyle}"
+							ItemTemplate="{StaticResource FamilyTemplate}"
+							ItemsSource="{x:Bind ViewModel.LooseFolders}"
+							SelectionMode="None" />
+					</StackPanel>
+				</GridView.Footer>
 				<GridView.Header>
 					<StackPanel
 						Margin="0,4,8,8"

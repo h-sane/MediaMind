@@ -8446,6 +8446,21 @@
   <data name="MediaMind_PH_PinnedFolder" xml:space="preserve">
     <value>Folder, opens in a new tab</value>
   </data>
+  <data name="MediaMind_PH_Loose" xml:space="preserve">
+    <value>Folders without a person ({0})</value>
+  </data>
+  <data name="MediaMind_PH_LooseCopies" xml:space="preserve">
+    <value>{0} files · duplicates only</value>
+  </data>
+  <data name="MediaMind_PH_LooseToName" xml:space="preserve">
+    <value>{0} files · {1} people to name</value>
+  </data>
+  <data name="MediaMind_PH_LooseShared" xml:space="preserve">
+    <value>{0} files · {1} people in it</value>
+  </data>
+  <data name="MediaMind_PH_LooseNobody" xml:space="preserve">
+    <value>{0} files · nobody recognised</value>
+  </data>
   <data name="MediaMind_PH_NoteSeenHere" xml:space="preserve">
     <value>Seen here in {0} files</value>
   </data>

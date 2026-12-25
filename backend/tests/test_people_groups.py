@@ -6,12 +6,13 @@ from contextlib import closing
 
 import numpy as np
 
-from mediamind.core import people_hub
+from mediamind.core import folder_choices, people_hub
 from mediamind.core.faces import teach
 from mediamind.store.db import open_library_db
 from mediamind.store.people_layout import PeopleLayoutStore
 
-from test_arrivals import KESTREL, _face, _index, _near, _picture
+from conftest import insert
+from test_arrivals import KESTREL, P, _face, _index, _near, _picture
 from test_people_hub import _people, band  # noqa: F401  (fixture)
 
 
@@ -20,7 +21,15 @@ def test_a_folder_group_lists_who_lives_there_and_apart_who_is_only_seen_there(b
     with closing(open_library_db(root)) as conn:
         file_id = _index(conn, root, _picture(root / "orbit" / "Nettle" / "visit.png", 9))
         teach.add_examples(conn, [_face(conn, file_id, _near(np.roll(KESTREL, 7)))], name="Wren")
+        # Two folders nobody is set to live in: one with a face still to name, one kept for copies only.
+        stranger = insert(conn, "INSERT INTO persons (auto_label, provider_id) VALUES ('Person 99', ?)", (P,)).lastrowid
+        insert(conn, "INSERT INTO faces (file_id, provider_id, frame_no, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
+                     " VALUES (?, ?, 0, 0, 0, 100, 100, ?, ?)",
+               (_index(conn, root, _picture(root / "orbit" / "rehearsal" / "a.png", 11)), P,
+                _near(np.roll(KESTREL, 13)).tobytes(), stranger))
+        _index(conn, root, _picture(root / "orbit" / "posters" / "b.png", 12))
         conn.commit()
+    folder_choices.change(duplicates_only=[root / "orbit" / "posters"])
     people_hub.forget()
 
     orbit, = client.get("/v1/people-view/overview").json()["families"]
@@ -28,6 +37,8 @@ def test_a_folder_group_lists_who_lives_there_and_apart_who_is_only_seen_there(b
 
     assert set(orbit["homes"]) == {people["Nettle"]["id"], people["Jasper"]["id"]}
     assert orbit["visitors"] == [{"id": people["Wren"]["id"], "files": 1}]
+    assert [(f["name"], f["files"], f["named"], f["unnamed"], f["duplicates_only"]) for f in orbit["loose"]] == [
+        ("posters", 1, 0, 0, True), ("rehearsal", 1, 0, 1, False)]
 
 
 def test_what_one_process_writes_about_people_the_others_see(tmp_path):

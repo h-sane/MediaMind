@@ -40,7 +40,9 @@ their group and nothing has to be updated.
 
 A group page shows one tile per person, never a person inside another's tile: first the residents (own folder inside
 the group's), then the visitors, named people seen in its files whose folder is elsewhere or not set, with "Seen here
-in N files" (`people_hub.families`). Unnamed faces are not listed there. It offers Show all its files, Open the folder
+in N files" (`people_hub.families`). Unnamed faces are not listed there. Below them come the folders right inside the
+group that are nobody's own folder, each with why: faces to name (opens Who's who), duplicates only, shared, or nobody
+recognised. Picking one person on the home page opens their page; the pop-up is for several. It offers Show all its files, Open the folder
 and Pin. A collection opens the same page with only Pin. A pinned folder that is not a group opens in a new tab.
 
 The page shows the last answer at once and asks again behind it. Coming back to it restores the search,

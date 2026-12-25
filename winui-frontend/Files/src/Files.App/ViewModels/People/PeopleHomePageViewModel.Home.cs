@@ -200,7 +200,7 @@ namespace Files.App.ViewModels.People
 			}
 			LensChips.SyncTo(chips, c => c.Key, (a, b) => a.Text == b.Text && a.IsOn == b.IsOn);
 			Tips.SyncTo(tips, t => t.Key, (a, b) => a.Text == b.Text && a.Person == b.Person);
-			foreach (var name in new[] { nameof(PlainVisibility), nameof(TipsVisibility), nameof(ChipsVisibility), nameof(GroupsVisibility), nameof(GroupPlaceVisibility), nameof(GroupFolderVisibility), nameof(GroupPinText), nameof(PinnedVisibility), nameof(GroupTitle), nameof(GroupPath), nameof(GroupTrail) })
+			foreach (var name in new[] { nameof(PlainVisibility), nameof(TipsVisibility), nameof(ChipsVisibility), nameof(GroupsVisibility), nameof(GroupPlaceVisibility), nameof(GroupFolderVisibility), nameof(GroupPinText), nameof(PinnedVisibility), nameof(GroupTitle), nameof(GroupPath), nameof(GroupTrail), nameof(LooseVisibility), nameof(LooseTitle) })
 				OnPropertyChanged(name);
 		}
 
@@ -214,6 +214,13 @@ namespace Files.App.ViewModels.People
 		private int visitorCount;
 
 		public ObservableCollection<PeopleFamilyViewModel> Groups { get; } = [];
+
+		// Folders right inside the group on screen that nobody's pictures are set to go to.
+		public ObservableCollection<PeopleFamilyViewModel> LooseFolders { get; } = [];
+
+		public Visibility LooseVisibility => IsPlain && groupPath is not null && LooseFolders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		public string LooseTitle => string.Format("MediaMind_PH_Loose".GetLocalizedResource(), LooseFolders.Count);
 
 		public Visibility GroupsVisibility => IsPlain && Groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -339,6 +346,7 @@ namespace Files.App.ViewModels.People
 				.OrderByDescending(f => f.Total).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
 				.Select(Card)
 				.ToList(), g => g.Path, (a, b) => a.SameAs(b));
+			LooseFolders.SyncTo((FamilyAt(groupPath)?.Loose ?? []).Select(f => new PeopleFamilyViewModel(f)).ToList(), f => f.Path, (a, b) => a.SameAs(b));
 		}
 
 		// ---- coming back to it --------------------------------------------------------------------------
@@ -400,6 +408,25 @@ namespace Files.App.ViewModels.People
 			Text = name;
 			People = [];
 			CountText = "MediaMind_PH_PinnedFolder".GetLocalizedResource();
+		}
+
+		public Visibility FolderIconVisibility => People.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		// Faces in it still have no name: a click goes where they are named.
+		public bool HasFacesToName { get; }
+
+		public PeopleFamilyViewModel(PeopleLooseFolder folder)
+		{
+			Path = folder.Path;
+			Text = folder.Name;
+			People = [];
+			// Also with nobody known there: Who's who is where the faces that are not grouped yet are.
+			HasFacesToName = !folder.DuplicatesOnly && (folder.Unnamed > 0 || folder.Named == 0);
+			var (key, people) = folder.DuplicatesOnly ? ("MediaMind_PH_LooseCopies", 0)
+				: folder.Unnamed > 0 ? ("MediaMind_PH_LooseToName", folder.Unnamed)
+				: folder.Named > 0 ? ("MediaMind_PH_LooseShared", folder.Named)
+				: ("MediaMind_PH_LooseNobody", 0);
+			CountText = Counts.Format(key.GetLocalizedResource(), folder.Files, people);
 		}
 
 		public bool SameAs(PeopleFamilyViewModel other)

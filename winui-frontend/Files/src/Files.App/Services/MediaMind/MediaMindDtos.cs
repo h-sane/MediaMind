@@ -1306,12 +1306,22 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("homes")] IReadOnlyList<string> Homes,
 		[property: JsonPropertyName("total")] int Total,
 		[property: JsonPropertyName("files")] int Files,
-		[property: JsonPropertyName("visitors")] IReadOnlyList<PeopleVisitor>? Visitors = null);
+		[property: JsonPropertyName("visitors")] IReadOnlyList<PeopleVisitor>? Visitors = null,
+		[property: JsonPropertyName("loose")] IReadOnlyList<PeopleLooseFolder>? Loose = null);
 
 	// Seen in a group's files, with a folder of their own somewhere else or none.
 	public sealed record PeopleVisitor(
 		[property: JsonPropertyName("id")] string Id,
 		[property: JsonPropertyName("files")] int Files);
+
+	// A folder right inside a group that is nobody's own folder; Named and Unnamed count the people seen in it.
+	public sealed record PeopleLooseFolder(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("files")] int Files,
+		[property: JsonPropertyName("named")] int Named,
+		[property: JsonPropertyName("unnamed")] int Unnamed,
+		[property: JsonPropertyName("duplicates_only")] bool DuplicatesOnly);
 
 	// One person's page (docs/PEOPLE_TAB_V4_DESIGN.md). Faces are "{library id}/{face id}", best first; Ref is
 	// what their page is opened by.

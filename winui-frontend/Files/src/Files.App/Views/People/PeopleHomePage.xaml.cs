@@ -3,6 +3,7 @@
 
 using CommunityToolkit.WinUI;
 using Files.App.Utils.MediaMind;
+using Files.App.Services.MediaMind;
 using Files.App.ViewModels.People;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -110,6 +111,13 @@ namespace Files.App.Views.People
 		private void GoTo(string to)
 			=> appInstance?.NavigateToPath(to, MediaMindPages.PageTypeFor(to));
 
+		private async void OpenWhosWho(string folder)
+		{
+			var path = MediaMindPaths.OnMappedDrive(folder);
+			var (libraryId, under) = await MediaMindLibraryLookup.FindAsync(Ioc.Default.GetRequiredService<IMediaMindEngineService>(), path);
+			GoTo(libraryId.Length > 0 ? $"teach:{libraryId}:{under}" : $"teach::{path}");
+		}
+
 		// One click: a person's page, or a group of people.
 		private void Card_ItemClick(object sender, ItemClickEventArgs e)
 		{
@@ -123,6 +131,9 @@ namespace Files.App.Views.People
 					break;
 				case PeopleFamilyViewModel family when ViewModel.IsGroup(family.Path):
 					GoTo(MediaMindPages.PeopleInPrefix + family.Path);
+					break;
+				case PeopleFamilyViewModel { HasFacesToName: true } toName:
+					OpenWhosWho(toName.Path);
 					break;
 				// A pinned folder whose people have moved away is still a folder.
 				case PeopleFamilyViewModel folder:
@@ -242,7 +253,14 @@ namespace Files.App.Views.People
 			=> ViewModel.SelectedCount = PeopleGrid.SelectedItems.Count;
 
 		private void ShowSelected_Click(object sender, RoutedEventArgs e)
-			=> ViewModel.OpenGroup(PeopleGrid.SelectedItems.OfType<PeopleTileViewModel>().ToList());
+		{
+			var picked = PeopleGrid.SelectedItems.OfType<PeopleTileViewModel>().ToList();
+			// One person has a page of their own; the pop-up is for several together.
+			if (picked.Count == 1)
+				OpenPerson(picked[0], 0);
+			else
+				ViewModel.OpenGroup(picked);
+		}
 
 		private void ClearSelected_Click(object sender, RoutedEventArgs e)
 			=> PeopleGrid.SelectedItems.Clear();

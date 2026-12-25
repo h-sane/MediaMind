@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mediamind.config import app_data_dir, people_layout_path, replace_file
-from mediamind.core import foreground, kept_answers, marks, people_files, placement
+from mediamind.core import folder_choices, foreground, kept_answers, marks, people_files, placement
 from mediamind.core.faces.teach import name_key
 from mediamind.core.libraries import REGISTRY_FILENAME, LibraryRegistry
 from mediamind.core.people_overview import Entry, load_overview
@@ -428,8 +428,9 @@ def hub_out(snap: Snapshot) -> dict:
 
 
 def families(snap: Snapshot) -> list[dict]:
-    """The folder groups, each with its visitors: named people seen in its files whose own folder
-    is not inside it, those in the most files first."""
+    """The folder groups, each with its visitors (named people seen in its files whose own folder
+    is not inside it, those in the most files first) and its loose folders (the ones right inside
+    it that are nobody's own folder, by name)."""
     tree, out = snap.tree, snap.tree.families()
     named = [p for p in snap.people.values() if p.entry.name]
     for family in out:
@@ -439,6 +440,17 @@ def families(snap: Snapshot) -> list[dict]:
                     if not (p.home_dir == key or (p.home_dir and any(d.key == key for d in tree.ancestors(p.home_dir))))
                     and (n := len(p.seen & inside))]
         family["visitors"] = sorted(visitors, key=lambda v: -v["files"])
+        family["loose"] = []
+        for child in tree.dirs[key].children:
+            d = tree.dirs[child]
+            if d.people_below or not d.total:
+                continue
+            ids = set(tree.under(child))
+            here = [p.entry.name for p in snap.people.values() if not ids.isdisjoint(p.seen)]
+            family["loose"].append({"path": d.path, "name": d.name, "files": d.total,
+                                    "named": sum(1 for n in here if n), "unnamed": sum(1 for n in here if not n),
+                                    "duplicates_only": folder_choices.duplicates_only_at(d.path) is not None})
+        family["loose"].sort(key=lambda f: f["name"].casefold())
     return out
 
 
