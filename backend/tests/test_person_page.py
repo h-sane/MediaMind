@@ -217,6 +217,15 @@ def test_yes_no_and_someone_else_from_the_page(band):
     band.post("person/answer", 404, person="n:nobody", faces=[one], say="yes")
 
 
+def test_picked_files_can_be_answered_and_zipped(band, tmp_path):
+    _with_filed(band, one=_like(NETTLE, 0.9, 50), two=_like(NETTLE, 0.9, 51))
+    ids = [band.files["inbox/one.png"], band.files["inbox/two.png"]]
+    job = band.post("export", 202, files=ids, to=str(tmp_path / "picked.zip"))
+    assert band.done(job)["files"] == 2
+    band.done(band.post("person/answer", person="n:nettle", files=ids, say="no")["job"])
+    assert {band.person_of(band.faces[f"inbox/{n}.png", 0]) for n in ("one", "two")} == {None}
+
+
 def test_refusing_an_open_question_settles_it(band):
     _with_filed(band, hazy=_like(NETTLE, 0.48, 50))
     hazy = band.faces["inbox/hazy.png", 0]
@@ -268,14 +277,26 @@ def test_a_folder_can_be_made_for_them(band):
 
 
 def test_a_page_that_takes_what_there_is_is_told_to_ask_again(band):
-    band.get("hub")
+    now = band.get("overview")
+    assert {e["ref"] for e in now["entries"]} == {"n:nettle", "n:jasper", "n:fern", "n:moss"}
+    assert all(e["faces"] and e["last"] for e in now["entries"]) and len(now["families"]) == 3
     marks.bump(marks.WRITTEN)  # the user answered something through the other process
-    first = band.client.get("/v1/people-view/hub", params={"kept": True})
-    assert first.headers.get(KEPT_HEADER) == "1"
-    assert KEPT_HEADER not in band.client.get("/v1/people-view/hub").headers
-    with people_hub._lock:
-        people_hub._snapshot = None  # as after a start
-    assert band.client.get("/v1/people-view/hub", params={"kept": True}).headers.get(KEPT_HEADER) == "1"
+    assert band.client.get("/v1/people-view/overview", params={"kept": True}).headers.get(KEPT_HEADER) == "1"
+    assert KEPT_HEADER not in band.client.get("/v1/people-view/overview").headers
+    people_hub._snapshot, people_hub._aside = None, None  # as after a start
+    first = band.client.get("/v1/people-view/overview", params={"kept": True})
+    assert first.headers.get(KEPT_HEADER) == "1" and first.json() == now
+
+
+def test_a_pin_keeps_what_was_read_of_the_files(band):
+    band.get("overview")
+    read = people_hub._files[1]
+    fern = next(e for e in band.get("overview")["entries"] if e["name"] == "Fern")
+    band.post("pins", key=fern["keys"][0])
+    after = band.get("overview")
+    assert people_hub._files[1] is read
+    assert next(e for e in after["entries"] if e["name"] == "Fern")["pinned"]
+    assert {(f["name"], f["total"]) for f in after["families"]} == {("bands", 4), ("orbit", 2), ("crew", 2)}
 
 
 def test_the_reasons_of_the_page_are_the_ones_a_move_would_act_on(band):

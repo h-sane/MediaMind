@@ -43,7 +43,8 @@ GONE = "That person is not here any more. Refresh the page."
 
 class AnswerIn(BaseModel):
     person: str
-    faces: list[int] = Field(min_length=1, max_length=5000)
+    faces: list[int] = []
+    files: list[int] = []  # their faces in these files too
     say: Literal["yes", "no", "learn", "leave_out", "someone"]
     name: str | None = None  # for "someone"
 
@@ -137,7 +138,8 @@ def answer(body: AnswerIn, request: Request):
     p, registry = _who(body.person), request.app.state.registry
     if body.say == "someone" and not (body.name and body.name.strip()):
         raise HTTPException(status_code=422, detail="Say who it is.")
-    done = person_faces.answer(registry, p, body.faces, body.say, body.name)
+    faces = [*body.faces, *(person_faces.in_files(p, body.files) if body.files else [])]
+    done = person_faces.answer(registry, p, faces, body.say, body.name)
     if not done["changed"]:
         raise HTTPException(status_code=409, detail="Those faces changed since you looked. Refresh the page.")
     logger.info("faces of one person answered: %s, %d changed", body.say, done["changed"])

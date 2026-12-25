@@ -15,7 +15,7 @@ namespace Files.App.Services.MediaMind
 	internal sealed partial class PagesHandler : DelegatingHandler
 	{
 		[GeneratedRegex(@"^/v1/(health|faces/in-file|fs/thumbnail|fs/preview"
-			+ @"|people-view/(hub|insights|person|person/places|person/faces|folders|folder-files)"
+			+ @"|people-view/(overview|insights|person|person/places|person/faces|folders|folder-files)"
 			+ @"|libraries/[^/]+/(pending|role|inbox/ready|duplicates|faces/\d+/thumbnail|duplicates/files/\d+/thumbnail"
 			+ @"|teach/(faces|people|names|closest|examples-elsewhere|stats|no-faces|no-faces/folders|groups|ignored"
 			+ @"|faces/\d+/(frame|in-file))))$")]

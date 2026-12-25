@@ -30,6 +30,7 @@ from mediamind.api.models import (
 from mediamind.core import same_person
 from mediamind.core.faces.teach import name_key
 from mediamind.core.global_people import open_library_db, resolve_link_suggestion
+from mediamind.core.kept_answers import KEPT_HEADER
 from mediamind.core.people_overview import Entry, Node, load_entries, load_overview
 from mediamind.store import global_people as gp_store
 from mediamind.store import unified_overview
@@ -135,14 +136,19 @@ def _resolve_pins(pin_keys: list[str], entries: list[Entry], forest: list[Node])
 
 
 @router.get("/overview", response_model=PeopleOverviewOut)
-def overview(request: Request):
+def overview(request: Request, kept: bool = False):
     """Everyone, their folder groups, collections, pins and hidden people. On the one index this is
     the People page's snapshot (core/people_hub.py): made once, then the same bytes until something
-    changes, each entry with its file counts and tags."""
+    changes, each entry with its file counts and tags. With `kept` the answer never waits: it may be
+    from before the last change (right after a start, the last run's), and is then marked with
+    KEPT_HEADER so that the page asks again."""
     from mediamind.core import people_hub
 
+    if kept and not people_hub.ready() and reads_unified() and (body := people_hub.last_run()) is not None:
+        people_hub.warm(request.app.state.registry, _layout(request))
+        return Response(body, media_type="application/json", headers={KEPT_HEADER: "1"})
     try:
-        snap = people_hub.snapshot(request.app.state.registry, _layout(request))
+        snap = people_hub.snapshot(request.app.state.registry, _layout(request), kept)
     except people_hub.NotOneIndex:
         entries, forest, collections, pin_keys, hidden = load_overview(request.app.state.registry, _layout(request))
         return _overview_out(entries, forest, collections, pin_keys, hidden)
@@ -155,9 +161,14 @@ def overview(request: Request):
             e.files, e.home_files = len(p.all_files), len(p.home_files)
             e.elsewhere_files, e.home = len(p.seen - p.home_files), p.home
             e.tags, e.folder_tags = list(p.tags), list(p.folder_tags)
+            e.ref, e.last = p.ref, round(p.last)
+            e.faces = [f"{library_id}/{face_id}" for library_id, face_id in p.faces]
+        out.families = snap.tree.families()
         _count_files(out.tree, snap.tree)
         snap.overview_json = out.model_dump_json().encode()
-    return Response(snap.overview_json, media_type="application/json")
+        people_hub.keep_for_next_start(snap.overview_json)
+    old = kept and not people_hub.is_current(snap)
+    return Response(snap.overview_json, media_type="application/json", headers={KEPT_HEADER: "1"} if old else None)
 
 
 def _count_files(nodes: list[PeopleNodeOut], tree) -> None:

@@ -195,6 +195,14 @@ def overview(snap: Snapshot) -> dict[str, dict]:
 YES, NO, LEARN, LEAVE_OUT, SOMEONE = "yes", "no", "learn", "leave_out", "someone"
 
 
+def in_files(p: Who, file_ids: list[int]) -> list[int]:
+    """Their faces in these files."""
+    with closing(app_wide()) as conn:
+        return [r[0] for r in conn.execute(
+            """SELECT id FROM faces WHERE file_id IN (SELECT value FROM json_each(?))
+               AND person_id IN (SELECT value FROM json_each(?))""", (json.dumps(file_ids), json.dumps(p.persons)))]
+
+
 def answer(registry, p: Who, face_ids: list[int], say: str, name: str | None = None) -> dict:
     """What the user says about faces on this person's page. Returns {"changed", "files", "bare"}:
     the files whose faces changed, and whether this took away the last face the person was known by."""

@@ -10,12 +10,10 @@ from contextlib import closing
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
-from mediamind.core.kept_answers import KEPT_HEADER
 from pydantic import BaseModel
 
 from mediamind.core import people_export, people_files, people_hub
 from mediamind.store import unified_overview
-from mediamind.store.db import reads_unified
 from mediamind.api.routes.people_view import _layout
 
 logger = logging.getLogger("mediamind.api.people_hub")
@@ -37,6 +35,7 @@ class PeopleTagsIn(BaseModel):
 class PeopleExportIn(PeopleFilesIn):
     people: list[str] = []
     to: str  # the zip to write
+    files: list[int] = []  # instead of people: exactly these files of the page
     folder: str | None = None  # instead of people: a folder of the Folders view
     below: bool = False  # with folder: everything below it, not only the files right in it
 
@@ -63,17 +62,13 @@ def _files(snap, body: PeopleFilesIn) -> list[int]:
 
 
 @router.get("/hub")
-def hub(request: Request, kept: bool = Query(default=False)):
+def hub(request: Request):
     """Everyone, the same-person questions, the tag chips, pins, collections and the groups people's
-    folders make. With `kept` the answer never waits: it may be from before the last change, and is
-    then marked (KEPT_HEADER) so that the page asks again."""
-    if kept and not people_hub.ready() and reads_unified() and (body := people_hub.last_run()) is not None:
-        return Response(body, media_type="application/json", headers={KEPT_HEADER: "1"})
-    snap = _snap(request, kept)
+    folders make."""
+    snap = _snap(request)
     if snap is None:
         return NOT_ONE_INDEX
-    old = kept and not people_hub.is_current(snap)
-    return Response(people_hub.hub_json(snap), media_type="application/json", headers={KEPT_HEADER: "1"} if old else None)
+    return Response(people_hub.hub_json(snap), media_type="application/json")
 
 
 @router.post("/files")
@@ -140,7 +135,9 @@ def export(body: PeopleExportIn, request: Request):
     snap = _snap(request)
     if snap is None:
         raise HTTPException(status_code=409, detail=NOT_ONE_INDEX["reason"])
-    if body.folder:
+    if body.files:
+        ids = [f for f in body.files if f in snap.tree.place]
+    elif body.folder:
         ids = _folder_ids(snap, body.folder, body.below)
     elif body.people:
         ids = _files(snap, body)

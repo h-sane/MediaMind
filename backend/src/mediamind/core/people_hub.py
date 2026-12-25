@@ -114,6 +114,7 @@ _lock = threading.Lock()  # guards the state below; never held while building
 _building = threading.Lock()  # one build at a time
 _aside: threading.Thread | None = None
 _snapshot: Snapshot | None = None
+_files: tuple[tuple, tuple] | None = None  # (index and folder list it was read at, _files_side); under _building
 _dirty = True
 
 
@@ -214,7 +215,7 @@ def _kept_file() -> Path:
 
 
 def last_run() -> bytes | None:
-    """The people as the last run of the app showed them, for the first look after a start."""
+    """/overview as the last run of the app gave it, for the first look after a start."""
     try:
         code, _, body = _kept_file().read_bytes().partition(b"\n")
     except OSError:
@@ -222,12 +223,12 @@ def last_run() -> bytes | None:
     return body if code == str(kept_answers.code_version()).encode() else None
 
 
-def _keep_for_next_start(snap: Snapshot) -> None:
+def keep_for_next_start(body: bytes) -> None:
     path = _kept_file()
     aside = path.with_suffix(f".{threading.get_ident()}.part")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        aside.write_bytes(str(kept_answers.code_version()).encode() + b"\n" + hub_json(snap))
+        aside.write_bytes(str(kept_answers.code_version()).encode() + b"\n" + body)
         aside.replace(path)
     except OSError:  # a full disk, a virus scanner: the next start works it out
         logger.warning("The people could not be kept for the next start", exc_info=True)
@@ -263,7 +264,12 @@ def _build(registry: LibraryRegistry, layout: PeopleLayoutStore) -> Snapshot:
     # One after the other: side by side the two only take Python's turn from each other.
     entries, forest, collections, pins, hidden = load_overview(registry, layout)
     lap("who is who", t)
-    tree, roots, seen, kept_homes, shown, side_timings = _files_side()
+    # A pin, a tag or a collection changes no file: then what was read last time still holds.
+    global _files
+    if _files is None or _files[0] != stamp[:2] + stamp[3:4]:
+        _files = (stamp[:2] + stamp[3:4], _files_side())
+    tree, roots, seen, kept_homes, shown, side_timings = _files[1]
+    tree = tree.unmarked()
     timings.update(side_timings)
     t = time.monotonic()
     with closing(gp_store.open_global_db()) as gp:
@@ -313,7 +319,6 @@ def _build(registry: LibraryRegistry, layout: PeopleLayoutStore) -> Snapshot:
     snap = Snapshot(built_at=time.monotonic(), stamp=stamp, people=people, pairs=pairs, hidden=hidden,
                     pins=pins, collections=collections, tree=tree, roots=roots, took_s=took, timings=timings,
                     forest=forest, by_ref={p.ref: i for i, p in people.items()}, tops=tops)
-    _keep_for_next_start(snap)
     return snap
 
 

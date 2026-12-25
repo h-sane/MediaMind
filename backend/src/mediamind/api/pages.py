@@ -32,7 +32,7 @@ logger = logging.getLogger("mediamind.pages")
 
 PAGES = re.compile(
     r"/v1/(health|faces/in-file|fs/thumbnail|fs/preview"
-    r"|people-view/(hub|insights|person|person/places|person/faces|folders|folder-files)"
+    r"|people-view/(overview|insights|person|person/places|person/faces|folders|folder-files)"
     r"|libraries/[^/]+/(pending|role|inbox/ready|duplicates|faces/\d+/thumbnail|duplicates/files/\d+/thumbnail"
     r"|teach/(faces|people|names|closest|examples-elsewhere|stats|no-faces|no-faces/folders|groups|ignored"
     r"|faces/\d+/(frame|in-file))))")

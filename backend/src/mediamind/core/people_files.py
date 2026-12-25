@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 DirKey = tuple[int, str]  # (volume id, the folder's path from the volume root, casefolded)
@@ -65,6 +65,11 @@ class FileTree:
             out.append(self.dirs[up])
             up = self.dirs[up].parent
         return out
+
+    def unmarked(self) -> "FileTree":
+        """The same folders and files, with nobody's own folder marked: for the next snapshot, while
+        the one on screen keeps answering from this one."""
+        return FileTree({k: replace(d, homes=[], people_below=0) for k, d in self.dirs.items()}, self.tops, self.place, self.when)
 
     def top(self, file_id: int) -> DirKey | None:
         """The outermost registered folder the file is in."""
