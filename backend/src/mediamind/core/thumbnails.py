@@ -71,8 +71,12 @@ _DISK_CACHE_EVICT_TARGET = int(_DISK_CACHE_MAX_BYTES * 0.9)  # hysteresis: don't
 _DISK_EVICT_CHECK_PROBABILITY = 1 / 500  # amortize the full-tree walk instead of walking every write
 
 
+def _disk_name(key: tuple) -> str:
+    return hashlib.sha1(repr(key).encode("utf-8")).hexdigest()
+
+
 def _disk_path(key: tuple) -> Path:
-    digest = hashlib.sha1(repr(key).encode("utf-8")).hexdigest()
+    digest = _disk_name(key)
     return thumbnail_cache_dir() / digest[:2] / f"{digest}.jpg"
 
 
@@ -185,7 +189,7 @@ def kept_names() -> set[str]:
 
 
 def is_kept(keys: list[tuple], names: set[str]) -> bool:
-    return any(_disk_path(key).stem in names for key in keys)
+    return any(_disk_name(key) in names for key in keys)
 
 
 def media_thumbnail_jpeg(

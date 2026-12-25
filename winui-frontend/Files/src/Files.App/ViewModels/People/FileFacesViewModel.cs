@@ -301,7 +301,8 @@ namespace Files.App.ViewModels.People
 			UnnamedChanged();
 			titleKey = file.Kind == "video" ? Strings.MediaMind_FileFacesVideo : Strings.MediaMind_FileFacesPicture;
 			Header = Faces.Count == 0 ? string.Empty : Utils.MediaMind.Counts.Format(titleKey.GetLocalizedResource(), Faces.Count);
-			if (Suggests && Faces.FirstOrDefault(f => f.Face.Name is null && !f.Face.Background) is { } unnamed)
+			// Background faces too: they are listed last, so a bigger unnamed face still comes first.
+			if (Suggests && Faces.FirstOrDefault(f => f.Face.Name is null) is { } unnamed)
 				Select(unnamed);
 		}
 

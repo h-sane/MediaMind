@@ -3,6 +3,7 @@
 
 using Files.App.Utils.MediaMind;
 using Files.App.ViewModels.People;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
