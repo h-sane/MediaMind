@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Utils.MediaMind;
 using Files.App.Services.MediaMind;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
@@ -99,7 +100,7 @@ namespace Files.App.Views.People
 				CloseButtonText = "Cancel".GetLocalizedResource(),
 				DefaultButton = ContentDialogButton.Primary,
 			};
-			if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+			if (await dialog.ShowOrSkipAsync() != ContentDialogResult.Primary)
 				return;
 			var where = groups > 0 ? "MediaMind_InboxTheirFolders".GetLocalizedResource() : people.Count == 1 ? Leaf(people[0].Folder!) : F("MediaMind_InboxFolders", people.Count);
 			await ViewModel.MoveInboxAsync(person, count, where, guests);

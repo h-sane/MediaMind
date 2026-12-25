@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Utils.MediaMind;
 using Files.App.ViewModels.UserControls.MediaMind;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -80,7 +81,7 @@ namespace Files.App.UserControls.MediaMind
 			chooser.SelectionChanged += () => dialog.IsPrimaryButtonEnabled = chooser.Selected is not null;
 			chooser.SetPeople(await ViewModel.LoadPersonChoicesAsync());
 
-			if (await dialog.ShowAsync() == ContentDialogResult.Primary && chooser.Selected is { } chosen)
+			if (await dialog.ShowOrSkipAsync() == ContentDialogResult.Primary && chooser.Selected is { } chosen)
 				await ViewModel.TagAsync(items, chosen.Person.Id);
 		}
 

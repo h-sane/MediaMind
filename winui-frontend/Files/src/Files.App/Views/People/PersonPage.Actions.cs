@@ -145,16 +145,40 @@ namespace Files.App.Views.People
 				await MoveAsync(group.ToMove, folder);
 		}
 
+		// Planning takes seconds on a network drive; Move pressed again meanwhile does nothing.
+		private bool askingToMove;
+
 		// What would happen, then the move itself. to null: their own folder.
 		private async Task MoveAsync(IReadOnlyList<PersonFileViewModel> files, string? to)
 		{
-			if (files.Count == 0 || await ViewModel.PlanMoveAsync(files, to) is not PersonFilesMovePlan plan)
+			if (files.Count == 0 || askingToMove)
 				return;
+			PersonFilesMovePlan? plan;
+			askingToMove = true;
+			try
+			{
+				plan = await AskToMoveAsync(files, to);
+			}
+			finally
+			{
+				askingToMove = false;
+			}
+			if (plan is null)
+				return;
+			FilesGrid.SelectedItems.Clear();
+			await ViewModel.MoveAsync(files, to, plan);
+		}
+
+		// The plan the user agreed to, or null.
+		private async Task<PersonFilesMovePlan?> AskToMoveAsync(IReadOnlyList<PersonFileViewModel> files, string? to)
+		{
+			if (await ViewModel.PlanMoveAsync(files, to) is not PersonFilesMovePlan plan)
+				return null;
 			var name = System.IO.Path.GetFileName(plan.Dest.TrimEnd('\\', '/'));
 			if (plan.Moves == 0)
 			{
 				ViewModel.Tell(Counts.Format(Loc("MediaMind_PP_AllThere"), name));
-				return;
+				return null;
 			}
 			var lines = new List<string> { MediaMindPaths.OnMappedDrive(plan.Dest) };
 			if (plan.AlreadyThere > 0)
@@ -166,11 +190,7 @@ namespace Files.App.Views.People
 			if (plan.Missing > 0)
 				lines.Add(Counts.Format(Loc("MediaMind_PP_PlanMissing"), plan.Missing));
 			lines.Add(Loc("MediaMind_PP_PlanSafe"));
-			if (await ConfirmAsync(Counts.Format(Loc("MediaMind_PP_PlanTitle"), plan.Moves, name), lines, Loc("MediaMind_PP_Move")))
-			{
-				FilesGrid.SelectedItems.Clear();
-				await ViewModel.MoveAsync(files, to, plan);
-			}
+			return await ConfirmAsync(Counts.Format(Loc("MediaMind_PP_PlanTitle"), plan.Moves, name), lines, Loc("MediaMind_PP_Move")) ? plan : null;
 		}
 
 		private async Task<bool> ConfirmAsync(string title, IEnumerable<string> lines, string yes)
@@ -187,7 +207,7 @@ namespace Files.App.Views.People
 				CloseButtonText = Loc("Cancel"),
 				DefaultButton = ContentDialogButton.Primary,
 			};
-			return await dialog.ShowAsync() == ContentDialogResult.Primary;
+			return await dialog.ShowOrSkipAsync() == ContentDialogResult.Primary;
 		}
 
 		// ---- their folder ------------------------------------------------------------------------
@@ -433,7 +453,7 @@ namespace Files.App.Views.People
 				if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
 					box.ItemsSource = typed.Length == 0 ? null : names.Where(n => n.Contains(typed, StringComparison.CurrentCultureIgnoreCase)).Take(8).ToList();
 			};
-			return await dialog.ShowAsync() == ContentDialogResult.Primary && box.Text.Trim() is { Length: > 0 } name ? name : null;
+			return await dialog.ShowOrSkipAsync() == ContentDialogResult.Primary && box.Text.Trim() is { Length: > 0 } name ? name : null;
 		}
 	}
 }

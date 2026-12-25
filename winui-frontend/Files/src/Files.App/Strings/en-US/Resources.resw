@@ -8778,6 +8778,9 @@
     <value>A file that is already in that folder as an exact copy stays where it is and goes on the Duplicates page. You can undo the move.</value>
     <comment>Dialog line.</comment>
   </data>
+  <data name="MediaMind_PP_Planning" xml:space="preserve">
+    <value>Checking what would move…</value>
+  </data>
   <data name="MediaMind_PP_Moving" xml:space="preserve">
     <value>Moving {0} files…</value>
     <comment>Message.</comment>

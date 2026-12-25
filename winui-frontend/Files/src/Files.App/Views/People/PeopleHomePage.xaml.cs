@@ -391,7 +391,7 @@ namespace Files.App.Views.People
 				}
 			};
 
-			if (await dialog.ShowAsync() == ContentDialogResult.Primary && target is not null)
+			if (await dialog.ShowOrSkipAsync() == ContentDialogResult.Primary && target is not null)
 				await ViewModel.MergeAsync(source, target);
 		}
 
@@ -433,7 +433,7 @@ namespace Files.App.Views.People
 				list.Children.Add(row);
 			}
 
-			await dialog.ShowAsync();
+			await dialog.ShowOrSkipAsync();
 		}
 
 		// ---- pin ----------------------------------------------------------------
@@ -615,7 +615,7 @@ namespace Files.App.Views.People
 				DefaultButton = ContentDialogButton.Primary,
 			};
 
-			var result = await dialog.ShowAsync();
+			var result = await dialog.ShowOrSkipAsync();
 			return result == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text) ? box.Text.Trim() : null;
 		}
 

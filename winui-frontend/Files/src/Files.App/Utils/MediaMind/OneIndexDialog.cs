@@ -52,7 +52,7 @@ namespace Files.App.Utils.MediaMind
 			};
 			dialog.Resources["ContentDialogMaxWidth"] = 520d;
 
-			var showing = dialog.ShowAsync();
+			var showing = dialog.ShowOrSkipAsync();
 			try
 			{
 				await FillAsync(dialog, body);

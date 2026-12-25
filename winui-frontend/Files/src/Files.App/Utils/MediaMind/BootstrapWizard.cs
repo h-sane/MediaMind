@@ -16,7 +16,7 @@ namespace Files.App.Utils.MediaMind
 			{
 				XamlRoot = MainWindow.Instance.Content.XamlRoot,
 			};
-			return dialog.ShowAsync().AsTask();
+			return dialog.ShowOrSkipAsync();
 		}
 	}
 }

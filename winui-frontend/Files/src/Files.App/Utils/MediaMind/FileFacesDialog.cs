@@ -66,7 +66,7 @@ namespace Files.App.Utils.MediaMind
 
 			strip.FaceClicked += async (_, face) => await OutlineAsync(face);
 
-			var showing = dialog.ShowAsync();
+			var showing = dialog.ShowOrSkipAsync();
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 			if (await engine.EnsureStartedAsync(CancellationToken.None))
 				await faces.LoadByPathAsync(MediaMindPaths.Canonical(path));

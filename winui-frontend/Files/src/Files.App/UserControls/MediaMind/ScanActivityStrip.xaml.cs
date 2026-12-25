@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Utils.MediaMind;
 using Files.App.ViewModels.UserControls.MediaMind;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -51,7 +52,7 @@ namespace Files.App.UserControls.MediaMind
 				CloseButtonText = "MediaMind_JobCancelKeepGoing".GetLocalizedResource(),
 				DefaultButton = ContentDialogButton.Close,
 			};
-			if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+			if (await dialog.ShowOrSkipAsync() != ContentDialogResult.Primary)
 				return;
 			row.MarkCancelling();
 			try
@@ -82,7 +83,7 @@ namespace Files.App.UserControls.MediaMind
 					CloseButtonText = "MediaMind_JobCancelKeepGoing".GetLocalizedResource(),
 					DefaultButton = ContentDialogButton.Close,
 				};
-				if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+				if (await dialog.ShowOrSkipAsync() != ContentDialogResult.Primary)
 					return;
 			}
 			await page.CancelActivityAsync();

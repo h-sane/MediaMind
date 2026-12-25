@@ -288,7 +288,12 @@ namespace Files.App.ViewModels.People
 		public async Task<PersonFilesMovePlan?> PlanMoveAsync(IReadOnlyList<PersonFileViewModel> some, string? to)
 		{
 			PersonFilesMovePlan? plan = null;
+			Say("MediaMind_PP_Planning".GetLocalizedResource(), InfoBarSeverity.Informational);
+			var checking = message;
 			await RunAsync(async api => plan = await api.PeopleView.MovePlanAsync(new(Person, some.Select(f => f.Id).ToList(), to, false)));
+			// A failure has put its own message there by now, and that one stays.
+			if (checking == message)
+				IsMessageOpen = false;
 			return plan;
 		}
 
