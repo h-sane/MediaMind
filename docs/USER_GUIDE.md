@@ -297,8 +297,9 @@ wrong. Any name can be changed, whoever gave it:
   pictures, type it in the box under the row.
 - **In a person's face grid**, select the wrong faces, then **Name as** for the
   right person, or **Not (name)** if you don't know who they are.
-- **On the People page**, open the person and click a photo that isn't them.
-  Everyone in it shows beside the photos: **Not (name)**, or type who it is.
+- **On the People page**, open the person. On **Faces**, press **Not them** or
+  **Someone else…** under the wrong one; on **Files**, pick the wrong files and
+  choose **Not them**.
 - **In any folder**, right-click a picture or video and choose **People in this
   file**. This also works after files have been moved into a person's folder.
 
@@ -534,50 +535,92 @@ you can remove the originals if you no longer want them.
 
 ## 4. The People page
 
-**People** in the sidebar shows everyone across all scanned folders.
+**People** in the sidebar shows everyone across all scanned folders, and what
+is worth doing about them.
 
-- Switch between **Faces** (one tile per person) and **Folders** (people
-  grouped by where their pictures live).
-- In **Folders**, each folder card shows how many people live inside it and
-  how many files it holds. Click a card to go in; the line above the cards
-  shows where you are. Inside a folder, **Files here** lists the files right
-  in that folder, with their names, and **Everything inside** lists every file
-  in it and in the folders inside it. Both open the same pop-up as a person,
-  so **Export as zip** works there too.
-- **Pin** people you look at often, and group people into **Collections**.
-- People who are not named yet are shown too. Type a name on the tile.
-- **Merge** joins two entries that are the same person. **Remove** hides a
-  person from People; your photos are not touched, and **Hidden** brings
-  them back.
+- **Search** is at the top: a name, a tag, or the name of a folder people live
+  in. Press Enter to open the first person found. Case and accents don't
+  matter.
+- **The row of buttons under it** shows only the people something waits for:
+  **Questions waiting**, **Barely checked** (many files, but you confirmed one
+  look of them or none), **Files outside their folder**, **No folder yet** and
+  **Not named yet**. The line under each face says how much there is, and a
+  click opens the page where you deal with it.
+- **Worth a look** shows up to three people to start with, and why.
+- **Groups, from your folders**: when the own folders of two or more people lie
+  in one bigger folder, they are a group. Say Nettle and Jasper each have a
+  folder in `Orbit`, and `Orbit` lies in `Bands`: then `Orbit` is a group
+  inside the group `Bands`. You don't set anything up, and moving a person's
+  folder moves them to the other group.
+- **Everyone** is below, with the number of files each person is in. Sort them
+  by files, name or newest with the button beside the search. Someone without
+  a name has a box to type it in.
+- **Pin** people you look at often (move the mouse over a face), and put people
+  into **Collections** for what your folders don't say.
 - **Possible duplicates** flags two entries that may be one person: their faces
   look alike, or their names do ("Kestrel" and "Kestrel Vane", or two spellings of one
   name). A shared surname alone is not enough. Answer **Same person** or
   **Different people**.
-- Each tile says how many files the person is in: the ones in their own
-  folder and every other picture or video their face was found in (a group
-  picture, a wedding folder).
-- **Search** finds people by name, by tag, or by a folder they live in. Typing
-  a group's folder name shows everyone in that group. Case and accents don't
-  matter. The row of **tags** under the toolbar lists the tags in use; click one
-  to search for it.
-- Open a person to see their files. Above the files, choose **All their
-  files**, **In their folder** or **Elsewhere (group pictures, events)**; each
-  shows its count. Click a file that isn't them to put it right (see *Putting
-  a wrong name right*); double-click to open it.
-- In the pop-up, type the person's **tags** with commas ("family, friends")
-  and press Enter. The folders they live in count as tags too and are listed
-  under the box. **Open their folder** opens it in a new tab.
-- **Export as zip** saves the files shown in one zip file in a folder you
-  pick, named after the person ("Nettle.zip"). It never writes over a file
-  that is already there. When it's done, **Show it** opens that folder. Files
-  that can't be read (a drive that's away) are left out and the line says how
-  many.
-- **Pick several** on the toolbar lets you click several people, then **Show
-  their files**: choose **Files with any of them**, or **Files with all of
-  them together** (only pictures where every picked person appears). Export
-  works there too.
-- People with the same name in different folders are one tile, with their
-  faces and counts from every folder.
+- **Pick several** (the button with the ticks) lets you click several people,
+  then **Show their files**: choose **Files with any of them**, or **Files with
+  all of them together** (only pictures where every picked person appears).
+- **Folders** (the folder button) shows people by where their pictures live.
+  Click a card to go in. **Files here** lists the files right in that folder,
+  and **Everything inside** also those in the folders inside it.
+
+### A person's page
+
+Click a person. Their page has three tabs, and a column on the right with their
+folder, their tags, who they belong with by your folders, who they are often
+seen with, and where their files are.
+
+**Files** shows every photo and video they are in, one folder after the other.
+Their own folder comes first, then the others, each with its place on your
+drive. The buttons above show only a part, for example **Can move** or **Group
+pictures to decide**. You can find a file by its name, sort them, and open a
+folder with the button beside its name. Click a file to pick it; **View** or a
+double-click shows it large, with everyone in it on the right.
+
+- **Choose their folder** (in the right column) sets the folder their pictures
+  belong in. This alone moves nothing.
+- **Move … to their folder** first shows how many files would move, where to,
+  whose folder they leave, and what can't be moved and why. Nothing happens
+  until you confirm. **Undo** puts them back.
+- Pick files to **move** only those, to say it's **Not them**, or to save them
+  as a zip.
+- **Export as zip** saves what is shown (or picked) in one zip file in a folder
+  you pick. It never writes over a file that is already there. Files that can't
+  be read (a drive that's away) are left out, and the line says how many.
+
+**Faces** shows why MediaMind thinks a face is this person:
+
+- **Used as examples**: the faces every new face is compared with. Only faces
+  you confirmed are here. Each says how many faces it brought in, and one that
+  doesn't look like the others is marked. **Stop using** keeps the file theirs,
+  but MediaMind no longer learns from that face: good for a blurry or
+  half-covered one. **Use again** turns it back on.
+- **Is this (name)?**: too close to call. A **Yes** becomes an example.
+- **Filed without asking you**: MediaMind decided these. The least certain come
+  first, each with how much it is alike. **Not them** takes the name off.
+
+After every answer MediaMind looks at that person's faces again, and faces that
+were filed only because of a wrong example are taken back. **Undo** in the
+message at the bottom takes the last answer back, and what followed from it.
+**Sort again** also compares them with every face nobody has named yet.
+
+Someone you confirmed only once is easy to mix up with others, so MediaMind is
+stricter with them: it files only very close faces and asks you about the rest.
+A few clear faces from different days help the most.
+
+**With others** has one row for each set of people they appear with. Choose
+where those pictures go: the folder of one of them, the folder that holds all
+of theirs, any other folder, or leave them where they are. The choice holds for
+every picture of exactly those people, and **Move** beside it moves the ones
+waiting.
+
+The **…** menu has the rest: rename, **Same person as**, and **Remove from
+People**, which only hides them. Your photos are not touched, and **Hidden** on
+the People page brings them back.
 
 ### Suggestions
 
@@ -1067,6 +1110,16 @@ folders instead of one each. On its own it only reports what combining them woul
 do, as counts, and writes nothing. `--apply` writes the combined file
 (`index.sqlite3`, beside the others). Your current indexes are only read, and the
 app does not use the new file yet.
+
+**People from the terminal.** `mediamind people list` lists everyone.
+`mediamind people show "Larch"` shows her files folder by folder and why each
+lies there, and `mediamind people faces "Larch"` the faces MediaMind knows her
+by and what it filed because of them, with a number for each.
+`mediamind people answer "Larch" --faces 412 --say no` says face 412 isn't her
+(`yes`, `someone --who "Nettle"`, `leave_out` and `learn` work the same way).
+`mediamind people home "Larch" --to "D:\People\Larch"` sets her folder, and
+`mediamind people move "Larch"` shows what would move there; add `--yes` to
+move it.
 
 **Choose folders from the terminal.** `mediamind folder choices "D:\People"` lists
 the folders inside and which are ignored, kept for duplicates only, or left out of

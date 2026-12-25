@@ -8363,4 +8363,744 @@
   <data name="MediaMind_TeachLooseCopies" xml:space="preserve">
     <value>{0} with a copy to review in Duplicates</value>
   </data>
+  <data name="MediaMind_JobDoneRecheck" xml:space="preserve">
+    <value>Faces checked again. Added: {0}, taken back: {1}</value>
+    <comment>Task bar: after one person's faces were sorted again.</comment>
+  </data>
+  <data name="MediaMind_JobRunning_PeopleRecheck" xml:space="preserve">
+    <value>Checking their faces again</value>
+    <comment>Task bar: a job that sorts one person's faces again after an answer.</comment>
+  </data>
+  <data name="MediaMind_PeopleCountOnly" xml:space="preserve">
+    <value>{0} people</value>
+    <comment>Heading over the people shown.</comment>
+  </data>
+  <data name="MediaMind_PH_AllPeople" xml:space="preserve">
+    <value>Everyone</value>
+    <comment>Link from a group of people back to the whole People page.</comment>
+  </data>
+  <data name="MediaMind_PH_ByFolder" xml:space="preserve">
+    <value>Browse by folder</value>
+    <comment>Toggle on the People page.</comment>
+  </data>
+  <data name="MediaMind_PH_Everyone" xml:space="preserve">
+    <value>Everyone ({0})</value>
+    <comment>Heading over all people.</comment>
+  </data>
+  <data name="MediaMind_PH_Found" xml:space="preserve">
+    <value>Found: {0}</value>
+    <comment>Heading over the people a search found.</comment>
+  </data>
+  <data name="MediaMind_PH_GroupCountInside" xml:space="preserve">
+    <value>{0} people · {1} files</value>
+    <comment>Under a group of people that has smaller groups in it; {2} is how many smaller groups.</comment>
+  </data>
+  <data name="MediaMind_PH_GroupFiles" xml:space="preserve">
+    <value>Show all its files</value>
+    <comment>Every file in the folder of the group.</comment>
+  </data>
+  <data name="MediaMind_PH_Groups" xml:space="preserve">
+    <value>Groups, from your folders</value>
+    <comment>Heading over the cards of people whose own folders lie in one bigger folder.</comment>
+  </data>
+  <data name="MediaMind_PH_Here" xml:space="preserve">
+    <value>{0} people here</value>
+    <comment>Title over the people of one group.</comment>
+  </data>
+  <data name="MediaMind_PH_LensAll" xml:space="preserve">
+    <value>Everyone</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PH_LensNoFolder" xml:space="preserve">
+    <value>No folder yet</value>
+    <comment>Filter chip: people with many files and no folder of their own.</comment>
+  </data>
+  <data name="MediaMind_PH_LensOneLook" xml:space="preserve">
+    <value>Barely checked</value>
+    <comment>Filter chip: many files were filed from one confirmed look, or from none.</comment>
+  </data>
+  <data name="MediaMind_PH_LensOutside" xml:space="preserve">
+    <value>Files outside their folder</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PH_LensQuestions" xml:space="preserve">
+    <value>Questions waiting</value>
+    <comment>Filter chip: faces that need a yes or no.</comment>
+  </data>
+  <data name="MediaMind_PH_LensUnnamed" xml:space="preserve">
+    <value>Not named yet</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PH_More" xml:space="preserve">
+    <value>More options</value>
+    <comment>Button on a person tile.</comment>
+  </data>
+  <data name="MediaMind_PH_Nobody" xml:space="preserve">
+    <value>Nobody here matches. Try another name, tag or group, or choose Everyone.</value>
+    <comment>Shown when a search or filter finds nobody.</comment>
+  </data>
+  <data name="MediaMind_PH_NoteNoLook" xml:space="preserve">
+    <value>{0} files, no face confirmed</value>
+    <comment>Under a person tile: the user never confirmed a face of them.</comment>
+  </data>
+  <data name="MediaMind_PH_NoteOneLook" xml:space="preserve">
+    <value>{0} files from one look</value>
+    <comment>Under a person tile: files filed from a single look.</comment>
+  </data>
+  <data name="MediaMind_PH_NoteOutside" xml:space="preserve">
+    <value>{0} files elsewhere</value>
+    <comment>Under a person tile: files outside their folder.</comment>
+  </data>
+  <data name="MediaMind_PH_NoteQuestions" xml:space="preserve">
+    <value>{0} faces to check</value>
+    <comment>Under a person tile.</comment>
+  </data>
+  <data name="MediaMind_PH_OpenInTab" xml:space="preserve">
+    <value>Open in a new tab</value>
+    <comment>Menu on a person tile.</comment>
+  </data>
+  <data name="MediaMind_PH_SortMost" xml:space="preserve">
+    <value>Most files first</value>
+    <comment>Sort order.</comment>
+  </data>
+  <data name="MediaMind_PH_SortNewest" xml:space="preserve">
+    <value>Newest files first</value>
+    <comment>Sort order.</comment>
+  </data>
+  <data name="MediaMind_PH_Tip_questions" xml:space="preserve">
+    <value>{0} faces need your yes or no.</value>
+    <comment>Card about one person.</comment>
+  </data>
+  <data name="MediaMind_PH_Tip_no_look" xml:space="preserve">
+    <value>{0} files, but no face confirmed. Say Yes to one, so MediaMind can find more.</value>
+    <comment>Card about one person.</comment>
+  </data>
+  <data name="MediaMind_PH_Tip_one_look" xml:space="preserve">
+    <value>{0} files were filed from just one look. Some may be someone else.</value>
+    <comment>Card about one person.</comment>
+  </data>
+  <data name="MediaMind_PH_Tip_outside" xml:space="preserve">
+    <value>{0} files are outside their folder.</value>
+    <comment>Card about one person.</comment>
+  </data>
+  <data name="MediaMind_PH_TipDo_questions" xml:space="preserve">
+    <value>Answer them</value>
+    <comment>Button on the card.</comment>
+  </data>
+  <data name="MediaMind_PH_TipDo_one_look" xml:space="preserve">
+    <value>Check the faces</value>
+    <comment>Button on the card.</comment>
+  </data>
+  <data name="MediaMind_PH_TipDo_outside" xml:space="preserve">
+    <value>See where they are</value>
+    <comment>Button on the card.</comment>
+  </data>
+  <data name="MediaMind_PH_WorthALook" xml:space="preserve">
+    <value>Worth a look</value>
+    <comment>Heading over up to three cards about people with something to do.</comment>
+  </data>
+  <data name="MediaMind_PP_BackToPeople" xml:space="preserve">
+    <value>Back to People</value>
+    <comment>Button when a person cannot be shown.</comment>
+  </data>
+  <data name="MediaMind_PP_Undo" xml:space="preserve">
+    <value>Undo</value>
+    <comment>Button in the message after a move.</comment>
+  </data>
+  <data name="MediaMind_PP_Undoing" xml:space="preserve">
+    <value>Moving them back…</value>
+    <comment>While a move is undone.</comment>
+  </data>
+  <data name="MediaMind_PP_Undone" xml:space="preserve">
+    <value>{0} files are back where they were.</value>
+    <comment>After a move was undone.</comment>
+  </data>
+  <data name="MediaMind_PP_CantShow" xml:space="preserve">
+    <value>This file can't be shown right now. Its drive may be away, or the file was moved.</value>
+    <comment>Viewer.</comment>
+  </data>
+  <data name="MediaMind_PP_Summary" xml:space="preserve">
+    <value>{0} files in {1} folders</value>
+    <comment>Under the name.</comment>
+  </data>
+  <data name="MediaMind_PP_SummaryReady" xml:space="preserve">
+    <value>{0} files in {1} folders. {2} can move to their folder.</value>
+    <comment>Under the name.</comment>
+  </data>
+  <data name="MediaMind_PP_Recheck" xml:space="preserve">
+    <value>Sort again</value>
+    <comment>Button: compare this person's faces with their examples again.</comment>
+  </data>
+  <data name="MediaMind_PP_RecheckTip" xml:space="preserve">
+    <value>Compare every unanswered face with their examples again. Your own answers stay.</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="MediaMind_PP_SameAs" xml:space="preserve">
+    <value>Same person as…</value>
+    <comment>Menu: join two people.</comment>
+  </data>
+  <data name="MediaMind_PP_SameAsTitle" xml:space="preserve">
+    <value>{0} is the same person as</value>
+    <comment>Dialog title.</comment>
+  </data>
+  <data name="MediaMind_PP_SameAsAbout" xml:space="preserve">
+    <value>Type the name to keep. The files stay where they are.</value>
+    <comment>Dialog text.</comment>
+  </data>
+  <data name="MediaMind_PP_Remove" xml:space="preserve">
+    <value>Remove from People</value>
+    <comment>Menu.</comment>
+  </data>
+  <data name="MediaMind_PP_RemoveTitle" xml:space="preserve">
+    <value>Remove {0} from People?</value>
+    <comment>Dialog title.</comment>
+  </data>
+  <data name="MediaMind_PP_Pane" xml:space="preserve">
+    <value>Folder, tags and groups</value>
+    <comment>Toggle for the column on the right.</comment>
+  </data>
+  <data name="MediaMind_PP_Sort" xml:space="preserve">
+    <value>Sort</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_SortNewest" xml:space="preserve">
+    <value>Newest first</value>
+    <comment>Sort order.</comment>
+  </data>
+  <data name="MediaMind_PP_SortOldest" xml:space="preserve">
+    <value>Oldest first</value>
+    <comment>Sort order.</comment>
+  </data>
+  <data name="MediaMind_PP_SortName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Sort order.</comment>
+  </data>
+  <data name="MediaMind_PP_SortSize" xml:space="preserve">
+    <value>Largest first</value>
+    <comment>Sort order.</comment>
+  </data>
+  <data name="MediaMind_PP_FoldersMost" xml:space="preserve">
+    <value>Folders with the most files first</value>
+    <comment>Sort order.</comment>
+  </data>
+  <data name="MediaMind_PP_FoldersName" xml:space="preserve">
+    <value>Folders by name</value>
+    <comment>Sort order.</comment>
+  </data>
+  <data name="MediaMind_PP_FoldersNewest" xml:space="preserve">
+    <value>Folders with the newest files first</value>
+    <comment>Sort order.</comment>
+  </data>
+  <data name="MediaMind_PP_TabFiles" xml:space="preserve">
+    <value>Files ({0})</value>
+    <comment>Tab.</comment>
+  </data>
+  <data name="MediaMind_PP_FindFile" xml:space="preserve">
+    <value>Find a file or folder</value>
+    <comment>Search box.</comment>
+  </data>
+  <data name="MediaMind_PP_NoFiles" xml:space="preserve">
+    <value>No files here. Choose All, or clear the search.</value>
+    <comment>Empty files tab.</comment>
+  </data>
+  <data name="MediaMind_PP_FilterAll" xml:space="preserve">
+    <value>All</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PP_FilterHome" xml:space="preserve">
+    <value>In their folder</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PP_FilterReady" xml:space="preserve">
+    <value>Can move</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PP_FilterNoFolder" xml:space="preserve">
+    <value>No folder chosen</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PP_FilterGroup" xml:space="preserve">
+    <value>Group pictures to decide</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PP_FilterCheck" xml:space="preserve">
+    <value>Needs a check</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PP_FilterCopy" xml:space="preserve">
+    <value>Copies</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PP_FilterKept" xml:space="preserve">
+    <value>Stay where they are</value>
+    <comment>Filter chip.</comment>
+  </data>
+  <data name="MediaMind_PP_WhyGroupHome" xml:space="preserve">
+    <value>With others, in one of their folders</value>
+    <comment>Under a file.</comment>
+  </data>
+  <data name="MediaMind_PP_WhyReady" xml:space="preserve">
+    <value>Can move to their folder</value>
+    <comment>Under a file.</comment>
+  </data>
+  <data name="MediaMind_PP_WhyReadyGroup" xml:space="preserve">
+    <value>Can move to the group's folder</value>
+    <comment>Under a file.</comment>
+  </data>
+  <data name="MediaMind_PP_WhyCheck" xml:space="preserve">
+    <value>Another face needs a look</value>
+    <comment>Under a file.</comment>
+  </data>
+  <data name="MediaMind_PP_WhyGroup" xml:space="preserve">
+    <value>Group picture, not decided</value>
+    <comment>Under a file.</comment>
+  </data>
+  <data name="MediaMind_PP_WhyKept" xml:space="preserve">
+    <value>You left it here</value>
+    <comment>Under a file.</comment>
+  </data>
+  <data name="MediaMind_PP_WhyNoFolder" xml:space="preserve">
+    <value>No folder chosen for them</value>
+    <comment>Under a file.</comment>
+  </data>
+  <data name="MediaMind_PP_WhyOthers" xml:space="preserve">
+    <value>In someone else's folder</value>
+    <comment>Under a file.</comment>
+  </data>
+  <data name="MediaMind_PP_WhyCopy" xml:space="preserve">
+    <value>Copy, see Duplicates</value>
+    <comment>Under a file.</comment>
+  </data>
+  <data name="MediaMind_PP_With" xml:space="preserve">
+    <value>With {0}</value>
+    <comment>Under a file: who else is in it.</comment>
+  </data>
+  <data name="MediaMind_PP_TheirFolder" xml:space="preserve">
+    <value>Their folder</value>
+    <comment>Heading, and mark on a folder.</comment>
+  </data>
+  <data name="MediaMind_PP_FolderOf" xml:space="preserve">
+    <value>{0}'s folder</value>
+    <comment>Whose folder it is.</comment>
+  </data>
+  <data name="MediaMind_PP_Inbox" xml:space="preserve">
+    <value>Inbox</value>
+    <comment>Mark on a folder files arrive in.</comment>
+  </data>
+  <data name="MediaMind_PP_MoveN" xml:space="preserve">
+    <value>Move {0}</value>
+    <comment>Button on a folder: how many files can move.</comment>
+  </data>
+  <data name="MediaMind_PP_MoveReady" xml:space="preserve">
+    <value>Move {0} to their folder</value>
+    <comment>Main button.</comment>
+  </data>
+  <data name="MediaMind_PP_MoveTip" xml:space="preserve">
+    <value>Shows what will move first. Can be undone.</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="MediaMind_PP_MoveHome" xml:space="preserve">
+    <value>Move to their folder</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_MoveTo" xml:space="preserve">
+    <value>Move to…</value>
+    <comment>Button: pick a folder.</comment>
+  </data>
+  <data name="MediaMind_PP_Move" xml:space="preserve">
+    <value>Move</value>
+    <comment>Dialog button.</comment>
+  </data>
+  <data name="MediaMind_PP_SelectFolder" xml:space="preserve">
+    <value>Pick all in this folder</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_OpenFolder" xml:space="preserve">
+    <value>Open the folder</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_OpenFile" xml:space="preserve">
+    <value>Open the file</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_Open" xml:space="preserve">
+    <value>Open</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_See" xml:space="preserve">
+    <value>View</value>
+    <comment>Menu.</comment>
+  </data>
+  <data name="MediaMind_PP_Play" xml:space="preserve">
+    <value>Play the video</value>
+    <comment>Button in the viewer.</comment>
+  </data>
+  <data name="MediaMind_PP_AllThere" xml:space="preserve">
+    <value>Nothing to move: these are in {0} already.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_PlanTitle" xml:space="preserve">
+    <value>Move {0} files to {1}?</value>
+    <comment>Dialog title.</comment>
+  </data>
+  <data name="MediaMind_PP_PlanThere" xml:space="preserve">
+    <value>{0} files are there already and stay as they are.</value>
+    <comment>Dialog line.</comment>
+  </data>
+  <data name="MediaMind_PP_PlanGroup" xml:space="preserve">
+    <value>{0} files also show {1}.</value>
+    <comment>Dialog line: others in the files.</comment>
+  </data>
+  <data name="MediaMind_PP_PlanLeaving" xml:space="preserve">
+    <value>{0} files leave {1}'s folder.</value>
+    <comment>Dialog line.</comment>
+  </data>
+  <data name="MediaMind_PP_PlanMissing" xml:space="preserve">
+    <value>{0} files can't be reached and stay out of this.</value>
+    <comment>Dialog line.</comment>
+  </data>
+  <data name="MediaMind_PP_PlanSafe" xml:space="preserve">
+    <value>A file that is already in that folder as an exact copy stays where it is and goes on the Duplicates page. You can undo the move.</value>
+    <comment>Dialog line.</comment>
+  </data>
+  <data name="MediaMind_PP_Moving" xml:space="preserve">
+    <value>Moving {0} files…</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_Moved" xml:space="preserve">
+    <value>Moved {0} files to {1}.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_MovedCopies" xml:space="preserve">
+    <value>{0} files are copies: see Duplicates.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_MovedFailed" xml:space="preserve">
+    <value>{0} files couldn't be moved and are where they were.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_MoveStopped" xml:space="preserve">
+    <value>The move stopped. What was moved can be undone.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_NoHome" xml:space="preserve">
+    <value>No folder chosen yet</value>
+    <comment>Column on the right.</comment>
+  </data>
+  <data name="MediaMind_PP_NoHomeAbout" xml:space="preserve">
+    <value>Choose one, and their files from everywhere else can move there.</value>
+    <comment>Column on the right.</comment>
+  </data>
+  <data name="MediaMind_PP_HomeChoose" xml:space="preserve">
+    <value>Choose their folder</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_HomeChange" xml:space="preserve">
+    <value>Change their folder</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_HomeUse" xml:space="preserve">
+    <value>{0} ({1} here)</value>
+    <comment>Menu: a folder that holds many of their files, and how many.</comment>
+  </data>
+  <data name="MediaMind_PP_HomePick" xml:space="preserve">
+    <value>Another folder…</value>
+    <comment>Menu.</comment>
+  </data>
+  <data name="MediaMind_PP_HomeNew" xml:space="preserve">
+    <value>New folder named {0}…</value>
+    <comment>Menu.</comment>
+  </data>
+  <data name="MediaMind_PP_HomeNone" xml:space="preserve">
+    <value>No folder of their own</value>
+    <comment>Menu.</comment>
+  </data>
+  <data name="MediaMind_PP_HomeSet" xml:space="preserve">
+    <value>Their folder is now {0}.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_HomeCleared" xml:space="preserve">
+    <value>They have no folder of their own now. Nothing was moved.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_Tags" xml:space="preserve">
+    <value>Tags</value>
+    <comment>Heading.</comment>
+  </data>
+  <data name="MediaMind_PP_BelongsWith" xml:space="preserve">
+    <value>Belongs with</value>
+    <comment>Heading.</comment>
+  </data>
+  <data name="MediaMind_PP_BelongsWithAbout" xml:space="preserve">
+    <value>From where their folders lie on your drives.</value>
+    <comment>Under the heading.</comment>
+  </data>
+  <data name="MediaMind_PP_PeopleCount" xml:space="preserve">
+    <value>{0} people</value>
+    <comment>Beside a group.</comment>
+  </data>
+  <data name="MediaMind_PP_SeenWith" xml:space="preserve">
+    <value>Often seen with</value>
+    <comment>Heading.</comment>
+  </data>
+  <data name="MediaMind_PP_Places" xml:space="preserve">
+    <value>Where their files are</value>
+    <comment>Heading.</comment>
+  </data>
+  <data name="MediaMind_PP_TabFaces" xml:space="preserve">
+    <value>Faces</value>
+    <comment>Tab.</comment>
+  </data>
+  <data name="MediaMind_PP_TabFacesN" xml:space="preserve">
+    <value>Faces ({0} examples)</value>
+    <comment>Tab: how many faces are used as examples.</comment>
+  </data>
+  <data name="MediaMind_PP_KnownBy" xml:space="preserve">
+    <value>MediaMind finds {0} by {1} examples. {2} faces were filed without asking you.</value>
+    <comment>Top of the faces tab.</comment>
+  </data>
+  <data name="MediaMind_PP_KnownByNone" xml:space="preserve">
+    <value>MediaMind has no example of {0}, so it can't find more of them.</value>
+    <comment>Top of the faces tab.</comment>
+  </data>
+  <data name="MediaMind_PP_AdviceNone" xml:space="preserve">
+    <value>Say Yes to a clear face below, and it becomes an example.</value>
+    <comment>Advice.</comment>
+  </data>
+  <data name="MediaMind_PP_AdviceOneLook" xml:space="preserve">
+    <value>All examples look alike, so faces that only resemble them can slip in. Say Yes to a few clear faces from other days, and No to the wrong ones.</value>
+    <comment>Advice.</comment>
+  </data>
+  <data name="MediaMind_PP_AdviceUnsure" xml:space="preserve">
+    <value>{0} faces were a close call. Look at those first.</value>
+    <comment>Advice.</comment>
+  </data>
+  <data name="MediaMind_PP_SectionLearns" xml:space="preserve">
+    <value>Used as examples</value>
+    <comment>Section.</comment>
+  </data>
+  <data name="MediaMind_PP_SectionLeftOut" xml:space="preserve">
+    <value>Theirs, but not used as examples</value>
+    <comment>Section.</comment>
+  </data>
+  <data name="MediaMind_PP_SectionQuestion" xml:space="preserve">
+    <value>Is this {0}?</value>
+    <comment>Section.</comment>
+  </data>
+  <data name="MediaMind_PP_SectionFiled" xml:space="preserve">
+    <value>Filed without asking you</value>
+    <comment>Section.</comment>
+  </data>
+  <data name="MediaMind_PP_AboutLearns" xml:space="preserve">
+    <value>Every new face is compared with these. Stop using a blurry or covered one with one click.</value>
+    <comment>Under the section.</comment>
+  </data>
+  <data name="MediaMind_PP_AboutLeftOut" xml:space="preserve">
+    <value>The files stay theirs. Nothing is compared with these faces.</value>
+    <comment>Under the section.</comment>
+  </data>
+  <data name="MediaMind_PP_AboutQuestion" xml:space="preserve">
+    <value>Too close to call. Your answer decides, and a Yes becomes an example.</value>
+    <comment>Under the section.</comment>
+  </data>
+  <data name="MediaMind_PP_AboutFiled" xml:space="preserve">
+    <value>MediaMind decided these. The least certain come first.</value>
+    <comment>Under the section.</comment>
+  </data>
+  <data name="MediaMind_PP_NoFaces" xml:space="preserve">
+    <value>No faces here.</value>
+    <comment>Empty faces tab.</comment>
+  </data>
+  <data name="MediaMind_PP_LeaveOut" xml:space="preserve">
+    <value>Stop using</value>
+    <comment>Button: the face stays theirs but is no longer an example.</comment>
+  </data>
+  <data name="MediaMind_PP_LeaveOutTip" xml:space="preserve">
+    <value>The file stays theirs, but no face is compared with this one any more.</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="MediaMind_PP_LearnAgain" xml:space="preserve">
+    <value>Use again</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_LearnAgainTip" xml:space="preserve">
+    <value>Compare new faces with this one again.</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="MediaMind_PP_Yes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_YesTip" xml:space="preserve">
+    <value>It is them. The face becomes an example.</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="MediaMind_PP_No" xml:space="preserve">
+    <value>No</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_NotThem" xml:space="preserve">
+    <value>Not them</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_NotThemTip" xml:space="preserve">
+    <value>It is someone else. The name comes off, and faces like it are no longer matched.</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="MediaMind_PP_Someone" xml:space="preserve">
+    <value>Someone else…</value>
+    <comment>Button: give the right name.</comment>
+  </data>
+  <data name="MediaMind_PP_WhoTitle" xml:space="preserve">
+    <value>Who is it?</value>
+    <comment>Dialog title.</comment>
+  </data>
+  <data name="MediaMind_PP_Odd" xml:space="preserve">
+    <value>Unlike the other examples</value>
+    <comment>Under an example.</comment>
+  </data>
+  <data name="MediaMind_PP_Decides" xml:space="preserve">
+    <value>Brought in {0} faces</value>
+    <comment>Under an example: how many faces were filed because of it.</comment>
+  </data>
+  <data name="MediaMind_PP_DecidesNone" xml:space="preserve">
+    <value>Brought in nothing yet</value>
+    <comment>Under an example.</comment>
+  </data>
+  <data name="MediaMind_PP_LikeRefused" xml:space="preserve">
+    <value>Looks like one you refused</value>
+    <comment>Under a face.</comment>
+  </data>
+  <data name="MediaMind_PP_SameFile" xml:space="preserve">
+    <value>Same face in this file</value>
+    <comment>Under a face: joined because they were already known in the file.</comment>
+  </data>
+  <data name="MediaMind_PP_Unchecked" xml:space="preserve">
+    <value>Not checked yet</value>
+    <comment>Under a face of someone with no confirmed face to compare it with.</comment>
+  </data>
+  <data name="MediaMind_PP_Alike" xml:space="preserve">
+    <value>{0}% alike</value>
+    <comment>Under a face: how close it is to the examples.</comment>
+  </data>
+  <data name="MediaMind_PP_Unsure" xml:space="preserve">
+    <value>Close call, {0}% alike</value>
+    <comment>Under a face.</comment>
+  </data>
+  <data name="MediaMind_PP_FaceTip" xml:space="preserve">
+    <value>{0}, {1}% alike</value>
+    <comment>Tooltip: file name and how close the face is.</comment>
+  </data>
+  <data name="MediaMind_PP_NotThemDone" xml:space="preserve">
+    <value>{0} faces aren't {1}.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_YesDone" xml:space="preserve">
+    <value>{0} faces confirmed as {1}.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_UndoingAnswer" xml:space="preserve">
+    <value>Taking that answer back…</value>
+    <comment>While an answer about a face is undone.</comment>
+  </data>
+  <data name="MediaMind_PP_AnswerUndone" xml:space="preserve">
+    <value>Undone. Everything is as it was before that answer.</value>
+    <comment>After an answer about a face was undone.</comment>
+  </data>
+  <data name="MediaMind_PP_SomeoneDone" xml:space="preserve">
+    <value>{0} faces are now {1}.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_TakenBack" xml:space="preserve">
+    <value>{0} faces no longer match and were taken back.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_Rechecked" xml:space="preserve">
+    <value>Sorted again: {0} faces added, {1} taken back, {2} to check.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_TabGroups" xml:space="preserve">
+    <value>With others</value>
+    <comment>Tab.</comment>
+  </data>
+  <data name="MediaMind_PP_TabGroupsN" xml:space="preserve">
+    <value>With others ({0})</value>
+    <comment>Tab.</comment>
+  </data>
+  <data name="MediaMind_PP_GroupsAbout" xml:space="preserve">
+    <value>Pictures and videos with more than one person. Choose once where each set of people belongs, and every such file can move there.</value>
+    <comment>Top of the tab.</comment>
+  </data>
+  <data name="MediaMind_PP_NoGroups" xml:space="preserve">
+    <value>No pictures with other named people yet.</value>
+    <comment>Empty tab.</comment>
+  </data>
+  <data name="MediaMind_PP_GroupSee" xml:space="preserve">
+    <value>View these</value>
+    <comment>Button on the thumbnails.</comment>
+  </data>
+  <data name="MediaMind_PP_RuleAsk" xml:space="preserve">
+    <value>Ask each time</value>
+    <comment>Where a set of people's pictures go.</comment>
+  </data>
+  <data name="MediaMind_PP_RuleAskN" xml:space="preserve">
+    <value>Choose where these go ({0} waiting)</value>
+    <comment>Where a set of people's pictures go.</comment>
+  </data>
+  <data name="MediaMind_PP_RuleStay" xml:space="preserve">
+    <value>Leave them where they are</value>
+    <comment>Where a set of people's pictures go.</comment>
+  </data>
+  <data name="MediaMind_PP_RuleFolder" xml:space="preserve">
+    <value>Goes to {0}</value>
+    <comment>Where a set of people's pictures go.</comment>
+  </data>
+  <data name="MediaMind_PP_RuleTogether" xml:space="preserve">
+    <value>Shared folder {0}</value>
+    <comment>Where a set of people's pictures go: a folder that holds all of theirs.</comment>
+  </data>
+  <data name="MediaMind_PP_RuleOther" xml:space="preserve">
+    <value>Another folder…</value>
+    <comment>Where a set of people's pictures go.</comment>
+  </data>
+  <data name="MediaMind_PP_RuleSaved" xml:space="preserve">
+    <value>Files with exactly these people go to {0}.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_RuleSavedAsk" xml:space="preserve">
+    <value>You will be asked about files with exactly these people.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_RuleSavedStay" xml:space="preserve">
+    <value>Files with exactly these people stay where they are.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_ViewerBack" xml:space="preserve">
+    <value>Back</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_ViewerBackTip" xml:space="preserve">
+    <value>Back to the list (Esc)</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="MediaMind_PP_Previous" xml:space="preserve">
+    <value>Previous</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_Next" xml:space="preserve">
+    <value>Next</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="MediaMind_PP_Near" xml:space="preserve">
+    <value>Filed because it looks like this example</value>
+    <comment>Over the closest example.</comment>
+  </data>
+  <data name="MediaMind_PP_Keys" xml:space="preserve">
+    <value>Left and Right move through the list. F fills the screen. Esc goes back.</value>
+    <comment>Viewer keys.</comment>
+  </data>
+  <data name="MediaMind_PP_KeysAnswer" xml:space="preserve">
+    <value>Y and N answer.</value>
+    <comment>Viewer keys, while a face is shown.</comment>
+  </data>
 </root>

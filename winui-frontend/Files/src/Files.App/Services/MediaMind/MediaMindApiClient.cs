@@ -1026,8 +1026,48 @@ namespace Files.App.Services.MediaMind
 
 		public sealed class PeopleViewApi(MediaMindApiClient c)
 		{
-			public Task<PeopleOverview> OverviewAsync(CancellationToken ct = default)
-				=> c.GetAsync("/v1/people-view/overview", MediaMindJsonContext.Default.PeopleOverview, ct);
+			// `kept`: at once, even if it is from before the last change (KeptReplies then moves on).
+			public Task<PeopleOverview> OverviewAsync(bool kept = false, CancellationToken ct = default)
+				=> c.GetAsync("/v1/people-view/overview" + (kept ? "?kept=true" : string.Empty), MediaMindJsonContext.Default.PeopleOverview, ct);
+
+			public Task<PeopleInsightsResult> InsightsAsync(CancellationToken ct = default)
+				=> c.GetAsync("/v1/people-view/insights", MediaMindJsonContext.Default.PeopleInsightsResult, ct);
+
+			// One person's page: their files by folder, why each lies there, and what they are known by.
+			public Task<PersonPageResult> PersonAsync(string person, bool kept = false, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/people-view/person?person={Q(person)}" + (kept ? "&kept=true" : string.Empty), MediaMindJsonContext.Default.PersonPageResult, ct);
+
+			public Task<PersonPlacesResult> PersonPlacesAsync(string person, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/people-view/person/places?person={Q(person)}", MediaMindJsonContext.Default.PersonPlacesResult, ct);
+
+			public Task<PersonFacesResult> PersonFacesAsync(string person, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/people-view/person/faces?person={Q(person)}", MediaMindJsonContext.Default.PersonFacesResult, ct);
+
+			// Saved at once; what else changes because of it is a job ("people-recheck").
+			public Task<PersonAnswerResult> AnswerAsync(PersonAnswerBody body, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/person/answer", body, MediaMindJsonContext.Default.PersonAnswerBody, MediaMindJsonContext.Default.PersonAnswerResult, ct);
+
+			public Task<PersonAnswerResult> UndoAnswerAsync(string person, string undo, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/person/answer/undo", new PersonAnswerUndoBody(person, undo), MediaMindJsonContext.Default.PersonAnswerUndoBody, MediaMindJsonContext.Default.PersonAnswerResult, ct);
+
+			public Task<JobSnapshot> RecheckAsync(string person, bool more, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/person/recheck", new PersonRecheckBody(person, more), MediaMindJsonContext.Default.PersonRecheckBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+
+			public Task<OkResult> SetHomeAsync(string person, string? path, bool create, CancellationToken ct = default)
+				=> c.PutAsync("/v1/people-view/person/home", new PersonHomeBody(person, path, create), MediaMindJsonContext.Default.PersonHomeBody, MediaMindJsonContext.Default.OkResult, ct);
+
+			public Task<PersonFilesMovePlan> MovePlanAsync(PersonFilesMoveBody body, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/person/move-plan", body, MediaMindJsonContext.Default.PersonFilesMoveBody, MediaMindJsonContext.Default.PersonFilesMovePlan, ct);
+
+			public Task<JobSnapshot> MoveFilesAsync(PersonFilesMoveBody body, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/person/move", body, MediaMindJsonContext.Default.PersonFilesMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+
+			// Where pictures of exactly these people go: a folder, "stay", or null to be asked.
+			public Task<OkResult> SetGroupRuleAsync(IReadOnlyList<string> names, string? to, CancellationToken ct = default)
+				=> c.PutAsync("/v1/people-view/group-rule", new PeopleGroupRuleBody(names, to), MediaMindJsonContext.Default.PeopleGroupRuleBody, MediaMindJsonContext.Default.OkResult, ct);
+
+			public Task<JobSnapshot> ExportPickedAsync(IReadOnlyList<long> files, string to, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/export", new PeopleFilesExportBody(files, to), MediaMindJsonContext.Default.PeopleFilesExportBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 
 			// A person's files (part "all", "home" = their own folder, "elsewhere"), or several people's.
 			public Task<PeopleFilesResult> FilesAsync(IReadOnlyList<string> people, string part, bool together, CancellationToken ct = default)

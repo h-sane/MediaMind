@@ -866,6 +866,9 @@ class PeopleEntryOut(BaseModel):
     home: str | None = None  # their own folder, absolute
     tags: list[str] = []
     folder_tags: list[str] = []  # the folders above their own, nearest first (searchable, not stored)
+    ref: str = ""  # what the app opens their page by: the name, or the first key of somebody unnamed
+    last: float = 0  # when the newest file they are in was last changed
+    faces: list[str] = []  # "<folder id>/<face id>" to show them by, best first
 
 
 class PeopleNodeOut(BaseModel):
@@ -903,6 +906,7 @@ class PeopleOverviewOut(BaseModel):
     collections: list[PeopleCollectionOut]
     pins: list[PeoplePinOut]
     hidden: list[PeopleEntryOut] = []
+    families: list[dict] = []  # the folders where people come together (people_files.FileTree.families)
 
 
 class PeopleMergeIn(BaseModel):

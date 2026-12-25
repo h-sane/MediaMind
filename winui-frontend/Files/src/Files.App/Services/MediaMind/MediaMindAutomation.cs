@@ -150,12 +150,15 @@ namespace Files.App.Services.MediaMind
 					return new JsonObject { ["did"] = "started " + action.Code };
 				case "invoke":
 					return new JsonObject { ["did"] = Invoke(Target(request)) };
+				// What a click on a tile does (it opens), where invoke only selects it.
+				case "click":
+					return new JsonObject { ["did"] = Click(Target(request)) };
 				case "set":
 					return new JsonObject { ["did"] = Set(Target(request, toSet: true), (string?)request["value"] ?? string.Empty) };
 				case "shot":
 					return await ShotAsync((string?)request["out"] ?? throw new InvalidOperationException("shot needs an out path."));
 				default:
-					throw new InvalidOperationException($"Unknown command '{command}'. Commands: tabs, open, select, close, find, invoke, set, shot.");
+					throw new InvalidOperationException($"Unknown command '{command}'. Commands: tabs, open, select, close, find, invoke, click, set, shot.");
 			}
 		}
 
@@ -334,6 +337,23 @@ namespace Files.App.Services.MediaMind
 			throw new InvalidOperationException($"'{Id(element)}' can't be pressed.");
 		}
 
+		private static string Click(FrameworkElement element)
+		{
+			var list = (element as Microsoft.UI.Xaml.Controls.Primitives.SelectorItem is null ? null : ItemsControl.ItemsControlFromItemContainer(element)) as ListViewBase;
+			if (list is null || !list.IsItemClickEnabled)
+				return Invoke(element);
+			var item = list.ItemFromContainer(element);
+			ItemAutomationPeer peer;
+			if (list is GridView)
+				peer = new GridViewItemDataAutomationPeer(item, (GridViewAutomationPeer)Peer(list));
+			else
+				peer = new ListViewItemDataAutomationPeer(item, (ListViewBaseAutomationPeer)Peer(list));
+			if (peer.GetPattern(PatternInterface.Invoke) is not IInvokeProvider invoke)
+				throw new InvalidOperationException($"'{Label(element)}' can't be clicked.");
+			invoke.Invoke();
+			return "clicked";
+		}
+
 		private static string Set(FrameworkElement element, string value)
 		{
 			// A text box's own peer offers no value to set.
@@ -350,6 +370,13 @@ namespace Files.App.Services.MediaMind
 					throw new InvalidOperationException($"'{Id(element)}' has no choice '{value}'.");
 				combo.SelectedIndex = index;
 				return "picked " + combo.Items[index];
+			}
+			// Something that scrolls, by how far down it is.
+			if ((element as ScrollViewer ?? (element is ListViewBase ? Shown(element).OfType<ScrollViewer>().FirstOrDefault() : null)) is ScrollViewer scroller
+				&& double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var down))
+			{
+				scroller.ChangeView(null, down, null, true);
+				return $"scrolled to {down} of {scroller.ScrollableHeight:0}";
 			}
 			var peer = Peer(element);
 			if (peer.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider range && double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var number))

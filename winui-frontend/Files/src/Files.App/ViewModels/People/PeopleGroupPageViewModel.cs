@@ -188,6 +188,14 @@ namespace Files.App.ViewModels.People
 
 		public Visibility NameBoxVisibility => IsUnnamed ? Visibility.Visible : Visibility.Collapsed;
 
+		// Typed but not saved yet. Kept here: the box on screen is reused for the next person.
+		private string nameDraft = string.Empty;
+		public string NameDraft
+		{
+			get => nameDraft;
+			set => SetProperty(ref nameDraft, value);
+		}
+
 		// Cause-and-effect for the inline name box: a failed save must say so, not
 		// silently leave the box sitting there looking like nothing happened.
 		private string? nameError;

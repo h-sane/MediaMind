@@ -5,6 +5,7 @@ a set of views each time: 16 seconds for the People view on a large library."""
 
 from __future__ import annotations
 
+import heapq
 import json
 import logging
 import sqlite3
@@ -42,34 +43,7 @@ def folder_people(libraries: list) -> dict[str, tuple[str, list[dict]]]:
         for r in conn.execute("SELECT folder_id, params FROM scans WHERE type = 'faces' ORDER BY finished_at DESC"):
             if r["folder_id"] in wanted:
                 providers.setdefault(r["folder_id"], json.loads(r["params"] or "{}").get("provider_id", ""))
-        conn.execute("CREATE TEMP TABLE wanted (folder_id TEXT PRIMARY KEY, volume_id INTEGER, lo TEXT, hi TEXT, "
-                     "provider_id TEXT)")
-        for r in conn.execute("SELECT id, volume_id, path FROM folders").fetchall():
-            if r["id"] in providers:
-                # The same range the folder's own view reads; "0" follows "/".
-                prefix = f"{r['path'].casefold()}/" if r["path"] else ""
-                conn.execute("INSERT INTO temp.wanted VALUES (?, ?, ?, ?, ?)",
-                             (r["id"], r["volume_id"], prefix, prefix[:-1] + "0" if prefix else "\U0010ffff",
-                              providers[r["id"]]))
-        # CROSS JOIN: start from the folders, so each is one range of the files index.
-        conn.execute("""CREATE TEMP TABLE seen AS
-            SELECT w.folder_id, f.person_id, f.id, f.file_id,
-                   (f.bbox_x2 - f.bbox_x1) * (f.bbox_y2 - f.bbox_y1) AS area
-            FROM temp.wanted w
-            CROSS JOIN files fi ON fi.volume_id = w.volume_id AND fi.path_key >= w.lo AND fi.path_key < w.hi
-            CROSS JOIN faces f ON f.file_id = fi.id
-            WHERE +f.provider_id = w.provider_id AND +f.person_id IS NOT NULL""")
-        # The unary + keeps SQLite on idx_faces_file: an index never ANALYZEd otherwise walks every
-        # face of the provider for each file (seconds for a few thousand files, minutes for more).
-        counts = {(r["folder_id"], r["person_id"]): (r["faces"], r["media"]) for r in conn.execute(
-            "SELECT folder_id, person_id, COUNT(*) AS faces, COUNT(DISTINCT file_id) AS media "
-            "FROM temp.seen GROUP BY folder_id, person_id")}
-        samples: dict[tuple[str, int], list[int]] = {}
-        for r in conn.execute(f"""SELECT folder_id, person_id, id FROM (
-                SELECT folder_id, person_id, id, ROW_NUMBER() OVER (
-                    PARTITION BY folder_id, person_id ORDER BY area DESC, id) AS n FROM temp.seen)
-                WHERE n <= {SAMPLES} ORDER BY folder_id, person_id, n"""):
-            samples.setdefault((r["folder_id"], r["person_id"]), []).append(r["id"])
+        counts, samples = _faces_per_folder(conn, providers)
         people = {r["id"]: r for r in conn.execute("SELECT id, provider_id, auto_label, name FROM persons")}
         kept = {(r["folder_id"], r["person_id"]): r["primary_folder_path"]
                 for r in conn.execute("SELECT folder_id, person_id, primary_folder_path FROM person_folders")}
@@ -85,6 +59,46 @@ def folder_people(libraries: list) -> dict[str, tuple[str, list[dict]]]:
                             "primary_folder_path": kept.get((lib, person_id)), "faces": faces, "media": media,
                             "samples": samples.get((lib, person_id), [])})
     return out
+
+
+def _faces_per_folder(conn: sqlite3.Connection, providers: dict[str, str]):
+    """({(folder, person): (faces, files)}, {(folder, person): its SAMPLES biggest faces}).
+
+    Counted per directory first, then added up into every registered folder above it: folders lie
+    inside each other, and joining each of them to all its faces took seconds."""
+    holding = folders_holding(conn)
+    holders: dict[tuple[int, str], list[str]] = {}  # directory -> the scanned folders holding it
+    place: dict[int, tuple[int, str]] = {}
+    plain = conn.cursor()
+    plain.row_factory = None  # and read at once: a row object per face took longer than the read
+    for file_id, volume_id, path_key in plain.execute(
+            "SELECT id, volume_id, path_key FROM files WHERE id IN (SELECT file_id FROM faces)").fetchall():
+        at = place[file_id] = (volume_id, path_key.rpartition("/")[0])
+        if at not in holders:
+            holders[at] = [lib for lib in holding(volume_id, path_key) if lib in providers]
+    here: dict[tuple, list] = {}  # (directory, provider, person) -> [faces, files, [(-area, face id)]]
+    for face_id, provider, person_id, file_id, area in plain.execute(
+            "SELECT id, provider_id, person_id, file_id, (bbox_x2 - bbox_x1) * (bbox_y2 - bbox_y1)"
+            " FROM faces WHERE person_id IS NOT NULL").fetchall():
+        at = place.get(file_id)
+        if at is None or not holders[at]:
+            continue
+        found = here.setdefault((at, provider, person_id), [0, set(), []])
+        found[0] += 1
+        found[1].add(file_id)
+        found[2].append((-area, face_id))
+    counts: dict[tuple[str, int], tuple[int, int]] = {}
+    biggest: dict[tuple[str, int], list] = {}
+    for (at, provider, person_id), (faces, files, sizes) in here.items():
+        top = heapq.nsmallest(SAMPLES, sizes)
+        for lib in holders[at]:
+            if providers[lib] != provider:
+                continue
+            key = (lib, person_id)
+            had = counts.get(key, (0, 0))
+            counts[key] = (had[0] + faces, had[1] + len(files))
+            biggest.setdefault(key, []).extend(top)
+    return counts, {key: [face_id for _, face_id in heapq.nsmallest(SAMPLES, sizes)] for key, sizes in biggest.items()}
 
 
 def app_wide() -> sqlite3.Connection:

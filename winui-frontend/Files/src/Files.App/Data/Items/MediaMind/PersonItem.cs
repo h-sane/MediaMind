@@ -9,8 +9,8 @@ using Microsoft.UI.Xaml.Controls;
 namespace Files.App.Data.Items.MediaMind
 {
 	// MediaMind: sidebar leaf for a Person (ADR-0007). Modeled on FileTagItem — a
-	// virtual projection, not a real filesystem location. Path is the "person:"
-	// pseudo-path intercepted in NavigationHelpers/BaseShellPage/ModernShellPage.
+	// virtual projection, not a real filesystem location. Path is the
+	// address of their page (Utils/MediaMind/MediaMindPages.cs).
 	public sealed partial class PersonItem : ObservableObject, INavigationControlItem
 	{
 		public string LibraryId { get; }
@@ -50,7 +50,7 @@ namespace Files.App.Data.Items.MediaMind
 			LibraryId = libraryId;
 			Person = person;
 			Text = person.Name ?? person.AutoLabel;
-			Path = $"person:{libraryId}:{person.Id}";
+			Path = Utils.MediaMind.MediaMindPages.PersonAddress($"p:{libraryId}:{person.Id}", person.Name);
 		}
 
 		// Refreshes Text after a rename (Settings People page) without rebuilding the item.

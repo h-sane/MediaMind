@@ -91,23 +91,20 @@ namespace Files.App.Views.People
 				return;
 
 			e.Handled = true;
-			if (sender is TextBox { Tag: PersonTileViewModel vm } textBox)
-				await vm.NameAsync(textBox.Text);
+			if (sender is TextBox { Tag: PersonTileViewModel vm })
+				await vm.NameAsync(vm.NameDraft);
 		}
 
 		private async void PersonNameTextBox_LostFocus(object sender, RoutedEventArgs e)
 		{
-			if (sender is TextBox { Tag: PersonTileViewModel vm } textBox)
-				await vm.NameAsync(textBox.Text);
+			if (sender is TextBox { Tag: PersonTileViewModel vm })
+				await vm.NameAsync(vm.NameDraft);
 		}
 
 		private async void PersonNameConfirmButton_Click(object sender, RoutedEventArgs e)
 		{
-			if (sender is not Button { Tag: PersonTileViewModel vm } button)
-				return;
-
-			if ((button.Parent as Grid)?.Children.OfType<TextBox>().FirstOrDefault() is TextBox textBox)
-				await vm.NameAsync(textBox.Text);
+			if (sender is Button { Tag: PersonTileViewModel vm })
+				await vm.NameAsync(vm.NameDraft);
 		}
 	}
 }

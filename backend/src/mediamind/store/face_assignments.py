@@ -31,6 +31,7 @@ class Assignment:
     bbox: BBox
     source: str  # 'cluster' | 'user'
     frame_no: int | None = None  # which sampled video frame; None = not known, matches any
+    learn: bool = True  # False: the user named it and does not want it used as an example
 
 
 def same_frame(a: int | None, b: int | None) -> bool:
@@ -44,7 +45,7 @@ def assignments_for(conn: sqlite3.Connection, content_hash: str, provider_id: st
     # The app-wide index has a view made for this lookup (store/unified_views.py).
     table = "face_assignments_of_content" if folder_of(conn) else "face_assignments"
     rows = conn.execute(
-        "SELECT id, person_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, source, frame_no"
+        "SELECT id, person_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, source, frame_no, learn"
         f" FROM {table} WHERE content_hash = ? AND provider_id = ?",
         (content_hash, provider_id),
     ).fetchall()
@@ -55,6 +56,7 @@ def assignments_for(conn: sqlite3.Connection, content_hash: str, provider_id: st
             bbox=(r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]),
             source=r["source"],
             frame_no=r["frame_no"],
+            learn=bool(r["learn"]),
         )
         for r in rows
     ]
@@ -70,15 +72,20 @@ def user_assignments_in(conn: sqlite3.Connection, provider_id: str, content_hash
     if not hashes:
         return out
     for r in conn.execute(
-        "SELECT id, person_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, source, frame_no, content_hash"
+        "SELECT id, person_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, source, frame_no, learn, content_hash"
         " FROM main.face_assignments WHERE provider_id = ? AND source = 'user'"
         " AND content_hash IN (SELECT value FROM json_each(?))",
         (provider_id, json.dumps(hashes)),
     ):
         out.setdefault(r["content_hash"], []).append(Assignment(
-            id=r["id"], person_id=r["person_id"], source=r["source"], frame_no=r["frame_no"],
+            id=r["id"], person_id=r["person_id"], source=r["source"], frame_no=r["frame_no"], learn=bool(r["learn"]),
             bbox=(r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])))
     return out
+
+
+def set_learn(conn: sqlite3.Connection, assignment_ids: list[int], learn: bool) -> None:
+    """Whether the matching may use these answered faces as examples. The names stay either way."""
+    conn.executemany("UPDATE main.face_assignments SET learn = ? WHERE id = ?", [(int(learn), i) for i in assignment_ids])
 
 
 def find_assignment(assignments: list[Assignment], bbox: BBox, frame_no: int | None = None) -> Assignment | None:
@@ -107,7 +114,8 @@ def record_assignment(
 
     Replaces any prior assignment for the same face region (by IOU), so a
     face can be reassigned (e.g. a later merge or "not this person" action)
-    without leaving stale duplicate rows behind.
+    without leaving stale duplicate rows behind. A face the user does not want used as an example
+    stays that way while it is the same person's.
     """
     existing = existing if existing is not None else assignments_for(conn, content_hash, provider_id)
     prior = find_assignment(existing, bbox, frame_no)
@@ -120,10 +128,11 @@ def record_assignment(
     conn.execute(
         """
         INSERT INTO main.face_assignments
-          (content_hash, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, created_at, frame_no)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (content_hash, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, created_at, frame_no, learn)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (content_hash, provider_id, *bbox, person_id, source, time.time(), frame_no),
+        (content_hash, provider_id, *bbox, person_id, source, time.time(), frame_no,
+         int(prior is None or prior.person_id != person_id or prior.learn)),
     )
 
 

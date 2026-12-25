@@ -48,7 +48,7 @@ def refresh_library(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Conne
         "SELECT DISTINCT provider_id FROM face_assignments WHERE source = 'user'")]
     for provider_id in providers:
         for e in teach.library_examples(conn, provider_id):
-            if e.name:
+            if e.name and e.learn:
                 rows.append((library_id, provider_id, teach.name_key(e.name), " ".join(e.name.split()),
                              np.asarray(e.embedding, dtype=np.float32).tobytes()))
     pool_writes.replace_example_cache(gp, library_id, rows)
@@ -143,7 +143,8 @@ def _read_app_examples(provider_id: str | None):
                 "SELECT f.id, fi.volume_id, fi.path_key FROM faces f JOIN files fi ON fi.id = f.file_id"
                 " WHERE f.id IN (SELECT value FROM json_each(?))", (json.dumps([e.face_id for e in examples]),))}
             for e in examples:
-                if not e.name or e.face_id not in where:  # the face was removed between the two reads
+                # Not in `where`: the face was removed between the two reads.
+                if not e.name or not e.learn or e.face_id not in where:
                     continue
                 yield holding(*where[e.face_id]), provider, " ".join(e.name.split()), e.embedding
 

@@ -35,13 +35,14 @@ class PeopleTagsIn(BaseModel):
 class PeopleExportIn(PeopleFilesIn):
     people: list[str] = []
     to: str  # the zip to write
+    files: list[int] = []  # instead of people: exactly these files of the page
     folder: str | None = None  # instead of people: a folder of the Folders view
     below: bool = False  # with folder: everything below it, not only the files right in it
 
 
-def _snap(request: Request):
+def _snap(request: Request, kept_ok: bool = False):
     try:
-        return people_hub.snapshot(request.app.state.registry, _layout(request))
+        return people_hub.snapshot(request.app.state.registry, _layout(request), kept_ok)
     except people_hub.NotOneIndex:
         return None
 
@@ -62,7 +63,8 @@ def _files(snap, body: PeopleFilesIn) -> list[int]:
 
 @router.get("/hub")
 def hub(request: Request):
-    """Everyone, the same-person questions, the tag chips, pins and collections."""
+    """Everyone, the same-person questions, the tag chips, pins, collections and the groups people's
+    folders make."""
     snap = _snap(request)
     if snap is None:
         return NOT_ONE_INDEX
@@ -133,7 +135,9 @@ def export(body: PeopleExportIn, request: Request):
     snap = _snap(request)
     if snap is None:
         raise HTTPException(status_code=409, detail=NOT_ONE_INDEX["reason"])
-    if body.folder:
+    if body.files:
+        ids = [f for f in body.files if f in snap.tree.place]
+    elif body.folder:
         ids = _folder_ids(snap, body.folder, body.below)
     elif body.people:
         ids = _files(snap, body)

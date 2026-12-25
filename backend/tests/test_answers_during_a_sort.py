@@ -53,7 +53,7 @@ def _answer_while_matching(monkeypatch, root: Path, answer, decision: str, perso
     """The sort's matching step, during which the user answers about `asked` on another connection."""
     real = clf.classify
 
-    def classify(embeddings, examples, guests=frozenset()):
+    def classify(embeddings, examples, guests=frozenset(), refused=None):
         verdicts = real(embeddings, examples, guests=guests)
         other = open_library_db(root)
         try:

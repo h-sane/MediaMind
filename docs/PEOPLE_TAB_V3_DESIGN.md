@@ -16,8 +16,9 @@ Two questions, answered in a fraction of a second:
    group folders, a group folder holds the members' own folders (`bands` → `orbit` → each member).
    The tab lets the user walk that structure like Explorer, and pick several members at once.
 
-Nothing on this page moves a file. Merge, tags, pins and hide are index or layout changes; export
-only reads files and writes one new zip.
+In V3 nothing on this page moves a file. Merge, tags, pins and hide are index or layout changes; export
+only reads files and writes one new zip. V4 (`PEOPLE_TAB_V4_DESIGN.md`) gives each person a page that
+also moves files and corrects faces; where the two differ, V4 holds.
 
 ## The page
 

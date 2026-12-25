@@ -2,7 +2,8 @@
 
 An *example* is any face the user explicitly put on a person — a durable
 `face_assignments` row with `source='user'` (taught here, confirmed from
-review, or moved by hand). Examples are pooled across every registered
+review, or moved by hand), unless they said not to learn from it: that face keeps its name
+and stays answered, and only the matching leaves it out (`Example.learn`). Examples are pooled across every registered
 library by person name, so Kestrel taught once is recognised everywhere
 (the watched Downloads folder included).
 
@@ -19,7 +20,7 @@ import json
 import logging
 import sqlite3
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -40,6 +41,7 @@ class Example:
     person_id: int
     name: str | None
     embedding: np.ndarray
+    learn: bool = True  # False: named by the user, not to be used as an example
 
 
 def name_key(name: str) -> str:
@@ -93,16 +95,17 @@ def _faces_of_files(conn: sqlite3.Connection, provider_id: str, file_ids: set[in
 
 
 def library_examples(conn: sqlite3.Connection, provider_id: str, rows=None) -> list[Example]:
-    """Faces in this library that carry a user assignment to their current person."""
+    """Faces in this library that carry a user assignment to their current person: every face the user
+    answered. The ones the matching may learn from are those with `learn`."""
     by_hash: dict[str, list[face_assignments.Assignment]] = defaultdict(list)
     for a in conn.execute(
-        """SELECT id, content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, frame_no
+        """SELECT id, content_hash, bbox_x1, bbox_y1, bbox_x2, bbox_y2, person_id, source, frame_no, learn
            FROM face_assignments WHERE provider_id = ? AND source = 'user'""",
         (provider_id,),
     ):
         by_hash[a["content_hash"]].append(face_assignments.Assignment(
             id=a["id"], person_id=a["person_id"], source=a["source"], frame_no=a["frame_no"],
-            bbox=(a["bbox_x1"], a["bbox_y1"], a["bbox_x2"], a["bbox_y2"]),
+            bbox=(a["bbox_x1"], a["bbox_y1"], a["bbox_x2"], a["bbox_y2"]), learn=bool(a["learn"]),
         ))
     if not by_hash:
         return []
@@ -114,7 +117,7 @@ def library_examples(conn: sqlite3.Connection, provider_id: str, rows=None) -> l
     found = _matched(by_hash, names, _faces_with_hash(conn, provider_id, by_hash))
     blobs = dict(conn.execute("SELECT id, embedding FROM main.faces WHERE id IN (SELECT value FROM json_each(?))",
                               (json.dumps([e.face_id for e in found]),)).fetchall()) if found else {}
-    return [Example(e.face_id, e.person_id, e.name, np.frombuffer(blobs[e.face_id], dtype=np.float32)) for e in found]
+    return [Example(e.face_id, e.person_id, e.name, np.frombuffer(blobs[e.face_id], dtype=np.float32), e.learn) for e in found]
 
 
 def examples_among(conn: sqlite3.Connection, provider_id: str, rows) -> list[Example]:
@@ -140,7 +143,8 @@ def _matched(by_hash, names, rows) -> list[Example]:
             cands, (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]), r["frame_no"])
         if m is not None and m.person_id == r["person_id"]:
             out.append(Example(r["id"], m.person_id, names.get(m.person_id),
-                               None if r["embedding"] is None else np.frombuffer(r["embedding"], dtype=np.float32)))
+                               None if r["embedding"] is None else np.frombuffer(r["embedding"], dtype=np.float32),
+                               m.learn))
     return out
 
 
@@ -149,9 +153,45 @@ def named_examples(conn: sqlite3.Connection, provider_id: str) -> dict[str, list
     libraries borrow."""
     out: dict[str, list[np.ndarray]] = defaultdict(list)
     for e in library_examples(conn, provider_id):
-        if e.name:
+        if e.name and e.learn:
             out[name_key(e.name)].append(e.embedding)
     return dict(out)
+
+
+def refused_faces(conn: sqlite3.Connection, provider_id: str, persons: list[int] | None = None) -> dict:
+    """{person key: faces the user said are not that person}, keyed as `apply_teaching` keys people.
+    Read from the tables themselves: in the app-wide index that is every folder's answers.
+    `persons`: only the answers about these."""
+    nos: dict[str, list] = defaultdict(list)
+    for r in conn.execute(
+            """SELECT m.content_hash, m.bbox_x1, m.bbox_y1, m.bbox_x2, m.bbox_y2, m.frame_no, m.person_id, p.name
+               FROM main.rejected_matches m JOIN main.persons p ON p.id = m.person_id WHERE m.provider_id = ?"""
+            + (" AND m.person_id IN (SELECT value FROM json_each(?))" if persons is not None else ""),
+            (provider_id,) if persons is None else (provider_id, json.dumps(persons))):
+        nos[r["content_hash"]].append(r)
+    if not nos:
+        return {}
+    found: dict[int, set] = defaultdict(set)
+    done: set = set()  # one copy of a file is enough
+    for f in conn.execute(
+            """SELECT f.id, f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.content_hash
+               FROM main.files fi CROSS JOIN main.faces f ON f.file_id = fi.id
+               WHERE fi.content_hash IN (SELECT value FROM json_each(?)) AND +f.provider_id = ?""",
+            (json.dumps(sorted(nos)), provider_id)):
+        box = (f["bbox_x1"], f["bbox_y1"], f["bbox_x2"], f["bbox_y2"])
+        if (f["content_hash"], f["frame_no"], box) in done:
+            continue
+        done.add((f["content_hash"], f["frame_no"], box))
+        for n in nos[f["content_hash"]]:
+            if rejected_matches.same_face((n["bbox_x1"], n["bbox_y1"], n["bbox_x2"], n["bbox_y2"]), n["frame_no"],
+                                          box, f["frame_no"]):
+                found[f["id"]].add(name_key(n["name"]) if n["name"] else ("pid", n["person_id"]))
+    out: dict = defaultdict(list)
+    for r in conn.execute("SELECT id, embedding FROM main.faces WHERE id IN (SELECT value FROM json_each(?))",
+                          (json.dumps(sorted(found)),)):
+        for key in found[r["id"]]:
+            out[key].append(np.frombuffer(r["embedding"], dtype=np.float32))
+    return {k: np.stack(v) for k, v in out.items()}
 
 
 def pool_foreign_examples(
@@ -284,17 +324,18 @@ MEMBER_EXAMPLES = 3
 
 def _video_votes(rows, verdicts: list) -> list:
     """Frames of one video that agree on a person file it under them (clf.VIDEO_VOTE_*): each
-    alone is a question, together they are the answer."""
+    alone is a question, together they are the answer. Someone known from few looks needs closer
+    frames, as they do for a picture, and a frame like a refused face never votes."""
     agree: dict = defaultdict(list)
     for i, (r, v) in enumerate(zip(rows, verdicts)):
-        if (r["kind"] == "video" and v.decision != clf.UNKNOWN and v.score >= clf.VIDEO_VOTE_SIM
-                and v.score - v.runner_up >= clf.MARGIN):
+        if (r["kind"] == "video" and v.decision != clf.UNKNOWN and not v.doubted
+                and v.score >= clf.VIDEO_VOTE_SIM + v.bar - clf.AUTO_SIM and v.score - v.runner_up >= clf.MARGIN):
             agree[(r["file_id"], v.person)].append(i)
     out = list(verdicts)
     for frames in agree.values():
         if len(frames) >= clf.VIDEO_VOTE_FRAMES:
             for i in frames:
-                out[i] = clf.Verdict(out[i].person, out[i].score, out[i].runner_up, clf.AUTO)
+                out[i] = replace(out[i], decision=clf.AUTO)
     return out
 
 
@@ -309,7 +350,7 @@ def _one_per_frame(rows, verdicts: list) -> list:
     out = list(verdicts)
     for i, (r, v) in enumerate(zip(rows, verdicts)):
         if v.decision == clf.AUTO and best[(r["file_id"], r["frame_no"], v.person)] != i:
-            out[i] = clf.Verdict(v.person, v.score, v.runner_up, clf.PENDING)
+            out[i] = replace(v, decision=clf.PENDING)
     return out
 
 
@@ -396,11 +437,13 @@ def apply_teaching(
     foreign_display: dict[str, str] | None = None,
     inbox: bool = False,
     only_file_ids: set[int] | None = None,
+    refused: dict | None = None,
 ) -> dict:
     """Re-sort this library's faces against every example (local + foreign). An `inbox` (pictures
     arrive there to be sorted out, core/folder_role.py) has no members, so no guests either.
     With `only_file_ids` only the faces of those files are sorted (an arrival batch): comparing
     every face of a big folder with every example took over a minute for one new picture.
+    `refused`: `refused_faces`, for a caller that sorts several folders and has them already.
     Returns {"people": [{person_id, name, files, examples}], "attached", "pending", "detached"}."""
     # An older engine on the same index (MediaMind stable) saves records without a frame.
     frame_backfill.migrate(conn)
@@ -415,16 +458,19 @@ def apply_teaching(
     example_ids = {e.face_id for e in local}
 
     # key -> embeddings; key is a name for named people (pooled everywhere),
-    # ("pid", id) for an unnamed local person that has examples.
+    # ("pid", id) for an unnamed local person that has examples. Someone whose every answered face
+    # is left out of the matching keeps a key and no embeddings: nothing is filed under them, and
+    # what was filed from those faces is taken back below.
     pool: dict = defaultdict(list)
     key_person: dict = {}
     for e in local:
         key = name_key(e.name) if e.name else ("pid", e.person_id)
-        pool[key].append(e.embedding)
+        if e.learn:
+            pool[key].append(e.embedding)
         key_person.setdefault(key, e.person_id)
     for k, embs in (foreign or {}).items():
         pool[k].extend(embs)
-    if not pool:
+    if not pool and not local:
         return {"people": [], "attached": 0, "pending": 0, "detached": 0}
     examples = {k: np.asarray(v, dtype=np.float32) for k, v in pool.items()}
 
@@ -441,7 +487,7 @@ def apply_teaching(
     todo = [r for r in scope if r["id"] not in example_ids]
     verdicts = clf.classify(
         np.asarray([np.frombuffer(r["embedding"], dtype=np.float32) for r in todo], dtype=np.float32).reshape(len(todo), -1),
-        examples, guests=guests,
+        examples, guests=guests, refused=refused_faces(conn, provider_id) if refused is None else refused,
     ) if todo else []
     verdicts = _one_per_frame(todo, _video_votes(todo, verdicts))
 
@@ -522,6 +568,8 @@ def apply_teaching(
             pending += face_writes.add_pending_match(conn, r["id"], target, v.score)
 
     for key, pid in key_person.items():
+        if key not in examples:
+            continue
         c = examples[key].mean(axis=0)
         face_writes.set_person_centroid(conn, pid, (c / max(np.linalg.norm(c), 1e-12)).astype(np.float32).tobytes())
     conn.commit()
@@ -538,7 +586,7 @@ def apply_teaching(
     people = []
     for key, pid in key_person.items() if only_file_ids is None else ():  # an arrival batch counts nobody
         people.append({"person_id": pid, "name": label.get(pid), "files": files_of.get(pid, 0),
-                       "examples": len(examples[key])})
+                       "examples": len(examples.get(key, ()))})
     people.sort(key=lambda p: -p["files"])
     return {"people": people, "attached": attached, "pending": pending, "detached": detached}
 

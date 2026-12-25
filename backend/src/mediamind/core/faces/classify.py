@@ -26,6 +26,13 @@ SUGGEST_SIM = 0.32
 MARGIN = 0.08
 TOP_K = 3
 
+# Someone known from one or two looks needs a closer match before a face is filed without asking: on
+# one example, AUTO_SIM filed three to four times as many strangers as it does on three (replay of
+# the answered faces, 2026-12-25). These bars bring all of them to about the same rate; what falls
+# between becomes a question. Looks, not faces: frames of one video a moment apart are one.
+SAME_LOOK = 0.70
+BARS = {1: 0.48, 2: 0.42}
+
 # A score is mostly the nearest examples, partly the centre of all of them: the centre does not
 # move for one odd example, the nearest ones know the person's different looks.
 CENTRE_WEIGHT = 0.3
@@ -52,6 +59,8 @@ class Verdict:
     score: float
     runner_up: float
     decision: str             # AUTO | PENDING | UNKNOWN
+    bar: float = AUTO_SIM     # what this person's score had to reach to be filed without asking
+    doubted: bool = False     # closer to a face the user refused for this person than to their examples
 
 
 def _unit(x: np.ndarray) -> np.ndarray:
@@ -67,6 +76,28 @@ def distinct(examples: np.ndarray) -> np.ndarray:
         return e
     _, first = np.unique(e.view(np.dtype((np.void, e.shape[1] * 4))).ravel(), return_index=True)
     return e[np.sort(first)]
+
+
+def looks(examples: np.ndarray, enough: int = TOP_K) -> int:
+    """How many different looks these examples show, counted up to `enough`."""
+    kept: list[np.ndarray] = []
+    for e in _unit(examples):
+        if all(float(e @ k) < SAME_LOOK for k in kept):
+            kept.append(e)
+            if len(kept) >= enough:
+                break
+    return len(kept)
+
+
+def bar_for(examples: np.ndarray, auto_sim: float = AUTO_SIM) -> float:
+    """The score a face needs to be filed under the person with these examples without asking."""
+    return max(auto_sim, BARS.get(looks(examples), auto_sim))
+
+
+def _doubted(faces: np.ndarray, examples: np.ndarray, refused: np.ndarray) -> np.ndarray:
+    """Which faces look more like one the user refused for this person than like any example of them."""
+    f = _unit(faces)
+    return (f @ _unit(refused).T).max(axis=1) > (f @ _unit(examples).T).max(axis=1)
 
 
 # Faces are scored per block: the block against everyone's examples in one product, which keeps
@@ -116,9 +147,13 @@ def classify(
     top_k: int = TOP_K,
     guests: frozenset | set = frozenset(),
     guest_penalty: float = GUEST_PENALTY,
+    refused: dict[Hashable, np.ndarray] | None = None,
 ) -> list[Verdict]:
     """`guests`: people not of this folder; they must beat its members by `guest_penalty`.
-    Scores in the verdicts are after the penalty."""
+    Scores in the verdicts are after the penalty.
+    `refused`: per person, faces the user said are not them. A face closer to one of those than to
+    their examples was them in 1 of 12 answers, at any score, so it goes one step down: what
+    would be filed is asked about, what would be asked about is left alone."""
     faces = np.asarray(faces, dtype=np.float32).reshape(-1, faces.shape[-1] if len(faces) else 1)
     keys, S = person_scores(faces, examples, top_k) if len(faces) else ([], None)
     if not keys:
@@ -126,18 +161,28 @@ def classify(
     if guests:
         S = S - np.asarray([guest_penalty if k in guests else 0.0 for k in keys], dtype=np.float32)
     order = np.argsort(S, axis=1)
+    winner = order[:, -1]
+    bars = {j: bar_for(examples[keys[j]], auto_sim) for j in set(winner.tolist())}
+    doubted = np.zeros(len(faces), dtype=bool)
+    for j in bars if refused else ():
+        no = refused.get(keys[j])
+        if no is not None and len(no):
+            at = np.flatnonzero((winner == j) & (S[:, j] >= suggest_sim))
+            if len(at):
+                doubted[at] = _doubted(faces[at], examples[keys[j]], no)
     verdicts = []
     for i in range(len(faces)):
-        best = order[i, -1]
+        best = winner[i]
         s1 = float(S[i, best])
         s2 = float(S[i, order[i, -2]]) if len(keys) > 1 else -1.0
-        if s1 >= auto_sim and s1 - s2 >= margin:
+        sure = s1 >= bars[best] and s1 - s2 >= margin
+        if sure and not doubted[i]:
             d = AUTO
-        elif s1 >= suggest_sim:
+        elif sure or (s1 >= suggest_sim and not doubted[i]):
             d = PENDING
         else:
             d = UNKNOWN
-        verdicts.append(Verdict(keys[best], s1, s2, d))
+        verdicts.append(Verdict(keys[best], s1, s2, d, bars[best], bool(doubted[i])))
     return verdicts
 
 
@@ -156,4 +201,12 @@ if __name__ == "__main__":
     assert v[2].decision == PENDING, v[2]      # lookalike is asked about, never auto-assigned
     assert v[3].decision == UNKNOWN, v[3]      # stranger is not glued onto anyone
     assert classify(near(a, 2), {})[0].decision == UNKNOWN
+    c = _unit(rng.normal(size=512))
+    half = _unit(a * 0.45 + c * (1 - 0.45 ** 2) ** 0.5)          # 0.45 like a
+    burst = _unit(a + rng.normal(scale=0.005, size=(5, 512)))
+    varied = np.stack([_unit(a + _unit(rng.normal(size=512)) * 1.1) for _ in range(6)])
+    assert (looks(burst), looks(varied)) == (1, 3)
+    assert classify(half[None], {"A": burst})[0].decision == PENDING  # one look: asked, not filed
+    v = classify(half[None], {"A": burst}, refused={"A": near(c, 1)})[0]
+    assert v.decision == UNKNOWN and v.doubted                        # like a face already refused
     print("classify self-check ok")

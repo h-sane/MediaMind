@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 DirKey = tuple[int, str]  # (volume id, the folder's path from the volume root, casefolded)
@@ -35,8 +35,10 @@ class Dir:
 
 
 class FileTree:
-    def __init__(self, dirs: dict[DirKey, Dir], tops: list[DirKey]):
+    def __init__(self, dirs: dict[DirKey, Dir], tops: list[DirKey], place: dict[int, DirKey], when: dict[int, float]):
         self.dirs = dirs
+        self.place = place  # file -> the folder it lies in
+        self.when = when  # file -> when it was last changed
         self.tops = sorted(tops, key=lambda k: dirs[k].name.casefold())
         self._by_path = {norm(d.path): k for k, d in dirs.items()}
 
@@ -62,6 +64,49 @@ class FileTree:
         while up is not None:
             out.append(self.dirs[up])
             up = self.dirs[up].parent
+        return out
+
+    def unmarked(self) -> "FileTree":
+        """The same folders and files, with nobody's own folder marked: for the next snapshot, while
+        the one on screen keeps answering from this one."""
+        return FileTree({k: replace(d, homes=[], people_below=0) for k, d in self.dirs.items()}, self.tops, self.place, self.when)
+
+    def top(self, file_id: int) -> DirKey | None:
+        """The outermost registered folder the file is in."""
+        key = self.place.get(file_id)
+        while key is not None and (up := self.dirs[key].parent) is not None:
+            key = up
+        return key
+
+    def owner(self, key: DirKey) -> DirKey | None:
+        """The nearest folder, this one included, that is somebody's own."""
+        at: DirKey | None = key
+        while at is not None and not self.dirs[at].homes:
+            at = self.dirs[at].parent
+        return at
+
+    def families(self) -> list[dict]:
+        """The folders where people come together: each holds the own folders of two or more people,
+        or groups of them. Top ones first, each with the group above it (`parent`), the people in it
+        but in no smaller group (`homes`), and everyone below (`total`). A folder that only leads
+        to one such group is skipped."""
+        out: list[dict] = []
+
+        def walk(key: DirKey, parent: str | None) -> list[str]:
+            d = self.dirs[key]
+            branches = [c for c in d.children if self.dirs[c].people_below]
+            if len(branches) + len(d.homes) < 2:
+                return walk(branches[0], parent) if branches else list(d.homes)
+            group = {"path": d.path, "name": d.name, "parent": parent, "homes": list(d.homes), "total": d.people_below,
+                     "files": d.total}
+            out.append(group)
+            for c in branches:
+                group["homes"] += walk(c, d.path)
+            return []
+
+        for top in self.tops:
+            if self.dirs[top].people_below:
+                walk(top, None)
         return out
 
     def mark_homes(self, homes: dict[DirKey, list[str]]) -> None:
@@ -112,11 +157,19 @@ def build_tree(conn: sqlite3.Connection) -> FileTree:
     for key, path in folders.items():
         if is_top(key):
             ensure(key[0], path)
-    for fid, vol, path in conn.execute("SELECT id, volume_id, path FROM files"):
-        rel = path.rpartition("/")[0]
-        if not held(vol, rel.casefold()):
-            continue
-        dirs[ensure(vol, rel)].files.append(fid)
+    plain = conn.cursor()
+    plain.row_factory = None
+    lists: dict[tuple[int, str], Dir | None] = {}  # by the folder as spelled; None: no registered folder holds it
+    place: dict[int, DirKey] = {}
+    when: dict[int, float] = {}
+    for fid, vol, path, mtime in plain.execute("SELECT id, volume_id, path, mtime FROM files").fetchall():
+        at = (vol, path.rpartition("/")[0])
+        if at not in lists:
+            lists[at] = dirs[ensure(*at)] if held(vol, at[1].casefold()) else None
+        if (d := lists[at]) is not None:
+            d.files.append(fid)
+            place[fid] = d.key
+            when[fid] = mtime
     for key, path in folders.items():
         if key not in dirs:
             ensure(key[0], path)  # a registered folder inside another, with no files yet
@@ -127,7 +180,7 @@ def build_tree(conn: sqlite3.Connection) -> FileTree:
             dirs[d.parent].total += d.total
     for d in dirs.values():
         d.children.sort(key=lambda k: dirs[k].name.casefold())
-    return FileTree(dirs, tops)
+    return FileTree(dirs, tops, place, when)
 
 
 BATCH = 900  # below SQLite's bound-variable limit on every build

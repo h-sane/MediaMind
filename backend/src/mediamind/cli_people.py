@@ -1,5 +1,6 @@
 """`mediamind people list|files|tag|export`: the People page on the command line (see
-core/people_hub.py and api/routes/people_hub.py; the same code the app runs). Needs the one index."""
+core/people_hub.py and api/routes/people_hub.py; the same code the app runs). Needs the one index.
+One person's page is in cli_person.py."""
 
 from __future__ import annotations
 
@@ -189,4 +190,6 @@ def add_parsers(sub) -> list:
     gh.add_argument("--all", action="store_true",
                     help="also names that still have a saved answer or automatic match, but no face")
     gh.set_defaults(func=cmd_ghosts)
-    return [ls, fl, tg, ex, gh]
+    from mediamind.cli_person import add_parsers as add_person_parsers
+
+    return [ls, fl, tg, ex, gh, *add_person_parsers(people)]

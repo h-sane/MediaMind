@@ -1,6 +1,8 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using CommunityToolkit.WinUI;
+using Files.App.Utils.MediaMind;
 using Files.App.ViewModels.People;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -13,14 +15,16 @@ using Windows.System;
 
 namespace Files.App.Views.People
 {
-	// MediaMind: content page the People sidebar header navigates to — every scanned
-	// library at once, as a Faces grid or a Folders tree, with pins and collections
-	// (docs/PEOPLE_VIEW_V2_DESIGN.md). Always opens, even with nothing scanned yet.
+	// MediaMind: "People": everyone in every scanned folder, and "people-in:{folder}": the people whose
+	// own folders lie in that one (docs/PEOPLE_TAB_V4_DESIGN.md). A click on somebody opens their
+	// page. Always opens, even with nothing scanned yet.
 	public sealed partial class PeopleHomePage : Page
 	{
 		private IShellPage? appInstance;
 		private IShellPage AppInstance
 			=> appInstance ?? throw new InvalidOperationException("The People home page has not been initialized.");
+
+		private string address = "People";
 
 		public PeopleHomePageViewModel ViewModel { get; } = new();
 
@@ -32,7 +36,15 @@ namespace Files.App.Views.People
 		protected override async void OnNavigatedTo(NavigationEventArgs e)
 		{
 			if (e.Parameter is NavigationArguments parameters)
+			{
 				appInstance = parameters.AssociatedTabInstance;
+				address = parameters.NavPathParam ?? address;
+			}
+
+			if (address.StartsWith(MediaMindPages.PeopleInPrefix, StringComparison.Ordinal))
+				ViewModel.OpenGroupFolder(address[MediaMindPages.PeopleInPrefix.Length..]);
+			if (e.NavigationMode == NavigationMode.Back && ViewModel.Return(address) is double scroll and > 0)
+				ListSync.AfterSettled(PeopleGrid, () => Scroller()?.ChangeView(null, scroll, null, true));
 
 			if (appInstance is not null)
 			{
@@ -62,6 +74,12 @@ namespace Files.App.Views.People
 					Title = Strings.People.GetLocalizedResource(),
 					Path = "People",
 				});
+				if (address != "People")
+					AppInstance.ToolbarViewModel.PathComponents.Add(new PathBoxItem()
+					{
+						Title = System.IO.Path.GetFileName(address.TrimEnd('\\', '/')),
+						Path = address,
+					});
 			}
 
 			base.OnNavigatedTo(e);
@@ -69,9 +87,13 @@ namespace Files.App.Views.People
 
 		protected override void OnNavigatedFrom(NavigationEventArgs e)
 		{
+			ViewModel.Leave(address, Scroller()?.VerticalOffset ?? 0);
 			ViewModel.Dispose();
 			base.OnNavigatedFrom(e);
 		}
+
+		private ScrollViewer? Scroller()
+			=> PeopleGrid.FindDescendant<ScrollViewer>();
 
 		private static object? TagOf(object sender)
 			=> (sender as FrameworkElement)?.Tag;
@@ -81,29 +103,93 @@ namespace Files.App.Views.People
 
 		// ---- open ---------------------------------------------------------------
 
-		private void PersonTile_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
-		{
-			// A double-click on the card's own buttons or name box is not "open".
-			if (IsInsideInteractiveControl(e.OriginalSource as DependencyObject, sender as DependencyObject))
-				return;
+		private void GoTo(string to)
+			=> appInstance?.NavigateToPath(to, MediaMindPages.PageTypeFor(to));
 
-			if (TagOf(sender) is PeopleTileViewModel tile)
+		// One click: a person's page, a folder of people, or the group that lives in one folder.
+		private void Card_ItemClick(object sender, ItemClickEventArgs e)
+		{
+			switch (e.ClickedItem)
+			{
+				// While picking several people a click only picks.
+				case PeopleTileViewModel when ReferenceEquals(sender, PeopleGrid) && ViewModel.IsSelecting:
+					break;
+				case PeopleTileViewModel tile:
+					OpenPerson(tile, ViewModel.TabFor);
+					break;
+				case PeopleFamilyViewModel family:
+					GoTo(MediaMindPages.PeopleInPrefix + family.Path);
+					break;
+				case FolderCardViewModel { Node: not null } card:
+					ViewModel.OpenNode(card.Node.Id);
+					break;
+			}
+		}
+
+		// Without a ref the folders are still indexed one by one: the pop-up, which can read that.
+		private void OpenPerson(PeopleTileViewModel tile, int tab)
+		{
+			if (tile.Entry.Ref is string person)
+				GoTo(MediaMindPages.PersonAddress(person, tile.Entry.Name, tab));
+			else
 				ViewModel.OpenDetail(tile);
 		}
 
-		private static bool IsInsideInteractiveControl(DependencyObject? node, DependencyObject? stopAt)
+		private void Tip_Click(object sender, RoutedEventArgs e)
 		{
-			for (; node is not null && node != stopAt; node = VisualTreeHelper.GetParent(node))
-				if (node is ButtonBase or TextBox)
-					return true;
-
-			return false;
+			if (TagOf(sender) is PeopleTipViewModel tip)
+				OpenPerson(tip.Person, tip.Tab);
 		}
 
-		private void Card_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+		private void GroupAll_Click(object sender, RoutedEventArgs e)
+			=> GoTo("People");
+
+		private void GroupCrumb_Click(object sender, RoutedEventArgs e)
 		{
-			if (TagOf(sender) is FolderCardViewModel { Node: not null } card)
-				ViewModel.OpenNode(card.Node.Id);
+			if (TagOf(sender) is string path)
+				GoTo(MediaMindPages.PeopleInPrefix + path);
+		}
+
+		private void GroupFiles_Click(object sender, RoutedEventArgs e)
+			=> ViewModel.OpenGroupFiles();
+
+		private async void GroupOpen_Click(object sender, RoutedEventArgs e)
+			=> await NavigationHelpers.OpenPathInNewTab(ViewModel.GroupPath, true);
+
+		// ---- finding and sorting ----------------------------------------------------
+
+		// Enter opens whoever is first: a name typed out in full is one key away from their page.
+		private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+		{
+			if (sender.Text.Trim().Length > 0 && ViewModel.MainPeople.FirstOrDefault() is PeopleTileViewModel first)
+				OpenPerson(first, ViewModel.TabFor);
+		}
+
+		private void SearchKey_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+		{
+			args.Handled = true;
+			SearchBox.Focus(FocusState.Keyboard);
+		}
+
+		private void LensChip_Click(object sender, RoutedEventArgs e)
+		{
+			if (TagOf(sender) is FilterChipViewModel chip)
+				ViewModel.Lens = chip.Key;
+			// One of them is always on: pressing it again does not switch it off.
+			if (sender is ToggleButton button)
+				button.IsChecked = true;
+		}
+
+		private void SortMenu_Opening(object? sender, object e)
+		{
+			foreach (var item in (sender as MenuFlyout)?.Items.OfType<RadioMenuFlyoutItem>() ?? [])
+				item.IsChecked = item.Tag as string == ViewModel.Sort;
+		}
+
+		private void Sort_Click(object sender, RoutedEventArgs e)
+		{
+			if (TagOf(sender) is string sort)
+				ViewModel.Sort = sort;
 		}
 
 		private void FolderFilesHere_Click(object sender, RoutedEventArgs e)
@@ -138,6 +224,7 @@ namespace Files.App.Views.People
 			var on = SelectToggle.IsChecked == true;
 			if (!on)
 				PeopleGrid.SelectedItems.Clear();
+			PeopleGrid.CanDragItems = !on;
 			PeopleGrid.SelectionMode = on ? ListViewSelectionMode.Multiple : ListViewSelectionMode.None;
 			ViewModel.SelectedCount = PeopleGrid.SelectedItems.Count;
 		}
@@ -188,7 +275,7 @@ namespace Files.App.Views.People
 		// The zip goes into a folder they pick, named after the people shown.
 		private async void DetailExport_Click(object sender, RoutedEventArgs e)
 		{
-			if (ViewModel.Detail is { CanExport: true } detail && Utils.MediaMind.FolderPicker.Pick(out var folder))
+			if (ViewModel.Detail is { CanExport: true } detail && FolderPicker.Pick(out var folder))
 				await detail.ExportAsync(folder);
 		}
 
@@ -256,7 +343,7 @@ namespace Files.App.Views.People
 
 			try
 			{
-				var file = await Utils.MediaMind.MediaMindPaths.FileAsync(thumb.AbsPath);
+				var file = await MediaMindPaths.FileAsync(thumb.AbsPath);
 				await Launcher.LaunchFileAsync(file);
 			}
 			// The photo may have been moved or deleted since the scan.
@@ -267,17 +354,8 @@ namespace Files.App.Views.People
 
 		// ---- remove / merge / restore -------------------------------------------
 
-		private async void RemoveButton_Click(object sender, RoutedEventArgs e)
+		private async Task MergeAsync(PeopleTileViewModel source)
 		{
-			if (TagOf(sender) is PeopleTileViewModel tile)
-				await ViewModel.HideAsync(tile);
-		}
-
-		private async void MergeButton_Click(object sender, RoutedEventArgs e)
-		{
-			if (TagOf(sender) is not PeopleTileViewModel source)
-				return;
-
 			var box = new AutoSuggestBox { PlaceholderText = Loc("MediaMind_PeopleMergeName"), MinWidth = 300 };
 			var error = new TextBlock
 			{
@@ -396,13 +474,36 @@ namespace Files.App.Views.People
 
 		private void PersonTile_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
 		{
-			if (TagOf(sender) is not PeopleTileViewModel tile)
-				return;
+			if (TagOf(sender) is PeopleTileViewModel tile)
+				ShowFlyout(PersonMenu(tile), sender, e);
+		}
 
+		// The same menu from the "…" on the tile and from a right-click.
+		private void PersonMore_Click(object sender, RoutedEventArgs e)
+		{
+			if (TagOf(sender) is PeopleTileViewModel tile)
+				PersonMenu(tile).ShowAt((FrameworkElement)sender);
+		}
+
+		private MenuFlyout PersonMenu(PeopleTileViewModel tile)
+		{
 			var flyout = new MenuFlyout();
+			void Add(string text, Func<Task> action, string? tip = null)
+			{
+				var item = new MenuFlyoutItem { Text = text };
+				if (tip is not null)
+					ToolTipService.SetToolTip(item, tip);
+				item.Click += async (_, _) => await action();
+				flyout.Items.Add(item);
+			}
+
+			Add(Loc("MediaMind_PH_OpenInTab"), () => NavigationHelpers.OpenPathInNewTab(tile.Address, true));
 			flyout.Items.Add(PinItem(tile.IsPinned, () => ViewModel.TogglePinAsync(tile)));
 			AddCollectionItems(flyout, tile.Keys, tile.Entry.CollectionId is not null);
-			ShowFlyout(flyout, sender, e);
+			flyout.Items.Add(new MenuFlyoutSeparator());
+			Add(Loc("MediaMind_PP_SameAs"), () => MergeAsync(tile));
+			Add(Loc("MediaMind_PP_Remove"), () => ViewModel.HideAsync(tile), Loc("MediaMind_PeopleRemoveTip"));
+			return flyout;
 		}
 
 		private void Card_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
@@ -518,33 +619,25 @@ namespace Files.App.Views.People
 			return result == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text) ? box.Text.Trim() : null;
 		}
 
-		private void PersonTile_DragStarting(UIElement sender, DragStartingEventArgs args)
+		// A person or a folder can be dragged into a collection; a collection itself cannot.
+		private void Tiles_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
 		{
-			if (TagOf(sender) is not PeopleTileViewModel tile)
+			switch (e.Items.FirstOrDefault())
 			{
-				args.Cancel = true;
-				return;
+				case PeopleTileViewModel tile:
+					PeopleDragPayload.Keys = tile.Keys;
+					PeopleDragPayload.Label = tile.Text;
+					break;
+				case FolderCardViewModel { IsCollection: false, Available: true } card:
+					PeopleDragPayload.Keys = [card.Key];
+					PeopleDragPayload.Label = card.Text;
+					break;
+				default:
+					e.Cancel = true;
+					return;
 			}
-
-			PeopleDragPayload.Keys = tile.Keys;
-			PeopleDragPayload.Label = tile.Text;
-			args.Data.SetText(tile.Text);
-			args.Data.RequestedOperation = DataPackageOperation.Move;
-		}
-
-		// A folder card can be dragged into a collection; a collection card cannot be dragged.
-		private void Card_DragStarting(UIElement sender, DragStartingEventArgs args)
-		{
-			if (TagOf(sender) is not FolderCardViewModel { IsCollection: false, Available: true } card)
-			{
-				args.Cancel = true;
-				return;
-			}
-
-			PeopleDragPayload.Keys = [card.Key];
-			PeopleDragPayload.Label = card.Text;
-			args.Data.SetText(card.Text);
-			args.Data.RequestedOperation = DataPackageOperation.Move;
+			e.Data.SetText(PeopleDragPayload.Label);
+			e.Data.RequestedOperation = DataPackageOperation.Move;
 		}
 
 		private static (string Id, string Name)? CollectionTarget(object sender)
@@ -598,7 +691,7 @@ namespace Files.App.Views.People
 		private void QuestionFace_Click(object sender, RoutedEventArgs e)
 		{
 			if (TagOf(sender) is PeopleTileViewModel tile)
-				ViewModel.OpenDetail(tile);
+				OpenPerson(tile, PersonPageViewModel.FilesTab);
 		}
 
 		private static PersonPicture TilePicture(PeopleTileViewModel tile, double size)
@@ -641,23 +734,20 @@ namespace Files.App.Views.People
 				return;
 
 			e.Handled = true;
-			if (sender is TextBox { Tag: PeopleTileViewModel tile } textBox)
-				await ViewModel.NamedAsync(tile, textBox.Text);
+			if (sender is TextBox { Tag: PeopleTileViewModel tile })
+				await ViewModel.NamedAsync(tile, tile.NameDraft);
 		}
 
 		private async void PersonNameTextBox_LostFocus(object sender, RoutedEventArgs e)
 		{
-			if (sender is TextBox { Tag: PeopleTileViewModel tile } textBox)
-				await ViewModel.NamedAsync(tile, textBox.Text);
+			if (sender is TextBox { Tag: PeopleTileViewModel tile })
+				await ViewModel.NamedAsync(tile, tile.NameDraft);
 		}
 
 		private async void PersonNameConfirmButton_Click(object sender, RoutedEventArgs e)
 		{
-			if (sender is not Button { Tag: PeopleTileViewModel tile } button)
-				return;
-
-			if ((button.Parent as Grid)?.Children.OfType<TextBox>().FirstOrDefault() is TextBox textBox)
-				await ViewModel.NamedAsync(tile, textBox.Text);
+			if (sender is Button { Tag: PeopleTileViewModel tile })
+				await ViewModel.NamedAsync(tile, tile.NameDraft);
 		}
 	}
 }

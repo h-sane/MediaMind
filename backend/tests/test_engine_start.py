@@ -21,7 +21,8 @@ def test_engine_starts_answers_and_asks_for_its_token(tmp_path, reload):
     engine = subprocess.Popen([sys.executable, "-m", "mediamind"], env=env, text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=tmp_path)
     try:
-        port = int(engine.stdout.readline().strip().removeprefix("MEDIAMIND_PORT="))
+        said = next(line for line in engine.stdout if line.startswith("MEDIAMIND_PORT="))  # the pages process may say its own first
+        port = int(said.strip().removeprefix("MEDIAMIND_PORT="))
         url = f"http://127.0.0.1:{port}/v1/health"
         request = urllib.request.Request(url, headers={"X-MediaMind-Token": "secret"})
         assert urllib.request.urlopen(request, timeout=30).status == 200

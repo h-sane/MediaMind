@@ -56,13 +56,13 @@ MEDIA_IN = "(" + ", ".join(f"'{k}'" for k in MEDIA_KINDS) + ")"
 # For queries over `files fi`, `faces f` and `persons p`.
 _OVERLAP = ("(MAX(0, MIN(rm.bbox_x2, f.bbox_x2) - MAX(rm.bbox_x1, f.bbox_x1))"
             " * MAX(0, MIN(rm.bbox_y2, f.bbox_y2) - MAX(rm.bbox_y1, f.bbox_y1)))")
-NOT_ANSWERED_NO = f"""NOT (EXISTS (SELECT 1 FROM rejected_matches rm
+NOT_ANSWERED_NO = f"""NOT (EXISTS (SELECT 1 FROM main.rejected_matches rm
                                 WHERE rm.content_hash = fi.content_hash AND rm.person_id = p.id
                                   AND (rm.frame_no IS NULL OR f.frame_no IS NULL OR rm.frame_no = f.frame_no)
                                   AND {_OVERLAP} >= {ASSIGNMENT_IOU_THRESHOLD}
                                       * ((rm.bbox_x2 - rm.bbox_x1) * (rm.bbox_y2 - rm.bbox_y1)
                                          + (f.bbox_x2 - f.bbox_x1) * (f.bbox_y2 - f.bbox_y1) - {_OVERLAP}))
-                        AND NOT EXISTS (SELECT 1 FROM face_assignments fa
+                        AND NOT EXISTS (SELECT 1 FROM main.face_assignments fa
                                         WHERE fa.content_hash = fi.content_hash AND fa.person_id = p.id
                                           AND fa.source = 'user'))"""
 
@@ -331,9 +331,8 @@ class HeldFace:
 def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tuple[HeldFace, ...]]:
     # The faces by key from the whole index's tables (main.): these files are this folder's, and
     # the folder's views of faces and people would list its files and people again for every face
-    # (2.4 s for 17,000 named files at 20,000; docs/WHOS_WHO_SPEED.md). Names as the folder's view
-    # of people has them, read once.
-    names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM persons")}
+    # (2.4 s for 17,000 named files at 20,000; docs/WHOS_WHO_SPEED.md).
+    names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM main.persons")}
     held: dict[int, list[HeldFace]] = {}
     for i in range(0, len(file_ids), 900):
         part = file_ids[i:i + 900]
@@ -421,9 +420,10 @@ def _named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids
 
 
 def _read_named_files(conn: sqlite3.Connection, library_id: str, root: Path, file_ids: list[int] | None = None) -> list[NamedFile]:
-    # Only faces the user has not said No to for that person count (NOT_ANSWERED_NO).
+    # Only faces the user has not said No to for that person count (NOT_ANSWERED_NO). The files are the
+    # folder's; their faces and people by key from the whole index (main.), as in _held_faces.
     sql = """SELECT fi.id, fi.path, fi.size, fi.content_hash, fi.kind, p.name FROM files fi
-             JOIN faces f ON f.file_id = fi.id JOIN persons p ON p.id = f.person_id
+             CROSS JOIN main.faces f ON f.file_id = fi.id CROSS JOIN main.persons p ON p.id = f.person_id
              WHERE p.name IS NOT NULL AND """ + NOT_ANSWERED_NO
     if file_ids is None:
         queries = [(sql, ())]

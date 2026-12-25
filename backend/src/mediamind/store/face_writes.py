@@ -127,6 +127,12 @@ def drop_open_questions_for_provider(conn: sqlite3.Connection, provider_id: str,
         " AND id IN (SELECT id FROM pending_matches)", (provider_id, *sorted(file_ids or ())))
 
 
+def drop_open_questions_about(conn: sqlite3.Connection, person_ids: list[int]) -> None:
+    """Forget every unanswered question about these people, in every folder."""
+    conn.execute(f"DELETE FROM main.pending_matches WHERE decision IS NULL AND person_id IN ({','.join('?' * len(person_ids))})",
+                 person_ids)
+
+
 def delete_assignment(conn: sqlite3.Connection, assignment_id: int) -> None:
     conn.execute("DELETE FROM main.face_assignments WHERE id = ?", (assignment_id,))
 

@@ -5,13 +5,14 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
 from PIL import Image
 
 from mediamind.store import db as store_db
-from mediamind.store import scoped
+from mediamind.store import fingerprints, scoped
 from mediamind.store.unified_views import OF_A_FOLDER
 
 
@@ -24,6 +25,15 @@ def make_image(path: Path, color: tuple[int, int, int], size: tuple[int, int] = 
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.new("RGB", size, color).save(path)
     return path
+
+
+def written_long_ago(root: Path) -> None:
+    """Dates every file under `root` two days back: a new one may still be downloading, so a scan
+    looks whether it is whole, and leaves it alone when it is not."""
+    then = time.time() - 2 * 24 * 3600
+    for f in root.rglob("*") if root.is_dir() else [root]:
+        if f.is_file():
+            os.utime(f, (then, then))
 
 
 def make_gif(path: Path, color: tuple[int, int, int], frames: int = 4) -> Path:
@@ -49,6 +59,7 @@ def _isolate_app_data(tmp_path_factory, monkeypatch):
     real indexes/caches into the user's actual MediaMind data dir. Kept off the
     per-test `tmp_path` so recursive scans of a test library don't see it."""
     monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path_factory.mktemp("appdata")))
+    monkeypatch.setattr(fingerprints, "_buffer", [])  # hashes the test before did not get to write
     if store_db.reads_unified():
         monkeypatch.setattr(store_db, "BUSY_TIMEOUT_MS", 1000)
 

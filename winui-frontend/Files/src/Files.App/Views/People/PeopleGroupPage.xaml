@@ -181,7 +181,8 @@
 												PlaceholderText="{helpers:ResourceString Name=MediaMind_NameThisPerson}"
 												KeyDown="PersonNameTextBox_KeyDown"
 												LostFocus="PersonNameTextBox_LostFocus"
-												Tag="{x:Bind}" />
+												Tag="{x:Bind}"
+												Text="{x:Bind NameDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 											<Button
 												Grid.Column="1"
 												Width="32"

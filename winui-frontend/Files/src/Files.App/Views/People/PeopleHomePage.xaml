@@ -17,123 +17,198 @@
 			<converters:NullToVisibilityCollapsedConverter x:Key="NullToVisibilityCollapsedConverter" />
 			<converters:PopulatedListToVisibilityConverter x:Key="PopulatedListToVisibilityConverter" />
 
-			<!--  One person. Circle-first: the face is the tile; everything else stays quiet.  -->
+			<Style x:Key="CardItemStyle" BasedOn="{StaticResource DefaultGridViewItemStyle}" TargetType="GridViewItem">
+				<Setter Property="Margin" Value="0,0,8,8" />
+				<Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
+			</Style>
+
+			<!--  One person: the face is the tile. A click opens their page; pin and the rest appear on hover.  -->
 			<DataTemplate x:Key="PersonTileTemplate" x:DataType="vm:PeopleTileViewModel">
-				<Border
-					Width="168"
-					Height="264"
-					Padding="12"
-					Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-					CanDrag="True"
+				<Grid
+					Width="156"
+					Height="196"
+					Padding="8,12"
+					AutomationProperties.Name="{x:Bind Text, Mode=OneWay}"
+					Background="Transparent"
 					ContextRequested="PersonTile_ContextRequested"
-					CornerRadius="{StaticResource ControlCornerRadius}"
-					DoubleTapped="PersonTile_DoubleTapped"
-					DragStarting="PersonTile_DragStarting"
 					PointerEntered="Tile_PointerEntered"
 					PointerExited="Tile_PointerExited"
 					Tag="{x:Bind}">
-					<Grid>
-						<StackPanel Spacing="6">
-							<PersonPicture
-								Width="96"
-								Height="96"
-								HorizontalAlignment="Center"
-								DisplayName="{x:Bind Text, Mode=OneWay}"
-								ProfilePicture="{x:Bind Thumbnail, Mode=OneWay}" />
-							<TextBlock
-								HorizontalAlignment="Center"
-								FontWeight="SemiBold"
-								Text="{x:Bind Text, Mode=OneWay}"
-								TextAlignment="Center"
-								TextTrimming="CharacterEllipsis"
-								Visibility="{x:Bind NameVisibility, Mode=OneWay}" />
+					<StackPanel Spacing="6">
+						<PersonPicture
+							Width="108"
+							Height="108"
+							HorizontalAlignment="Center"
+							DisplayName="{x:Bind Text, Mode=OneWay}"
+							ProfilePicture="{x:Bind Thumbnail, Mode=OneWay}" />
+						<TextBlock
+							HorizontalAlignment="Center"
+							FontWeight="SemiBold"
+							Text="{x:Bind Text, Mode=OneWay}"
+							TextAlignment="Center"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="NoWrap"
+							ToolTipService.ToolTip="{x:Bind Text, Mode=OneWay}"
+							Visibility="{x:Bind NameVisibility, Mode=OneWay}" />
 
-							<!--  A real, clustered-but-unnamed person is nameable right here — Enter, clicking away, or the check commits it.  -->
-							<Grid Visibility="{x:Bind NameBoxVisibility, Mode=OneWay}">
-								<Grid.ColumnDefinitions>
-									<ColumnDefinition Width="*" />
-									<ColumnDefinition Width="Auto" />
-								</Grid.ColumnDefinitions>
-								<TextBox
-									Grid.Column="0"
-									KeyDown="PersonNameTextBox_KeyDown"
-									LostFocus="PersonNameTextBox_LostFocus"
-									PlaceholderText="{helpers:ResourceString Name=MediaMind_PeopleNamePlaceholder}"
-									Tag="{x:Bind}" />
-								<Button
-									Grid.Column="1"
-									Width="32"
-									Height="32"
-									Margin="4,0,0,0"
-									Padding="0"
-									VerticalAlignment="Center"
-									Click="PersonNameConfirmButton_Click"
-									Tag="{x:Bind}"
-									ToolTipService.ToolTip="{helpers:ResourceString Name=Confirm}">
-									<FontIcon FontSize="14" Glyph="&#xE73E;" />
-								</Button>
-							</Grid>
-							<TextBlock
-								Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind NameError, Mode=OneWay}"
-								TextAlignment="Center"
-								TextWrapping="Wrap"
-								Visibility="{x:Bind NameErrorVisibility, Mode=OneWay}" />
-
-							<TextBlock
-								HorizontalAlignment="Center"
-								Opacity="0.7"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind CaptionText, Mode=OneWay}"
-								TextTrimming="CharacterEllipsis" />
-
-						</StackPanel>
-
-						<Button
-							Width="28"
-							Height="28"
-							HorizontalAlignment="Right"
-							VerticalAlignment="Top"
-							Padding="0"
-							Click="PinButton_Click"
-							Tag="{x:Bind}"
-							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeoplePin}"
-							Visibility="{x:Bind PinButtonVisibility, Mode=OneWay}">
-							<FontIcon FontSize="13" Glyph="{x:Bind PinGlyph, Mode=OneWay}" />
-						</Button>
-
-						<!--  Card actions, pinned to the card's bottom edge: merge into the same person elsewhere (left), remove from the view (right)  -->
-						<Grid
-							Padding="0,4,0,0"
-							VerticalAlignment="Bottom"
-							BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-							BorderThickness="0,1,0,0">
-							<Button
-								MinHeight="28"
-								Padding="8,2"
-								HorizontalAlignment="Left"
-								Background="Transparent"
-								BorderThickness="0"
-								Click="MergeButton_Click"
-								Content="{helpers:ResourceString Name=MediaMind_PeopleMerge}"
-								FontSize="12"
+						<!--  Somebody without a name is named right here: Enter, clicking away, or the check  -->
+						<Grid ColumnSpacing="4" Visibility="{x:Bind NameBoxVisibility, Mode=OneWay}">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="*" />
+								<ColumnDefinition Width="Auto" />
+							</Grid.ColumnDefinitions>
+							<TextBox
+								KeyDown="PersonNameTextBox_KeyDown"
+								LostFocus="PersonNameTextBox_LostFocus"
+								PlaceholderText="{helpers:ResourceString Name=MediaMind_PeopleNamePlaceholder}"
 								Tag="{x:Bind}"
-								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeopleMergeTip}" />
+								Text="{x:Bind NameDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 							<Button
-								MinHeight="28"
-								Padding="8,2"
-								HorizontalAlignment="Right"
-								Background="Transparent"
-								BorderThickness="0"
-								Click="RemoveButton_Click"
-								Content="{helpers:ResourceString Name=MediaMind_PeopleRemove}"
-								FontSize="12"
+								Grid.Column="1"
+								Width="32"
+								Height="32"
+								Padding="0"
+								AutomationProperties.Name="{helpers:ResourceString Name=Confirm}"
+								Click="PersonNameConfirmButton_Click"
 								Tag="{x:Bind}"
-								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeopleRemoveTip}" />
+								ToolTipService.ToolTip="{helpers:ResourceString Name=Confirm}">
+								<FontIcon FontSize="14" Glyph="&#xE73E;" />
+							</Button>
 						</Grid>
-					</Grid>
-				</Border>
+						<TextBlock
+							Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind NameError, Mode=OneWay}"
+							TextAlignment="Center"
+							TextWrapping="Wrap"
+							Visibility="{x:Bind NameErrorVisibility, Mode=OneWay}" />
+						<TextBlock
+							HorizontalAlignment="Center"
+							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind CaptionText, Mode=OneWay}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="NoWrap" />
+					</StackPanel>
+					<Button
+						Width="28"
+						Height="28"
+						Padding="0"
+						HorizontalAlignment="Left"
+						VerticalAlignment="Top"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PeoplePin}"
+						Click="PinButton_Click"
+						Tag="{x:Bind}"
+						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeoplePin}"
+						Visibility="{x:Bind PinButtonVisibility, Mode=OneWay}">
+						<FontIcon FontSize="13" Glyph="{x:Bind PinGlyph, Mode=OneWay}" />
+					</Button>
+					<Button
+						Width="28"
+						Height="28"
+						Padding="0"
+						HorizontalAlignment="Right"
+						VerticalAlignment="Top"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PH_More}"
+						Click="PersonMore_Click"
+						Tag="{x:Bind}"
+						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PH_More}"
+						Visibility="{x:Bind MoreVisibility, Mode=OneWay}">
+						<FontIcon FontSize="13" Glyph="&#xE712;" />
+					</Button>
+				</Grid>
+			</DataTemplate>
+
+			<!--  Somebody worth a look, why, and the button that opens it  -->
+			<DataTemplate x:Key="TipTemplate" x:DataType="vm:PeopleTipViewModel">
+				<Grid
+					Width="336"
+					Height="104"
+					Padding="12"
+					Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+					BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+					BorderThickness="1"
+					ColumnSpacing="12"
+					CornerRadius="{StaticResource OverlayCornerRadius}">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="Auto" />
+						<ColumnDefinition Width="*" />
+					</Grid.ColumnDefinitions>
+					<PersonPicture
+						Width="72"
+						Height="72"
+						DisplayName="{x:Bind Person.Text}"
+						ProfilePicture="{x:Bind Person.Thumbnail, Mode=OneWay}" />
+					<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+						<TextBlock
+							Style="{StaticResource BodyStrongTextBlockStyle}"
+							Text="{x:Bind Person.Text}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="NoWrap" />
+						<TextBlock
+							MaxLines="2"
+							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind Text}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="Wrap"
+							ToolTipService.ToolTip="{x:Bind Text}" />
+						<HyperlinkButton
+							Padding="0,2"
+							Click="Tip_Click"
+							Content="{x:Bind Action}"
+							Tag="{x:Bind}" />
+					</StackPanel>
+				</Grid>
+			</DataTemplate>
+
+			<!--  People whose folders lie in one bigger folder  -->
+			<DataTemplate x:Key="FamilyTemplate" x:DataType="vm:PeopleFamilyViewModel">
+				<Grid
+					Width="216"
+					Height="108"
+					Padding="12"
+					AutomationProperties.Name="{x:Bind Text}"
+					Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+					BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+					BorderThickness="1"
+					CornerRadius="{StaticResource OverlayCornerRadius}"
+					RowSpacing="8"
+					ToolTipService.ToolTip="{x:Bind Path}">
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+					</Grid.RowDefinitions>
+					<ItemsControl ItemsSource="{x:Bind People}">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<StackPanel Orientation="Horizontal" Spacing="-8" />
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+						<ItemsControl.ItemTemplate>
+							<DataTemplate x:DataType="vm:PeopleTileViewModel">
+								<PersonPicture
+									Width="40"
+									Height="40"
+									DisplayName="{x:Bind Text}"
+									ProfilePicture="{x:Bind Thumbnail, Mode=OneWay}" />
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+					<StackPanel Grid.Row="1">
+						<TextBlock
+							FontWeight="SemiBold"
+							Text="{x:Bind Text}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="NoWrap" />
+						<TextBlock
+							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind CountText}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="NoWrap" />
+					</StackPanel>
+				</Grid>
 			</DataTemplate>
 
 			<!--  One folder or collection: face-stack preview, "+N" for the rest. A collection is also a drop target.  -->
@@ -143,12 +218,9 @@
 					Padding="12"
 					AllowDrop="True"
 					Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-					CanDrag="True"
 					ContextRequested="Card_ContextRequested"
 					CornerRadius="{StaticResource ControlCornerRadius}"
-					DoubleTapped="Card_DoubleTapped"
 					DragOver="Collection_DragOver"
-					DragStarting="Card_DragStarting"
 					Drop="Collection_Drop"
 					Opacity="{x:Bind CardOpacity}"
 					PointerEntered="Tile_PointerEntered"
@@ -293,66 +365,113 @@
 	<Grid x:Name="ContainerGrid">
 		<Grid.RowDefinitions>
 			<RowDefinition Height="Auto" />
+			<RowDefinition Height="Auto" />
 			<RowDefinition Height="*" />
 		</Grid.RowDefinitions>
+		<Grid.KeyboardAccelerators>
+			<KeyboardAccelerator Key="F" Invoked="SearchKey_Invoked" Modifiers="Control" />
+		</Grid.KeyboardAccelerators>
 
-		<!--  Toolbar: title, Faces/Folders switch, search, unnamed filter  -->
-		<Grid
-			Grid.Row="0"
-			Margin="24,16,24,8"
-			ColumnSpacing="16">
+		<!--  Finding somebody comes first; how everyone is shown is on the right  -->
+		<Grid Margin="24,16,24,12" ColumnSpacing="12">
 			<Grid.ColumnDefinitions>
 				<ColumnDefinition Width="Auto" />
+				<ColumnDefinition Width="*" MaxWidth="560" />
 				<ColumnDefinition Width="Auto" />
-				<ColumnDefinition Width="*" />
 				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="Auto" />
 			</Grid.ColumnDefinitions>
-
 			<TextBlock
-				Grid.Column="0"
+				Margin="0,0,8,2"
 				VerticalAlignment="Center"
-				FontSize="20"
-				FontWeight="SemiBold"
+				Style="{StaticResource SubtitleTextBlockStyle}"
 				Text="{helpers:ResourceString Name=People}" />
-			<ToggleSwitch
+			<AutoSuggestBox
+				x:Name="SearchBox"
 				Grid.Column="1"
 				VerticalAlignment="Center"
-				IsOn="{x:Bind ViewModel.IsFoldersMode, Mode=TwoWay}"
-				OffContent="{helpers:ResourceString Name=MediaMind_PeopleModeFaces}"
-				OnContent="{helpers:ResourceString Name=MediaMind_PeopleModeFolders}" />
-			<TextBox
-				Grid.Column="2"
-				MaxWidth="320"
-				HorizontalAlignment="Left"
-				VerticalAlignment="Center"
+				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PeopleSearch}"
 				PlaceholderText="{helpers:ResourceString Name=MediaMind_PeopleSearch}"
+				QueryIcon="Find"
+				QuerySubmitted="SearchBox_QuerySubmitted"
 				Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-			<Button
+			<ToggleButton
+				x:Name="FoldersToggle"
+				Grid.Column="2"
+				VerticalAlignment="Center"
+				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PH_ByFolder}"
+				IsChecked="{x:Bind ViewModel.FoldersModeChecked, Mode=TwoWay}"
+				ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PH_ByFolder}">
+				<FontIcon FontSize="16" Glyph="&#xE8B7;" />
+			</ToggleButton>
+			<DropDownButton
+				x:Name="SortButton"
 				Grid.Column="3"
+				VerticalAlignment="Center"
+				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_Sort}"
+				ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_Sort}">
+				<DropDownButton.Content>
+					<FontIcon FontSize="16" Glyph="&#xE8CB;" />
+				</DropDownButton.Content>
+				<DropDownButton.Flyout>
+					<MenuFlyout Opening="SortMenu_Opening" Placement="BottomEdgeAlignedRight">
+						<RadioMenuFlyoutItem Click="Sort_Click" GroupName="People" Tag="most" Text="{helpers:ResourceString Name=MediaMind_PH_SortMost}" />
+						<RadioMenuFlyoutItem Click="Sort_Click" GroupName="People" Tag="name" Text="{helpers:ResourceString Name=MediaMind_PP_SortName}" />
+						<RadioMenuFlyoutItem Click="Sort_Click" GroupName="People" Tag="newest" Text="{helpers:ResourceString Name=MediaMind_PH_SortNewest}" />
+					</MenuFlyout>
+				</DropDownButton.Flyout>
+			</DropDownButton>
+			<ToggleButton
+				x:Name="SelectToggle"
+				Grid.Column="4"
+				VerticalAlignment="Center"
+				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PeopleSelect}"
+				Checked="SelectToggle_Changed"
+				IsChecked="{x:Bind ViewModel.IsSelecting, Mode=TwoWay}"
+				ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeopleSelectTip}"
+				Unchecked="SelectToggle_Changed">
+				<FontIcon FontSize="16" Glyph="&#xE762;" />
+			</ToggleButton>
+			<Button
+				x:Name="HiddenButton"
+				Grid.Column="5"
 				VerticalAlignment="Center"
 				Click="HiddenButton_Click"
 				Content="{x:Bind ViewModel.HiddenLabel, Mode=OneWay}"
 				ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeopleHiddenTip}"
 				Visibility="{x:Bind ViewModel.HiddenVisibility, Mode=OneWay}" />
-			<ToggleButton
-				Grid.Column="4"
-				VerticalAlignment="Center"
-				Content="{helpers:ResourceString Name=MediaMind_PeopleNotNamed}"
-				IsChecked="{x:Bind ViewModel.ShowOnlyUnnamed, Mode=TwoWay}" />
-			<ToggleButton
-				x:Name="SelectToggle"
-				Grid.Column="5"
-				VerticalAlignment="Center"
-				Checked="SelectToggle_Changed"
-				Content="{helpers:ResourceString Name=MediaMind_PeopleSelect}"
-				IsChecked="{x:Bind ViewModel.IsSelecting, Mode=TwoWay}"
-				ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeopleSelectTip}"
-				Unchecked="SelectToggle_Changed" />
 		</Grid>
 
-		<Grid Grid.Row="1">
+		<!--  Everyone, or only those something is to be done about  -->
+		<ScrollViewer
+			Grid.Row="1"
+			Margin="24,0,24,8"
+			HorizontalScrollBarVisibility="Auto"
+			HorizontalScrollMode="Enabled"
+			VerticalScrollMode="Disabled"
+			Visibility="{x:Bind ViewModel.ChipsVisibility, Mode=OneWay}">
+			<ItemsControl ItemsSource="{x:Bind ViewModel.LensChips}">
+				<ItemsControl.ItemsPanel>
+					<ItemsPanelTemplate>
+						<StackPanel Orientation="Horizontal" Spacing="8" />
+					</ItemsPanelTemplate>
+				</ItemsControl.ItemsPanel>
+				<ItemsControl.ItemTemplate>
+					<DataTemplate x:DataType="vm:FilterChipViewModel">
+						<ToggleButton
+							Padding="12,4"
+							Click="LensChip_Click"
+							Content="{x:Bind Text}"
+							CornerRadius="14"
+							IsChecked="{x:Bind IsOn, Mode=OneWay}"
+							Tag="{x:Bind}" />
+					</DataTemplate>
+				</ItemsControl.ItemTemplate>
+			</ItemsControl>
+		</ScrollViewer>
+
+		<Grid Grid.Row="2">
 
 			<ProgressRing
 				Width="32"
@@ -387,15 +506,21 @@
 			<!--  The scroller is the grid itself, so thousands of faces stay virtualized; the sections above it ride in its header.  -->
 			<GridView
 				x:Name="PeopleGrid"
-				Padding="24,0,24,24"
+				Padding="24,0,16,24"
+				CanDragItems="True"
+				DragItemsStarting="Tiles_DragItemsStarting"
+				IsItemClickEnabled="True"
+				ItemClick="Card_ItemClick"
+				ItemContainerStyle="{StaticResource CardItemStyle}"
+				ItemContainerTransitions="{x:Null}"
 				ItemTemplate="{StaticResource PersonTileTemplate}"
 				ItemsSource="{x:Bind ViewModel.MainPeople, Mode=OneWay}"
 				SelectionChanged="PeopleGrid_SelectionChanged"
 				SelectionMode="None">
 				<GridView.Header>
 					<StackPanel
-						Margin="0,0,0,12"
-						Spacing="16">
+						Margin="0,4,8,8"
+						Spacing="20">
 
 						<!--  Picking several people: their files together, or anyone's  -->
 						<Border
@@ -421,35 +546,73 @@
 							</StackPanel>
 						</Border>
 
-						<!--  Tags in use (their own and their folders'): a click searches for it  -->
-						<ScrollViewer
-							HorizontalScrollBarVisibility="Auto"
-							HorizontalScrollMode="Enabled"
-							VerticalScrollMode="Disabled"
-							Visibility="{x:Bind ViewModel.TagChipsVisibility, Mode=OneWay}">
-							<ItemsControl ItemsSource="{x:Bind ViewModel.TagChips, Mode=OneWay}">
-								<ItemsControl.ItemsPanel>
-									<ItemsPanelTemplate>
-										<StackPanel Orientation="Horizontal" Spacing="8" />
-									</ItemsPanelTemplate>
-								</ItemsControl.ItemsPanel>
-								<ItemsControl.ItemTemplate>
-									<DataTemplate>
-										<Button
-											Padding="10,4"
-											Click="TagChip_Click"
-											Content="{Binding}"
-											CornerRadius="12"
-											Tag="{Binding}" />
-									</DataTemplate>
-								</ItemsControl.ItemTemplate>
-							</ItemsControl>
-						</ScrollViewer>
-
 						<TextBlock
 							Foreground="{ThemeResource SystemFillColorCriticalBrush}"
 							Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
+							TextWrapping="Wrap"
 							Visibility="{x:Bind ViewModel.ErrorVisibility, Mode=OneWay}" />
+
+						<!--  The group on screen: what it is in, and all its pictures at once  -->
+						<StackPanel Spacing="4" Visibility="{x:Bind ViewModel.GroupPlaceVisibility, Mode=OneWay}">
+							<StackPanel Orientation="Horizontal">
+								<HyperlinkButton
+									Padding="0,4"
+									Click="GroupAll_Click"
+									Content="{helpers:ResourceString Name=MediaMind_PH_AllPeople}" />
+								<ItemsControl ItemsSource="{x:Bind ViewModel.GroupTrail, Mode=OneWay}">
+									<ItemsControl.ItemsPanel>
+										<ItemsPanelTemplate>
+											<StackPanel Orientation="Horizontal" />
+										</ItemsPanelTemplate>
+									</ItemsControl.ItemsPanel>
+									<ItemsControl.ItemTemplate>
+										<DataTemplate x:DataType="vm:PeopleFamilyViewModel">
+											<StackPanel Orientation="Horizontal">
+												<FontIcon Margin="8,0" FontSize="10" Glyph="&#xE76C;" />
+												<HyperlinkButton
+													Padding="0,4"
+													Click="GroupCrumb_Click"
+													Content="{x:Bind Text}"
+													Tag="{x:Bind Path}" />
+											</StackPanel>
+										</DataTemplate>
+									</ItemsControl.ItemTemplate>
+								</ItemsControl>
+							</StackPanel>
+							<TextBlock
+								Style="{StaticResource SubtitleTextBlockStyle}"
+								Text="{x:Bind ViewModel.GroupTitle, Mode=OneWay}"
+								TextWrapping="Wrap" />
+							<TextBlock
+								Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{x:Bind ViewModel.GroupPath, Mode=OneWay}"
+								TextWrapping="Wrap" />
+							<StackPanel
+								Margin="0,8,0,0"
+								Orientation="Horizontal"
+								Spacing="8">
+								<Button Click="GroupFiles_Click" Content="{helpers:ResourceString Name=MediaMind_PH_GroupFiles}" />
+								<Button Click="GroupOpen_Click" Content="{helpers:ResourceString Name=MediaMind_PP_OpenFolder}" />
+							</StackPanel>
+						</StackPanel>
+
+						<!--  Who is worth a look, and why  -->
+						<StackPanel Spacing="8" Visibility="{x:Bind ViewModel.TipsVisibility, Mode=OneWay}">
+							<TextBlock
+								Style="{StaticResource BodyStrongTextBlockStyle}"
+								Text="{helpers:ResourceString Name=MediaMind_PH_WorthALook}" />
+							<ItemsRepeater ItemTemplate="{StaticResource TipTemplate}" ItemsSource="{x:Bind ViewModel.Tips}">
+								<ItemsRepeater.Layout>
+									<UniformGridLayout
+										ItemsJustification="Start"
+										MinColumnSpacing="8"
+										MinItemHeight="104"
+										MinItemWidth="336"
+										MinRowSpacing="8" />
+								</ItemsRepeater.Layout>
+							</ItemsRepeater>
+						</StackPanel>
 
 						<!--  Two names that look like one person. Asked here, one at a time; nothing changes without an answer.  -->
 						<Border
@@ -577,28 +740,66 @@
 									Visibility="{x:Bind ViewModel.QuestionErrorVisibility, Mode=OneWay}" />
 							</StackPanel>
 						</Border>
-						<StackPanel
-							Orientation="Horizontal"
-							Spacing="8"
-							Visibility="{x:Bind ViewModel.UpToDateVisibility, Mode=OneWay}">
-							<FontIcon
-								FontSize="14"
-								Foreground="{ThemeResource SystemFillColorSuccessBrush}"
-								Glyph="&#xE73E;" />
+						<!--  Pinned  -->
+						<StackPanel Spacing="8" Visibility="{x:Bind ViewModel.PinnedVisibility, Mode=OneWay}">
 							<TextBlock
-								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-								Text="{helpers:ResourceString Name=MediaMind_SameNameNone}" />
+								Style="{StaticResource BodyStrongTextBlockStyle}"
+								Text="{helpers:ResourceString Name=MediaMind_PeoplePinned}" />
+							<GridView
+								CanDragItems="True"
+								DragItemsStarting="Tiles_DragItemsStarting"
+								IsItemClickEnabled="True"
+								ItemClick="Card_ItemClick"
+								ItemContainerStyle="{StaticResource CardItemStyle}"
+								ItemTemplate="{StaticResource FolderCardTemplate}"
+								ItemsSource="{x:Bind ViewModel.PinnedFolders, Mode=OneWay}"
+								SelectionMode="None"
+								Visibility="{x:Bind ViewModel.PinnedFoldersVisibility, Mode=OneWay}" />
+							<GridView
+								CanDragItems="True"
+								DragItemsStarting="Tiles_DragItemsStarting"
+								IsItemClickEnabled="True"
+								ItemClick="Card_ItemClick"
+								ItemContainerStyle="{StaticResource CardItemStyle}"
+								ItemTemplate="{StaticResource PersonTileTemplate}"
+								ItemsSource="{x:Bind ViewModel.PinnedPeople, Mode=OneWay}"
+								SelectionMode="None"
+								Visibility="{x:Bind ViewModel.PinnedPeopleVisibility, Mode=OneWay}" />
 						</StackPanel>
 
-						<!--  Collections: drop a person or folder on one to file it there (display only — nothing moves on disk)  -->
-						<StackPanel Spacing="8">
+						<!--  Groups, as the folders define them  -->
+						<StackPanel Spacing="8" Visibility="{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}">
 							<TextBlock
-								FontWeight="SemiBold"
-								Text="{helpers:ResourceString Name=MediaMind_PeopleCollections}" />
+								Style="{StaticResource BodyStrongTextBlockStyle}"
+								Text="{helpers:ResourceString Name=MediaMind_PH_Groups}" />
+							<GridView
+								x:Name="GroupsGrid"
+								IsItemClickEnabled="True"
+								ItemClick="Card_ItemClick"
+								ItemContainerStyle="{StaticResource CardItemStyle}"
+								ItemTemplate="{StaticResource FamilyTemplate}"
+								ItemsSource="{x:Bind ViewModel.Groups}"
+								SelectionMode="None" />
+						</StackPanel>
+
+						<StackPanel Spacing="20" Visibility="{x:Bind ViewModel.PlainVisibility, Mode=OneWay}">
+						<!--  Collections: drop a person or folder on one to file it there (display only — nothing moves on disk)  -->
+						<StackPanel Spacing="4">
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<TextBlock
+									VerticalAlignment="Center"
+									Style="{StaticResource BodyStrongTextBlockStyle}"
+									Text="{helpers:ResourceString Name=MediaMind_PeopleCollections}" />
+								<HyperlinkButton
+									Padding="6,3"
+									Click="NewCollection_Click"
+									Content="{helpers:ResourceString Name=MediaMind_PeopleNewCollection}" />
+							</StackPanel>
 							<ScrollViewer
 								HorizontalScrollBarVisibility="Auto"
 								HorizontalScrollMode="Enabled"
-								VerticalScrollMode="Disabled">
+								VerticalScrollMode="Disabled"
+								Visibility="{x:Bind ViewModel.CollectionsVisibility, Mode=OneWay}">
 								<StackPanel Orientation="Horizontal">
 									<ItemsControl
 										ItemTemplate="{StaticResource CollectionChipTemplate}"
@@ -609,32 +810,35 @@
 											</ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 									</ItemsControl>
-									<Button
-										Click="NewCollection_Click"
-										Content="{helpers:ResourceString Name=MediaMind_PeopleNewCollection}" />
 								</StackPanel>
 							</ScrollViewer>
 						</StackPanel>
 
-						<!--  Pinned  -->
-						<StackPanel
-							Spacing="8"
-							Visibility="{x:Bind ViewModel.PinnedVisibility, Mode=OneWay}">
-							<TextBlock
-								FontWeight="SemiBold"
-								Text="{helpers:ResourceString Name=MediaMind_PeoplePinned}" />
-							<GridView
-								IsItemClickEnabled="False"
-								ItemTemplate="{StaticResource FolderCardTemplate}"
-								ItemsSource="{x:Bind ViewModel.PinnedFolders, Mode=OneWay}"
-								SelectionMode="None"
-								Visibility="{x:Bind ViewModel.PinnedFoldersVisibility, Mode=OneWay}" />
-							<GridView
-								IsItemClickEnabled="False"
-								ItemTemplate="{StaticResource PersonTileTemplate}"
-								ItemsSource="{x:Bind ViewModel.PinnedPeople, Mode=OneWay}"
-								SelectionMode="None"
-								Visibility="{x:Bind ViewModel.PinnedPeopleVisibility, Mode=OneWay}" />
+						<!--  Tags in use: a click searches for it  -->
+						<ScrollViewer
+							HorizontalScrollBarVisibility="Auto"
+							HorizontalScrollMode="Enabled"
+							VerticalScrollMode="Disabled"
+							Visibility="{x:Bind ViewModel.TagChipsVisibility, Mode=OneWay}">
+							<ItemsControl ItemsSource="{x:Bind ViewModel.TagChips, Mode=OneWay}">
+								<ItemsControl.ItemsPanel>
+									<ItemsPanelTemplate>
+										<StackPanel Orientation="Horizontal" Spacing="8" />
+									</ItemsPanelTemplate>
+								</ItemsControl.ItemsPanel>
+								<ItemsControl.ItemTemplate>
+									<DataTemplate>
+										<Button
+											Padding="10,4"
+											Click="TagChip_Click"
+											Content="{Binding}"
+											CornerRadius="12"
+											Tag="{Binding}" />
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
+						</ScrollViewer>
+
 						</StackPanel>
 
 						<!--  Folders mode: where you are, and the folders below it  -->
@@ -673,12 +877,27 @@
 								</Button>
 							</StackPanel>
 							<GridView
-								IsItemClickEnabled="False"
+								IsItemClickEnabled="True"
+								ItemClick="Card_ItemClick"
+								CanDragItems="True"
+								DragItemsStarting="Tiles_DragItemsStarting"
+								ItemContainerStyle="{StaticResource CardItemStyle}"
 								ItemTemplate="{StaticResource FolderCardTemplate}"
 								ItemsSource="{x:Bind ViewModel.FolderCards, Mode=OneWay}"
 								SelectionMode="None"
 								Visibility="{x:Bind ViewModel.FolderCardsVisibility, Mode=OneWay}" />
 						</StackPanel>
+
+						<TextBlock
+							Margin="0,0,0,-8"
+							Style="{StaticResource BodyStrongTextBlockStyle}"
+							Text="{x:Bind ViewModel.MainTitle, Mode=OneWay}"
+							Visibility="{x:Bind ViewModel.MainTitleVisibility, Mode=OneWay}" />
+						<TextBlock
+							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+							Text="{helpers:ResourceString Name=MediaMind_PH_Nobody}"
+							TextWrapping="Wrap"
+							Visibility="{x:Bind ViewModel.NobodyVisibility, Mode=OneWay}" />
 					</StackPanel>
 				</GridView.Header>
 			</GridView>
@@ -686,7 +905,7 @@
 
 		<!--  Person pop-up: opens over the People page (never navigates), closes with Esc, the X or a click outside  -->
 		<Grid
-			Grid.RowSpan="2"
+			Grid.RowSpan="3"
 			Background="{ThemeResource SmokeFillColorDefaultBrush}"
 			Tapped="DetailScrim_Tapped"
 			Visibility="{x:Bind ViewModel.DetailVisibility, Mode=OneWay}">
