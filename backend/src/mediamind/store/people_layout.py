@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import threading
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 from mediamind.config import people_layout_path, replace_file
@@ -42,6 +43,7 @@ class PeopleLayoutStore:
     def __init__(self, store_path: Path | None = None):
         self._path = store_path or people_layout_path()
         self._lock = threading.Lock()
+        self._seen: tuple[int, int] | None = None  # the file as last read or written here
         self._pins: list[str] = []
         self._hidden: list[str] = []
         self._unusable: list[str] = []
@@ -50,19 +52,39 @@ class PeopleLayoutStore:
         self._tags: dict[str, list[str]] = {}  # person key -> their tags, in the user's spelling
         self._load()
 
+    def _stamp(self) -> tuple[int, int] | None:
+        try:
+            found = self._path.stat()
+        except OSError:
+            return None
+        return found.st_mtime_ns, found.st_size
+
+    @contextmanager
+    def _held(self):
+        """The lock, over what is on disk now: the engine, the process that answers the pages and
+        the command line each have a store on the same file."""
+        with self._lock:
+            if self._stamp() != self._seen:
+                self._load()
+            yield
+
     def _load(self) -> None:
-        if not self._path.exists():
+        seen = self._stamp()
+        if seen is None:
             return
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
             # A corrupt store must never block the app; pins can be re-added.
             return
+        self._seen = seen
+        self._collections = []
         self._pins = [k for k in data.get("pins", []) if isinstance(k, str)]
         self._not_same = [p for p in data.get("not_same", []) if isinstance(p, list) and len(p) == 2]
         self._hidden = [k for k in data.get("hidden", []) if isinstance(k, str)]
         self._unusable = [k for k in data.get("unusable", []) if isinstance(k, str)]
         tags = data.get("tags", {})
+        self._tags = {}
         if isinstance(tags, dict):
             self._tags = {k: [t for t in v if isinstance(t, str)] for k, v in tags.items()
                           if isinstance(k, str) and isinstance(v, list)}
@@ -77,15 +99,16 @@ class PeopleLayoutStore:
                    "collections": self._collections, "not_same": self._not_same, "tags": self._tags}
         tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         replace_file(tmp, self._path)
+        self._seen = self._stamp()
 
     # -- two names that are two people ---------------------------------------
 
     def not_same(self) -> set[frozenset[str]]:
-        with self._lock:
+        with self._held():
             return {frozenset(p) for p in self._not_same}
 
     def keep_apart(self, a: str, b: str) -> None:
-        with self._lock:
+        with self._held():
             pair = sorted((a, b))
             if pair not in self._not_same:
                 self._not_same.append(pair)
@@ -94,7 +117,7 @@ class PeopleLayoutStore:
     # -- tags ---------------------------------------------------------------
 
     def tags(self) -> dict[str, list[str]]:
-        with self._lock:
+        with self._held():
             return {k: list(v) for k, v in self._tags.items()}
 
     def set_tags(self, key: str, tags: list[str], old_keys: list[str] = ()) -> list[str]:
@@ -107,7 +130,7 @@ class PeopleLayoutStore:
             if tag and tag.casefold() not in {t.casefold() for t in clean}:
                 clean.append(tag)
         clean = clean[:MAX_TAGS]
-        with self._lock:
+        with self._held():
             for k in old_keys:
                 self._tags.pop(k, None)
             if clean:
@@ -120,11 +143,11 @@ class PeopleLayoutStore:
     # -- pins ---------------------------------------------------------------
 
     def pins(self) -> list[str]:
-        with self._lock:
+        with self._held():
             return list(self._pins)
 
     def pin(self, key: str) -> None:
-        with self._lock:
+        with self._held():
             if key not in self._pins:
                 self._pins.append(key)
                 self._save()
@@ -132,7 +155,7 @@ class PeopleLayoutStore:
     def unpin(self, keys: list[str]) -> None:
         """Removes every given key — an identity with several member keys is
         unpinned in one call."""
-        with self._lock:
+        with self._held():
             kept = [k for k in self._pins if k not in set(keys)]
             if len(kept) != len(self._pins):
                 self._pins = kept
@@ -141,7 +164,7 @@ class PeopleLayoutStore:
     def reorder_pins(self, ordered: list[str]) -> None:
         """Applies a caller-supplied order; unknown keys are ignored and any
         stored pin missing from `ordered` keeps its place at the end."""
-        with self._lock:
+        with self._held():
             known = set(self._pins)
             head = [k for k in dict.fromkeys(ordered) if k in known]
             self._pins = head + [k for k in self._pins if k not in set(head)]
@@ -150,13 +173,13 @@ class PeopleLayoutStore:
     # -- hidden people ------------------------------------------------------
 
     def hidden(self) -> list[str]:
-        with self._lock:
+        with self._held():
             return list(self._hidden)
 
     def hide(self, keys: list[str]) -> None:
         """Ignore these people everywhere in the People view (and drop their pin
         and collection place); their photos and scan data are untouched."""
-        with self._lock:
+        with self._held():
             gone = set(keys)
             self._hidden.extend(k for k in dict.fromkeys(keys) if k not in self._hidden)
             self._pins = [k for k in self._pins if k not in gone]
@@ -165,7 +188,7 @@ class PeopleLayoutStore:
             self._save()
 
     def unhide(self, keys: list[str]) -> None:
-        with self._lock:
+        with self._held():
             gone = set(keys)
             self._hidden = [k for k in self._hidden if k not in gone]
             self._save()
@@ -173,7 +196,7 @@ class PeopleLayoutStore:
     # -- unusable persons ---------------------------------------------------
 
     def unusable(self) -> set[str]:
-        with self._lock:
+        with self._held():
             return set(self._unusable)
 
     def mark_unusable(self, key: str) -> None:
@@ -181,7 +204,7 @@ class PeopleLayoutStore:
         not a person: it is left out of the People view for good (and is not
         offered for restore). A rescan gives real people new ids, so this never
         hides one."""
-        with self._lock:
+        with self._held():
             if key not in self._unusable:
                 self._unusable.append(key)
                 self._pins = [k for k in self._pins if k != key]
@@ -190,18 +213,18 @@ class PeopleLayoutStore:
     # -- collections --------------------------------------------------------
 
     def collections(self) -> list[dict]:
-        with self._lock:
+        with self._held():
             return [{**c, "members": list(c["members"])} for c in self._collections]
 
     def create_collection(self, name: str) -> dict:
-        with self._lock:
+        with self._held():
             c = {"id": uuid.uuid4().hex[:12], "name": name.strip(), "members": []}
             self._collections.append(c)
             self._save()
             return {**c, "members": []}
 
     def rename_collection(self, collection_id: str, name: str) -> bool:
-        with self._lock:
+        with self._held():
             c = self._find(collection_id)
             if c is None:
                 return False
@@ -211,7 +234,7 @@ class PeopleLayoutStore:
 
     def delete_collection(self, collection_id: str) -> bool:
         """Members return to their automatic place; also drops a pin on it."""
-        with self._lock:
+        with self._held():
             c = self._find(collection_id)
             if c is None:
                 return False
@@ -223,7 +246,7 @@ class PeopleLayoutStore:
     def add_members(self, collection_id: str, keys: list[str]) -> bool:
         """A key lives in at most one collection: adding it here removes it
         from any other (a drag moves, it does not copy)."""
-        with self._lock:
+        with self._held():
             c = self._find(collection_id)
             if c is None:
                 return False
@@ -235,7 +258,7 @@ class PeopleLayoutStore:
             return True
 
     def remove_members(self, keys: list[str]) -> None:
-        with self._lock:
+        with self._held():
             gone = set(keys)
             for c in self._collections:
                 c["members"] = [m for m in c["members"] if m not in gone]

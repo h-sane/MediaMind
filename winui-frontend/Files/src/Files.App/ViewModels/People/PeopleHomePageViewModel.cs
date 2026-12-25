@@ -10,19 +10,16 @@ using Windows.Storage;
 
 namespace Files.App.ViewModels.People
 {
-	// MediaMind: the People page (docs/PEOPLE_TAB_V4_DESIGN.md): everyone in every scanned folder, in
-	// two modes: People (a grid of everyone, the default) and Folders (the folders they came from,
-	// with in-page drilling). Pins and collections are layered on top in both. What to show first
-	// (lenses, "worth a look", groups) is in .Home.cs. Everything here is a view over the engine's
+	// MediaMind: the People page (docs/PEOPLE_TAB_V4_DESIGN.md): everyone who has a name, with pins,
+	// collections and the groups their folders make on top. A group or a collection is the same grid
+	// narrowed to its people. What to show first (lenses, "worth a look", groups) is in .Home.cs.
+	// Everything here is a view over the engine's
 	// /people-view/overview; a person's own page does the work on their files.
 	public sealed partial class PeopleHomePageViewModel : ObservableObject, IDisposable
 	{
-		private const string ModeSettingKey = "MediaMindPeopleFoldersMode";
-
 		private PeopleOverview? overview;
 		private Dictionary<string, PeopleEntry> entriesById = [];
 		private Dictionary<string, PeopleNode> nodesById = [];
-		private readonly List<string> navStack = [];
 		private int refreshVersion;
 
 		// A new list when the user asked for something else, so the grid draws once; a refresh changes
@@ -39,13 +36,9 @@ namespace Files.App.ViewModels.People
 
 		public ObservableCollection<PeopleTileViewModel> PinnedPeople { get; } = [];
 
-		public ObservableCollection<FolderCardViewModel> PinnedFolders { get; } = [];
-
-		public ObservableCollection<FolderCardViewModel> FolderCards { get; } = [];
+		public ObservableCollection<PeopleFamilyViewModel> PinnedFolders { get; } = [];
 
 		public ObservableCollection<CollectionChipViewModel> Collections { get; } = [];
-
-		public ObservableCollection<BreadcrumbItemViewModel> Breadcrumb { get; } = [];
 
 		// People the user removed; kept so they can be restored from the toolbar.
 		public ObservableCollection<PeopleTileViewModel> HiddenPeople { get; } = [];
@@ -134,28 +127,6 @@ namespace Files.App.ViewModels.People
 
 		public Visibility TagChipsVisibility => TagChips.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		private bool isFoldersMode;
-		public bool IsFoldersMode
-		{
-			get => isFoldersMode;
-			set
-			{
-				if (!SetProperty(ref isFoldersMode, value))
-					return;
-				OnPropertyChanged(nameof(FoldersModeChecked));
-
-				SaveMode(value);
-				Rebuild(false);
-			}
-		}
-
-		// For the toggle on the page, whose own state may be neither.
-		public bool? FoldersModeChecked
-		{
-			get => IsFoldersMode;
-			set => IsFoldersMode = value == true;
-		}
-
 		private string searchText = string.Empty;
 		public string SearchText
 		{
@@ -195,49 +166,19 @@ namespace Files.App.ViewModels.People
 
 		public Visibility EmptyVisibility => !IsLoading && ErrorText is null && (overview?.Entries.Count ?? 0) == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public Visibility FacesOnlyVisibility => IsFoldersMode ? Visibility.Collapsed : Visibility.Visible;
-
-		public Visibility FoldersOnlyVisibility => IsFoldersMode ? Visibility.Visible : Visibility.Collapsed;
-
-		public Visibility PinnedVisibility => PinnedPeople.Count + PinnedFolders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+		// Pins are for the front page: inside a group only its own people are listed.
+		public Visibility PinnedVisibility => groupPath is null && PinnedPeople.Count + PinnedFolders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility PinnedPeopleVisibility => PinnedPeople.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility PinnedFoldersVisibility => PinnedFolders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public Visibility FolderCardsVisibility => IsFoldersMode && FolderCards.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
 		public Visibility CollectionChipsVisibility => Collections.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-		// ---- the folder being browsed (Folders mode) ------------------------------
-
-		// A real folder on the drive, not a collection: its files can be listed by name.
-		private PeopleNode? CurrentFolder
-			=> IsFoldersMode && navStack.Count > 0 && nodesById.TryGetValue(navStack[^1], out var node)
-				&& node.Kind == "group" && !string.IsNullOrEmpty(node.Path) ? node : null;
-
-		public Visibility FolderFilesVisibility => CurrentFolder is null ? Visibility.Collapsed : Visibility.Visible;
-
-		public string FolderFilesBelowText
-			=> CurrentFolder?.Files is int files
-				? Utils.MediaMind.Counts.Format("MediaMind_PeopleFolderFilesBelow".GetLocalizedResource(), files)
-				: "MediaMind_FolderPartBelow".GetLocalizedResource();
-
-		// Opens the folder's files in the same pop-up a person uses: right here, or everything inside.
-		public void OpenFolderFiles(bool below)
-		{
-			if (CurrentFolder is { } node)
-				ShowDetail(new PersonDetailViewModel(node.Path, node.Name, below));
-		}
 
 		public IReadOnlyList<CollectionChipViewModel> CollectionList => Collections;
 
-		// True while browsing inside a collection, where a folder card can be sent back to its automatic place.
-		public bool ViewingCollection => navStack.Count > 0 && nodesById.TryGetValue(navStack[0], out var root) && root.Kind == "collection";
-
 		public PeopleHomePageViewModel()
 		{
-			isFoldersMode = LoadMode();
 			App.PeopleManager.DataChanged += PeopleManager_DataChanged;
 			// What was there when the page was last open, at once; then what there is now.
 			if (lastOverview is PeopleOverview last)
@@ -314,38 +255,6 @@ namespace Files.App.ViewModels.People
 				IndexNode(child);
 		}
 
-		// ---- mode / navigation ------------------------------------------------
-
-		public void OpenNode(string nodeId)
-		{
-			if (!nodesById.ContainsKey(nodeId))
-				return;
-
-			navStack.Add(nodeId);
-			IsFoldersMode = true; // no-op when already there, rebuilds otherwise
-			Rebuild(false);
-		}
-
-		public void OpenCollection(string collectionId)
-		{
-			navStack.Clear();
-			OpenNode(collectionId);
-		}
-
-		public void NavigateTo(string? nodeId)
-		{
-			if (nodeId is null)
-				navStack.Clear();
-			else
-			{
-				var index = navStack.IndexOf(nodeId);
-				if (index >= 0)
-					navStack.RemoveRange(index + 1, navStack.Count - index - 1);
-			}
-
-			Rebuild(false);
-		}
-
 		// ---- building the visible lists ---------------------------------------
 
 		// inPlace: the same question asked again (a refresh); otherwise another one.
@@ -357,41 +266,18 @@ namespace Files.App.ViewModels.People
 				return;
 			}
 
-			// A refresh can remove the node being viewed (e.g. its last person moved
-			// into a collection): fall back to the nearest surviving ancestor.
-			while (navStack.Count > 0 && !nodesById.ContainsKey(navStack[^1]))
-				navStack.RemoveAt(navStack.Count - 1);
-
 			BuildCollections();
 			BuildTags();
 			BuildPinned();
 			BuildHidden();
-			BuildBreadcrumb();
-
 			BuildHome();
 
 			var main = new List<PeopleTileViewModel>();
-			var cards = new List<FolderCardViewModel>();
-
-			if (IsFoldersMode)
-			{
-				var current = navStack.Count > 0 ? nodesById[navStack[^1]] : null;
-				var subgroups = current?.Subgroups ?? overview.Tree;
-				foreach (var node in subgroups)
-					cards.Add(new FolderCardViewModel(node, entriesById));
-
-				foreach (var id in current?.PersonIds ?? [])
-					if (entriesById.TryGetValue(id, out var entry) && Matches(entry))
-						main.Add(TileOf(entry));
-			}
-			else
-			{
-				foreach (var entry in Ordered(overview.Entries.Where(e => Matches(e) && IsIn(e))).OrderBy(Rank))
-					main.Add(TileOf(entry));
-			}
-
+			foreach (var entry in Ordered(overview.Entries.Where(e => Matches(e) && IsIn(e))).OrderBy(Rank))
+				main.Add(TileOf(entry));
 			foreach (var tile in main)
 				tile.Note = NoteOf(tile.Entry);
+			AddVisitors(main);
 			if (inPlace)
 				Show(MainPeople, main);
 			else
@@ -399,7 +285,6 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(MainTitle));
 			OnPropertyChanged(nameof(NobodyVisibility));
 			BuildQuestion();
-			Show(FolderCards, cards);
 
 			RaiseVisibility();
 		}
@@ -498,49 +383,36 @@ namespace Files.App.ViewModels.People
 		private void BuildPinned()
 		{
 			var people = new List<PeopleTileViewModel>();
-			var folders = new List<FolderCardViewModel>();
+			var folders = new List<PeopleFamilyViewModel>();
 			foreach (var pin in overview!.Pins)
 			{
-				if (pin.Kind == "person" && pin.Available && pin.RefId is not null && entriesById.TryGetValue(pin.RefId, out var entry))
-					people.Add(TileOf(entry));
-				else if (pin.Available && pin.RefId is not null && nodesById.TryGetValue(pin.RefId, out var node))
-					folders.Add(new FolderCardViewModel(node, entriesById) { IsPinned = true });
+				if (pin.Kind == "person")
+				{
+					if (pin.Available && pin.RefId is not null && entriesById.TryGetValue(pin.RefId, out var entry))
+						people.Add(TileOf(entry));
+				}
 				else
-					folders.Add(new FolderCardViewModel(pin));
+					folders.Add(PinnedPlace(pin));
 			}
 			Show(PinnedPeople, people);
-			Show(PinnedFolders, folders);
+			Show(folders);
 		}
 
 		private static void Show(ObservableCollection<PeopleTileViewModel> list, List<PeopleTileViewModel> fresh)
 			=> list.SyncTo(fresh, t => t.Entry.Id, (old, now) => old.SameAs(now));
 
-		private static void Show(ObservableCollection<FolderCardViewModel> list, List<FolderCardViewModel> fresh)
-			=> list.SyncTo(fresh, c => c.Key, (old, now) => old.SameAs(now));
-
-		private void BuildBreadcrumb()
-		{
-			var crumbs = new List<BreadcrumbItemViewModel> { new(null, Strings.People.GetLocalizedResource()) };
-			foreach (var id in navStack)
-				if (nodesById.TryGetValue(id, out var node))
-					crumbs.Add(new BreadcrumbItemViewModel(node.Id, node.Name));
-			Breadcrumb.SyncTo(crumbs, c => c.NodeId ?? string.Empty, (old, fresh) => old.Text == fresh.Text);
-		}
+		private void Show(List<PeopleFamilyViewModel> fresh)
+			=> PinnedFolders.SyncTo(fresh, c => c.Path, (a, b) => a.SameAs(b));
 
 		private void RaiseVisibility()
 		{
 			OnPropertyChanged(nameof(LoadingVisibility));
 			OnPropertyChanged(nameof(EmptyVisibility));
-			OnPropertyChanged(nameof(FacesOnlyVisibility));
-			OnPropertyChanged(nameof(FoldersOnlyVisibility));
 			OnPropertyChanged(nameof(PinnedVisibility));
 			OnPropertyChanged(nameof(PinnedPeopleVisibility));
 			OnPropertyChanged(nameof(PinnedFoldersVisibility));
 			RaiseQuestion();
-			OnPropertyChanged(nameof(FolderCardsVisibility));
 			OnPropertyChanged(nameof(CollectionChipsVisibility));
-			OnPropertyChanged(nameof(FolderFilesVisibility));
-			OnPropertyChanged(nameof(FolderFilesBelowText));
 		}
 
 		// ---- actions (each ends in a refresh so the page shows the result) ------
@@ -548,8 +420,8 @@ namespace Files.App.ViewModels.People
 		public Task TogglePinAsync(PeopleTileViewModel tile)
 			=> TogglePinAsync(tile.IsPinned, tile.Keys, tile.Keys[0]);
 
-		public Task TogglePinAsync(FolderCardViewModel card)
-			=> TogglePinAsync(card.IsPinned, [card.Key], card.Key);
+		public Task TogglePinAsync(PeopleFamilyViewModel card)
+			=> TogglePinAsync(IsPinned(card.Path), [PinKey(card.Path)], PinKey(card.Path));
 
 		private Task TogglePinAsync(bool isPinned, IReadOnlyList<string> allKeys, string pinKey)
 			=> RunAsync(api => isPinned
@@ -625,31 +497,6 @@ namespace Files.App.ViewModels.People
 			}
 
 			await RefreshAsync();
-		}
-
-		// ---- persisted view mode ---------------------------------------------
-
-		private static bool LoadMode()
-		{
-			try
-			{
-				return ApplicationData.Current.LocalSettings.Values[ModeSettingKey] is true;
-			}
-			catch (Exception)
-			{
-				return false;
-			}
-		}
-
-		private static void SaveMode(bool foldersMode)
-		{
-			try
-			{
-				ApplicationData.Current.LocalSettings.Values[ModeSettingKey] = foldersMode;
-			}
-			catch (Exception)
-			{
-			}
 		}
 
 		public void Dispose()

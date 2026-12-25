@@ -565,10 +565,14 @@ is worth doing about them.
   in one bigger folder, they are a group. Say Nettle and Jasper each have a
   folder in `Orbit`, and `Orbit` lies in `Bands`: then `Orbit` is a group
   inside the group `Bands`. You don't set anything up, and moving a person's
-  folder moves them to the other group.
-- **Everyone** is below, with the number of files each person is in. Sort them
-  by files, name or newest with the button beside the search. Someone without
-  a name has a box to type it in.
+  folder moves them to the other group. Open a group to see one tile for each
+  person whose folder is in it, followed by the named people who only appear in
+  its files (marked **Seen here in N files**). **Show all its files**, **Open the
+  folder** and **Pin** are above them.
+- **Everyone** is below: everybody you have named, with the number of files each
+  is in. Sort them by files, name or newest with the button beside the search.
+  People without a name are under **Not named yet**, where each has a box to
+  type it in.
 - **Pin** people you look at often (move the mouse over a face), and put people
   into **Collections** for what your folders don't say.
 - **Possible duplicates** flags two entries that may be one person: their faces
@@ -578,9 +582,6 @@ is worth doing about them.
 - **Pick several** (the button with the ticks) lets you click several people,
   then **Show their files**: choose **Files with any of them**, or **Files with
   all of them together** (only pictures where every picked person appears).
-- **Folders** (the folder button) shows people by where their pictures live.
-  Click a card to go in. **Files here** lists the files right in that folder,
-  and **Everything inside** also those in the folders inside it.
 
 ### A person's page
 

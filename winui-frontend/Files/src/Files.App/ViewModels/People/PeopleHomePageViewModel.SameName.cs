@@ -42,7 +42,7 @@ namespace Files.App.ViewModels.People
 
 		public bool CanAnswer => !isAnswering;
 
-		public Visibility QuestionVisibility => QuestionA is null ? Visibility.Collapsed : Visibility.Visible;
+		public Visibility QuestionVisibility => QuestionA is null || groupPath is not null ? Visibility.Collapsed : Visibility.Visible;
 
 		public Visibility UpToDateVisibility
 			=> QuestionA is null && !IsLoading && (overview?.Entries.Count ?? 0) > 0 ? Visibility.Visible : Visibility.Collapsed;

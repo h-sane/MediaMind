@@ -427,6 +427,21 @@ def hub_out(snap: Snapshot) -> dict:
     }
 
 
+def families(snap: Snapshot) -> list[dict]:
+    """The folder groups, each with its visitors: named people seen in its files whose own folder
+    is not inside it, those in the most files first."""
+    tree, out = snap.tree, snap.tree.families()
+    named = [p for p in snap.people.values() if p.entry.name]
+    for family in out:
+        key = tree.locate(family["path"])
+        inside = set(tree.under(key))
+        visitors = [{"id": p.entry.id, "files": n} for p in named
+                    if not (p.home_dir == key or (p.home_dir and any(d.key == key for d in tree.ancestors(p.home_dir))))
+                    and (n := len(p.seen & inside))]
+        family["visitors"] = sorted(visitors, key=lambda v: -v["files"])
+    return out
+
+
 def folder_out(snap: Snapshot, path: str | None) -> dict:
     """One level of the Folders view: the folder's subfolders as tiles (with who lives in each and
     a few faces), and the files directly in it. O(subfolders + files here)."""

@@ -41,8 +41,9 @@ namespace Files.App.Views.People
 				address = parameters.NavPathParam ?? address;
 			}
 
-			if (address.StartsWith(MediaMindPages.PeopleInPrefix, StringComparison.Ordinal))
-				ViewModel.OpenGroupFolder(address[MediaMindPages.PeopleInPrefix.Length..]);
+			var place = address.StartsWith(MediaMindPages.PeopleInPrefix, StringComparison.Ordinal) ? address[MediaMindPages.PeopleInPrefix.Length..] : null;
+			if (place is not null)
+				ViewModel.OpenGroupFolder(place);
 			if (e.NavigationMode == NavigationMode.Back && ViewModel.Return(address) is double scroll and > 0)
 				ListSync.AfterSettled(PeopleGrid, () => Scroller()?.ChangeView(null, scroll, null, true));
 
@@ -77,7 +78,10 @@ namespace Files.App.Views.People
 				if (address != "People")
 					AppInstance.ToolbarViewModel.PathComponents.Add(new PathBoxItem()
 					{
-						Title = System.IO.Path.GetFileName(address.TrimEnd('\\', '/')),
+						// A collection's address is "c:{id}", which is no name to show.
+						Title = place?.StartsWith(PeopleHomePageViewModel.CollectionPlace(string.Empty), StringComparison.Ordinal) == true
+							? Loc("MediaMind_PeopleCollections")
+							: System.IO.Path.GetFileName(address.TrimEnd('\\', '/')),
 						Path = address,
 					});
 			}
@@ -106,7 +110,7 @@ namespace Files.App.Views.People
 		private void GoTo(string to)
 			=> appInstance?.NavigateToPath(to, MediaMindPages.PageTypeFor(to));
 
-		// One click: a person's page, a folder of people, or the group that lives in one folder.
+		// One click: a person's page, or a group of people.
 		private void Card_ItemClick(object sender, ItemClickEventArgs e)
 		{
 			switch (e.ClickedItem)
@@ -117,11 +121,12 @@ namespace Files.App.Views.People
 				case PeopleTileViewModel tile:
 					OpenPerson(tile, ViewModel.TabFor);
 					break;
-				case PeopleFamilyViewModel family:
+				case PeopleFamilyViewModel family when ViewModel.IsGroup(family.Path):
 					GoTo(MediaMindPages.PeopleInPrefix + family.Path);
 					break;
-				case FolderCardViewModel { Node: not null } card:
-					ViewModel.OpenNode(card.Node.Id);
+				// A pinned folder whose people have moved away is still a folder.
+				case PeopleFamilyViewModel folder:
+					OpenFolder(folder.Path);
 					break;
 			}
 		}
@@ -152,6 +157,22 @@ namespace Files.App.Views.People
 
 		private void GroupFiles_Click(object sender, RoutedEventArgs e)
 			=> ViewModel.OpenGroupFiles();
+
+		private async void GroupPin_Click(object sender, RoutedEventArgs e)
+			=> await ViewModel.ToggleGroupPinAsync();
+
+		private static async void OpenFolder(string path)
+			=> await NavigationHelpers.OpenPathInNewTab(MediaMindPaths.OnMappedDrive(path), true);
+
+		private void Family_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+		{
+			if (TagOf(sender) is not PeopleFamilyViewModel family)
+				return;
+
+			var flyout = new MenuFlyout();
+			flyout.Items.Add(PinItem(ViewModel.IsPinned(family.Path), () => ViewModel.TogglePinAsync(family)));
+			ShowFlyout(flyout, sender, e);
+		}
 
 		private async void GroupOpen_Click(object sender, RoutedEventArgs e)
 			=> await NavigationHelpers.OpenPathInNewTab(ViewModel.GroupPath, true);
@@ -192,22 +213,10 @@ namespace Files.App.Views.People
 				ViewModel.Sort = sort;
 		}
 
-		private void FolderFilesHere_Click(object sender, RoutedEventArgs e)
-			=> ViewModel.OpenFolderFiles(below: false);
-
-		private void FolderFilesBelow_Click(object sender, RoutedEventArgs e)
-			=> ViewModel.OpenFolderFiles(below: true);
-
-		private void Breadcrumb_Click(object sender, RoutedEventArgs e)
-		{
-			if (TagOf(sender) is BreadcrumbItemViewModel crumb)
-				ViewModel.NavigateTo(crumb.NodeId);
-		}
-
 		private void CollectionChip_Click(object sender, RoutedEventArgs e)
 		{
 			if (TagOf(sender) is CollectionChipViewModel chip)
-				ViewModel.OpenCollection(chip.Id);
+				GoTo(MediaMindPages.PeopleInPrefix + PeopleHomePageViewModel.CollectionPlace(chip.Id));
 		}
 
 		// A tag is a search: everyone with that tag, or everyone living in that folder.
@@ -451,9 +460,6 @@ namespace Files.App.Views.People
 				case PeopleTileViewModel tile:
 					tile.IsHovered = hovered;
 					break;
-				case FolderCardViewModel card:
-					card.IsHovered = hovered;
-					break;
 			}
 		}
 
@@ -463,9 +469,6 @@ namespace Files.App.Views.People
 			{
 				case PeopleTileViewModel tile:
 					await ViewModel.TogglePinAsync(tile);
-					break;
-				case FolderCardViewModel card:
-					await ViewModel.TogglePinAsync(card);
 					break;
 			}
 		}
@@ -504,22 +507,6 @@ namespace Files.App.Views.People
 			Add(Loc("MediaMind_PP_SameAs"), () => MergeAsync(tile));
 			Add(Loc("MediaMind_PP_Remove"), () => ViewModel.HideAsync(tile), Loc("MediaMind_PeopleRemoveTip"));
 			return flyout;
-		}
-
-		private void Card_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
-		{
-			if (TagOf(sender) is not FolderCardViewModel card)
-				return;
-
-			var flyout = new MenuFlyout();
-			flyout.Items.Add(PinItem(card.IsPinned, () => ViewModel.TogglePinAsync(card)));
-
-			if (card is { IsCollection: true, Node: not null })
-				AddCollectionManageItems(flyout, card.Node.Id, card.Node.Name);
-			else if (card.Available)
-				AddCollectionItems(flyout, [card.Key], ViewModel.ViewingCollection);
-
-			ShowFlyout(flyout, sender, e);
 		}
 
 		private void CollectionChip_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
@@ -619,34 +606,22 @@ namespace Files.App.Views.People
 			return result == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text) ? box.Text.Trim() : null;
 		}
 
-		// A person or a folder can be dragged into a collection; a collection itself cannot.
+		// A person can be dragged onto a collection.
 		private void Tiles_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
 		{
-			switch (e.Items.FirstOrDefault())
+			if (e.Items.FirstOrDefault() is not PeopleTileViewModel tile)
 			{
-				case PeopleTileViewModel tile:
-					PeopleDragPayload.Keys = tile.Keys;
-					PeopleDragPayload.Label = tile.Text;
-					break;
-				case FolderCardViewModel { IsCollection: false, Available: true } card:
-					PeopleDragPayload.Keys = [card.Key];
-					PeopleDragPayload.Label = card.Text;
-					break;
-				default:
-					e.Cancel = true;
-					return;
+				e.Cancel = true;
+				return;
 			}
+			PeopleDragPayload.Keys = tile.Keys;
+			PeopleDragPayload.Label = tile.Text;
 			e.Data.SetText(PeopleDragPayload.Label);
 			e.Data.RequestedOperation = DataPackageOperation.Move;
 		}
 
 		private static (string Id, string Name)? CollectionTarget(object sender)
-			=> TagOf(sender) switch
-			{
-				CollectionChipViewModel chip => (chip.Id, chip.Name),
-				FolderCardViewModel { IsCollection: true, Node: not null } card => (card.Node.Id, card.Text),
-				_ => null,
-			};
+			=> TagOf(sender) is CollectionChipViewModel chip ? (chip.Id, chip.Name) : null;
 
 		private void Collection_DragOver(object sender, DragEventArgs e)
 		{

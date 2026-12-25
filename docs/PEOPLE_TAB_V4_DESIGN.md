@@ -11,7 +11,8 @@ doing before anything is searched for.
 | Address | Page |
 |---|---|
 | `People` | Everyone |
-| `people-in:{folder}` | The people whose own folders lie in that folder: a group |
+| `people-in:{folder}` | A group: the people whose own folders lie in that folder, then those only seen in its files |
+| `people-in:c:{id}` | A collection, shown as a group page |
 | `people:{tab}:{person}` | One person; tab 0 files, 1 faces, 2 with others |
 
 A named person is addressed by name (`n:{name in small letters}`), so a tab, a bookmark or Back still
@@ -26,7 +27,8 @@ by their entry (`p:{library}:{number}`). `Utils/MediaMind/MediaMindPages.cs` bui
    yet, not named yet. The line under each face then
    says how much of it there is, and a click opens the tab where it is dealt with.
 3. "Worth a look": at most three cards, the person each of the first three matters most for.
-4. Pinned people and folders, groups, collections, tags, then everyone.
+4. Pinned people and folders, groups, collections, tags, then everyone. Everyone lists named people; the unnamed stay
+   behind the "Not named yet" chip and search.
 
 Search puts names that start with what was typed first, then names that contain it, then people found by a tag
 or a folder. A name typed on a tile belongs to that person (`NameDraft`), never to the box: the grid
@@ -35,6 +37,11 @@ reuses its boxes, and the next person would get the name.
 Groups are not made by hand. A folder that holds the own folders of two or more people is a group, and a
 group inside a bigger one is nested in it (`people_hub` "families"). Moving a person's folder changes
 their group and nothing has to be updated.
+
+A group page shows one tile per person, never a person inside another's tile: first the residents (own folder inside
+the group's), then the visitors, named people seen in its files whose folder is elsewhere or not set, with "Seen here
+in N files" (`people_hub.families`). Unnamed faces are not listed there. It offers Show all its files, Open the folder
+and Pin. A collection opens the same page with only Pin. A pinned folder that is not a group opens in a new tab.
 
 The page shows the last answer at once and asks again behind it. Coming back to it restores the search,
 the chip, the folder and the scroll position.
@@ -124,6 +131,9 @@ Reads are answered by the pages process (`api/pages.py`), so a scan or a move ne
   shows what decided and lets the user judge.
 - **Deleting faces to gain accuracy.** Measured before (see "Face matching" in `CLAUDE.md`): it does not help, and it
   loses what the user confirmed.
+- **A second, folder-by-folder view** (removed 2026-12-26). It placed each person by the first folder that happened to
+  hold a face of theirs, so a person's own folder card swallowed them and every unnamed stranger counted as a person.
+  Two views that disagree are worse than one; groups already follow the chosen folders.
 - **Groups made by hand.** The folders already say it, and a second list would drift from them. Collections stay for
   what folders do not say.
 - **A pop-up for one person.** It could not hold folders, faces and groups at once, and Back did not lead to it. It

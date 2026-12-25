@@ -163,7 +163,7 @@ def overview(request: Request, kept: bool = False):
             e.tags, e.folder_tags = list(p.tags), list(p.folder_tags)
             e.ref, e.last = p.ref, round(p.last)
             e.faces = [f"{library_id}/{face_id}" for library_id, face_id in p.faces]
-        out.families = snap.tree.families()
+        out.families = people_hub.families(snap)
         _count_files(out.tree, snap.tree)
         snap.overview_json = out.model_dump_json().encode()
         people_hub.keep_for_next_start(snap.overview_json)

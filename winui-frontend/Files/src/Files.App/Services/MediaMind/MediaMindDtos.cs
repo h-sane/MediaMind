@@ -1305,6 +1305,12 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("parent")] string? Parent,
 		[property: JsonPropertyName("homes")] IReadOnlyList<string> Homes,
 		[property: JsonPropertyName("total")] int Total,
+		[property: JsonPropertyName("files")] int Files,
+		[property: JsonPropertyName("visitors")] IReadOnlyList<PeopleVisitor>? Visitors = null);
+
+	// Seen in a group's files, with a folder of their own somewhere else or none.
+	public sealed record PeopleVisitor(
+		[property: JsonPropertyName("id")] string Id,
 		[property: JsonPropertyName("files")] int Files);
 
 	// One person's page (docs/PEOPLE_TAB_V4_DESIGN.md). Faces are "{library id}/{face id}", best first; Ref is

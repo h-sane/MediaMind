@@ -173,7 +173,9 @@
 					BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
 					BorderThickness="1"
 					CornerRadius="{StaticResource OverlayCornerRadius}"
+					ContextRequested="Family_ContextRequested"
 					RowSpacing="8"
+					Tag="{x:Bind}"
 					ToolTipService.ToolTip="{x:Bind Path}">
 					<Grid.RowDefinitions>
 						<RowDefinition Height="Auto" />
@@ -209,99 +211,6 @@
 							TextWrapping="NoWrap" />
 					</StackPanel>
 				</Grid>
-			</DataTemplate>
-
-			<!--  One folder or collection: face-stack preview, "+N" for the rest. A collection is also a drop target.  -->
-			<DataTemplate x:Key="FolderCardTemplate" x:DataType="vm:FolderCardViewModel">
-				<Border
-					Width="168"
-					Padding="12"
-					AllowDrop="True"
-					Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-					ContextRequested="Card_ContextRequested"
-					CornerRadius="{StaticResource ControlCornerRadius}"
-					DragOver="Collection_DragOver"
-					Drop="Collection_Drop"
-					Opacity="{x:Bind CardOpacity}"
-					PointerEntered="Tile_PointerEntered"
-					PointerExited="Tile_PointerExited"
-					Tag="{x:Bind}">
-					<Grid>
-						<StackPanel Spacing="8">
-							<Grid
-								Width="72"
-								Height="72"
-								HorizontalAlignment="Center">
-								<PersonPicture
-									Width="34"
-									Height="34"
-									Margin="0,0,38,38"
-									DisplayName="{x:Bind Person1.Text}"
-									ProfilePicture="{x:Bind Person1.Thumbnail, Mode=OneWay}"
-									Visibility="{x:Bind Person1, Converter={StaticResource NullToVisibilityCollapsedConverter}}" />
-								<PersonPicture
-									Width="34"
-									Height="34"
-									Margin="38,0,0,38"
-									DisplayName="{x:Bind Person2.Text}"
-									ProfilePicture="{x:Bind Person2.Thumbnail, Mode=OneWay}"
-									Visibility="{x:Bind Person2, Converter={StaticResource NullToVisibilityCollapsedConverter}}" />
-								<PersonPicture
-									Width="34"
-									Height="34"
-									Margin="0,38,38,0"
-									DisplayName="{x:Bind Person3.Text}"
-									ProfilePicture="{x:Bind Person3.Thumbnail, Mode=OneWay}"
-									Visibility="{x:Bind Person3, Converter={StaticResource NullToVisibilityCollapsedConverter}}" />
-								<Border
-									Width="34"
-									Height="34"
-									Margin="38,38,0,0"
-									Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-									CornerRadius="17"
-									Visibility="{x:Bind RemainingCount, Converter={StaticResource PopulatedListToVisibilityConverter}}">
-									<TextBlock
-										HorizontalAlignment="Center"
-										VerticalAlignment="Center"
-										FontSize="12"
-										FontWeight="SemiBold"
-										Text="{x:Bind RemainingLabel}" />
-								</Border>
-							</Grid>
-							<StackPanel
-								HorizontalAlignment="Center"
-								Orientation="Horizontal"
-								Spacing="6">
-								<FontIcon
-									FontSize="14"
-									Glyph="&#xE8F1;"
-									Visibility="{x:Bind CollectionGlyphVisibility}" />
-								<TextBlock
-									FontWeight="SemiBold"
-									Text="{x:Bind Text}"
-									TextTrimming="CharacterEllipsis" />
-							</StackPanel>
-							<TextBlock
-								HorizontalAlignment="Center"
-								Opacity="0.7"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind CountText}" />
-						</StackPanel>
-
-						<Button
-							Width="28"
-							Height="28"
-							HorizontalAlignment="Right"
-							VerticalAlignment="Top"
-							Padding="0"
-							Click="PinButton_Click"
-							Tag="{x:Bind}"
-							ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeoplePin}"
-							Visibility="{x:Bind PinButtonVisibility, Mode=OneWay}">
-							<FontIcon FontSize="13" Glyph="{x:Bind PinGlyph, Mode=OneWay}" />
-						</Button>
-					</Grid>
-				</Border>
 			</DataTemplate>
 
 			<!--  One photo in the person pop-up  -->
@@ -346,19 +255,6 @@
 					Tag="{x:Bind}" />
 			</DataTemplate>
 
-			<DataTemplate x:Key="BreadcrumbTemplate" x:DataType="vm:BreadcrumbItemViewModel">
-				<StackPanel Orientation="Horizontal">
-					<FontIcon
-						VerticalAlignment="Center"
-						FontSize="10"
-						Glyph="&#xE76C;"
-						Visibility="{x:Bind ChevronVisibility}" />
-					<HyperlinkButton
-						Click="Breadcrumb_Click"
-						Content="{x:Bind Text}"
-						Tag="{x:Bind}" />
-				</StackPanel>
-			</DataTemplate>
 		</ResourceDictionary>
 	</Page.Resources>
 
@@ -380,7 +276,6 @@
 				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="Auto" />
-				<ColumnDefinition Width="Auto" />
 			</Grid.ColumnDefinitions>
 			<TextBlock
 				Margin="0,0,8,2"
@@ -396,18 +291,9 @@
 				QueryIcon="Find"
 				QuerySubmitted="SearchBox_QuerySubmitted"
 				Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-			<ToggleButton
-				x:Name="FoldersToggle"
-				Grid.Column="2"
-				VerticalAlignment="Center"
-				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PH_ByFolder}"
-				IsChecked="{x:Bind ViewModel.FoldersModeChecked, Mode=TwoWay}"
-				ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PH_ByFolder}">
-				<FontIcon FontSize="16" Glyph="&#xE8B7;" />
-			</ToggleButton>
 			<DropDownButton
 				x:Name="SortButton"
-				Grid.Column="3"
+				Grid.Column="2"
 				VerticalAlignment="Center"
 				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_Sort}"
 				ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_Sort}">
@@ -424,7 +310,7 @@
 			</DropDownButton>
 			<ToggleButton
 				x:Name="SelectToggle"
-				Grid.Column="4"
+				Grid.Column="3"
 				VerticalAlignment="Center"
 				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PeopleSelect}"
 				Checked="SelectToggle_Changed"
@@ -435,7 +321,7 @@
 			</ToggleButton>
 			<Button
 				x:Name="HiddenButton"
-				Grid.Column="5"
+				Grid.Column="4"
 				VerticalAlignment="Center"
 				Click="HiddenButton_Click"
 				Content="{x:Bind ViewModel.HiddenLabel, Mode=OneWay}"
@@ -592,8 +478,15 @@
 								Margin="0,8,0,0"
 								Orientation="Horizontal"
 								Spacing="8">
-								<Button Click="GroupFiles_Click" Content="{helpers:ResourceString Name=MediaMind_PH_GroupFiles}" />
-								<Button Click="GroupOpen_Click" Content="{helpers:ResourceString Name=MediaMind_PP_OpenFolder}" />
+								<Button
+									Click="GroupFiles_Click"
+									Content="{helpers:ResourceString Name=MediaMind_PH_GroupFiles}"
+									Visibility="{x:Bind ViewModel.GroupFolderVisibility, Mode=OneWay}" />
+								<Button
+									Click="GroupOpen_Click"
+									Content="{helpers:ResourceString Name=MediaMind_PP_OpenFolder}"
+									Visibility="{x:Bind ViewModel.GroupFolderVisibility, Mode=OneWay}" />
+								<Button Click="GroupPin_Click" Content="{x:Bind ViewModel.GroupPinText, Mode=OneWay}" />
 							</StackPanel>
 						</StackPanel>
 
@@ -746,12 +639,10 @@
 								Style="{StaticResource BodyStrongTextBlockStyle}"
 								Text="{helpers:ResourceString Name=MediaMind_PeoplePinned}" />
 							<GridView
-								CanDragItems="True"
-								DragItemsStarting="Tiles_DragItemsStarting"
 								IsItemClickEnabled="True"
 								ItemClick="Card_ItemClick"
 								ItemContainerStyle="{StaticResource CardItemStyle}"
-								ItemTemplate="{StaticResource FolderCardTemplate}"
+								ItemTemplate="{StaticResource FamilyTemplate}"
 								ItemsSource="{x:Bind ViewModel.PinnedFolders, Mode=OneWay}"
 								SelectionMode="None"
 								Visibility="{x:Bind ViewModel.PinnedFoldersVisibility, Mode=OneWay}" />
@@ -841,58 +732,10 @@
 
 						</StackPanel>
 
-						<!--  Folders mode: where you are, and the folders below it  -->
-						<StackPanel
-							Spacing="8"
-							Visibility="{x:Bind ViewModel.FoldersOnlyVisibility, Mode=OneWay}">
-							<ItemsControl
-								ItemTemplate="{StaticResource BreadcrumbTemplate}"
-								ItemsSource="{x:Bind ViewModel.Breadcrumb, Mode=OneWay}">
-								<ItemsControl.ItemsPanel>
-									<ItemsPanelTemplate>
-										<StackPanel Orientation="Horizontal" />
-									</ItemsPanelTemplate>
-								</ItemsControl.ItemsPanel>
-							</ItemsControl>
-							<!--  The folder you are in: its files by name, right here or everything inside  -->
-							<StackPanel
-								Orientation="Horizontal"
-								Spacing="8"
-								Visibility="{x:Bind ViewModel.FolderFilesVisibility, Mode=OneWay}">
-								<Button
-									Click="FolderFilesHere_Click"
-									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeopleFolderFilesHereTip}">
-									<StackPanel Orientation="Horizontal" Spacing="8">
-										<FontIcon FontSize="14" Glyph="&#xE8B7;" />
-										<TextBlock Text="{helpers:ResourceString Name=MediaMind_PeopleFolderFilesHere}" />
-									</StackPanel>
-								</Button>
-								<Button
-									Click="FolderFilesBelow_Click"
-									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PeopleFolderFilesBelowTip}">
-									<StackPanel Orientation="Horizontal" Spacing="8">
-										<FontIcon FontSize="14" Glyph="&#xE8D5;" />
-										<TextBlock Text="{x:Bind ViewModel.FolderFilesBelowText, Mode=OneWay}" />
-									</StackPanel>
-								</Button>
-							</StackPanel>
-							<GridView
-								IsItemClickEnabled="True"
-								ItemClick="Card_ItemClick"
-								CanDragItems="True"
-								DragItemsStarting="Tiles_DragItemsStarting"
-								ItemContainerStyle="{StaticResource CardItemStyle}"
-								ItemTemplate="{StaticResource FolderCardTemplate}"
-								ItemsSource="{x:Bind ViewModel.FolderCards, Mode=OneWay}"
-								SelectionMode="None"
-								Visibility="{x:Bind ViewModel.FolderCardsVisibility, Mode=OneWay}" />
-						</StackPanel>
-
 						<TextBlock
 							Margin="0,0,0,-8"
 							Style="{StaticResource BodyStrongTextBlockStyle}"
-							Text="{x:Bind ViewModel.MainTitle, Mode=OneWay}"
-							Visibility="{x:Bind ViewModel.MainTitleVisibility, Mode=OneWay}" />
+							Text="{x:Bind ViewModel.MainTitle, Mode=OneWay}" />
 						<TextBlock
 							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 							Text="{helpers:ResourceString Name=MediaMind_PH_Nobody}"

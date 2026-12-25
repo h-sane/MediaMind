@@ -153,7 +153,7 @@ skipped and counted. Clashing names inside the zip get " (2)".
    tests, benchmark. The V2 `/overview` keeps working until stage 3 switches the page.
 2. **The page**: People grid, Same person?, search and tag chips, person page with All / In their
    folder / Elsewhere, export, tags editor, Select → several people.
-3. **Folders view**: the V2 Folders view stays (its tree already follows the folders: top folder,
+3. **Folders view** (removed from the app 2026-12-26, see `PEOPLE_TAB_V4_DESIGN.md`; its engine routes remain): the V2 Folders view stays (its tree already follows the folders: top folder,
    group, member folders, with collections and pins), and gains what was missing. Each folder
    card says "N people · M files" (`files` on each folder node of `/overview`, the subtree total
    summed once per snapshot, so O(1) a card). Inside a folder, **Files here** and **Everything

@@ -136,7 +136,13 @@ namespace Files.App.ViewModels.People
 		}
 
 		private bool IsIn(PeopleEntry entry)
-			=> Measure(Lens, entry) > 0 && (groupPeople is null || groupPeople.Contains(entry.Id));
+			=> Measure(Lens, entry) > 0 && (groupPeople is null || groupPeople.Contains(entry.Id))
+				&& (entry.Name is not null || !NamedOnly);
+
+		// Everyone means the people who have a name. A face nobody named, often a stranger seen
+		// once, is under "Not named yet" and found by searching.
+		private bool NamedOnly
+			=> Lens == Everyone && groupPath is null && SearchText.Trim().Length == 0 && overview!.Entries.Any(e => e.Name is not null);
 
 		// The line under a face says what the lens is about.
 		private string? NoteOf(PeopleEntry entry)
@@ -149,18 +155,19 @@ namespace Files.App.ViewModels.People
 			};
 
 		// Nothing asked for yet: the page shows what is worth knowing. Otherwise the answer comes first.
-		private bool IsPlain => Lens == Everyone && SearchText.Trim().Length == 0 && !IsFoldersMode;
+		private bool IsPlain => Lens == Everyone && SearchText.Trim().Length == 0;
 
 		public Visibility PlainVisibility => IsPlain && groupPath is null ? Visibility.Visible : Visibility.Collapsed;
 
-		public string MainTitle => Counts.Format((SearchText.Trim().Length > 0 ? "MediaMind_PH_Found" : groupPath is not null ? "MediaMind_PH_Here" : Lens == Everyone ? "MediaMind_PH_Everyone" : "MediaMind_PeopleCountOnly").GetLocalizedResource(), MainPeople.Count);
-
-		public Visibility MainTitleVisibility => IsFoldersMode ? Visibility.Collapsed : Visibility.Visible;
+		public string MainTitle
+			=> SearchText.Trim().Length == 0 && groupPath is not null && visitorCount > 0
+				? Counts.Format("MediaMind_PH_HereAndSeen".GetLocalizedResource(), MainPeople.Count - visitorCount, visitorCount)
+				: Counts.Format((SearchText.Trim().Length > 0 ? "MediaMind_PH_Found" : groupPath is not null ? "MediaMind_PH_Here" : Lens == Everyone ? "MediaMind_PH_Everyone" : "MediaMind_PeopleCountOnly").GetLocalizedResource(), MainPeople.Count);
 
 		public Visibility NobodyVisibility
-			=> !IsFoldersMode && MainPeople.Count == 0 && overview?.Entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+			=> MainPeople.Count == 0 && overview?.Entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public Visibility ChipsVisibility => IsFoldersMode || groupPath is not null || LensChips.Count < 2 ? Visibility.Collapsed : Visibility.Visible;
+		public Visibility ChipsVisibility => groupPath is not null || LensChips.Count < 2 ? Visibility.Collapsed : Visibility.Visible;
 
 		// ---- worth a look ------------------------------------------------------------------
 
@@ -172,7 +179,8 @@ namespace Files.App.ViewModels.People
 		{
 			BuildGroups();
 
-			var chips = new List<FilterChipViewModel> { new(Everyone, "MediaMind_PH_LensAll".GetLocalizedResource(), overview!.Entries.Count, Lens == Everyone) };
+			var named = overview!.Entries.Count(e => e.Name is not null);
+			var chips = new List<FilterChipViewModel> { new(Everyone, "MediaMind_PH_LensAll".GetLocalizedResource(), named > 0 ? named : overview.Entries.Count, Lens == Everyone) };
 			var tips = new List<PeopleTipViewModel>();
 			foreach (var (key, label, tab) in Lenses)
 			{
@@ -192,25 +200,36 @@ namespace Files.App.ViewModels.People
 			}
 			LensChips.SyncTo(chips, c => c.Key, (a, b) => a.Text == b.Text && a.IsOn == b.IsOn);
 			Tips.SyncTo(tips, t => t.Key, (a, b) => a.Text == b.Text && a.Person == b.Person);
-			foreach (var name in new[] { nameof(PlainVisibility), nameof(TipsVisibility), nameof(MainTitleVisibility), nameof(ChipsVisibility), nameof(GroupsVisibility), nameof(GroupPlaceVisibility), nameof(GroupTitle), nameof(GroupPath), nameof(GroupTrail) })
+			foreach (var name in new[] { nameof(PlainVisibility), nameof(TipsVisibility), nameof(ChipsVisibility), nameof(GroupsVisibility), nameof(GroupPlaceVisibility), nameof(GroupFolderVisibility), nameof(GroupPinText), nameof(PinnedVisibility), nameof(GroupTitle), nameof(GroupPath), nameof(GroupTrail) })
 				OnPropertyChanged(name);
 		}
 
-		// ---- groups: people whose own folders lie in one bigger folder ----------------------------
+		// ---- groups: people whose own folders lie in one bigger folder, and collections ---------------
+
+		// A folder's path, or "c:{id}" for a collection the user made: both narrow the grid to their people.
+		private const string CollectionPrefix = "c:";
 
 		private string? groupPath;
 		private HashSet<string>? groupPeople;
+		private int visitorCount;
 
 		public ObservableCollection<PeopleFamilyViewModel> Groups { get; } = [];
 
 		public Visibility GroupsVisibility => IsPlain && Groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		// The group on screen, when one was opened.
-		public Visibility GroupPlaceVisibility => groupPath is null || IsFoldersMode ? Visibility.Collapsed : Visibility.Visible;
+		public Visibility GroupPlaceVisibility => groupPath is null ? Visibility.Collapsed : Visibility.Visible;
+
+		private bool IsFolderGroup => groupPath is not null && !groupPath.StartsWith(CollectionPrefix, StringComparison.Ordinal);
+
+		// "Show all its files" and "Open folder": only a folder has them.
+		public Visibility GroupFolderVisibility => IsFolderGroup ? Visibility.Visible : Visibility.Collapsed;
 
 		public string GroupTitle => FamilyAt(groupPath)?.Name ?? string.Empty;
 
-		public string GroupPath => groupPath is null ? string.Empty : MediaMindPaths.OnMappedDrive(groupPath);
+		public string GroupPath => IsFolderGroup ? MediaMindPaths.OnMappedDrive(groupPath!) : string.Empty;
+
+		public string GroupPinText => (groupPath is not null && IsPinned(groupPath) ? "MediaMind_PeopleUnpin" : "MediaMind_PeoplePin").GetLocalizedResource();
 
 		// The bigger groups it is in, outermost first.
 		public IReadOnlyList<PeopleFamilyViewModel> GroupTrail
@@ -230,27 +249,86 @@ namespace Files.App.ViewModels.People
 			Rebuild(false);
 		}
 
+		public static string CollectionPlace(string id) => CollectionPrefix + id;
+
 		// Everything in the group's folder, people or not, in the pop-up.
 		public void OpenGroupFiles()
 		{
-			if (groupPath is not null)
-				ShowDetail(new PersonDetailViewModel(groupPath, GroupTitle, true));
+			if (IsFolderGroup)
+				ShowDetail(new PersonDetailViewModel(groupPath!, GroupTitle, true));
+		}
+
+		public Task ToggleGroupPinAsync()
+			=> groupPath is null ? Task.CompletedTask : TogglePinAsync(IsPinned(groupPath), [PinKey(groupPath)], PinKey(groupPath));
+
+		private static string PinKey(string place)
+			=> place.StartsWith(CollectionPrefix, StringComparison.Ordinal) ? place : "f:" + place;
+
+		public bool IsPinned(string place)
+			=> overview?.Pins.Any(p => string.Equals(p.Key, PinKey(place), StringComparison.OrdinalIgnoreCase)) == true;
+
+		// Whether a pinned folder still holds a group of people; otherwise it opens as a folder.
+		public bool IsGroup(string place) => FamilyAt(place) is not null;
+
+		private PeopleFamilyViewModel PinnedPlace(PeoplePin pin)
+		{
+			var path = pin.Kind == "folder" ? pin.Key[2..] : pin.Key;
+			if (FamilyAt(path) is PeopleFamily family)
+				return Card(family);
+			return new PeopleFamilyViewModel(path, pin.Label ?? "MediaMind_PeopleUnavailable".GetLocalizedResource());
 		}
 
 		private PeopleFamily? FamilyAt(string? path)
-			=> path is null ? null : overview?.Families?.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
+		{
+			if (path is null)
+				return null;
+			if (!path.StartsWith(CollectionPrefix, StringComparison.Ordinal))
+				return overview?.Families?.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
+			if (!nodesById.TryGetValue(path[CollectionPrefix.Length..], out var node) || node.Kind != "collection")
+				return null;
+			var people = PeopleIn(node).Distinct().ToList();
+			return new PeopleFamily(path, node.Name, null, people, people.Count, 0);
+		}
+
+		private static IEnumerable<string> PeopleIn(PeopleNode node)
+			=> node.PersonIds.Concat(node.Subgroups.SelectMany(PeopleIn));
+
+		// Named people who turn up in this folder's files but live elsewhere come after its own.
+		private void AddVisitors(List<PeopleTileViewModel> main)
+		{
+			visitorCount = 0;
+			if (Lens != Everyone)
+				return;
+			foreach (var visitor in FamilyAt(groupPath)?.Visitors ?? [])
+			{
+				if (!entriesById.TryGetValue(visitor.Id, out var entry) || !Matches(entry))
+					continue;
+				var tile = TileOf(entry);
+				tile.Note = Counts.Format("MediaMind_PH_NoteSeenHere".GetLocalizedResource(), visitor.Files);
+				main.Add(tile);
+				visitorCount++;
+			}
+		}
+
+		// Its own people and those of the groups inside it.
+		private static IEnumerable<string> PeopleInGroup(PeopleFamily family, ILookup<string, PeopleFamily> inside)
+			=> family.Homes.Concat(inside[family.Path].SelectMany(f => PeopleInGroup(f, inside)));
+
+		private PeopleFamilyViewModel Card(PeopleFamily family)
+		{
+			var inside = (overview!.Families ?? []).Where(f => f.Parent is not null).ToLookup(f => f.Parent!, StringComparer.OrdinalIgnoreCase);
+			return new(family, PeopleInGroup(family, inside).Where(entriesById.ContainsKey).Select(id => entriesById[id])
+				.OrderByDescending(e => e.Files ?? 0).Take(PeopleFamilyViewModel.Shown).Select(TileOf).ToList(), inside[family.Path].Count());
+		}
 
 		private void BuildGroups()
 		{
 			var families = overview!.Families ?? [];
 			var inside = families.Where(f => f.Parent is not null).ToLookup(f => f.Parent!, StringComparer.OrdinalIgnoreCase);
-			IEnumerable<string> PeopleOf(PeopleFamily family)
-				=> family.Homes.Concat(inside[family.Path].SelectMany(PeopleOf));
-
 			// It is gone, or its people moved: back to everyone.
 			if (groupPath is not null && FamilyAt(groupPath) is null)
 				groupPath = null;
-			groupPeople = FamilyAt(groupPath) is PeopleFamily now ? PeopleOf(now).ToHashSet() : null;
+			groupPeople = FamilyAt(groupPath) is PeopleFamily now ? PeopleInGroup(now, inside).ToHashSet() : null;
 
 			var shown = groupPath is null ? families.Where(f => f.Parent is null).ToList() : inside[groupPath].ToList();
 			// One folder around everything says nothing: what is in it does.
@@ -259,18 +337,17 @@ namespace Files.App.ViewModels.People
 
 			Groups.SyncTo(shown
 				.OrderByDescending(f => f.Total).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
-				.Select(f => new PeopleFamilyViewModel(f, PeopleOf(f).Where(entriesById.ContainsKey).Select(id => entriesById[id])
-					.OrderByDescending(e => e.Files ?? 0).Take(PeopleFamilyViewModel.Shown).Select(TileOf).ToList(), inside[f.Path].Count()))
-				.ToList(), g => g.Path, (a, b) => a.Text == b.Text && a.CountText == b.CountText && a.People.SequenceEqual(b.People));
+				.Select(Card)
+				.ToList(), g => g.Path, (a, b) => a.SameAs(b));
 		}
 
 		// ---- coming back to it --------------------------------------------------------------------------
 
 		// By address: everyone, and each group that was opened.
-		private static readonly Dictionary<string, (string Search, string Lens, List<string> Nodes, double Scroll)> places = [];
+		private static readonly Dictionary<string, (string Search, string Lens, double Scroll)> places = [];
 
 		public void Leave(string address, double scroll)
-			=> places[address] = (SearchText, Lens, navStack.ToList(), scroll);
+			=> places[address] = (SearchText, Lens, scroll);
 
 		// As it was left: a look at somebody and Back is where one was. Returns how far it was scrolled.
 		public double Return(string address)
@@ -279,8 +356,6 @@ namespace Files.App.ViewModels.People
 				return 0;
 			searchText = left.Search;
 			lens = left.Lens;
-			navStack.Clear();
-			navStack.AddRange(left.Nodes);
 			OnPropertyChanged(nameof(SearchText));
 			Rebuild(false);
 			return left.Scroll;
@@ -318,12 +393,27 @@ namespace Files.App.ViewModels.People
 
 		public override string ToString() => Text;
 
+		// A pinned folder that is no group any more: just its name, and it opens as a folder.
+		public PeopleFamilyViewModel(string path, string name)
+		{
+			Path = path;
+			Text = name;
+			People = [];
+			CountText = "MediaMind_PH_PinnedFolder".GetLocalizedResource();
+		}
+
+		public bool SameAs(PeopleFamilyViewModel other)
+			=> Text == other.Text && CountText == other.CountText && People.SequenceEqual(other.People);
+
 		public PeopleFamilyViewModel(PeopleFamily family, IReadOnlyList<PeopleTileViewModel> people, int inside)
 		{
 			Path = family.Path;
 			Text = family.Name;
 			People = people;
-			CountText = Counts.Format((inside > 0 ? "MediaMind_PH_GroupCountInside" : "MediaMind_PeopleFolderCount").GetLocalizedResource(), family.Total, family.Files, inside);
+			// A collection is picked by hand, so it has no files of its own to count.
+			CountText = family.Files == 0
+				? Counts.Format("MediaMind_PeopleCountOnly".GetLocalizedResource(), family.Total)
+				: Counts.Format((inside > 0 ? "MediaMind_PH_GroupCountInside" : "MediaMind_PeopleFolderCount").GetLocalizedResource(), family.Total, family.Files, inside);
 		}
 	}
 }
