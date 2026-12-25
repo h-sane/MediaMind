@@ -50,8 +50,8 @@ def test_a_second_face_that_needs_the_user_holds_the_file(tmp_path):
 
 
 def test_a_guess_of_someone_already_in_the_file_does_not_hold_it(tmp_path):
-    """The sort doubts that a face is Ana, and Ana is in the file: in another frame that is her
-    again; beside her in one shot it may be somebody else, and still holds the file."""
+    """The sort doubts that a face is Ana, and Ana is in the file: that is her again, in another
+    frame or side by side in a collage."""
     root = tmp_path / "Inbox"
     root.mkdir()
     conn = open_library_db(root)
@@ -71,4 +71,4 @@ def test_a_guess_of_someone_already_in_the_file_does_not_hold_it(tmp_path):
     files = {f.path: f for f in placement._named_files(conn, "lib", root)}
     conn.close()
     assert not files["later.jpg"].held
-    assert [h.suggestion for h in files["beside.jpg"].held] == ["Ana"]
+    assert not files["beside.jpg"].held

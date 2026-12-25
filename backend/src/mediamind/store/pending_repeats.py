@@ -154,12 +154,14 @@ def _answered(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> set[int]:
     settled_files: set[tuple[str, int]] = set()
     owners: list[tuple[int | None, str | None]] = []
     blobs: list[bytes] = []
+    faces_of = ("SELECT f.person_id, f.embedding, COALESCE(fi.content_hash, 'file:' || fi.id) AS file_key, fi.content_hash"
+                " FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.embedding IS NOT NULL AND ")
+    # Two reads, not one with OR: an OR across the two tables reads every face of the index.
     for f in conn.execute(
-        "SELECT f.person_id, f.embedding, COALESCE(fi.content_hash, 'file:' || fi.id) AS file_key, fi.content_hash"
-        " FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.embedding IS NOT NULL"
-        " AND (f.person_id IN (SELECT value FROM json_each(?))"
-        "      OR fi.content_hash IN (SELECT value FROM json_each(?)))",
-        (json.dumps(people), json.dumps(all_no)),
+        faces_of + "f.person_id IN (SELECT value FROM json_each(?)) UNION ALL "
+        + faces_of + "fi.content_hash IN (SELECT value FROM json_each(?))"
+        " AND (f.person_id IS NULL OR f.person_id NOT IN (SELECT value FROM json_each(?)))",
+        (json.dumps(people), json.dumps(all_no), json.dumps(people)),
     ):
         if f["person_id"] is not None:
             settled_files.add((f["file_key"], f["person_id"]))

@@ -75,15 +75,15 @@ def test_a_file_becomes_ready_when_its_other_face_is_answered(tmp_path, monkeypa
     with TestClient(create_app()) as client:
         lib, _, _, ids = _setup(tmp_path, monkeypatch, client)
         r, people = _ready(client, lib)
-        assert r["ready_total"] == 1 and people["Ana"]["files"] == ["alone.jpg"]
-        assert [h["path"] for h in people["Ana"]["check"]] == ["asked.jpg"]
+        # asked.jpg's other face is taken for Ana, who is in it: nothing to check.
+        assert r["ready_total"] == 2 and sorted(people["Ana"]["files"]) == ["alone.jpg", "asked.jpg"]
+        assert not people["Ana"]["check"]
         assert [h["path"] for h in people["Ana"]["other"]] == ["other.jpg"]
         assert people["Cat"]["files"] == ["cat.jpg"]
 
-        for n, face in enumerate((ids["stranger"], ids["nobody"]), 2):
-            assert client.post(f"/v1/libraries/{lib}/faces/{face}/reject").status_code == 200
-            r, people = _ready(client, lib)
-            assert r["ready_total"] == people["Ana"]["ready"] == n
+        assert client.post(f"/v1/libraries/{lib}/faces/{ids['nobody']}/reject").status_code == 200
+        r, people = _ready(client, lib)
+        assert r["ready_total"] == people["Ana"]["ready"] == 3
         assert sorted(people["Ana"]["files"]) == ["alone.jpg", "asked.jpg", "other.jpg"]
 
 
@@ -93,7 +93,7 @@ def test_group_pictures_with_a_folder_are_counted_once_and_apart(tmp_path, monke
         monkeypatch.setattr(placement, "group_rules", lambda gp: {
             placement.group_key({"ana", "ben"}): placement.GroupRule(str(tmp_path / "duo"))})
         r, people = _ready(client, lib)
-        assert r["groups_ready"] == ["pair.jpg"] and r["ready_total"] == 2
+        assert r["groups_ready"] == ["pair.jpg"] and r["ready_total"] == 3  # alone, asked and the pair
         assert people["Ben"]["ready"] == 0
 
 
