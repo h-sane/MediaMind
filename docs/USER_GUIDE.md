@@ -647,11 +647,32 @@ Someone you confirmed only once is easy to mix up with others, so MediaMind is
 stricter with them: it files only very close faces and asks you about the rest.
 A few clear faces from different days help the most.
 
-**With others** has one row for each set of people they appear with. Choose
-where those pictures go: the folder of one of them, the folder that holds all
-of theirs, any other folder, or leave them where they are. The choice holds for
-every picture of exactly those people, and **Move** beside it moves the ones
-waiting.
+**With others** has one row for each set of people they appear with. There are
+two separate choices:
+
+- **Where** (the drop-down): a group folder, the folder of one of them,
+  directly in the folder that holds all of theirs, any other folder, or
+  **Leave them where they are**.
+- **When** (beside it): **Ask every time**, where you press **Move** yourself
+  and are asked again about new pictures, or **Every time they are together**.
+  Switching between the two keeps the folder you picked.
+
+**Move** beside it sends the waiting pictures to that folder, after showing you
+what will move.
+
+#### Group folders
+
+A group is a folder that holds several people's own folders. It can list the
+folders where you keep pictures of more than one of them, such as `mixed`,
+`all` or a theme. Open the group on the People page and use **Add folder…**
+under **Folders for pictures of several people here**, or choose **Add a group
+folder for …** in the drop-down.
+
+For two members of one group, that group's folders are listed first, then the
+folders of the group above it. For people from different groups, only the
+folders of the group they share are listed. When the nearest group has just one
+folder it is already picked. A picture already lying in one of these folders is
+not asked about again. Adding a folder moves nothing.
 
 The **…** menu has the rest: rename, **Same person as**, and **Remove from
 People**, which only hides them. Your photos are not touched, and **Hidden** on

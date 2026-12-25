@@ -76,6 +76,8 @@ namespace Files.App.Services.MediaMind
 				foreach (var arg in arguments)
 					startInfo.ArgumentList.Add(arg);
 				startInfo.EnvironmentVariables["MEDIAMIND_TOKEN"] = token;
+				// Stop() is skipped when the app is killed or crashes; the engine then ends by itself.
+				startInfo.EnvironmentVariables["MEDIAMIND_APP_PID"] = Environment.ProcessId.ToString();
 				// A test copy of the app (scripts\test-app.ps1) never sees the user's data: "MediaMindTest"
 				// keeps its own in MediaMind-Test, "MediaMindTestPeople" in MediaMind-TestPeople.
 				var package = Windows.ApplicationModel.Package.Current.Id.Name;

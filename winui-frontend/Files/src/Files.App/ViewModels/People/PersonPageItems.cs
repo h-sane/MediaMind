@@ -536,7 +536,10 @@ namespace Files.App.ViewModels.People
 			CountText = Counts.Format("MediaMind_PeopleTileFiles".GetLocalizedResource(), files.Count);
 			if (group.Waiting > 0)
 				CountText = Counts.Format("MediaMind_PP_CountWaiting".GetLocalizedResource(), CountText, group.Waiting);
-			Where = group.Rule ?? group.Picked ?? (group.Shared is { Count: 1 } only ? only[0].Path : null);
+			// Nearest group first: its only folder wins over the wider group's.
+			var shared = group.Shared ?? [];
+			var nearest = shared.Where(s => s.Group == shared[0].Group).ToList();
+			Where = group.Rule ?? group.Picked ?? (nearest.Count == 1 ? nearest[0].Path : null);
 			WhereText = Where switch
 			{
 				null => "MediaMind_PP_WhereNone".GetLocalizedResource(),

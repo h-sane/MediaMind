@@ -9111,7 +9111,7 @@
     <comment>Where a set of people's pictures go.</comment>
   </data>
   <data name="MediaMind_PP_RuleTogether" xml:space="preserve">
-    <value>Shared folder {0}</value>
+    <value>Directly in {0}</value>
     <comment>Where a set of people's pictures go: a folder that holds all of theirs.</comment>
   </data>
   <data name="MediaMind_PP_RuleOther" xml:space="preserve">

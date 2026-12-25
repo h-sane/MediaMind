@@ -87,8 +87,14 @@ Any answer can be undone from its message. `store/face_answers.py` keeps what wa
 had followed from the answer. The last 50 are kept while the engine runs. A No also counts against faces like
 it, so undoing one looks through every face without a name again, not only the ones answered.
 
-**With others.** One row per exact set of people, with the folder such pictures go to. The choices are each
-person's folder, the folder that holds all of theirs, any other, leave them, or ask each time.
+**With others.** One row per exact set of people. *Where* (drop-down: group folders nearest first, each
+person's folder, the folder that holds all of theirs, any other, leave them) and *when* (ask every time, or
+every time they are together) are stored apart: a rule in `group_rules`, a folder picked while still asked in
+`group_picks`. Move takes the waiting files that are not already in the folder.
+
+**Group folders.** `group_folders` lists, per group folder on disk, where its pictures of several people go.
+Membership is where people's own folders lie, so nobody lists members by hand. `placement.shared_for` offers
+the common group's folders nearest first, and a file inside one is not a question.
 
 **The column on the right.** Their folder, tags, who they belong with by their folders, who they are often
 seen with, and the folders their files are in.
@@ -123,7 +129,8 @@ usual one. A face that is closer to one the user refused than to any example is 
 | `POST /people-view/person/recheck` | Sorts one person's faces again |
 | `PUT /people-view/person/home` | Their folder |
 | `POST /people-view/person/move-plan`, `/move` | Preview and move |
-| `PUT /people-view/group-rule` | Where a set of people's pictures go |
+| `PUT /people-view/group-rule` | Where a set of people's pictures go; `ask` keeps the folder and makes no rule |
+| `GET`, `PUT /people-view/group-folders` | The folders a group keeps pictures of several people in |
 | `POST /people-view/export` | A zip of everything shown, or of the files picked |
 
 Reads are answered by the pages process (`api/pages.py`), so a scan or a move never makes the page wait. Code:

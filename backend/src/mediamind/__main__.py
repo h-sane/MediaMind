@@ -35,6 +35,7 @@ import uvicorn
 
 from mediamind.api import pages
 from mediamind.api.app import create_app
+from mediamind.core.jobs import FILE_JOB_TYPES
 from mediamind.logging_setup import configure_logging
 from mediamind.store.db import reads_unified
 
@@ -66,6 +67,27 @@ def _exit_on_code_change(src: Path, active_jobs, on_pending) -> None:
         log.warning("Engine code changed (%s): exiting so the app starts the new code", names)
         logging.shutdown()
         os._exit(3)
+
+
+def _exit_with_app(app_pid: int, active_jobs, stop_taking_arrivals, leave=os._exit) -> None:
+    """The app stops its engine when it closes. Killed or crashed it can't, and the engine would
+    go on reading files and writing the index beside the next one. A move finishes first."""
+    import ctypes
+
+    log = logging.getLogger("mediamind")
+    k32 = ctypes.windll.kernel32
+    k32.OpenProcess.restype = ctypes.c_void_p
+    handle = k32.OpenProcess(0x00100000, False, app_pid)  # SYNCHRONIZE
+    if not handle:
+        log.warning("Can't watch the app (process %s); the engine won't end with it", app_pid)
+        return
+    k32.WaitForSingleObject(ctypes.c_void_p(handle), 0xFFFFFFFF)
+    log.warning("The app is gone: stopping")
+    stop_taking_arrivals()
+    while any(job.type in FILE_JOB_TYPES for job in active_jobs()):
+        time.sleep(2)
+    logging.shutdown()
+    leave(0)
 
 
 def _below_the_app() -> None:
@@ -151,17 +173,21 @@ def main() -> None:
     if screen is not None:
         pages.keep_running(screen)
     app = create_app()
+    # The job manager appears when the server starts up, so it is looked up when needed.
+    def active_jobs():
+        manager = getattr(app.state, "job_manager", None)
+        return manager.active_jobs() if manager else []
+
+    def stop_taking_arrivals():
+        worker = getattr(app.state, "ingest_worker", None)
+        if worker:
+            worker.stop()
+
+    app_pid = os.environ.get("MEDIAMIND_APP_PID", "")
+    if sys.platform == "win32" and app_pid.isdigit():
+        threading.Thread(target=_exit_with_app, args=(int(app_pid), active_jobs, stop_taking_arrivals),
+                         daemon=True).start()
     if os.environ.get("MEDIAMIND_DEV_RELOAD") == "1" and not getattr(sys, "frozen", False):
-        # The job manager appears when the server starts up, so it is looked up at each change.
-        def active_jobs():
-            manager = getattr(app.state, "job_manager", None)
-            return manager.active_jobs() if manager else []
-
-        def stop_taking_arrivals():
-            worker = getattr(app.state, "ingest_worker", None)
-            if worker:
-                worker.stop()
-
         threading.Thread(target=_exit_on_code_change, args=(Path(__file__).parent, active_jobs, stop_taking_arrivals),
                          daemon=True).start()
     _serve(app, sock)

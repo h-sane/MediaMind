@@ -402,10 +402,7 @@ def group_folders(library_id: str, file_id: int, request: Request):
         conn.close()
     if q is None:
         raise HTTPException(status_code=404, detail="This picture doesn't need a choice any more.")
-    with closing(gp_store.open_global_db()) as gp:
-        shared = [path for path, _ in placement.shared_for(list(q.primaries.values()), placement.group_folders(gp))]
-    found = placement.existing_group_folders(q.new_folder_parent, list(q.primaries.values()))
-    return {"folders": shared + [f for f in found if f not in shared]}  # the group's own first
+    return {"folders": placement.existing_group_folders(q.new_folder_parent, list(q.primaries.values()))}
 
 
 @router.post("/libraries/{library_id}/teach/groups/place")
