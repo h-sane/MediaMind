@@ -92,6 +92,9 @@ namespace Files.App.Views.Studio
 		// The preview is made for the size it is shown at (in real pixels), so it stays sharp.
 		private void PreviewArea_SizeChanged(object sender, SizeChangedEventArgs e)
 		{
+			// The page can be laid out before its set is known; the next change of size measures it then.
+			if (ViewModel is null)
+				return;
 			var scale = XamlRoot?.RasterizationScale ?? 1;
 			var side = (int)Math.Clamp(Math.Max(e.NewSize.Width, e.NewSize.Height) * scale, 400, 2400);
 			if (Math.Abs(side - ViewModel.PreviewMaxSide) < ViewModel.PreviewMaxSide / 5)

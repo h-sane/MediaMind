@@ -488,6 +488,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public bool IsMove => JobType == "people-move";
 
+		public bool IsCollage => JobType == "studio-collage";
+
 		private bool cancelRequested;
 
 		public Visibility CancelVisibility
@@ -858,6 +860,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				"deleting" => F("deleting", job.Done, job.Total),
 				"undoing" => F("undoing", job.Done, job.Total),
 				"reviewable" => F("reviewable"),
+				"rendering" => F("rendering", job.Done, job.Total),
+				"zipping" => F("zipping", job.Done, job.Total),
 				"new-files" => F("newFiles", job.Done, job.Total),
 				"new-copies" => F("newCopies"),
 				"new-faces" => F("newFaces", job.Done, job.Total),

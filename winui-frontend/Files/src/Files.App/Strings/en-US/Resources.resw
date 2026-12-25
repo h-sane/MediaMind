@@ -5096,6 +5096,14 @@
     <value>Reading file details — {0} of {1}</value>
     <comment>Live scan strip: {0} done, {1} total.</comment>
   </data>
+  <data name="MediaMind_ScanPhase_rendering" xml:space="preserve">
+    <value>Making the video: {0} of {1} frames</value>
+    <comment>Task bar: a video collage being made; {0} done, {1} total.</comment>
+  </data>
+  <data name="MediaMind_ScanPhase_zipping" xml:space="preserve">
+    <value>Adding files to the zip: {0} of {1}</value>
+    <comment>Task bar: files being exported; {0} done, {1} total.</comment>
+  </data>
   <data name="MediaMind_ScanPhase_hashing" xml:space="preserve">
     <value>Identifying files — {0} of {1}</value>
     <comment>Live scan strip: fingerprinting each file so it is recognised on a rescan.</comment>
@@ -5854,7 +5862,7 @@
     <value>Tick two or more videos, or drag them onto this space, to make a collage.</value>
   </data>
   <data name="MediaMind_StudioSaveVideoHint" xml:space="preserve">
-    <value>Saved as a new video next to the first one. It plays them together and is as long as the longest; the sound is from the first video that has any. The preview shows one moment of each.</value>
+    <value>Saved as a new video next to the first one, as long as the longest. Sound comes from the first video that has any.</value>
   </data>
   <data name="MediaMind_StudioMakingVideo" xml:space="preserve">
     <value>Making the video… {0}%</value>
@@ -6385,6 +6393,12 @@
   </data>
   <data name="MediaMind_JobCancelMoveText" xml:space="preserve">
     <value>The files already moved will be put back where they were, and any folders this move created are removed again if they're empty. Nothing else changes.</value>
+  </data>
+  <data name="MediaMind_JobCancelCollageTitle" xml:space="preserve">
+    <value>Stop making this video?</value>
+  </data>
+  <data name="MediaMind_JobCancelCollageText" xml:space="preserve">
+    <value>The unfinished video is removed. The videos it was made from stay as they are.</value>
   </data>
   <data name="MediaMind_JobCancelConfirm" xml:space="preserve">
     <value>Stop</value>

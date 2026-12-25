@@ -38,13 +38,14 @@ namespace Files.App.UserControls.MediaMind
 		{
 			if ((sender as FrameworkElement)?.Tag is not ScanJobRowViewModel row)
 				return;
+			var about = row.IsMove ? "Move" : row.IsCollage ? "Collage" : "Scan";
 			var dialog = new ContentDialog
 			{
 				XamlRoot = XamlRoot,
-				Title = (row.IsMove ? "MediaMind_JobCancelMoveTitle" : "MediaMind_JobCancelScanTitle").GetLocalizedResource(),
+				Title = $"MediaMind_JobCancel{about}Title".GetLocalizedResource(),
 				Content = new TextBlock
 				{
-					Text = (row.IsMove ? "MediaMind_JobCancelMoveText" : "MediaMind_JobCancelScanText").GetLocalizedResource(),
+					Text = $"MediaMind_JobCancel{about}Text".GetLocalizedResource(),
 					TextWrapping = TextWrapping.Wrap,
 					MaxWidth = 440,
 				},
