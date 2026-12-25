@@ -66,8 +66,11 @@ def record_copies(gp: sqlite3.Connection, registry, library_id: str, copies: lis
     # Drives are asked before the first write: every other writer waits for this one to end.
     waiting = {(r["path"], os.path.normcase(r["other_path"])) for r in gp.execute(
         "SELECT path, other_path FROM arrival_copies WHERE resolved IS NULL")}
+    # A vault takes over a second a file: past the time allowed the listing that found them counts,
+    # and copies.close_dead asks again later.
+    until = time.monotonic() + copies_elsewhere.CLOSE_SECONDS
     gone = {p for p in {c.other_path for c in copies if (c.arrival.path, os.path.normcase(c.other_path)) not in waiting}
-            if presence.missing(p)}
+            if time.monotonic() < until and presence.missing(p)}
     for p in gone:
         departed.note(p)  # the index and an older listing still had it
     for c in copies:

@@ -767,8 +767,8 @@ when that folder is on a mapped network drive or a vault.
 A watched folder is one MediaMind keeps an eye on: new pictures and videos
 that land in it, or in any of its subfolders, are checked as they arrive.
 A video that is still downloading is left alone until all of it is there, even if
-the download pauses. One that stays incomplete for ten minutes is treated as
-damaged and checked as it is.
+the download pauses. One that stays incomplete and untouched for an hour (ten
+minutes for a picture) is treated as damaged and checked as it is.
 
 Before a copy goes to the Recycle Bin, MediaMind compares parts spread over both
 files. Before one is deleted for good (a drive without a Recycle Bin), it asks for
@@ -890,7 +890,7 @@ MediaMind keeps watching when you are not looking at it:
   duplicates only once it is whole: it has stopped changing, no program is
   still writing it, and the picture or video is complete. A paused download
   is left alone until it resumes. (A file that is still incomplete and
-  untouched after a day, or ten minutes for a picture, is read as it is.)
+  untouched after an hour, or ten minutes for a picture, is read as it is.)
 - **A duplicate of a file on a drive that is not connected** is flagged all the
   same, on Duplicates and Suggestions, with a note that the drive is away.
 - **One notification.** Once nothing new has arrived for 30 minutes and the
@@ -1217,7 +1217,7 @@ Get-Content "$env:APPDATA\MediaMind\logs\engine.log" -Tail 50
 
 ## Files still downloading
 
-A file that is still downloading or being copied is left alone: no scan reads it, and it is not listed in Who's who or Duplicates. The bar at the bottom of the window says how many there are, and each one carries a download mark in its folder. In a watched folder it is checked by itself once it is complete; in any other folder, scan again then. A download that stopped long ago is listed under No faces found, Not scanned, with the reason.
+A file that is still downloading or being copied is left alone: no scan reads it, and it is not listed in Who's who or Duplicates. The bar at the bottom of the window says how many there are, and each one carries a download mark in its folder. In a watched folder it is checked by itself once it is complete; in any other folder, scan again then. The line and the mark go as soon as the file is complete, or two minutes after a download stopped moving; they come back if it goes on. A download that stopped over an hour ago is listed under No faces found, Not scanned, with the reason.
 
 ## Copies met during a move
 

@@ -28,6 +28,7 @@ logger = logging.getLogger("mediamind.watcher")
 
 SETTLE_SECONDS = 2.0
 _SHOWN_AFTER_SECONDS = 3.0  # a file waiting longer than this is listed as still downloading
+_COMING_SECONDS = 120.0  # and no longer than this after its last change, unless a program has it open
 _NOT_LOOKED = object()
 _UNREADABLE_RETRY_SECONDS = 600.0  # a damaged file on a drive that answers: asked again this seldom
 _STALLED_WARN_SECONDS = 600.0  # a stalled download keeps waiting; it is logged once after this
@@ -153,13 +154,13 @@ class SettleTracker:
             if readable and (entry[4] is None or damaged):
                 done.append((lib_id, path, entry, True))
                 continue
-            # One that stopped half way long ago waits here too, but nothing is downloading it.
-            if writing or grew or (readable and time.time() - st.st_mtime < limit):
+            # One that stopped half way waits here too, but nothing is downloading it.
+            if writing or grew or (readable and abs(time.time() - st.st_mtime) < _COMING_SECONDS):
                 if not entry[5] and now - entry[2] >= _SHOWN_AFTER_SECONDS:
                     with self._lock:
                         entry[5] = True
                         self._newly_arriving.append(path)
-            elif readable:
+            elif steady >= self._settle:
                 entry[5] = False
             if not entry[3] and now - entry[2] >= _STALLED_WARN_SECONDS:
                 entry[3] = True

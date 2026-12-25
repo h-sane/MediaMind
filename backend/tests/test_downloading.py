@@ -141,6 +141,21 @@ def test_a_download_that_stopped_long_ago_is_not_listed_as_downloading(tmp_path)
     assert tracker.arriving() == []
 
 
+def test_a_download_that_stopped_minutes_ago_leaves_the_list_and_comes_back_when_it_goes_on(tmp_path):
+    """Videos nobody was writing any more were shown as downloading for hours (2026-12-25)."""
+    path = tmp_path / "paused.mp4"
+    path.write_bytes(HALF)
+    tracker, now = _tracker()
+    tracker.hold("lib", [str(path)])
+    _pass(tracker, now, 8)
+    assert len(tracker.arriving()) == 1
+    os.utime(path, (time.time() - 300,) * 2)
+    assert _pass(tracker, now, 8) == [] and tracker.arriving() == []
+    path.write_bytes(HALF + b"x")
+    _pass(tracker, now, 2)
+    assert len(tracker.arriving()) == 1
+
+
 def test_the_route_says_where_it_is(tmp_path):
     root = tmp_path / "ARRIVALS"
     root.mkdir()

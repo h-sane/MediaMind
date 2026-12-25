@@ -27,9 +27,9 @@ from mediamind.core.video_file import unfinished
 logger = logging.getLogger("mediamind.downloading")
 
 # A file nobody is writing that has not changed for this long and is still not whole is damaged,
-# not downloading. A video download can sit paused for hours; a picture takes seconds.
+# not downloading. One that goes on after all is read again once it is whole.
 DAMAGED_PICTURE_SECONDS = 600.0
-DAMAGED_VIDEO_SECONDS = 24 * 3600.0
+DAMAGED_VIDEO_SECONDS = 3600.0
 _PROBE_SECONDS = 10.0
 
 hand_over = lambda root, paths: None  # noqa: E731  (set by the app: the watcher waits for them)

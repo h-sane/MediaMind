@@ -149,7 +149,8 @@ def find(registry, library_id: str, is_mine, hashes: dict[str, str], exists, ski
     for n, (m, o, kind) in enumerate(todo, 1):
         say(f"Looking for copies in your other folders: {n} of {len(todo)} videos")
         foreground.wait_for_pages(2.0)
-        if there(o) is False:
+        # A fingerprint outlives its file (moved away, say), on either side.
+        if there(m) is False or there(o) is False:
             continue
         try:
             if there(o) is True:
