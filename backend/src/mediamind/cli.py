@@ -432,7 +432,7 @@ def cmd_app(args) -> int:
         request["tab"] = args.tab
     elif args.cmd == "find":
         request["text"] = args.text or ""
-    elif args.cmd in ("invoke", "set"):
+    elif args.cmd in ("invoke", "click", "set"):
         request["target"] = args.target
         if args.cmd == "set":
             request["value"] = args.value
@@ -536,6 +536,7 @@ def build_parser() -> argparse.ArgumentParser:
         app.add_parser("invoke", help="press a control (a button, tick box, tab, list item) by its id or label, or run a menu command on what is selected: command:IgnoreFolder"),
         app.add_parser("set", help="set a slider or text box"),
         app.add_parser("shot", help="save a picture of the window as the app draws it (works behind other windows)"),
+        app.add_parser("click", help="open a tile in a grid, as a click on it would (invoke only selects it)"),
     ]
     app_cmds[1].add_argument("path")
     app_cmds[1].add_argument("--page", choices=sorted(_PAGES), help="open this page for the folder instead of its files")
@@ -546,6 +547,7 @@ def build_parser() -> argparse.ArgumentParser:
     app_cmds[6].add_argument("target")
     app_cmds[6].add_argument("value")
     app_cmds[7].add_argument("out")
+    app_cmds[8].add_argument("target")
     for cmd_parser in app_cmds:
         cmd_parser.add_argument("--app", help="which MediaMind when more than one runs, e.g. FilesDev or MediaMindStable")
         cmd_parser.set_defaults(func=cmd_app)
