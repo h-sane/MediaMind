@@ -288,12 +288,20 @@ namespace Files.App.ViewModels.People
 		public async Task<PersonFilesMovePlan?> PlanMoveAsync(IReadOnlyList<PersonFileViewModel> some, string? to)
 		{
 			PersonFilesMovePlan? plan = null;
-			Say("MediaMind_PP_Planning".GetLocalizedResource(), InfoBarSeverity.Informational);
-			var checking = message;
+			// Not through Say: that drops the Undo of the last move, and closes by itself.
+			var (open, text, severity) = (IsMessageOpen, MessageText, MessageSeverity);
+			var checking = ++message;
+			MessageSeverity = InfoBarSeverity.Informational;
+			MessageText = "MediaMind_PP_Planning".GetLocalizedResource();
+			IsMessageOpen = true;
 			await RunAsync(async api => plan = await api.PeopleView.MovePlanAsync(new(Person, some.Select(f => f.Id).ToList(), to, false)));
-			// A failure has put its own message there by now, and that one stays.
+			// A newer message (a failure) stays. Otherwise what was there comes back if it still had a use.
 			if (checking == message)
-				IsMessageOpen = false;
+			{
+				MessageText = text;
+				MessageSeverity = severity;
+				IsMessageOpen = open && ((undoManifest ?? undoAnswer ?? zip) is not null || severity == InfoBarSeverity.Error);
+			}
 			return plan;
 		}
 
