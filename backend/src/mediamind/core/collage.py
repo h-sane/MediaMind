@@ -1,4 +1,5 @@
 """Collages for the Studio: several pictures on one canvas, saved as a new JPEG.
+Videos use the same layouts and are saved as an MP4 (core/video_collage.py).
 
 The live preview and the saved file come from the same code, so what you see is what is saved.
 Layouts (the first is Collage-Maker's, the tool this replaces):
@@ -102,6 +103,10 @@ def plan(sizes: list[tuple[int, int]], spec: Spec) -> tuple[float, float, list[P
 def _open(path: Path, max_side: int):
     from PIL import Image, ImageOps
 
+    from mediamind.core import video_collage  # it uses this module's layout
+
+    if video_collage.is_moving(path):  # the preview of a video collage shows one still of each
+        return video_collage.still(path, max_side)
     try:
         # Closed before returning: an open handle would stop the original being deleted afterwards.
         with Image.open(path) as source:
@@ -117,6 +122,18 @@ def _open(path: Path, max_side: int):
         raise CollageError(f"{path.name} can't be read as a picture ({exc})") from exc
 
 
+def boxes(sizes: list[tuple[int, int]], spec: Spec, max_side: int) -> tuple[int, int, list[tuple[int, int, int, int, bool]]]:
+    """`plan` in whole pixels, at most `max_side` long: canvas size and (left, top, w, h, crop) each."""
+    width, height, places = plan(sizes, spec)
+    scale = min(1.0, max_side / max(width, height))
+    out = []
+    for p in places:
+        left, top = round(p.x * scale), round(p.y * scale)
+        w, h = max(1, round((p.x + p.w) * scale) - left), max(1, round((p.y + p.h) * scale) - top)
+        out.append((left, top, w, h, p.crop))
+    return max(1, round(width * scale)), max(1, round(height * scale)), out
+
+
 def render(paths: list[Path], spec: Spec, max_side: int = MAX_SIDE):
     """The collage as a PIL image whose longest side is at most `max_side`."""
     from PIL import Image, ImageColor, ImageOps
@@ -126,13 +143,10 @@ def render(paths: list[Path], spec: Spec, max_side: int = MAX_SIDE):
     except ValueError as exc:
         raise CollageError(f"unknown colour {spec.background!r}") from exc
     images = [_open(p, max_side) for p in paths]
-    width, height, places = plan([im.size for im in images], spec)
-    scale = min(1.0, max_side / max(width, height))
-    canvas = Image.new("RGB", (max(1, round(width * scale)), max(1, round(height * scale))), background)
-    for im, p in zip(images, places):
-        left, top = round(p.x * scale), round(p.y * scale)
-        w, h = max(1, round((p.x + p.w) * scale) - left), max(1, round((p.y + p.h) * scale) - top)
-        tile = ImageOps.fit(im, (w, h), Image.LANCZOS) if p.crop else im.resize((w, h), Image.LANCZOS)
+    width, height, places = boxes([im.size for im in images], spec, max_side)
+    canvas = Image.new("RGB", (width, height), background)
+    for im, (left, top, w, h, crop) in zip(images, places):
+        tile = ImageOps.fit(im, (w, h), Image.LANCZOS) if crop else im.resize((w, h), Image.LANCZOS)
         canvas.paste(tile, (left, top))
     return canvas
 
@@ -147,6 +161,10 @@ def save(paths: list[Path], spec: Spec, folder: Path | None = None) -> Path:
     """Render at full size into `folder` (the first picture's) as the next free collage_NNN.jpg."""
     if len(paths) < 2:
         raise CollageError("a collage needs at least two pictures")
+    from mediamind.core import video_collage
+
+    if any(video_collage.is_moving(p) for p in paths):  # it would save their stills as a picture
+        raise CollageError("videos make a video collage, not a picture")
     started = time.monotonic()
     image = render(paths, spec)
     data = jpeg_bytes(image)

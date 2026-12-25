@@ -374,15 +374,17 @@ def cmd_undo(args) -> int:
 
 
 def cmd_collage(args) -> int:
-    from mediamind.core import collage
+    from mediamind.core import collage, video_collage
 
     spec = collage.Spec(args.layout, args.columns, args.border, args.background, not args.whole)
+    paths = [Path(p).resolve() for p in args.files]
+    moving = any(video_collage.is_moving(p) for p in paths)
     try:
-        target = collage.save([Path(p).resolve() for p in args.files], spec)
+        target = video_collage.save(paths, spec)["path"] if moving else collage.save(paths, spec)
     except collage.CollageError as exc:
         logger.error("No collage: %s", exc)
         return 2
-    _emit({"saved": str(target), "pictures": len(args.files), "layout": args.layout}, args.json)
+    _emit({"saved": str(target), "videos" if moving else "pictures": len(paths), "layout": args.layout}, args.json)
     return 0
 
 
@@ -515,9 +517,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_index_parsers(sub)
 
     studio = sub.add_parser("studio", help="make new pictures from existing ones").add_subparsers(dest="cmd", required=True)
-    c = studio.add_parser("collage", help="put pictures side by side (or stacked, or in a grid) and save the result "
-                                          "as the next free collage_NNN.jpg next to the first picture")
-    c.add_argument("files", nargs="+", help="pictures, in order")
+    c = studio.add_parser("collage", help="put pictures or videos side by side (or stacked, or in a grid) and save "
+                                          "the result as the next free collage_NNN.jpg (.mp4) next to the first one")
+    c.add_argument("files", nargs="+", help="pictures, or videos, in order")
     c.add_argument("--layout", choices=("row", "column", "grid"), default="row")
     c.add_argument("--columns", type=int, default=0, help="grid only; 0 = as square as possible")
     c.add_argument("--border", type=float, default=0.0, help="space around and between pictures, in percent")

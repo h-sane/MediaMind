@@ -242,8 +242,9 @@ namespace Files.App.ViewModels.People
 
 		public Visibility CompareVisibility => Current is null ? Visibility.Collapsed : Visibility.Visible;
 
-		// The Studio makes collages from pictures; a set with two or more of them can go there.
-		public Visibility StudioVisibility => Current is { Group.Id: > 0 } && Current.Members.Count(m => m.File.Kind == "image" && m.File.Pair is null) >= 2
+		// The Studio makes collages of pictures or of videos; a set with two of one kind that are
+		// there can go there, its copies in other folders included.
+		public Visibility StudioVisibility => Current is not null && Current.Members.Where(m => !m.IsOffline).GroupBy(m => m.File.Kind == "image").Any(kind => kind.Count() >= 2)
 			? Visibility.Visible
 			: Visibility.Collapsed;
 

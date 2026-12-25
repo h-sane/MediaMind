@@ -512,9 +512,10 @@ deletions as they happen.
 
 ### Studio: a collage from a set
 
-Look-alike pictures are often worth keeping together rather than deleting.
-**Studio** (next to **Skip**, on any set with two or more pictures) opens the
-set's pictures in the Studio:
+Look-alike pictures and videos are often worth keeping together rather than
+deleting. **Studio** (next to **Skip**, on any set with two or more pictures or
+two or more videos, including copies in other folders) opens the set in the
+Studio. A set of videos (or GIFs) makes a video collage, described below.
 
 - **Left:** the set's pictures, none chosen yet. Tick the ones to use, or drag
   them onto the collage. Drag one up or down to
@@ -531,6 +532,18 @@ Saving writes a new picture, `collage_001.jpg` (then 002, and so on), in the
 folder of the first picture. It never replaces a file, and the originals are
 not touched. **Back to the set** returns to the same set in Duplicates, where
 you can remove the originals if you no longer want them.
+
+**Videos** work the same way, with the same layouts, and play together in a new
+`collage_001.mp4`:
+
+- The preview shows one moment of each video.
+- The collage is as long as the longest video. A shorter one holds its last
+  picture until the end.
+- The sound is from the first video in your order that has any.
+- It takes 2 to 9 videos. **Save collage** counts how far it is, and the task
+  bar at the bottom can stop it; stopping leaves no file behind. You can leave
+  the page while it works.
+- A copy on a drive that isn't connected is left out.
 
 ---
 

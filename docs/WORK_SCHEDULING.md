@@ -77,6 +77,7 @@ server alone (they share the same lock).
 |---|---|---|
 | P0, what you are looking at | Who's who and its pictures (own process), thumbnails, folder listing, Suggestions read, reachability probes, people pictures | Never queued. Protected by headroom: scans leave cores free and read fewer files at once on slow drives. |
 | P1, short user actions | teach-sort (Sort), sort plans, moves (`people-move`, `organize-execute`, global moves), copy removal (`dedupe-execute`, `inbox-remove-copies`), merge, materialize | Start at once. Copy removal holds only the files it names (`core/file_claims.py`, `PER_FILE_JOB_TYPES`) and runs beside anything else in the folder; the others never overlap another job on the same folder (`EXCLUSIVE_JOB_TYPES`). |
+| P1, video collage | `studio-collage` (Studio) | Starts at once, although it can run for minutes: you are waiting for these few files, and behind a long scan of the same drive it would wait hours. So it is not in `HEAVY_JOB_TYPES`. It only reads its videos and writes one new file. |
 | P2, long user scans | face scan (`faces`), duplicate check (`dedupe`) | Queue: one per drive, and one face scan in the whole app. First come, first served. |
 | P3, background | watched-folder arrivals and ingest, the watcher's catch-up, thumbnail pre-warm, example backfill | Small batches; not queued (see Known limits). Waits, between files and while reading one, for as long as a page waits for an answer. |
 

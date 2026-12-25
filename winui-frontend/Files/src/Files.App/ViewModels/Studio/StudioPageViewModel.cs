@@ -4,10 +4,11 @@
 using Files.App.Services.MediaMind;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Imaging;
+using System.Text.Json;
 
 namespace Files.App.ViewModels.Studio
 {
-	// One picture of the set: ticked ones go into the collage, in the list's order.
+	// One picture or video of the set: ticked ones go into the collage, in the list's order.
 	public sealed partial class StudioPictureViewModel : ObservableObject
 	{
 		public DuplicateMemberViewModel Member { get; }
@@ -49,9 +50,10 @@ namespace Files.App.ViewModels.Studio
 		}
 	}
 
-	// The Studio's collage maker for one Duplicates set. Every change asks the engine for a preview
-	// made exactly as Save makes the file (core/collage.py); Save writes a new picture next to the
-	// first one and leaves the set as it is, so its originals can be removed afterwards in Duplicates.
+	// The Studio's collage maker for one Duplicates set, of its pictures or of its videos. Every change
+	// asks the engine for a preview laid out exactly as Save makes the file (core/collage.py; for
+	// videos a still of each, core/video_collage.py); Save writes a new file next to the first one and
+	// leaves the set as it is, so its originals can be removed afterwards in Duplicates.
 	public sealed partial class StudioPageViewModel : ObservableObject
 	{
 		private static readonly string[] Layouts = ["row", "column", "grid"];
@@ -74,6 +76,36 @@ namespace Files.App.ViewModels.Studio
 		public string BackAddress => FromSuggestions ? Utils.MediaMind.SuggestionsNavigation.Address : $"duplicates:{LibraryId}:{GroupId}:{Under}";
 
 		public string BackText => (FromSuggestions ? Strings.MediaMind_StudioBackToSuggestions : Strings.MediaMind_StudioBack).GetLocalizedResource();
+
+		// The set's videos play together in a new video (a job); otherwise its pictures make a picture.
+		private bool isVideoSet;
+		public bool IsVideoSet
+		{
+			get => isVideoSet;
+			private set
+			{
+				if (!SetProperty(ref isVideoSet, value))
+					return;
+				OnPropertyChanged(nameof(ListHeading));
+				OnPropertyChanged(nameof(ListHint));
+				OnPropertyChanged(nameof(SaveHint));
+			}
+		}
+
+		public string ListHeading => (IsVideoSet ? Strings.MediaMind_StudioVideos : Strings.MediaMind_StudioPictures).GetLocalizedResource();
+
+		public string ListHint => (IsVideoSet ? Strings.MediaMind_StudioVideosHint : Strings.MediaMind_StudioPicturesHint).GetLocalizedResource();
+
+		public string SaveHint => (IsVideoSet ? Strings.MediaMind_StudioSaveVideoHint : Strings.MediaMind_StudioSaveHint).GetLocalizedResource();
+
+		private string NeedTwoText => (IsVideoSet ? Strings.MediaMind_StudioNeedTwoVideos : Strings.MediaMind_StudioNeedTwo).GetLocalizedResource();
+
+		private string saveText = Strings.MediaMind_StudioSave.GetLocalizedResource();
+		public string SaveText
+		{
+			get => saveText;
+			private set => SetProperty(ref saveText, value);
+		}
 
 		// Set by the page from the size of the preview area, in pixels.
 		public int PreviewMaxSide { get; set; } = 1200;
@@ -268,9 +300,14 @@ namespace Files.App.ViewModels.Studio
 					return;
 				}
 				var set = new DuplicateGroupViewModel(LibraryId, library.Path, group);
-				foreach (var member in set.Members.Where(m => m.File.Kind == "image"))
+				// Videos (and GIFs, which move) when the set has two, else pictures. A copy on a drive
+				// that is away can't be read, so it is left out.
+				var there = set.Members.Where(m => !m.IsOffline).ToList();
+				var videos = there.Where(m => m.File.Kind != "image").ToList();
+				IsVideoSet = videos.Count >= 2;
+				foreach (var member in IsVideoSet ? videos : there.Where(m => m.File.Kind == "image"))
 					Pictures.Add(new StudioPictureViewModel(member) { Changed = SchedulePreview });
-				HintText = Strings.MediaMind_StudioNeedTwo.GetLocalizedResource();
+				HintText = NeedTwoText;
 			}
 			catch (Exception ex)
 			{
@@ -316,7 +353,7 @@ namespace Files.App.ViewModels.Studio
 			{
 				Preview = null;
 				IsRendering = false;
-				HintText = Pictures.Count == 0 ? HintText : Strings.MediaMind_StudioNeedTwo.GetLocalizedResource();
+				HintText = Pictures.Count == 0 ? HintText : NeedTwoText;
 				return;
 			}
 			await Task.Delay(250);
@@ -331,7 +368,7 @@ namespace Files.App.ViewModels.Studio
 				if (version != previewVersion)
 					return;
 				Preview = image;
-				HintText = paths.Count < 2 ? Strings.MediaMind_StudioNeedTwo.GetLocalizedResource() : string.Empty;
+				HintText = paths.Count < 2 ? NeedTwoText : string.Empty;
 				ErrorText = string.Empty;
 			}
 			catch (Exception ex)
@@ -356,10 +393,15 @@ namespace Files.App.ViewModels.Studio
 			try
 			{
 				var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
-				var saved = await api.Studio.CollageSaveAsync(Body(paths, 0));
-				SavedPath = saved.Path;
-				var folder = SystemIO.Path.GetFileName(SystemIO.Path.GetDirectoryName(saved.Path) ?? string.Empty);
-				SavedText = Utils.MediaMind.Counts.Format(Strings.MediaMind_StudioSaved.GetLocalizedResource(), SystemIO.Path.GetFileName(saved.Path), folder);
+				var (path, problem) = IsVideoSet
+					? await SaveVideoAsync(api, paths)
+					: ((await api.Studio.CollageSaveAsync(Body(paths, 0))).Path, string.Empty);
+				if (path.Length == 0)
+					return; // stopped from the task bar
+				SavedPath = path;
+				var folder = SystemIO.Path.GetFileName(SystemIO.Path.GetDirectoryName(path) ?? string.Empty);
+				SavedText = Utils.MediaMind.Counts.Format(Strings.MediaMind_StudioSaved.GetLocalizedResource(), SystemIO.Path.GetFileName(path), folder)
+					+ (problem.Length > 0 ? ". " + problem : string.Empty);
 				SavedOpen = true;
 			}
 			catch (Exception ex)
@@ -369,7 +411,28 @@ namespace Files.App.ViewModels.Studio
 			finally
 			{
 				IsSaving = false;
+				SaveText = Strings.MediaMind_StudioSave.GetLocalizedResource();
 			}
+		}
+
+		// A job: the task bar shows it and can stop it, and the button counts it here. It goes on if
+		// the page is left.
+		private async Task<(string Path, string Problem)> SaveVideoAsync(MediaMindApiClient api, List<string> paths)
+		{
+			var job = await api.Studio.CollageVideoAsync(Body(paths, 0));
+			while (job.State is not ("succeeded" or "failed" or "cancelled"))
+			{
+				SaveText = Utils.MediaMind.Counts.Format(Strings.MediaMind_StudioMakingVideo.GetLocalizedResource(), job.Total > 0 ? job.Done * 100 / job.Total : 0);
+				await Task.Delay(700);
+				job = await api.Jobs.GetAsync(job.Id);
+			}
+			if (job.State == "cancelled")
+				return (string.Empty, string.Empty);
+			if (job.State != "succeeded")
+				throw new InvalidOperationException(job.Error);
+			string Text(string key) => job.Result is not null && job.Result.TryGetValue(key, out var value)
+				&& value is JsonElement { ValueKind: JsonValueKind.String } text ? text.GetString()! : string.Empty;
+			return (Text("path"), Text("problem"));
 		}
 
 		// A picture dropped on the collage joins it, after the ones already in.

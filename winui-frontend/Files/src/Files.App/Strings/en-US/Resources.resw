@@ -5764,7 +5764,7 @@
     <value>Studio</value>
   </data>
   <data name="MediaMind_StudioButtonTip" xml:space="preserve">
-    <value>Make a collage from the pictures in this set. You come back here afterwards.</value>
+    <value>Make a collage from the pictures or videos in this set. You come back here afterwards.</value>
   </data>
   <data name="MediaMind_StudioCollage" xml:space="preserve">
     <value>Collage</value>
@@ -5843,6 +5843,27 @@
   </data>
   <data name="MediaMind_StudioBack" xml:space="preserve">
     <value>Back to the set</value>
+  </data>
+  <data name="MediaMind_StudioVideos" xml:space="preserve">
+    <value>Videos in this set</value>
+  </data>
+  <data name="MediaMind_StudioVideosHint" xml:space="preserve">
+    <value>Tick the videos to use. Drag one up or down to change the order, or onto the collage to add it at the end.</value>
+  </data>
+  <data name="MediaMind_StudioNeedTwoVideos" xml:space="preserve">
+    <value>Tick two or more videos, or drag them onto this space, to make a collage.</value>
+  </data>
+  <data name="MediaMind_StudioSaveVideoHint" xml:space="preserve">
+    <value>Saved as a new video next to the first one. It plays them together and is as long as the longest; the sound is from the first video that has any. The preview shows one moment of each.</value>
+  </data>
+  <data name="MediaMind_StudioMakingVideo" xml:space="preserve">
+    <value>Making the video… {0}%</value>
+  </data>
+  <data name="MediaMind_JobRunning_Collage" xml:space="preserve">
+    <value>Making a video collage</value>
+  </data>
+  <data name="MediaMind_JobDoneCollage" xml:space="preserve">
+    <value>Video collage saved</value>
   </data>
   <data name="MediaMind_StudioAddToCollage" xml:space="preserve">
     <value>Add to the collage</value>

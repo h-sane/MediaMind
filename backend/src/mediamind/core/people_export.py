@@ -48,7 +48,7 @@ def _names(paths: list[Path]) -> list[str]:
     return out
 
 
-def _place(part: Path, dest: Path) -> None:
+def place(part: Path, dest: Path) -> None:
     """Give the finished zip its name without ever replacing a file that took the name meanwhile."""
     try:
         os.link(part, dest)  # fails if the name is taken, unlike a rename on Windows
@@ -85,7 +85,7 @@ def write_zip(paths: list[Path], dest: Path, ctx=None) -> dict:
                 if ctx is not None:
                     ctx.report_progress(i + 1, len(paths), "zipping",
                                         stats={"files": written, "skipped": skipped, "bytes": total_bytes})
-        _place(part, dest)
+        place(part, dest)
     except BaseException:
         part.unlink(missing_ok=True)
         raise

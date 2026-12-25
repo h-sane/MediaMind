@@ -532,6 +532,10 @@ namespace Files.App.Services.MediaMind
 			// Saved at full size next to the first picture, as the next free collage_NNN.jpg.
 			public Task<PathResult> CollageSaveAsync(CollageBody body, CancellationToken ct = default)
 				=> c.PostAsync("/v1/studio/collage/save", body, MediaMindJsonContext.Default.CollageBody, MediaMindJsonContext.Default.PathResult, ct);
+
+			// Videos: a job ("studio-collage") whose result has the saved collage_NNN.mp4.
+			public Task<JobSnapshot> CollageVideoAsync(CollageBody body, CancellationToken ct = default)
+				=> c.PostAsync("/v1/studio/collage/video", body, MediaMindJsonContext.Default.CollageBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 		}
 
 		public sealed class ProvidersApi(MediaMindApiClient c)

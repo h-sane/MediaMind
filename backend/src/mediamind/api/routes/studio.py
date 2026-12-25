@@ -6,11 +6,12 @@ import logging
 import time
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from mediamind.core import collage
+from mediamind.api.models import job_snapshot
+from mediamind.core import collage, video_collage
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -47,6 +48,20 @@ def collage_preview(body: CollagePreviewIn):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     logger.info("studio: preview of %d pictures (%s) in %.2fs", len(paths), spec.layout, time.monotonic() - started)
     return Response(content=data, media_type="image/jpeg")
+
+
+@router.post("/studio/collage/video")
+def collage_video(body: CollageIn, request: Request):
+    """Videos take longer than a request may, so their collage is a job ("studio-collage"); its
+    result has the saved `path`. Not queued behind scans: the user is waiting for these few files."""
+    paths, spec = _inputs(body)
+    try:
+        video_collage.check(paths)
+    except collage.CollageError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    job = request.app.state.job_manager.start(
+        "", "studio-collage", lambda ctx: video_collage.save(paths, spec, ctx), folder=paths[0].parent)
+    return job_snapshot(job)
 
 
 @router.post("/studio/collage/save")

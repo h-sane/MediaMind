@@ -24,13 +24,13 @@
 				<RowDefinition Height="Auto" />
 				<RowDefinition Height="*" />
 			</Grid.RowDefinitions>
-			<TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{helpers:ResourceString Name=MediaMind_StudioPictures}" />
+			<TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.ListHeading, Mode=OneWay}" />
 			<TextBlock
 				Grid.Row="1"
 				Margin="0,0,0,8"
 				Opacity="0.7"
 				Style="{StaticResource CaptionTextBlockStyle}"
-				Text="{helpers:ResourceString Name=MediaMind_StudioPicturesHint}"
+				Text="{x:Bind ViewModel.ListHint, Mode=OneWay}"
 				TextWrapping="Wrap" />
 			<ListView
 				x:Name="PictureList"
@@ -250,13 +250,13 @@
 								Height="16"
 								IsActive="{x:Bind ViewModel.IsSaving, Mode=OneWay}"
 								Visibility="{x:Bind ViewModel.IsSaving, Mode=OneWay}" />
-							<TextBlock Text="{helpers:ResourceString Name=MediaMind_StudioSave}" />
+							<TextBlock Text="{x:Bind ViewModel.SaveText, Mode=OneWay}" />
 						</StackPanel>
 					</Button>
 					<TextBlock
 						Opacity="0.7"
 						Style="{StaticResource CaptionTextBlockStyle}"
-						Text="{helpers:ResourceString Name=MediaMind_StudioSaveHint}"
+						Text="{x:Bind ViewModel.SaveHint, Mode=OneWay}"
 						TextWrapping="Wrap" />
 				</StackPanel>
 		</Grid>
