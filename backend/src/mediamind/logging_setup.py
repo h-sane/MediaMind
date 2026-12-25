@@ -13,8 +13,10 @@ import faulthandler
 import logging
 import logging.handlers
 import queue
+import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 from typing import Callable
 
@@ -67,9 +69,17 @@ def watch_for_freeze(path: Path, after: float = 120.0, beat: float = 20.0) -> No
     faulthandler.enable(file=out, all_threads=True)
 
     def keep_putting_off() -> None:
-        while not _loop_watched.is_set():
-            faulthandler.dump_traceback_later(after, file=out)
-            time.sleep(beat)
+        armed = reported = 0.0
+        while True:
+            now = time.monotonic()
+            if now - armed >= beat:
+                faulthandler.dump_traceback_later(after, file=out)
+                armed = now
+            stopped = _loop_beat
+            if stopped and stopped != reported and now - stopped > LOOP_STOPPED_S and out.tell() < _FREEZE_FILE_MAX:
+                reported = stopped
+                _write_stacks(out)
+            time.sleep(min(beat, 0.5))
 
     global _freeze_file
     _freeze_file = out
@@ -77,25 +87,33 @@ def watch_for_freeze(path: Path, after: float = 120.0, beat: float = 20.0) -> No
     atexit.register(faulthandler.cancel_dump_traceback_later)
 
 
-_loop_watched = threading.Event()  # the server's loop puts the freeze timer off itself
+_loop_beat = 0.0  # when the server's loop last ran; 0 while no loop is watched
 _freeze_file = None
 LOOP_STOPPED_S = 3.0
 _FREEZE_FILE_MAX = 5_000_000
 
 
+def _write_stacks(out) -> None:
+    """Every thread's stack, taken with Python's lock. faulthandler's timer takes none, and firing
+    it while Python runs has crashed the engine (an access violation in python311.dll): it is left
+    for the freeze where nothing in Python can run."""
+    names = {t.ident: t.name for t in threading.enumerate()}
+    for ident, frame in sys._current_frames().items():
+        out.write(f"Thread {names.get(ident, ident)}:\n{''.join(traceback.format_stack(frame))}")
+    out.flush()
+
+
 async def watch_loop() -> None:
     """Every answer leaves through the event loop, so a loop that stands still holds up finished
     pictures too (85 s on 2026-12-23). Each stop longer than LOOP_STOPPED_S is logged, with every
-    thread's stack at that moment in the freeze file. Takes over from `watch_for_freeze`'s thread."""
+    thread's stack at that moment in the freeze file (written by `watch_for_freeze`'s thread)."""
+    global _loop_beat
     out = _freeze_file
     if out is None:  # logging was not set up (tests)
         return
-    _loop_watched.set()
     try:
         while True:
-            if out.tell() < _FREEZE_FILE_MAX:
-                faulthandler.dump_traceback_later(LOOP_STOPPED_S, file=out)
-            before = time.monotonic()
+            _loop_beat = before = time.monotonic()
             await asyncio.sleep(0.5)
             stood = time.monotonic() - before - 0.5
             if stood >= LOOP_STOPPED_S:
@@ -104,7 +122,7 @@ async def watch_loop() -> None:
                 out.write(f"^ {time.strftime('%Y-%m-%d %H:%M:%S')}: the loop stood still for {stood:.1f} s\n\n")
                 out.flush()
     finally:
-        faulthandler.cancel_dump_traceback_later()
+        _loop_beat = 0.0
 
 
 class WebSocketLogHandler(logging.Handler):

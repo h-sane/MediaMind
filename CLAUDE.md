@@ -214,7 +214,8 @@ Every process MediaMind runs is logged, so a session can watch it live and fix
 bugs and slow spots from evidence. Logs live in the app data `logs` folder
 (`%APPDATA%\MediaMind\logs`): `engine.log` for the app's engine, `cli.log` for
 the `mediamind` command. `frozen-engine.log` / `frozen-cli.log` hold every thread's stack when Python
-stood still for 2 minutes (`logging_setup.watch_for_freeze`); empty means it never did.
+stood still for 2 minutes (`logging_setup.watch_for_freeze`), when the engine's loop stood still for 3 s,
+or when it crashed in native code; empty means none happened.
 
 - Every job logs its start, each phase change, a progress line at least every
   10 seconds (done/total), and its end with state, elapsed time and result.
