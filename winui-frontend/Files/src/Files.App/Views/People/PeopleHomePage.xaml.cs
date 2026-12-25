@@ -734,23 +734,20 @@ namespace Files.App.Views.People
 				return;
 
 			e.Handled = true;
-			if (sender is TextBox { Tag: PeopleTileViewModel tile } textBox)
-				await ViewModel.NamedAsync(tile, textBox.Text);
+			if (sender is TextBox { Tag: PeopleTileViewModel tile })
+				await ViewModel.NamedAsync(tile, tile.NameDraft);
 		}
 
 		private async void PersonNameTextBox_LostFocus(object sender, RoutedEventArgs e)
 		{
-			if (sender is TextBox { Tag: PeopleTileViewModel tile } textBox)
-				await ViewModel.NamedAsync(tile, textBox.Text);
+			if (sender is TextBox { Tag: PeopleTileViewModel tile })
+				await ViewModel.NamedAsync(tile, tile.NameDraft);
 		}
 
 		private async void PersonNameConfirmButton_Click(object sender, RoutedEventArgs e)
 		{
-			if (sender is not Button { Tag: PeopleTileViewModel tile } button)
-				return;
-
-			if ((button.Parent as Grid)?.Children.OfType<TextBox>().FirstOrDefault() is TextBox textBox)
-				await ViewModel.NamedAsync(tile, textBox.Text);
+			if (sender is Button { Tag: PeopleTileViewModel tile })
+				await ViewModel.NamedAsync(tile, tile.NameDraft);
 		}
 	}
 }

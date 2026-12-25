@@ -180,7 +180,9 @@ def places(snap: Snapshot, p: Person, registry) -> dict:
         if len(with_folder) > 1:
             g["suggested"] = str(placement.default_group_parent([path for _, path in with_folder], Path()))
     return {"ready": True, "why": why,
-            "groups": sorted(groups.values(), key=lambda g: (-g["waiting"], -len(g["files"]), g["key"]))}
+            # Those with something left to decide or to move first, and in one order while it is being done.
+            "groups": sorted(groups.values(), key=lambda g: (not any(why[f] in (GROUP, READY_GROUP) for f in g["files"]),
+                                                            -len(g["files"]), g["key"]))}
 
 
 def _copies(files: list[placement.NamedFile], dest: str) -> list[int]:

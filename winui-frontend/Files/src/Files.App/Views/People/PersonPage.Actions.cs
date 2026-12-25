@@ -91,6 +91,12 @@ namespace Files.App.Views.People
 				ViewModel.View(face);
 		}
 
+		private void FacesSee_Click(object sender, RoutedEventArgs e)
+		{
+			if (PickedFaces.FirstOrDefault() is PersonFaceViewModel face)
+				ViewModel.View(face);
+		}
+
 		// ---- moving --------------------------------------------------------------------------
 
 		private async void MoveReady_Click(object sender, RoutedEventArgs e)

@@ -88,6 +88,7 @@
 							<TextBlock
 								VerticalAlignment="Center"
 								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+								Style="{StaticResource BodyTextBlockStyle}"
 								Text="{x:Bind CountText, Mode=OneWay}" />
 							<Border
 								Padding="8,1"
@@ -211,11 +212,15 @@
 
 			<DataTemplate x:Key="FaceHeaderTemplate" x:DataType="vm:PersonFaceGroup">
 				<StackPanel
-					Padding="0,4,0,8"
-					Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
-					<TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind Title, Mode=OneWay}" />
+					Padding="12,8"
+					Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+					BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+					BorderThickness="1"
+					CornerRadius="{StaticResource ControlCornerRadius}">
+					<TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title, Mode=OneWay}" />
 					<TextBlock
 						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Style="{StaticResource BodyTextBlockStyle}"
 						Text="{x:Bind About, Mode=OneWay}"
 						TextWrapping="Wrap" />
 				</StackPanel>
@@ -466,8 +471,8 @@
 			<Grid Margin="24,16,16,0" ColumnSpacing="16">
 				<Grid.ColumnDefinitions>
 					<ColumnDefinition Width="Auto" />
-					<ColumnDefinition Width="3*" MinWidth="200" />
-					<ColumnDefinition Width="4*" />
+					<ColumnDefinition Width="*" MinWidth="200" />
+					<ColumnDefinition Width="*" />
 				</Grid.ColumnDefinitions>
 				<PersonPicture
 					Width="72"
@@ -486,7 +491,8 @@
 						KeyDown="NameBox_KeyDown"
 						LostFocus="NameBox_LostFocus"
 						PlaceholderText="{helpers:ResourceString Name=MediaMind_PeopleNamePlaceholder}"
-						Text="{x:Bind ViewModel.Name, Mode=OneWay}" />
+						Text="{x:Bind ViewModel.Name, Mode=OneWay}"
+						TextWrapping="Wrap" />
 					<TextBlock
 						Margin="7,0,0,0"
 						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -530,7 +536,7 @@
 						x:Name="HomeButton"
 						Click="Home_Click"
 						Label="{x:Bind ViewModel.HomeButtonText, Mode=OneWay}"
-						Visibility="{x:Bind ViewModel.NamedVisibility, Mode=OneWay}">
+						Visibility="{x:Bind ViewModel.NoHomeVisibility, Mode=OneWay}">
 						<AppBarButton.Icon>
 							<FontIcon Glyph="&#xE8F4;" />
 						</AppBarButton.Icon>
@@ -578,9 +584,11 @@
 				</CommandBar>
 			</Grid>
 
-			<Grid Grid.Row="1" Margin="16,8,24,8">
+			<Grid Grid.Row="1" Margin="16,8,24,8" ColumnSpacing="8">
 				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="Auto" />
 					<ColumnDefinition Width="*" />
+					<ColumnDefinition Width="Auto" />
 					<ColumnDefinition Width="Auto" />
 				</Grid.ColumnDefinitions>
 				<SelectorBar x:Name="TabBar" SelectionChanged="TabBar_SelectionChanged">
@@ -588,9 +596,42 @@
 					<SelectorBarItem x:Name="FacesTabItem" Text="{x:Bind ViewModel.FacesLabel, Mode=OneWay}" />
 					<SelectorBarItem x:Name="GroupsTabItem" Text="{x:Bind ViewModel.GroupsLabel, Mode=OneWay}" />
 				</SelectorBar>
+				<TextBox
+				x:Name="FileSearchBox"
+				Grid.Column="1"
+				HorizontalAlignment="Right"
+				Margin="24,0,0,0"
+				VerticalAlignment="Center"
+				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_FindFile}"
+				Visibility="{x:Bind ViewModel.FilesTabVisibility, Mode=OneWay}"
+				PlaceholderText="{helpers:ResourceString Name=MediaMind_PP_FindFile}"
+				Text="{x:Bind ViewModel.FileSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+			<DropDownButton
+				x:Name="SortButton"
+				Grid.Column="2"
+				Visibility="{x:Bind ViewModel.FilesTabVisibility, Mode=OneWay}"
+				VerticalAlignment="Center"
+				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_Sort}"
+				ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_Sort}">
+				<DropDownButton.Content>
+					<FontIcon FontSize="14" Glyph="&#xE8CB;" />
+				</DropDownButton.Content>
+				<DropDownButton.Flyout>
+					<MenuFlyout Opening="SortMenu_Opening" Placement="BottomEdgeAlignedRight">
+						<RadioMenuFlyoutItem Click="FileSort_Click" GroupName="Files" Tag="newest" Text="{helpers:ResourceString Name=MediaMind_PP_SortNewest}" />
+						<RadioMenuFlyoutItem Click="FileSort_Click" GroupName="Files" Tag="oldest" Text="{helpers:ResourceString Name=MediaMind_PP_SortOldest}" />
+						<RadioMenuFlyoutItem Click="FileSort_Click" GroupName="Files" Tag="name" Text="{helpers:ResourceString Name=MediaMind_PP_SortName}" />
+						<RadioMenuFlyoutItem Click="FileSort_Click" GroupName="Files" Tag="size" Text="{helpers:ResourceString Name=MediaMind_PP_SortSize}" />
+						<MenuFlyoutSeparator />
+						<RadioMenuFlyoutItem Click="FolderSort_Click" GroupName="Folders" Tag="most" Text="{helpers:ResourceString Name=MediaMind_PP_FoldersMost}" />
+						<RadioMenuFlyoutItem Click="FolderSort_Click" GroupName="Folders" Tag="name" Text="{helpers:ResourceString Name=MediaMind_PP_FoldersName}" />
+						<RadioMenuFlyoutItem Click="FolderSort_Click" GroupName="Folders" Tag="newest" Text="{helpers:ResourceString Name=MediaMind_PP_FoldersNewest}" />
+					</MenuFlyout>
+				</DropDownButton.Flyout>
+			</DropDownButton>
 				<ToggleButton
 					x:Name="PaneToggle"
-					Grid.Column="1"
+					Grid.Column="3"
 					AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_Pane}"
 					Click="PaneToggle_Click"
 					ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_Pane}">
@@ -614,12 +655,7 @@
 							<RowDefinition Height="Auto" />
 							<RowDefinition Height="*" />
 						</Grid.RowDefinitions>
-						<Grid Margin="24,0,24,4" ColumnSpacing="8">
-							<Grid.ColumnDefinitions>
-								<ColumnDefinition Width="*" />
-								<ColumnDefinition Width="Auto" />
-								<ColumnDefinition Width="Auto" />
-							</Grid.ColumnDefinitions>
+						<Grid Margin="24,0,24,4">
 							<ScrollViewer
 						HorizontalScrollBarVisibility="Auto"
 						HorizontalScrollMode="Enabled"
@@ -643,36 +679,6 @@
 							</ItemsControl.ItemTemplate>
 						</ItemsControl>
 					</ScrollViewer>
-							<TextBox
-								x:Name="FileSearchBox"
-								Grid.Column="1"
-								Width="180"
-								VerticalAlignment="Center"
-								AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_FindFile}"
-								PlaceholderText="{helpers:ResourceString Name=MediaMind_PP_FindFile}"
-								Text="{x:Bind ViewModel.FileSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-							<DropDownButton
-								x:Name="SortButton"
-								Grid.Column="2"
-								VerticalAlignment="Center"
-								AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_Sort}"
-								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_Sort}">
-								<DropDownButton.Content>
-									<FontIcon FontSize="14" Glyph="&#xE8CB;" />
-								</DropDownButton.Content>
-								<DropDownButton.Flyout>
-									<MenuFlyout Opening="SortMenu_Opening" Placement="BottomEdgeAlignedRight">
-										<RadioMenuFlyoutItem Click="FileSort_Click" GroupName="Files" Tag="newest" Text="{helpers:ResourceString Name=MediaMind_PP_SortNewest}" />
-										<RadioMenuFlyoutItem Click="FileSort_Click" GroupName="Files" Tag="oldest" Text="{helpers:ResourceString Name=MediaMind_PP_SortOldest}" />
-										<RadioMenuFlyoutItem Click="FileSort_Click" GroupName="Files" Tag="name" Text="{helpers:ResourceString Name=MediaMind_PP_SortName}" />
-										<RadioMenuFlyoutItem Click="FileSort_Click" GroupName="Files" Tag="size" Text="{helpers:ResourceString Name=MediaMind_PP_SortSize}" />
-										<MenuFlyoutSeparator />
-										<RadioMenuFlyoutItem Click="FolderSort_Click" GroupName="Folders" Tag="most" Text="{helpers:ResourceString Name=MediaMind_PP_FoldersMost}" />
-										<RadioMenuFlyoutItem Click="FolderSort_Click" GroupName="Folders" Tag="name" Text="{helpers:ResourceString Name=MediaMind_PP_FoldersName}" />
-										<RadioMenuFlyoutItem Click="FolderSort_Click" GroupName="Folders" Tag="newest" Text="{helpers:ResourceString Name=MediaMind_PP_FoldersNewest}" />
-									</MenuFlyout>
-								</DropDownButton.Flyout>
-							</DropDownButton>
 						</Grid>
 						<GridView
 							x:Name="FilesGrid"
@@ -733,6 +739,14 @@
 									Margin="12,14,12,0"
 									Style="{StaticResource BodyStrongTextBlockStyle}" />
 							</CommandBar.Content>
+							<AppBarButton
+								x:Name="FilesSeeButton"
+								Click="FilesSee_Click"
+								Label="{helpers:ResourceString Name=MediaMind_PP_See}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE890;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
 							<AppBarButton
 								x:Name="FilesHomeButton"
 								Click="FilesHome_Click"
@@ -894,6 +908,14 @@
 									Margin="12,14,12,0"
 									Style="{StaticResource BodyStrongTextBlockStyle}" />
 							</CommandBar.Content>
+							<AppBarButton
+								x:Name="FacesSeeButton"
+								Click="FacesSee_Click"
+								Label="{helpers:ResourceString Name=MediaMind_PP_See}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE890;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
 							<AppBarButton
 								x:Name="FacesYesButton"
 								Click="FacesYes_Click"
@@ -1231,6 +1253,12 @@
 							Text="{x:Bind ViewModel.Viewer.Where, Mode=OneWay}"
 							TextWrapping="Wrap" />
 					</StackPanel>
+					<TextBlock
+						Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{helpers:ResourceString Name=MediaMind_PP_KeysAnswer}"
+						TextWrapping="Wrap"
+						Visibility="{x:Bind ViewModel.Viewer.FaceVisibility, Mode=OneWay}" />
 					<TextBlock
 						Foreground="{ThemeResource TextFillColorTertiaryBrush}"
 						Style="{StaticResource CaptionTextBlockStyle}"

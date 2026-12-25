@@ -211,6 +211,7 @@ namespace Files.App.Views.People
 
 		private void ContainerGrid_SizeChanged(object sender, SizeChangedEventArgs e)
 		{
+			FileSearchBox.Width = Math.Clamp(e.NewSize.Width - 560, 96, 240);
 			var wide = e.NewSize.Width >= WidePage;
 			if (wide == isWide && e.PreviousSize.Width > 0)
 				return;

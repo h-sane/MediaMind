@@ -123,6 +123,7 @@ namespace Files.App.ViewModels.People
 			if (Name != wasNamed)
 				OnPropertyChanged(nameof(Name));
 			OnPropertyChanged(nameof(IsNamed));
+			OnPropertyChanged(nameof(CanCheck));
 			OnPropertyChanged(nameof(NamedVisibility));
 			OnPropertyChanged(nameof(UnnamedVisibility));
 			OnPropertyChanged(nameof(ShownName));
@@ -390,8 +391,10 @@ namespace Files.App.ViewModels.People
 		// ---- the message over the page: what happened, and Undo when it can be undone --------
 
 		private const int MessageSeconds = 8;
+		private const int AnswerSeconds = 20;
 		private int message;
 		private string? undoManifest;
+		private string? undoAnswer;
 
 		private string messageText = string.Empty;
 		public string MessageText
@@ -414,31 +417,33 @@ namespace Files.App.ViewModels.People
 			set => SetProperty(ref isMessageOpen, value);
 		}
 
-		public Visibility UndoVisibility => undoManifest is null ? Visibility.Collapsed : Visibility.Visible;
+		public Visibility UndoVisibility => undoManifest is null && undoAnswer is null ? Visibility.Collapsed : Visibility.Visible;
 
 		private string? zip;
 		public string? Zip => zip;
 
 		public Visibility ZipVisibility => zip is null ? Visibility.Collapsed : Visibility.Visible;
 
-		private void Say(string text, InfoBarSeverity severity = InfoBarSeverity.Success, string? undo = null, string? savedZip = null)
+		private void Say(string text, InfoBarSeverity severity = InfoBarSeverity.Success, string? undo = null, string? savedZip = null, string? answer = null)
 		{
 			var mine = ++message;
 			undoManifest = undo;
+			undoAnswer = answer;
 			zip = savedZip;
 			OnPropertyChanged(nameof(UndoVisibility));
 			OnPropertyChanged(nameof(ZipVisibility));
 			MessageSeverity = severity;
 			MessageText = text;
 			IsMessageOpen = true;
-			// With something left to press, or a failure to read, it stays until it is closed.
+			// With something left to press, or a failure to read, it stays until it is closed. Answers
+			// come one after the other, so theirs only stays longer.
 			if (undo is null && savedZip is null && severity != InfoBarSeverity.Error)
-				_ = CloseLaterAsync(mine);
+				_ = CloseLaterAsync(mine, answer is null ? MessageSeconds : AnswerSeconds);
 		}
 
-		private async Task CloseLaterAsync(int mine)
+		private async Task CloseLaterAsync(int mine, int seconds)
 		{
-			await Task.Delay(TimeSpan.FromSeconds(MessageSeconds));
+			await Task.Delay(TimeSpan.FromSeconds(seconds));
 			if (mine == message)
 				IsMessageOpen = false;
 		}
@@ -468,6 +473,11 @@ namespace Files.App.ViewModels.People
 
 		public async Task UndoAsync()
 		{
+			if (undoAnswer is string answer)
+			{
+				await UndoAnswerAsync(answer);
+				return;
+			}
 			if (undoManifest is not string manifest)
 				return;
 			undoManifest = null;

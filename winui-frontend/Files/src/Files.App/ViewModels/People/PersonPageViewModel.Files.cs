@@ -203,6 +203,13 @@ namespace Files.App.ViewModels.People
 
 		private void BuildFiles(bool inPlace)
 		{
+			// What it showed has been dealt with: on to the rest, not to an empty page.
+			if (inPlace && FileFilter != All && files.Count > 0 && !files.Any(f => FileFilters.First(x => x.Key == FileFilter).Whys.Contains(f.Why)))
+			{
+				fileFilter = All;
+				OnPropertyChanged(nameof(FileFilter));
+			}
+
 			var fresh = files.Where(IsShown).GroupBy(f => dirOf[f.Id])
 				.Select(g => new PersonFolderGroup(dirs[g.Key], WhoseText(dirs[g.Key]), Sorted(g)))
 				.ToList();

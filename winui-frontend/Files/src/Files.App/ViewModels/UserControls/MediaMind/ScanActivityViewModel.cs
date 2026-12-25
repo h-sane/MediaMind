@@ -685,6 +685,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				"faces" => F("MediaMind_ScanFinished", stats?.GetValueOrDefault("files") ?? 0, stats?.GetValueOrDefault("faces") ?? 0, stats?.GetValueOrDefault("unreadable") ?? 0),
 				"dedupe" => F("MediaMind_JobDoneDuplicates", ResultInt(job, "groups")),
 				"people-export" => F("MediaMind_JobDoneExported", ResultInt(job, "files")),
+				"people-recheck" => F("MediaMind_JobDoneRecheck", ResultInt(job, "added"), ResultInt(job, "taken_back")),
 				_ => DoneKeyOf(job) is { } key ? F(key, DoneCountOf(job)) : "MediaMind_JobDone".GetLocalizedResource(),
 			};
 		}

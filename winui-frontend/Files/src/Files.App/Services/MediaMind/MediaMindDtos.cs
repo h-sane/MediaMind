@@ -1430,7 +1430,12 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record PersonAnswerResult(
 		[property: JsonPropertyName("changed")] int Changed,
-		[property: JsonPropertyName("job")] JobSnapshot? Job = null);
+		[property: JsonPropertyName("job")] JobSnapshot? Job = null,
+		[property: JsonPropertyName("undo")] string? Undo = null);
+
+	public sealed record PersonAnswerUndoBody(
+		[property: JsonPropertyName("person")] string Person,
+		[property: JsonPropertyName("undo")] string Undo);
 
 	public sealed record PersonRecheckBody(
 		[property: JsonPropertyName("person")] string Person,

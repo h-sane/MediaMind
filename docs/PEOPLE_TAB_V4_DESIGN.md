@@ -21,11 +21,16 @@ by their entry (`p:{library}:{number}`). `Utils/MediaMind/MediaMindPages.cs` bui
 ## Home page
 
 1. Search first, at the top: names, tags, groups. Enter opens whoever is first.
-2. Chips narrow everyone down to the people something is to be done about: questions waiting, known from
-   one look, files outside their folder, no folder yet, not named yet. The line under each face then
+2. Chips narrow everyone down to the people something is to be done about: questions waiting, barely
+   checked (many files from one confirmed look, or from none), files outside their folder, no folder
+   yet, not named yet. The line under each face then
    says how much of it there is, and a click opens the tab where it is dealt with.
 3. "Worth a look": at most three cards, the person each of the first three matters most for.
 4. Pinned people and folders, groups, collections, tags, then everyone.
+
+Search puts names that start with what was typed first, then names that contain it, then people found by a tag
+or a folder. A name typed on a tile belongs to that person (`NameDraft`), never to the box: the grid
+reuses its boxes, and the next person would get the name.
 
 Groups are not made by hand. A folder that holds the own folders of two or more people is a group, and a
 group inside a bigger one is nested in it (`people_hub` "families"). Moving a person's folder changes
@@ -65,6 +70,11 @@ One click stops a face from being used as an example and keeps the file theirs. 
 off and keeps faces like it from being matched again. Every answer sorts that person's unanswered faces
 again, so a wrong example takes back what it brought in. Quick answers one after another share one job.
 
+Any answer can be undone from its message. `store/face_answers.py` keeps what was known of those faces before
+(names, Nos, whether they are learned from) and puts exactly that back; the sort after it returns what
+had followed from the answer. The last 50 are kept while the engine runs. A No also counts against faces like
+it, so undoing one looks through every face without a name again, not only the ones answered.
+
 **With others.** One row per exact set of people, with the folder such pictures go to. The choices are each
 person's folder, the folder that holds all of theirs, any other, leave them, or ask each time.
 
@@ -97,6 +107,7 @@ usual one. A face that is closer to one the user refused than to any example is 
 | `GET /people-view/person/places` | The reason for each file, and the rules for sets of people |
 | `GET /people-view/person/faces` | Examples, questions, filed and left-out faces |
 | `POST /people-view/person/answer` | yes, no, someone else, stop using, use again; faces or whole files |
+| `POST /people-view/person/answer/undo` | Takes one answer back, by the `undo` it was given |
 | `POST /people-view/person/recheck` | Sorts one person's faces again |
 | `PUT /people-view/person/home` | Their folder |
 | `POST /people-view/person/move-plan`, `/move` | Preview and move |

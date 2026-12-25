@@ -61,7 +61,8 @@
 								KeyDown="PersonNameTextBox_KeyDown"
 								LostFocus="PersonNameTextBox_LostFocus"
 								PlaceholderText="{helpers:ResourceString Name=MediaMind_PeopleNamePlaceholder}"
-								Tag="{x:Bind}" />
+								Tag="{x:Bind}"
+								Text="{x:Bind NameDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 							<Button
 								Grid.Column="1"
 								Width="32"
@@ -783,14 +784,22 @@
 
 						<StackPanel Spacing="20" Visibility="{x:Bind ViewModel.PlainVisibility, Mode=OneWay}">
 						<!--  Collections: drop a person or folder on one to file it there (display only — nothing moves on disk)  -->
-						<StackPanel Spacing="8">
-							<TextBlock
-								FontWeight="SemiBold"
-								Text="{helpers:ResourceString Name=MediaMind_PeopleCollections}" />
+						<StackPanel Spacing="4">
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<TextBlock
+									VerticalAlignment="Center"
+									Style="{StaticResource BodyStrongTextBlockStyle}"
+									Text="{helpers:ResourceString Name=MediaMind_PeopleCollections}" />
+								<HyperlinkButton
+									Padding="6,3"
+									Click="NewCollection_Click"
+									Content="{helpers:ResourceString Name=MediaMind_PeopleNewCollection}" />
+							</StackPanel>
 							<ScrollViewer
 								HorizontalScrollBarVisibility="Auto"
 								HorizontalScrollMode="Enabled"
-								VerticalScrollMode="Disabled">
+								VerticalScrollMode="Disabled"
+								Visibility="{x:Bind ViewModel.CollectionsVisibility, Mode=OneWay}">
 								<StackPanel Orientation="Horizontal">
 									<ItemsControl
 										ItemTemplate="{StaticResource CollectionChipTemplate}"
@@ -801,14 +810,11 @@
 											</ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 									</ItemsControl>
-									<Button
-										Click="NewCollection_Click"
-										Content="{helpers:ResourceString Name=MediaMind_PeopleNewCollection}" />
 								</StackPanel>
 							</ScrollViewer>
 						</StackPanel>
 
-						<!--  Tags in use (their own and their folders'): a click searches for it  -->
+						<!--  Tags in use: a click searches for it  -->
 						<ScrollViewer
 							HorizontalScrollBarVisibility="Auto"
 							HorizontalScrollMode="Enabled"

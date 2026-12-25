@@ -51,6 +51,11 @@ class AnswerIn(BaseModel):
     name: str | None = None  # for "someone"
 
 
+class UndoIn(BaseModel):
+    person: str
+    undo: str  # from the answer
+
+
 class RecheckIn(BaseModel):
     person: str
     more: bool = False  # also look through every face nobody named
@@ -147,6 +152,16 @@ def answer(body: AnswerIn, request: Request):
     logger.info("faces of one person answered: %s, %d changed", body.say, done["changed"])
     # Learning from a face again brings back what leaving it out took away, which is nobody's by now.
     job = _recheck(request, p, bare=done["bare"], files=done["files"], more=body.say == "learn") if p.name else None
+    return {"changed": done["changed"], "job": job, "undo": done["undo"]}
+
+
+@router.post("/person/answer/undo")
+def undo_answer(body: UndoIn, request: Request):
+    p = _who(body.person)
+    if (done := person_faces.take_back(p, body.undo)) is None:
+        raise HTTPException(status_code=409, detail="That answer can't be undone any more. Answer the face again instead.")
+    logger.info("an answer about one person taken back: %d faces", done["changed"])
+    job = _recheck(request, p, bare=done["bare"], files=done["files"], more=done["more"]) if p.name else None
     return {"changed": done["changed"], "job": job}
 
 

@@ -1047,6 +1047,9 @@ namespace Files.App.Services.MediaMind
 			public Task<PersonAnswerResult> AnswerAsync(PersonAnswerBody body, CancellationToken ct = default)
 				=> c.PostAsync("/v1/people-view/person/answer", body, MediaMindJsonContext.Default.PersonAnswerBody, MediaMindJsonContext.Default.PersonAnswerResult, ct);
 
+			public Task<PersonAnswerResult> UndoAnswerAsync(string person, string undo, CancellationToken ct = default)
+				=> c.PostAsync("/v1/people-view/person/answer/undo", new PersonAnswerUndoBody(person, undo), MediaMindJsonContext.Default.PersonAnswerUndoBody, MediaMindJsonContext.Default.PersonAnswerResult, ct);
+
 			public Task<JobSnapshot> RecheckAsync(string person, bool more, CancellationToken ct = default)
 				=> c.PostAsync("/v1/people-view/person/recheck", new PersonRecheckBody(person, more), MediaMindJsonContext.Default.PersonRecheckBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 

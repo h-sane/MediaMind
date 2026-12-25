@@ -126,9 +126,11 @@ namespace Files.App.ViewModels.People
 
 		// ---- tags -----------------------------------------------------------------
 
-		// The tags in use, most common first: the person's own (family, friends) and the folders
-		// they live in (a group's folder name). Clicking one searches for it.
+		// The tags the user gave (family, friends), most common first. Clicking one searches for it.
+		// What the folders say is under Groups.
 		public ObservableCollection<string> TagChips { get; } = [];
+
+		public Visibility CollectionsVisibility => Collections.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility TagChipsVisibility => TagChips.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -384,7 +386,7 @@ namespace Files.App.ViewModels.People
 			}
 			else
 			{
-				foreach (var entry in Ordered(overview.Entries.Where(e => Matches(e) && IsIn(e))))
+				foreach (var entry in Ordered(overview.Entries.Where(e => Matches(e) && IsIn(e))).OrderBy(Rank))
 					main.Add(TileOf(entry));
 			}
 
@@ -415,21 +417,29 @@ namespace Files.App.ViewModels.People
 				|| (entry.FolderTags ?? []).Any(t => Has(t, typed));
 		}
 
+		// Those whose name starts with what was typed, then those with it in their name, then the rest of what it finds.
+		private int Rank(PeopleEntry entry)
+		{
+			var typed = SearchText.Trim();
+			var at = typed.Length == 0 ? 0 : At(entry.Name ?? entry.AutoLabel, typed);
+			return at < 0 ? 2 : Math.Min(at, 1);
+		}
+
 		private static bool Has(string text, string typed)
+			=> At(text, typed) >= 0;
+
+		private static int At(string text, string typed)
 			=> System.Globalization.CultureInfo.CurrentCulture.CompareInfo.IndexOf(text, typed,
-				System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+				System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace);
 
 		private void BuildTags()
 		{
 			var counts = new Dictionary<string, int>(StringComparer.CurrentCultureIgnoreCase);
 			foreach (var entry in overview!.Entries)
-				foreach (var tag in (entry.Tags ?? []).Concat(entry.FolderTags ?? []).Distinct(StringComparer.CurrentCultureIgnoreCase))
+				foreach (var tag in (entry.Tags ?? []).Distinct(StringComparer.CurrentCultureIgnoreCase))
 					counts[tag] = counts.GetValueOrDefault(tag) + 1;
 
-			// A folder tag only one person has is just their own folder: not worth a chip.
-			var own = overview.Entries.SelectMany(e => e.Tags ?? []).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
 			var chips = counts
-				.Where(kv => kv.Value > 1 || own.Contains(kv.Key))
 				.OrderByDescending(kv => kv.Value)
 				.ThenBy(kv => kv.Key, StringComparer.CurrentCultureIgnoreCase)
 				.Take(16)
@@ -449,6 +459,7 @@ namespace Files.App.ViewModels.People
 			Collections.SyncTo(overview!.Collections
 				.Select(c => new CollectionChipViewModel(c, nodesById.TryGetValue(c.Id, out var node) ? node.TotalPersons : 0))
 				.ToList(), c => c.Id, (old, fresh) => old.Text == fresh.Text);
+			OnPropertyChanged(nameof(CollectionsVisibility));
 		}
 
 		private PeopleTileViewModel TileOf(PeopleEntry entry)

@@ -14,7 +14,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 import sys
 import threading
 import uuid
@@ -22,7 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
-from mediamind.config import app_data_dir
+from mediamind.config import app_data_dir, replace_file
 from mediamind.core import marks
 
 logger = logging.getLogger(__name__)
@@ -108,7 +107,7 @@ def save(key: tuple, folders: int, body: bytes, media_type: str, current: Callab
         head = {"generation": generation, "code": code_version(), "folders": folders, "size": len(body), "type": media_type}
         aside = _file(key).with_suffix(f".answer-{uuid.uuid4().hex}")
         aside.write_bytes(json.dumps(head).encode() + b"\n" + body)
-        os.replace(aside, _file(key))
+        replace_file(aside, _file(key))
     except OSError:  # a full disk, a virus scanner: the next start works it out as before
         logger.warning("An answer could not be kept for the next start", exc_info=True)
         if aside is not None:

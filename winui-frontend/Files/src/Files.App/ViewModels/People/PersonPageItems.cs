@@ -85,6 +85,8 @@ namespace Files.App.ViewModels.People
 
 		public string FileName { get; }
 
+		public override string ToString() => FileName;
+
 		public bool IsVideo { get; }
 
 		public long Size { get; }
@@ -397,13 +399,18 @@ namespace Files.App.ViewModels.People
 				? face.Odd ? "MediaMind_PP_Odd".GetLocalizedResource()
 					: face.Decides > 0 ? Counts.Format("MediaMind_PP_Decides".GetLocalizedResource(), face.Decides)
 					: "MediaMind_PP_DecidesNone".GetLocalizedResource()
-				: (face.LikeRefused ? "MediaMind_PP_LikeRefused"
+				: (face.Score is null ? "MediaMind_PP_Unchecked"
+					: face.LikeRefused ? "MediaMind_PP_LikeRefused"
 					: face.SameFile ? "MediaMind_PP_SameFile"
-					: face.Sure ? "MediaMind_PP_Sure" : "MediaMind_PP_Unsure").GetLocalizedResource();
+					: face.Sure || section == Question ? "MediaMind_PP_Alike" : "MediaMind_PP_Unsure").GetLocalizedResource();
+			if (section is not (Learns or LeftOut))
+				Caption = string.Format(Caption, Math.Round(Math.Max(face.Score ?? 0, 0) * 100));
 			Tip = face.Score is double score
 				? Counts.Format("MediaMind_PP_FaceTip".GetLocalizedResource(), face.Name, Math.Round(Math.Max(score, 0) * 100))
 				: face.Name;
 		}
+
+		public override string ToString() => Face.Name;
 
 		public bool SameAs(PersonFaceViewModel other)
 			=> Section == other.Section && Caption == other.Caption && Tip == other.Tip && !IsBusy && Ids.SequenceEqual(other.Ids);

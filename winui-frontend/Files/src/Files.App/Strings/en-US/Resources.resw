@@ -8363,6 +8363,10 @@
   <data name="MediaMind_TeachLooseCopies" xml:space="preserve">
     <value>{0} with a copy to review in Duplicates</value>
   </data>
+  <data name="MediaMind_JobDoneRecheck" xml:space="preserve">
+    <value>Faces checked again. Added: {0}, taken back: {1}</value>
+    <comment>Task bar: after one person's faces were sorted again.</comment>
+  </data>
   <data name="MediaMind_JobRunning_PeopleRecheck" xml:space="preserve">
     <value>Checking their faces again</value>
     <comment>Task bar: a job that sorts one person's faces again after an answer.</comment>
@@ -8399,6 +8403,10 @@
     <value>Groups, from your folders</value>
     <comment>Heading over the cards of people whose own folders lie in one bigger folder.</comment>
   </data>
+  <data name="MediaMind_PH_Here" xml:space="preserve">
+    <value>{0} people here</value>
+    <comment>Title over the people of one group.</comment>
+  </data>
   <data name="MediaMind_PH_LensAll" xml:space="preserve">
     <value>Everyone</value>
     <comment>Filter chip.</comment>
@@ -8408,8 +8416,8 @@
     <comment>Filter chip: people with many files and no folder of their own.</comment>
   </data>
   <data name="MediaMind_PH_LensOneLook" xml:space="preserve">
-    <value>Known from one look</value>
-    <comment>Filter chip: many files were filed from one confirmed look.</comment>
+    <value>Barely checked</value>
+    <comment>Filter chip: many files were filed from one confirmed look, or from none.</comment>
   </data>
   <data name="MediaMind_PH_LensOutside" xml:space="preserve">
     <value>Files outside their folder</value>
@@ -8430,6 +8438,10 @@
   <data name="MediaMind_PH_Nobody" xml:space="preserve">
     <value>Nobody here matches. Try another name, tag or group, or choose Everyone.</value>
     <comment>Shown when a search or filter finds nobody.</comment>
+  </data>
+  <data name="MediaMind_PH_NoteNoLook" xml:space="preserve">
+    <value>{0} files, no face confirmed</value>
+    <comment>Under a person tile: the user never confirmed a face of them.</comment>
   </data>
   <data name="MediaMind_PH_NoteOneLook" xml:space="preserve">
     <value>{0} files from one look</value>
@@ -8457,6 +8469,10 @@
   </data>
   <data name="MediaMind_PH_Tip_questions" xml:space="preserve">
     <value>{0} faces need your yes or no.</value>
+    <comment>Card about one person.</comment>
+  </data>
+  <data name="MediaMind_PH_Tip_no_look" xml:space="preserve">
+    <value>{0} files, but no face confirmed. Say Yes to one, so MediaMind can find more.</value>
     <comment>Card about one person.</comment>
   </data>
   <data name="MediaMind_PH_Tip_one_look" xml:space="preserve">
@@ -8840,7 +8856,7 @@
     <comment>Tab: how many faces are used as examples.</comment>
   </data>
   <data name="MediaMind_PP_KnownBy" xml:space="preserve">
-    <value>MediaMind finds {0} by the {1} examples below. {2} faces were filed from them without asking you.</value>
+    <value>MediaMind finds {0} by {1} examples. {2} faces were filed without asking you.</value>
     <comment>Top of the faces tab.</comment>
   </data>
   <data name="MediaMind_PP_KnownByNone" xml:space="preserve">
@@ -8959,12 +8975,16 @@
     <value>Same face in this file</value>
     <comment>Under a face: joined because they were already known in the file.</comment>
   </data>
-  <data name="MediaMind_PP_Sure" xml:space="preserve">
-    <value>Close match</value>
-    <comment>Under a face.</comment>
+  <data name="MediaMind_PP_Unchecked" xml:space="preserve">
+    <value>Not checked yet</value>
+    <comment>Under a face of someone with no confirmed face to compare it with.</comment>
+  </data>
+  <data name="MediaMind_PP_Alike" xml:space="preserve">
+    <value>{0}% alike</value>
+    <comment>Under a face: how close it is to the examples.</comment>
   </data>
   <data name="MediaMind_PP_Unsure" xml:space="preserve">
-    <value>Close call</value>
+    <value>Close call, {0}% alike</value>
     <comment>Under a face.</comment>
   </data>
   <data name="MediaMind_PP_FaceTip" xml:space="preserve">
@@ -8972,15 +8992,27 @@
     <comment>Tooltip: file name and how close the face is.</comment>
   </data>
   <data name="MediaMind_PP_NotThemDone" xml:space="preserve">
-    <value>{0} faces are no longer {1}.</value>
+    <value>{0} faces aren't {1}.</value>
     <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_YesDone" xml:space="preserve">
+    <value>{0} faces confirmed as {1}.</value>
+    <comment>Message.</comment>
+  </data>
+  <data name="MediaMind_PP_UndoingAnswer" xml:space="preserve">
+    <value>Taking that answer back…</value>
+    <comment>While an answer about a face is undone.</comment>
+  </data>
+  <data name="MediaMind_PP_AnswerUndone" xml:space="preserve">
+    <value>Undone. Everything is as it was before that answer.</value>
+    <comment>After an answer about a face was undone.</comment>
   </data>
   <data name="MediaMind_PP_SomeoneDone" xml:space="preserve">
     <value>{0} faces are now {1}.</value>
     <comment>Message.</comment>
   </data>
   <data name="MediaMind_PP_TakenBack" xml:space="preserve">
-    <value>{0} faces filed because of that were taken back.</value>
+    <value>{0} faces no longer match and were taken back.</value>
     <comment>Message.</comment>
   </data>
   <data name="MediaMind_PP_Rechecked" xml:space="preserve">
@@ -9064,7 +9096,11 @@
     <comment>Over the closest example.</comment>
   </data>
   <data name="MediaMind_PP_Keys" xml:space="preserve">
-    <value>Left and Right move through the list. Y and N answer. F fills the screen. Esc goes back.</value>
+    <value>Left and Right move through the list. F fills the screen. Esc goes back.</value>
     <comment>Viewer keys.</comment>
+  </data>
+  <data name="MediaMind_PP_KeysAnswer" xml:space="preserve">
+    <value>Y and N answer.</value>
+    <comment>Viewer keys, while a face is shown.</comment>
   </data>
 </root>

@@ -155,6 +155,7 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(PeopleInsightsResult))]
 	[JsonSerializable(typeof(PersonAnswerBody))]
 	[JsonSerializable(typeof(PersonAnswerResult))]
+	[JsonSerializable(typeof(PersonAnswerUndoBody))]
 	[JsonSerializable(typeof(PersonRecheckBody))]
 	[JsonSerializable(typeof(PersonHomeBody))]
 	[JsonSerializable(typeof(PersonFilesMoveBody))]

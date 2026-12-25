@@ -114,6 +114,13 @@ namespace Files.App.ViewModels.People
 
 		private void BuildFaces(bool inPlace)
 		{
+			// The last of them was answered: on to the rest, not to an empty page.
+			if (inPlace && FaceFilter != All && CountOf(FaceFilter) == 0)
+			{
+				faceFilter = All;
+				OnPropertyChanged(nameof(FaceFilter));
+			}
+
 			var fresh = FaceSections
 				.Where(s => FaceFilter == All || FaceFilter == s)
 				.Select(s => (Key: s, Faces: faces.Where(f => f.Section == s).ToList()))
@@ -185,7 +192,7 @@ namespace Files.App.ViewModels.People
 			foreach (var face in some)
 				face.IsBusy = true;
 			var ids = some.SelectMany(f => f.Ids).Distinct().ToList();
-			if (!await RunAsync(async api => Answered(await api.PeopleView.AnswerAsync(new(Person, say, ids, [], name)), some.Count, say == "no" ? null : name ?? string.Empty)))
+			if (!await RunAsync(async api => Answered(await api.PeopleView.AnswerAsync(new(Person, say, ids, [], name)), some.Count, say switch { "no" => null, "yes" => ShownName, _ => name ?? string.Empty }, say == "yes")))
 			{
 				foreach (var face in some)
 					face.IsBusy = false;
@@ -203,13 +210,14 @@ namespace Files.App.ViewModels.People
 		private int answers;
 
 		// name: null for "not them", empty when they stay theirs, else who they are.
-		private void Answered(PersonAnswerResult result, int count, string? name)
+		private void Answered(PersonAnswerResult result, int count, string? name, bool confirmed = false)
 		{
 			var mine = ++answers;
 			if (name != string.Empty)
-				Say(name is null
-					? Counts.Format("MediaMind_PP_NotThemDone".GetLocalizedResource(), count, ShownName)
-					: Counts.Format("MediaMind_PP_SomeoneDone".GetLocalizedResource(), count, name));
+			{
+				var text = name is null ? "MediaMind_PP_NotThemDone" : confirmed ? "MediaMind_PP_YesDone" : "MediaMind_PP_SomeoneDone";
+				Say(Counts.Format(text.GetLocalizedResource(), count, name ?? ShownName), answer: result.Undo);
+			}
 			if (result.Job is not JobSnapshot job)
 			{
 				_ = LoadAsync();
@@ -223,9 +231,34 @@ namespace Files.App.ViewModels.People
 				if (over.State == "failed")
 					Say(over.Error, InfoBarSeverity.Error);
 				else if (taken > 0)
-					Say(Counts.Format("MediaMind_PP_TakenBack".GetLocalizedResource(), taken));
+					Say(Counts.Format("MediaMind_PP_TakenBack".GetLocalizedResource(), taken), answer: result.Undo);
 				_ = LoadAsync();
 			});
+		}
+
+		private async Task UndoAnswerAsync(string answer)
+		{
+			Say("MediaMind_PP_UndoingAnswer".GetLocalizedResource(), InfoBarSeverity.Informational);
+			var mine = ++answers;
+			await RunAsync(async api =>
+			{
+				var result = await api.PeopleView.UndoAnswerAsync(Person, answer);
+				if (result.Job is JobSnapshot job)
+					Await(job, Undone);
+				else
+					Undone(null);
+			});
+
+			void Undone(JobSnapshot? over)
+			{
+				if (mine != answers)
+					return;
+				if (over?.State == "failed")
+					Say(over.Error, InfoBarSeverity.Error);
+				else
+					Say("MediaMind_PP_AnswerUndone".GetLocalizedResource());
+				_ = LoadAsync();
+			}
 		}
 
 		private bool isChecking;

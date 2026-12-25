@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import uuid
 from collections import Counter, defaultdict
 from contextlib import closing
 from pathlib import Path
@@ -23,7 +24,7 @@ from mediamind.core.who import Who, outermost
 from mediamind.core.faces import classify as clf
 from mediamind.core.faces import corrections, teach
 from mediamind.core.people_hub import Person, Snapshot
-from mediamind.store import face_assignments, face_writes
+from mediamind.store import face_answers, face_assignments, face_writes
 from mediamind.store.db import open_library_db
 from mediamind.store.unified_overview import app_wide, folders_holding
 
@@ -203,13 +204,47 @@ def in_files(p: Who, file_ids: list[int]) -> list[int]:
                AND person_id IN (SELECT value FROM json_each(?))""", (json.dumps(file_ids), json.dumps(p.persons)))]
 
 
+_undo: dict[str, dict] = {}  # the last answers, while the engine runs
+_UNDO_KEPT = 50
+
+
+def _undoable(faces: list[dict], more: bool) -> str:
+    token = uuid.uuid4().hex
+    _undo[token] = {"faces": faces, "more": more}
+    for old in list(_undo)[:-_UNDO_KEPT]:
+        _undo.pop(old, None)
+    return token
+
+
+def take_back(p: Who, token: str) -> dict | None:
+    """Undo of one `answer`: its faces are what they were, and the sort that follows gets back what
+    went with them. None when that answer can't be undone any more."""
+    if (saved := _undo.pop(token, None)) is None:
+        return None
+    persons = sorted(p.persons)
+    with closing(app_wide()) as conn:
+        before = _faces_of(conn, persons)[2]
+        try:
+            face_answers.put_back(conn, saved["faces"])
+        except sqlite3.IntegrityError:
+            logger.warning("an answer can't be undone: somebody it names is gone", exc_info=True)
+            return None
+        conn.commit()
+        after = _faces_of(conn, persons)[2]
+    return {"changed": len(saved["faces"]), "more": saved["more"], "bare": bool(before) and not after,
+            "files": sorted({file_id for s in saved["faces"] for _, file_id, _ in s["copies"]})}
+
+
 def answer(registry, p: Who, face_ids: list[int], say: str, name: str | None = None) -> dict:
-    """What the user says about faces on this person's page. Returns {"changed", "files", "bare"}:
-    the files whose faces changed, and whether this took away the last face the person was known by."""
+    """What the user says about faces on this person's page. Returns {"changed", "files", "bare", "undo"}:
+    the files whose faces changed, whether this took away the last face the person was known by, and
+    what `take_back` undoes it with."""
     persons = set(p.persons)
     with closing(app_wide()) as conn:
         rows = conn.execute(_FACE + "WHERE f.id IN (SELECT value FROM json_each(?))", (json.dumps(face_ids),)).fetchall()
         _, faces, before = _faces_of(conn, sorted(persons))
+        # A face refused, or no longer learned from, also takes away others that were like it.
+        undo = _undoable(face_answers.remember(conn, rows), more=say in (NO, SOMEONE, LEAVE_OUT))
         if say in (LEARN, LEAVE_OUT):
             # Every copy of the picture shares the one answer, kept by content.
             ids = set()
@@ -222,7 +257,7 @@ def answer(registry, p: Who, face_ids: list[int], say: str, name: str | None = N
                     ids.add(found.id)
             face_assignments.set_learn(conn, sorted(ids), say == LEARN)
             conn.commit()
-            return {"changed": len(ids), "files": [], "bare": False}
+            return {"changed": len(ids), "files": [], "bare": False, "undo": undo}
         library_of = outermost(conn, registry, {r["file_id"] for r in rows})
     by_library: dict[str, list] = defaultdict(list)
     for r in rows:
@@ -250,7 +285,7 @@ def answer(registry, p: Who, face_ids: list[int], say: str, name: str | None = N
                 conn.commit()
     with closing(app_wide()) as conn:
         after = _faces_of(conn, sorted(persons))[2]
-    return {"changed": changed, "files": sorted({r["file_id"] for r in rows}), "bare": bool(before) and not after}
+    return {"changed": changed, "files": sorted({r["file_id"] for r in rows}), "bare": bool(before) and not after, "undo": undo}
 
 
 # --- looking again --------------------------------------------------------------------------------

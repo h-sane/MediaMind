@@ -129,6 +129,9 @@ mediamind faces rescan "D:\Inbox"            # look again at files the scan neve
 mediamind faces move-out "D:\Inbox" --person "Larch"   # dry run: her pictures into her folder
 mediamind faces names "D:\Inbox"             # everyone named anywhere, by their folder
 mediamind faces closest "D:\Inbox" 123       # who else face 123 looks like
+mediamind people show "Larch"              # her files folder by folder, and why each lies there
+mediamind people faces "Larch"             # the faces MediaMind knows her by, and what it filed from them
+mediamind people move "Larch"              # dry run: her files into her folder (--yes moves them)
 mediamind folder role "D:\Inbox" inbox      # say a folder is an inbox (pictures arrive, then move out)
 mediamind folder choices "D:\People" --ignore Receipts   # leave a folder inside it out (--duplicates-only: copies but no faces; --restore: everything again)
 mediamind inbox list                       # copies, filed batches and new faces that arrived in watched folders

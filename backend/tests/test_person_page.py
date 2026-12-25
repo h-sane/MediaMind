@@ -219,6 +219,39 @@ def test_yes_no_and_someone_else_from_the_page(band):
     band.post("person/answer", 404, person="n:nobody", faces=[one], say="yes")
 
 
+def test_an_answer_can_be_taken_back(band):
+    _with_filed(band, filed=_like(NETTLE, 0.9, 50), hazy=_like(NETTLE, 0.48, 51), given=_like(NETTLE, 0.9, 52))
+    filed, hazy, given = (band.faces[f"inbox/{n}.png", 0] for n in ("filed", "hazy", "given"))
+    learned, left_out = (band.faces[f"orbit/Nettle/a{i}.png", 0] for i in (0, 1))
+    band.post("person/answer", person="n:nettle", faces=[left_out], say="leave_out")
+
+    def known():
+        seen = band.get("person/faces", person="n:nettle")
+        return ({e["face_id"]: e["learn"] for e in seen["examples"]}, {e["face_id"] for e in seen["filed"]},
+                {e["face_id"] for e in seen["questions"]}, seen["refused"])
+
+    def say(**answer) -> str:
+        out = band.post("person/answer", person="n:nettle", **answer)
+        band.done(out["job"])
+        return out["undo"]
+
+    def undo(token):
+        band.done(band.post("person/answer/undo", person="n:nettle", undo=token)["job"])
+
+    before = known()
+    assert (before[0][learned], before[0][left_out], before[2]) == (True, False, {hazy})
+    no = say(faces=[filed, hazy, learned, left_out], say="no")
+    assert {band.person_of(f) for f in (filed, learned, left_out)} == {None} and not known()[2] & {filed, hazy}
+    undo(no)
+    assert known() == before
+    for answer in ({"faces": [given], "say": "someone", "name": "Jasper"}, {"faces": [hazy], "say": "yes"}):
+        token = say(**answer)
+        assert known() != before
+        undo(token)
+        assert known() == before
+    band.post("person/answer/undo", 409, person="n:nettle", undo=token)
+
+
 def test_quick_answers_are_sorted_by_one_job_at_a_time(band, monkeypatch):
     _with_filed(band, **{f"f{i}": _like(NETTLE, 0.9, 50 + i) for i in range(6)})
     sort, runs = person_faces.recheck, []

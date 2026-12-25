@@ -45,6 +45,8 @@ namespace Files.App.ViewModels.People
 
 		public string Text => Entry.Name ?? Entry.AutoLabel;
 
+		public override string ToString() => Text;
+
 		public int MediaCount => Entry.Files ?? Entry.MediaCount;
 
 		// "212 files": every file they are in, their own folder and everywhere else.
@@ -111,6 +113,14 @@ namespace Files.App.ViewModels.People
 		public Visibility PinButtonVisibility => IsPinned || IsHovered ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility MoreVisibility => IsHovered ? Visibility.Visible : Visibility.Collapsed;
+
+		// Typed but not saved yet. Kept here: the box on screen is reused for the next person.
+		private string nameDraft = string.Empty;
+		public string NameDraft
+		{
+			get => nameDraft;
+			set => SetProperty(ref nameDraft, value);
+		}
 
 		private string? nameError;
 		public string? NameError

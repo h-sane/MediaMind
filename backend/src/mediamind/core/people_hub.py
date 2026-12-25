@@ -24,7 +24,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mediamind.config import app_data_dir, people_layout_path
+from mediamind.config import app_data_dir, people_layout_path, replace_file
 from mediamind.core import foreground, kept_answers, marks, people_files, placement
 from mediamind.core.faces.teach import name_key
 from mediamind.core.libraries import REGISTRY_FILENAME, LibraryRegistry
@@ -238,7 +238,7 @@ def keep_for_next_start(body: bytes) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         aside.write_bytes(str(kept_answers.code_version()).encode() + b"\n" + body)
-        aside.replace(path)
+        replace_file(aside, path)
     except OSError:  # a full disk, a virus scanner: the next start works it out
         logger.warning("The people could not be kept for the next start", exc_info=True)
         aside.unlink(missing_ok=True)
