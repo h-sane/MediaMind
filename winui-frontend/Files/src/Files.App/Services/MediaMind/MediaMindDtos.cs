@@ -1392,7 +1392,23 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("waiting")] int Waiting,
 		[property: JsonPropertyName("rule")] string? Rule,
 		[property: JsonPropertyName("folders")] IReadOnlyList<PersonPlaceFolder> Folders,
-		[property: JsonPropertyName("suggested")] string? Suggested);
+		[property: JsonPropertyName("suggested")] string? Suggested,
+		// The folder picked while still asked each time; folders their groups keep such pictures in; their group's folder.
+		[property: JsonPropertyName("picked")] string? Picked = null,
+		[property: JsonPropertyName("shared")] IReadOnlyList<SharedFolder>? Shared = null,
+		[property: JsonPropertyName("group_dir")] string? GroupDir = null);
+
+	public sealed record SharedFolder(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("group")] string Group);
+
+	public sealed record PeopleGroupFoldersBody(
+		[property: JsonPropertyName("group")] string Group,
+		[property: JsonPropertyName("add")] string? Add = null,
+		[property: JsonPropertyName("remove")] string? Remove = null);
+
+	public sealed record PeopleGroupFoldersResult(
+		[property: JsonPropertyName("folders")] IReadOnlyList<string> Folders);
 
 	public sealed record PersonPlacesResult(
 		[property: JsonPropertyName("ready")] bool Ready,
@@ -1485,7 +1501,8 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record PeopleGroupRuleBody(
 		[property: JsonPropertyName("names")] IReadOnlyList<string> Names,
-		[property: JsonPropertyName("to")] string? To);
+		[property: JsonPropertyName("to")] string? To,
+		[property: JsonPropertyName("ask")] bool Ask);
 
 	public sealed record PeopleFilesExportBody(
 		[property: JsonPropertyName("files")] IReadOnlyList<long> Files,

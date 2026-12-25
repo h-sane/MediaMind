@@ -1092,8 +1092,15 @@ namespace Files.App.Services.MediaMind
 				=> c.PostAsync("/v1/people-view/person/move", body, MediaMindJsonContext.Default.PersonFilesMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 
 			// Where pictures of exactly these people go: a folder, "stay", or null to be asked.
-			public Task<OkResult> SetGroupRuleAsync(IReadOnlyList<string> names, string? to, CancellationToken ct = default)
-				=> c.PutAsync("/v1/people-view/group-rule", new PeopleGroupRuleBody(names, to), MediaMindJsonContext.Default.PeopleGroupRuleBody, MediaMindJsonContext.Default.OkResult, ct);
+			public Task<OkResult> SetGroupRuleAsync(IReadOnlyList<string> names, string? to, bool ask, CancellationToken ct = default)
+				=> c.PutAsync("/v1/people-view/group-rule", new PeopleGroupRuleBody(names, to, ask), MediaMindJsonContext.Default.PeopleGroupRuleBody, MediaMindJsonContext.Default.OkResult, ct);
+
+			// The folders a group keeps pictures of several of its people in.
+			public Task<PeopleGroupFoldersResult> GroupSharedAsync(string group, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/people-view/group-folders?group={Q(group)}", MediaMindJsonContext.Default.PeopleGroupFoldersResult, ct);
+
+			public Task<PeopleGroupFoldersResult> SetGroupSharedAsync(string group, string? add, string? remove, CancellationToken ct = default)
+				=> c.PutAsync("/v1/people-view/group-folders", new PeopleGroupFoldersBody(group, add, remove), MediaMindJsonContext.Default.PeopleGroupFoldersBody, MediaMindJsonContext.Default.PeopleGroupFoldersResult, ct);
 
 			public Task<JobSnapshot> ExportPickedAsync(IReadOnlyList<long> files, string to, CancellationToken ct = default)
 				=> c.PostAsync("/v1/people-view/export", new PeopleFilesExportBody(files, to), MediaMindJsonContext.Default.PeopleFilesExportBody, MediaMindJsonContext.Default.JobSnapshot, ct);

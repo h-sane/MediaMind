@@ -502,18 +502,31 @@ namespace Files.App.ViewModels.People
 
 		public string CountText { get; }
 
-		public string RuleText { get; }
+		// Where these pictures go: a folder, "stay", or null (none picked). The only folder their groups
+		// keep such pictures in is picked already; nothing moves without a click.
+		public string? Where { get; }
 
-		public string? RuleFolder => Group.Rule is null or "stay" ? null : Group.Rule;
+		public string? WhereFolder => Where is null or "stay" ? null : Where;
 
-		public string RuleTip => RuleFolder ?? RuleText;
+		public string WhereText { get; }
 
-		// Those not yet in the folder picked for them.
+		public string WhereTip => WhereFolder ?? WhereText;
+
+		// Whether it is a rule (every time) or only what was picked (asked each time).
+		public bool EveryTime => Group.Rule is not null;
+
+		public bool AskEachTime => Group.Rule is null;
+
+		public bool CanAlways => Where is not null;
+
+		// Those waiting that are not in that folder yet.
 		public IReadOnlyList<PersonFileViewModel> ToMove { get; }
 
-		public string MoveText => Counts.Format("MediaMind_PP_MoveN".GetLocalizedResource(), ToMove.Count);
+		public string MoveText => ToMove.Count > 0
+			? Counts.Format("MediaMind_PP_MoveN".GetLocalizedResource(), ToMove.Count)
+			: "MediaMind_PP_Move".GetLocalizedResource();
 
-		public Visibility MoveVisibility => ToMove.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+		public bool CanMove => ToMove.Count > 0;
 
 		public PersonGroupViewModel(PersonPlaceGroup group, IReadOnlyList<string> names, IReadOnlyList<PersonFileViewModel> files)
 		{
@@ -521,18 +534,29 @@ namespace Files.App.ViewModels.People
 			Files = files;
 			Names = string.Join(", ", names);
 			CountText = Counts.Format("MediaMind_PeopleTileFiles".GetLocalizedResource(), files.Count);
-			ToMove = RuleFolder is null ? [] : files.Where(f => f.Why == "ready_group").ToList();
-			RuleText = group.Rule switch
+			if (group.Waiting > 0)
+				CountText = Counts.Format("MediaMind_PP_CountWaiting".GetLocalizedResource(), CountText, group.Waiting);
+			Where = group.Rule ?? group.Picked ?? (group.Shared is { Count: 1 } only ? only[0].Path : null);
+			WhereText = Where switch
 			{
-				null => group.Waiting > 0
-					? Counts.Format("MediaMind_PP_RuleAskN".GetLocalizedResource(), group.Waiting)
-					: "MediaMind_PP_RuleAsk".GetLocalizedResource(),
+				null => "MediaMind_PP_WhereNone".GetLocalizedResource(),
 				"stay" => "MediaMind_PP_RuleStay".GetLocalizedResource(),
-				_ => Counts.Format("MediaMind_PP_RuleFolder".GetLocalizedResource(), System.IO.Path.GetFileName(group.Rule.TrimEnd('\\', '/'))),
+				_ => Counts.Format("MediaMind_PP_RuleFolder".GetLocalizedResource(), FolderName(Where)),
 			};
+			ToMove = [];
+			if (WhereFolder is string folder)
+			{
+				var inside = MediaMindPaths.OnMappedDrive(folder).TrimEnd('\\') + "\\";
+				ToMove = files.Where(f => f.Why is "group" or "ready_group"
+					&& !MediaMindPaths.OnMappedDrive(f.Path).StartsWith(inside, StringComparison.OrdinalIgnoreCase)).ToList();
+			}
 		}
 
+		public static string FolderName(string path)
+			=> System.IO.Path.GetFileName(path.TrimEnd('\\', '/'));
+
 		public bool SameAs(PersonGroupViewModel other)
-			=> RuleText == other.RuleText && Group.Rule == other.Group.Rule && Files.SequenceEqual(other.Files) && ToMove.Count == other.ToMove.Count;
+			=> Where == other.Where && EveryTime == other.EveryTime && Files.SequenceEqual(other.Files) && ToMove.Count == other.ToMove.Count
+				&& (Group.Shared ?? []).SequenceEqual(other.Group.Shared ?? []);
 	}
 }

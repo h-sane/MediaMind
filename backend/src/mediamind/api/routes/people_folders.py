@@ -271,7 +271,7 @@ def set_primary_location(library_id: str, person_id: int, body: PrimaryLocationI
     return {"ok": True, "primary_location": path}
 
 
-def _question_out(q: placement.GroupQuestion) -> dict:
+def _question_out(q: placement.GroupQuestion, shared: dict[str, list[str]] | None = None) -> dict:
     f = q.file
     parent = str(q.new_folder_parent)
     return {
@@ -279,6 +279,9 @@ def _question_out(q: placement.GroupQuestion) -> dict:
         "people": sorted(f.names.values(), key=str.casefold),
         "folders": [{"name": f.names[k], "path": p} for k, p in sorted(q.primaries.items())],
         "new_folder_parent": parent,
+        # Folders the pictured people's groups keep such pictures in, nearest group first.
+        "shared": [{"path": path, "group": Path(group).name}
+                   for path, group in placement.shared_for(list(q.primaries.values()), shared or {})],
         # Listing them can take a minute on a NAS: GET .../teach/groups/{file_id}/folders, for the picture on screen.
         "existing_folders": None,
     }
@@ -378,7 +381,8 @@ def _group_pictures(lib, library_id: str) -> list[dict]:
     conn = open_library_db(Path(lib.path))
     gp = gp_store.open_global_db()
     try:
-        return [_question_out(q) for q in placement.library_questions(gp, conn, library_id, Path(lib.path))]
+        shared = placement.group_folders(gp)
+        return [_question_out(q, shared) for q in placement.library_questions(gp, conn, library_id, Path(lib.path))]
     finally:
         gp.close()
         conn.close()
@@ -398,7 +402,10 @@ def group_folders(library_id: str, file_id: int, request: Request):
         conn.close()
     if q is None:
         raise HTTPException(status_code=404, detail="This picture doesn't need a choice any more.")
-    return {"folders": placement.existing_group_folders(q.new_folder_parent, list(q.primaries.values()))}
+    with closing(gp_store.open_global_db()) as gp:
+        shared = [path for path, _ in placement.shared_for(list(q.primaries.values()), placement.group_folders(gp))]
+    found = placement.existing_group_folders(q.new_folder_parent, list(q.primaries.values()))
+    return {"folders": shared + [f for f in found if f not in shared]}  # the group's own first
 
 
 @router.post("/libraries/{library_id}/teach/groups/place")

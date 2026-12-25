@@ -185,6 +185,24 @@ namespace Files.App.Views.People
 			ShowFlyout(flyout, sender, e);
 		}
 
+		private async void SharedAdd_Click(object sender, RoutedEventArgs e)
+		{
+			if (FolderPicker.Pick(out var folder, ViewModel.GroupPath, true))
+				await ViewModel.SetSharedAsync(folder, null);
+		}
+
+		private async void SharedRemove_Click(object sender, RoutedEventArgs e)
+		{
+			if (TagOf(sender) is string path)
+				await ViewModel.SetSharedAsync(null, path);
+		}
+
+		private void SharedOpen_Click(object sender, RoutedEventArgs e)
+		{
+			if (TagOf(sender) is string path)
+				OpenFolder(path);
+		}
+
 		private async void GroupOpen_Click(object sender, RoutedEventArgs e)
 			=> await NavigationHelpers.OpenPathInNewTab(ViewModel.GroupPath, true);
 

@@ -79,7 +79,14 @@ class MoveIn(BaseModel):
 
 class GroupRuleIn(BaseModel):
     names: list[str] = Field(min_length=2)
-    to: str | None = None  # a folder, "stay", or None: ask each time
+    to: str | None = None  # a folder, "stay", or None
+    ask: bool = False  # keep asking; `to` is only the folder picked for them, not a rule
+
+
+class GroupFoldersIn(BaseModel):
+    group: str  # the group's folder
+    add: str | None = None
+    remove: str | None = None
 
 
 def _of(request: Request, ref: str, kept: bool = False):
@@ -308,10 +315,37 @@ def group_rule(body: GroupRuleIn, request: Request):
     names = list({name_key(n): " ".join(n.split()) for n in body.names if n.strip()}.values())
     if len(names) < 2:
         raise HTTPException(status_code=422, detail="A group is two people or more.")
+    key = placement.group_key({name_key(n) for n in names})
+    folder = None if body.to in (None, "stay") else _folder(body.to, False)
     with closing(gp_store.open_global_db()) as gp:
-        if body.to is None:
-            inbox_writes.drop_group_rules(gp, [placement.group_key({name_key(n) for n in names})])
+        inbox_writes.set_group_pick(gp, key, folder if body.ask else None)
+        if body.ask or body.to is None:
+            inbox_writes.drop_group_rules(gp, [key])
             gp.commit()
         else:
-            placement.set_group_rule(gp, names, None if body.to == "stay" else _folder(body.to, False))
+            placement.set_group_rule(gp, names, folder)
     return {"ok": True}
+
+
+@router.get("/group-folders")
+def group_folders(group: str = Query(...)):
+    """The folders this group keeps pictures of several of its people in."""
+    with closing(gp_store.open_global_db()) as gp:
+        return {"folders": placement.group_folders(gp).get(placement._real(group), [])}
+
+
+@router.put("/group-folders")
+def set_group_folders(body: GroupFoldersIn):
+    """Add or remove a folder for a group's pictures of several people. Moves nothing."""
+    added = None if body.add is None else _folder(body.add, False)
+    with closing(gp_store.open_global_db()) as gp:
+        real = placement._real(body.group)
+        rows = [(r["scope"], r["path"]) for r in gp.execute("SELECT scope, path FROM group_folders")]
+        if added is not None and not any(placement._real(s) == real and placement._real(p) == placement._real(added)
+                                         for s, p in rows):
+            inbox_writes.add_group_folder(gp, body.group, added)
+        for scope, path in rows:  # the same folder may be named by its drive letter or its share
+            if body.remove and placement._real(scope) == real and placement._real(path) == placement._real(body.remove):
+                inbox_writes.remove_group_folder(gp, scope, path)
+        gp.commit()
+        return {"folders": placement.group_folders(gp).get(real, [])}

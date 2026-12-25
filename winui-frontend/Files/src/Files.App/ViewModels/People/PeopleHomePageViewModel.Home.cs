@@ -259,8 +259,35 @@ namespace Files.App.ViewModels.People
 		public void OpenGroupFolder(string? path)
 		{
 			groupPath = path;
+			SharedFolders.Clear();
 			Rebuild(false);
+			_ = LoadSharedAsync();
 		}
+
+		// The folders this group keeps pictures of several of its people in.
+		public ObservableCollection<SharedFolderItem> SharedFolders { get; } = [];
+
+		private async Task LoadSharedAsync()
+		{
+			if (!IsFolderGroup || groupPath is not string group)
+				return;
+			await RunAsync(async api => await ShowSharedAsync(group, (await api.PeopleView.GroupSharedAsync(group)).Folders));
+		}
+
+		public Task SetSharedAsync(string? add, string? remove)
+			=> IsFolderGroup && groupPath is string group
+				? RunAsync(async api => await ShowSharedAsync(group, (await api.PeopleView.SetGroupSharedAsync(group, add, remove)).Folders))
+				: Task.CompletedTask;
+
+		private Task ShowSharedAsync(string group, IReadOnlyList<string> folders)
+			=> OnUiAsync(() =>
+			{
+				if (group != groupPath)
+					return;
+				SharedFolders.Clear();
+				foreach (var folder in folders)
+					SharedFolders.Add(new SharedFolderItem(folder));
+			});
 
 		public static string CollectionPlace(string id) => CollectionPrefix + id;
 
@@ -448,5 +475,12 @@ namespace Files.App.ViewModels.People
 				? Counts.Format("MediaMind_PeopleCountOnly".GetLocalizedResource(), family.Total)
 				: Counts.Format((inside > 0 ? "MediaMind_PH_GroupCountInside" : "MediaMind_PeopleFolderCount").GetLocalizedResource(), family.Total, family.Files, inside);
 		}
+	}
+
+	public sealed class SharedFolderItem(string path)
+	{
+		public string Path { get; } = path;
+
+		public string Name { get; } = System.IO.Path.GetFileName(path.TrimEnd('\\', '/'));
 	}
 }

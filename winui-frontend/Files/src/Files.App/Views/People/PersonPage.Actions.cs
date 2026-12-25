@@ -141,7 +141,7 @@ namespace Files.App.Views.People
 
 		private async void GroupMove_Click(object sender, RoutedEventArgs e)
 		{
-			if (TagOf(sender) is PersonGroupViewModel { RuleFolder: string folder } group)
+			if (TagOf(sender) is PersonGroupViewModel { WhereFolder: string folder } group)
 				await MoveAsync(group.ToMove, folder);
 		}
 
@@ -268,32 +268,56 @@ namespace Files.App.Views.People
 			if (TagOf(sender) is not PersonGroupViewModel group)
 				return;
 			var menu = new MenuFlyout();
-			void Add(string text, string? to, string? tip = null)
+			var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			void Add(string text, string to)
 			{
-				var item = new RadioMenuFlyoutItem { Text = text, GroupName = "Rule", IsChecked = group.Group.Rule == to };
-				if (tip is not null)
-					ToolTipService.SetToolTip(item, tip);
-				item.Click += async (_, _) => await ViewModel.SetRuleAsync(group, to);
+				if (!listed.Add(to))
+					return;
+				var item = new RadioMenuFlyoutItem { Text = text, GroupName = "Where", IsChecked = group.Where == to };
+				if (to != "stay")
+					ToolTipService.SetToolTip(item, to);
+				item.Click += async (_, _) => await ViewModel.SetWhereAsync(group, to, group.EveryTime);
+				menu.Items.Add(item);
+			}
+			void Choose(string text, string? start, Func<string, Task> chosen)
+			{
+				var item = new MenuFlyoutItem { Text = text };
+				item.Click += async (_, _) =>
+				{
+					if (FolderPicker.Pick(out var folder, start, true))
+						await chosen(folder);
+				};
 				menu.Items.Add(item);
 			}
 
+			foreach (var shared in group.Group.Shared ?? [])
+				Add(Counts.Format(Loc("MediaMind_PP_SharedIn"), PersonGroupViewModel.FolderName(shared.Path), shared.Group), shared.Path);
 			foreach (var folder in group.Group.Folders)
-				Add(Counts.Format(Loc("MediaMind_PP_FolderOf"), folder.Name), folder.Path, folder.Path);
-			if (group.Group.Suggested is string suggested && group.Group.Folders.All(f => f.Path != suggested))
-				Add(Counts.Format(Loc("MediaMind_PP_RuleTogether"), System.IO.Path.GetFileName(suggested.TrimEnd('\\', '/'))), suggested, suggested);
-			if (group.RuleFolder is string now && now != group.Group.Suggested && group.Group.Folders.All(f => f.Path != now))
-				Add(System.IO.Path.GetFileName(now.TrimEnd('\\', '/')), now, now);
-			var other = new MenuFlyoutItem { Text = Loc("MediaMind_PP_RuleOther") };
-			other.Click += async (_, _) =>
-			{
-				if (FolderPicker.Pick(out var folder, group.RuleFolder ?? group.Group.Suggested ?? ViewModel.Home, true))
-					await ViewModel.SetRuleAsync(group, folder);
-			};
-			menu.Items.Add(other);
+				Add(Counts.Format(Loc("MediaMind_PP_FolderOf"), folder.Name), folder.Path);
+			if (group.Group.Suggested is string suggested)
+				Add(Counts.Format(Loc("MediaMind_PP_RuleTogether"), PersonGroupViewModel.FolderName(suggested)), suggested);
+			if (group.WhereFolder is string now)
+				Add(PersonGroupViewModel.FolderName(now), now);
+			Choose(Loc("MediaMind_PP_RuleOther"), group.WhereFolder ?? group.Group.GroupDir ?? ViewModel.Home,
+				folder => ViewModel.SetWhereAsync(group, folder, group.EveryTime));
+			if (group.Group.GroupDir is string dir)
+				Choose(Counts.Format(Loc("MediaMind_PP_AddShared"), PersonGroupViewModel.FolderName(dir)), dir,
+					folder => ViewModel.AddSharedAsync(group, folder));
 			menu.Items.Add(new MenuFlyoutSeparator());
 			Add(Loc("MediaMind_PP_RuleStay"), "stay");
-			Add(Loc("MediaMind_PP_RuleAsk"), null);
 			menu.ShowAt((FrameworkElement)sender);
+		}
+
+		private async void GroupAsk_Click(object sender, RoutedEventArgs e)
+		{
+			if (TagOf(sender) is PersonGroupViewModel { EveryTime: true } group)
+				await ViewModel.SetWhereAsync(group, group.WhereFolder, false);
+		}
+
+		private async void GroupEvery_Click(object sender, RoutedEventArgs e)
+		{
+			if (TagOf(sender) is PersonGroupViewModel { AskEachTime: true } group)
+				await ViewModel.SetWhereAsync(group, group.Where, true);
 		}
 
 		private void GroupSee_Click(object sender, RoutedEventArgs e)

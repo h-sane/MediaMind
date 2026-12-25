@@ -64,19 +64,27 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(NoGroupsVisibility));
 		}
 
-		// to: a folder, "stay", or null to be asked each time. From now on and in every folder; it
+		// Where (a folder, "stay" or null) and how often, for exactly these people, in every folder. It
 		// moves nothing by itself.
-		public async Task SetRuleAsync(PersonGroupViewModel group, string? to)
+		public async Task SetWhereAsync(PersonGroupViewModel group, string? where, bool every)
 		{
-			if (!await RunAsync(api => api.PeopleView.SetGroupRuleAsync(group.Group.Names, to)))
+			every = (every && where is not null) || where == "stay";
+			if (!await RunAsync(api => api.PeopleView.SetGroupRuleAsync(group.Group.Names, where, !every)))
 				return;
-			Say(to switch
+			Say(where switch
 			{
-				null => "MediaMind_PP_RuleSavedAsk".GetLocalizedResource(),
 				"stay" => "MediaMind_PP_RuleSavedStay".GetLocalizedResource(),
-				_ => Counts.Format("MediaMind_PP_RuleSaved".GetLocalizedResource(), System.IO.Path.GetFileName(to.TrimEnd('\\', '/'))),
+				null => "MediaMind_PP_RuleSavedAsk".GetLocalizedResource(),
+				_ => Counts.Format((every ? "MediaMind_PP_RuleSaved" : "MediaMind_PP_PickSaved").GetLocalizedResource(), PersonGroupViewModel.FolderName(where)),
 			});
 			await LoadAsync();
+		}
+
+		// A folder for pictures of several people of this group: listed for them from now on, and picked.
+		public async Task AddSharedAsync(PersonGroupViewModel group, string folder)
+		{
+			if (group.Group.GroupDir is string scope && await RunAsync(api => api.PeopleView.SetGroupSharedAsync(scope, folder, null)))
+				await SetWhereAsync(group, folder, group.EveryTime);
 		}
 	}
 }

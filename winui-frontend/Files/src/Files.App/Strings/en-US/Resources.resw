@@ -9091,7 +9091,7 @@
     <comment>Tab.</comment>
   </data>
   <data name="MediaMind_PP_GroupsAbout" xml:space="preserve">
-    <value>Pictures and videos with more than one person. Choose once where each set of people belongs, and every such file can move there.</value>
+    <value>Pictures and videos with more than one person. Pick where each set of people belongs, then move them, or have it done every time they are together.</value>
     <comment>Top of the tab.</comment>
   </data>
   <data name="MediaMind_PP_NoGroups" xml:space="preserve">
@@ -9101,14 +9101,6 @@
   <data name="MediaMind_PP_GroupSee" xml:space="preserve">
     <value>View these</value>
     <comment>Button on the thumbnails.</comment>
-  </data>
-  <data name="MediaMind_PP_RuleAsk" xml:space="preserve">
-    <value>Ask each time</value>
-    <comment>Where a set of people's pictures go.</comment>
-  </data>
-  <data name="MediaMind_PP_RuleAskN" xml:space="preserve">
-    <value>Choose where these go ({0} waiting)</value>
-    <comment>Where a set of people's pictures go.</comment>
   </data>
   <data name="MediaMind_PP_RuleStay" xml:space="preserve">
     <value>Leave them where they are</value>
@@ -9173,5 +9165,38 @@
   <data name="MediaMind_PP_KeysAnswer" xml:space="preserve">
     <value>Y and N answer.</value>
     <comment>Viewer keys, while a face is shown.</comment>
+  </data>
+  <data name="MediaMind_PP_WhereNone" xml:space="preserve">
+    <value>Choose a folder</value>
+  </data>
+  <data name="MediaMind_PP_AskEvery" xml:space="preserve">
+    <value>Ask every time</value>
+  </data>
+  <data name="MediaMind_PP_AlwaysTogether" xml:space="preserve">
+    <value>Every time they are together</value>
+  </data>
+  <data name="MediaMind_PP_SharedIn" xml:space="preserve">
+    <value>{0}, in {1}</value>
+  </data>
+  <data name="MediaMind_PP_AddShared" xml:space="preserve">
+    <value>Add a group folder for {0}…</value>
+  </data>
+  <data name="MediaMind_PP_PickSaved" xml:space="preserve">
+    <value>{0} picked. Move sends the waiting files there; you are still asked about new ones.</value>
+  </data>
+  <data name="MediaMind_PH_SharedTitle" xml:space="preserve">
+    <value>Folders for pictures of several people here</value>
+  </data>
+  <data name="MediaMind_PH_SharedAbout" xml:space="preserve">
+    <value>Offered for pictures of two or more people of this group. Adding one moves nothing.</value>
+  </data>
+  <data name="MediaMind_PH_SharedAdd" xml:space="preserve">
+    <value>Add folder…</value>
+  </data>
+  <data name="MediaMind_PH_SharedRemove" xml:space="preserve">
+    <value>Remove from this list</value>
+  </data>
+  <data name="MediaMind_PP_CountWaiting" xml:space="preserve">
+    <value>{0}, {1} waiting</value>
   </data>
 </root>

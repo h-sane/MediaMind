@@ -45,6 +45,22 @@ def drop_group_rules(gp: sqlite3.Connection, keys: list[str]) -> int:
     return n
 
 
+def add_group_folder(gp: sqlite3.Connection, scope: str, path: str) -> None:
+    gp.execute("INSERT OR IGNORE INTO main.group_folders (scope, path) VALUES (?, ?)", (scope, path))
+
+
+def remove_group_folder(gp: sqlite3.Connection, scope: str, path: str) -> None:
+    gp.execute("DELETE FROM main.group_folders WHERE scope = ? AND path = ?", (scope, path))
+
+
+def set_group_pick(gp: sqlite3.Connection, key: str, dest: str | None) -> None:
+    if dest is None:
+        gp.execute("DELETE FROM main.group_picks WHERE key = ?", (key,))
+    else:
+        gp.execute("INSERT INTO main.group_picks (key, dest) VALUES (?, ?) "
+                   "ON CONFLICT(key) DO UPDATE SET dest = excluded.dest", (key, dest))
+
+
 def confirm_moves(gp: sqlite3.Connection, pairs: list[tuple[str, str]], when: float) -> None:
     """(content_hash, name key) pairs the user said may move out to that person's folder."""
     gp.executemany("INSERT OR IGNORE INTO main.move_confirmed (content_hash, name_key, created_at) VALUES (?, ?, ?)",

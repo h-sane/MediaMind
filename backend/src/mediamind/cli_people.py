@@ -161,6 +161,33 @@ def cmd_ghosts(args) -> int:
     return 0
 
 
+def cmd_group_folders(args) -> int:
+    """The folders a group keeps pictures of several of its people in."""
+    from pathlib import Path
+
+    from mediamind.core import placement
+    from mediamind.store import global_people as gp_store
+    from mediamind.store import inbox_writes
+
+    group = str(Path(args.group).resolve())
+    gp = gp_store.open_global_db()
+    try:
+        if args.add:
+            path = Path(args.add).resolve()
+            if not path.is_dir():
+                print(f"Not a folder: {path}")
+                return 1
+            inbox_writes.add_group_folder(gp, group, str(path))
+        if args.remove:
+            inbox_writes.remove_group_folder(gp, group, str(Path(args.remove).resolve()))
+        gp.commit()
+        for folder in placement.group_folders(gp).get(placement._real(group), []):
+            print(folder)
+    finally:
+        gp.close()
+    return 0
+
+
 def add_parsers(sub) -> list:
     from mediamind.core.people_hub import PARTS
 
@@ -190,6 +217,11 @@ def add_parsers(sub) -> list:
     gh.add_argument("--all", action="store_true",
                     help="also names that still have a saved answer or automatic match, but no face")
     gh.set_defaults(func=cmd_ghosts)
+    gf = people.add_parser("group-folders", help="folders a group keeps pictures of several of its people in")
+    gf.add_argument("group", help="the group's folder, the one holding its people's folders")
+    gf.add_argument("--add", help="a folder for those pictures")
+    gf.add_argument("--remove", help="take a folder off the list (nothing is deleted)")
+    gf.set_defaults(func=cmd_group_folders)
     from mediamind.cli_person import add_parsers as add_person_parsers
 
     return [ls, fl, tg, ex, gh, *add_person_parsers(people)]

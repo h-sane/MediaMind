@@ -161,6 +161,8 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(PersonFilesMoveBody))]
 	[JsonSerializable(typeof(PersonFilesMovePlan))]
 	[JsonSerializable(typeof(PeopleGroupRuleBody))]
+	[JsonSerializable(typeof(PeopleGroupFoldersBody))]
+	[JsonSerializable(typeof(PeopleGroupFoldersResult))]
 	[JsonSerializable(typeof(PeopleFilesExportBody))]
 	[JsonSerializable(typeof(PeopleFilesBody))]
 	[JsonSerializable(typeof(PeopleExportBody))]

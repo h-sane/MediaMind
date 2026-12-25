@@ -510,6 +510,46 @@
 									Visibility="{x:Bind ViewModel.GroupFolderVisibility, Mode=OneWay}" />
 								<Button Click="GroupPin_Click" Content="{x:Bind ViewModel.GroupPinText, Mode=OneWay}" />
 							</StackPanel>
+							<StackPanel
+								Margin="0,16,0,0"
+								Spacing="4"
+								Visibility="{x:Bind ViewModel.GroupFolderVisibility, Mode=OneWay}">
+								<TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{helpers:ResourceString Name=MediaMind_PH_SharedTitle}" />
+								<TextBlock
+									Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{helpers:ResourceString Name=MediaMind_PH_SharedAbout}"
+									TextWrapping="Wrap" />
+								<ItemsControl ItemsSource="{x:Bind ViewModel.SharedFolders}">
+									<ItemsControl.ItemTemplate>
+										<DataTemplate x:DataType="vm:SharedFolderItem">
+											<StackPanel Orientation="Horizontal" Spacing="4">
+												<HyperlinkButton
+													Padding="0,4"
+													Click="SharedOpen_Click"
+													Content="{x:Bind Name}"
+													Tag="{x:Bind Path}"
+													ToolTipService.ToolTip="{x:Bind Path}" />
+												<Button
+													Padding="8,4"
+													VerticalAlignment="Center"
+													Background="Transparent"
+													BorderThickness="0"
+													AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PH_SharedRemove}"
+													Click="SharedRemove_Click"
+													Tag="{x:Bind Path}"
+													ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PH_SharedRemove}">
+													<FontIcon FontSize="10" Glyph="&#xE711;" />
+												</Button>
+											</StackPanel>
+										</DataTemplate>
+									</ItemsControl.ItemTemplate>
+								</ItemsControl>
+								<Button
+									HorizontalAlignment="Left"
+									Click="SharedAdd_Click"
+									Content="{helpers:ResourceString Name=MediaMind_PH_SharedAdd}" />
+							</StackPanel>
 						</StackPanel>
 
 						<!--  Who is worth a look, and why  -->

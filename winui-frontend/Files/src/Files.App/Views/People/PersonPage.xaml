@@ -426,19 +426,34 @@
 							<DropDownButton
 								Click="GroupRule_Click"
 								Tag="{x:Bind}"
-								ToolTipService.ToolTip="{x:Bind RuleTip}">
+								ToolTipService.ToolTip="{x:Bind WhereTip}">
 								<TextBlock
-									MaxWidth="260"
-									Text="{x:Bind RuleText}"
+									MaxWidth="200"
+									Text="{x:Bind WhereText}"
 									TextTrimming="CharacterEllipsis"
 									TextWrapping="NoWrap" />
 							</DropDownButton>
 							<Button
 								Click="GroupMove_Click"
 								Content="{x:Bind MoveText}"
+								IsEnabled="{x:Bind CanMove}"
 								Style="{StaticResource AccentButtonStyle}"
-								Tag="{x:Bind}"
-								Visibility="{x:Bind MoveVisibility}" />
+								Tag="{x:Bind}" />
+						</StackPanel>
+						<StackPanel>
+							<RadioButton
+								MinHeight="28"
+								Click="GroupAsk_Click"
+								Content="{helpers:ResourceString Name=MediaMind_PP_AskEvery}"
+								IsChecked="{x:Bind AskEachTime}"
+								Tag="{x:Bind}" />
+							<RadioButton
+								MinHeight="28"
+								Click="GroupEvery_Click"
+								Content="{helpers:ResourceString Name=MediaMind_PP_AlwaysTogether}"
+								IsChecked="{x:Bind EveryTime}"
+								IsEnabled="{x:Bind CanAlways}"
+								Tag="{x:Bind}" />
 						</StackPanel>
 					</StackPanel>
 				</Grid>

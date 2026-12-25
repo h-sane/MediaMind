@@ -226,8 +226,54 @@ def settle_groups(gp_conn: sqlite3.Connection, files: list[NamedFile]) -> None:
     gp_conn.commit()
 
 
-def group_rules(gp_conn: sqlite3.Connection) -> dict[str, GroupRule]:
-    return {r["key"]: GroupRule(r["dest"]) for r in gp_conn.execute("SELECT key, dest FROM group_rules")}
+class Rules(dict):
+    """The group rules by group key, with the folders each group keeps pictures of several of its
+    people in (`shared`: resolved group folder -> folders)."""
+
+    def __init__(self, rules=(), shared: dict[str, list[str]] | None = None) -> None:
+        super().__init__(rules)
+        self.shared = shared or {}
+
+
+def group_rules(gp_conn: sqlite3.Connection) -> Rules:
+    return Rules({r["key"]: GroupRule(r["dest"]) for r in gp_conn.execute("SELECT key, dest FROM group_rules")},
+                 group_folders(gp_conn))
+
+
+def group_picks(gp_conn: sqlite3.Connection) -> dict[str, str]:
+    return {r["key"]: r["dest"] for r in gp_conn.execute("SELECT key, dest FROM group_picks")}
+
+
+def group_folders(gp_conn: sqlite3.Connection) -> dict[str, list[str]]:
+    """Resolved group folder -> the folders added for its pictures of several people."""
+    out: dict[str, list[str]] = defaultdict(list)
+    for r in gp_conn.execute("SELECT scope, path FROM group_folders ORDER BY path"):
+        out[_real(r["scope"])].append(r["path"])
+    return dict(out)
+
+
+def common_group(homes: list[str]) -> Path | None:
+    """The nearest folder holding all these people's own folders: their group."""
+    parents = [str(same_drive_name(Path(h)).parent) for h in homes]
+    try:
+        return Path(os.path.commonpath(parents)) if parents else None
+    except ValueError:  # different drives: no group holds them all
+        return None
+
+
+def shared_for(homes: list[str], shared: dict[str, list[str]]) -> list[tuple[str, str]]:
+    """(folder for pictures of several people, its group's folder) for people whose own folders are
+    `homes`, the nearest group first: two of one band get the band's and then the whole scene's,
+    one of each of two bands only the scene's."""
+    at = common_group(homes) if shared else None
+    if at is None:
+        return []
+    return [(path, str(group)) for group in (at, *at.parents) for path in shared.get(_real(str(group)), [])]
+
+
+def _in_shared(f: "NamedFile", homes: list[str], rules: dict) -> bool:
+    """The picture already lies in a folder its people's groups keep such pictures in."""
+    return any(_under(f, path) for path, _ in shared_for(homes, getattr(rules, "shared", {})))
 
 
 def set_group_rule(gp_conn: sqlite3.Connection, names: list[str], dest: str | None) -> None:
@@ -534,7 +580,7 @@ def classify(files: list[NamedFile], primaries: dict[str, str], rules: dict[str,
                 moves.append(Placement(f, rule.dest))
             continue
         mine = {k: primaries[k] for k in f.names if k in primaries}
-        if not any(_under(f, d) for d in mine.values()):
+        if not any(_under(f, d) for d in mine.values()) and not _in_shared(f, list(mine.values()), rules):
             questions.append(GroupQuestion(f, mine, default_group_parent(list(mine.values()), f.abs_path)))
     return moves, questions
 
@@ -656,6 +702,8 @@ def group_state(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupR
     if any(_under(f, d) for d in mine):
         return None
     rule = rules.get(group_key(set(f.names)))
+    if rule is None and _in_shared(f, mine, rules):
+        return None
     if f.content_hash in settled or (rule is not None and not rule.dest):
         return "answered"
     if rule is not None:
@@ -706,6 +754,8 @@ def _why_here(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRul
     if any(_under(f, d) for d in mine):
         return "home"
     rule = rules.get(group_key(set(f.names)))
+    if rule is None and _in_shared(f, mine, rules):
+        return "home"
     if f.content_hash in settled or (rule is not None and not rule.dest):
         return "groups_kept"
     if rule is not None:
