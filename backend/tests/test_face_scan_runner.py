@@ -19,6 +19,8 @@ from mediamind.core.faces.scan import make_face_scan_runner
 from mediamind.providers.fake import FakeColorProvider
 from mediamind.store.db import open_library_db
 
+from conftest import written_long_ago
+
 PROVIDER = "fake-color"
 
 
@@ -214,6 +216,7 @@ def test_runner_persists_summary_and_faces(tmp_path: Path, conn):
 
 def test_runner_flags_corrupt_file_unreadable(tmp_path: Path, conn):
     (tmp_path / "corrupt.jpg").write_bytes(b"not a jpeg" * 10)
+    written_long_ago(tmp_path)
 
     summary = _run(tmp_path)
     assert summary["unreadable_files"] == 1
@@ -246,6 +249,7 @@ def test_rescan_preserves_decoded_ok_on_cache_hit(tmp_path: Path, conn):
 
 def test_decode_failure_not_cached(tmp_path: Path, conn):
     (tmp_path / "corrupt.jpg").write_bytes(b"garbage" * 20)
+    written_long_ago(tmp_path)
 
     s1 = _run(tmp_path)
     assert s1["unreadable_files"] == 1

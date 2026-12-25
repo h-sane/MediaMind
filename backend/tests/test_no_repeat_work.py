@@ -22,6 +22,8 @@ from mediamind.core.scanner import scan_folder
 from mediamind.providers.fake import FakeColorProvider
 from mediamind.store.db import open_library_db
 
+from conftest import written_long_ago
+
 _MEDIA = {".png", ".jpg", ".mp4", ".heic"}
 
 
@@ -91,6 +93,7 @@ def library(request, tmp_path, monkeypatch):
     _video(inner / "long.mp4", 300)
     shutil.copy2(inner / "short.mp4", inner / "short copy.mp4")
     (inner / "broken.jpg").write_bytes(b"not a picture")
+    written_long_ago(inner)
     registry = LibraryRegistry()
     registry.add(inner)
     registry.add(inner.parent)
