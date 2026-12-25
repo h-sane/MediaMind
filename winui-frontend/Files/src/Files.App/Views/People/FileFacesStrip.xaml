@@ -4,6 +4,7 @@
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:helpers="using:Files.App.Helpers"
+	xmlns:local="using:Files.App.Views.People"
 	xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
 	xmlns:vm="using:Files.App.ViewModels.People">
 
@@ -101,6 +102,10 @@
 			TextWrapping="Wrap" />
 		<!--  The picked face: say who it is, or that it isn't who it's called  -->
 		<StackPanel Spacing="6" Visibility="{x:Bind Model.CorrectVisibility, Mode=OneWay}">
+			<local:ClosestFacesPanel
+				Model="{x:Bind Model.Closest, Mode=OneWay}"
+				Picked="Closest_Picked"
+				Visibility="{x:Bind Model.ClosestVisibility, Mode=OneWay}" />
 			<AutoSuggestBox
 				x:Name="NameBox"
 				AutomationProperties.Name="{x:Bind Model.NamePrompt, Mode=OneWay}"

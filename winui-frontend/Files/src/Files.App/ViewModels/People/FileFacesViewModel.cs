@@ -23,6 +23,45 @@ namespace Files.App.ViewModels.People
 
 		public event Action<FaceCorrection>? Corrected;
 
+		private readonly Dictionary<string, ClosestPeople> finders = [];
+
+		// The screen has no name picker of its own: the picked face gets its top matches, and the
+		// first face without a name is picked by itself.
+		public bool Suggests { get; init; }
+
+		public bool NumberKeys { get; init; }
+
+		private ClosestPeople? closest;
+		public ClosestPeople? Closest
+		{
+			get => closest;
+			private set
+			{
+				if (SetProperty(ref closest, value))
+					OnPropertyChanged(nameof(ClosestVisibility));
+			}
+		}
+
+		public Visibility ClosestVisibility => Closest is null ? Visibility.Collapsed : Visibility.Visible;
+
+		public Task PickClosestAsync(int index)
+			=> Selected is not null && Closest is { } matches && index < matches.Items.Count
+				? CorrectAsync(matches.Items[index].Name)
+				: Task.CompletedTask;
+
+		private void ShowClosest(FileFaceViewModel? face)
+		{
+			if (!Suggests || face is null)
+			{
+				Closest = null;
+				return;
+			}
+			if (!finders.TryGetValue(face.LibraryId, out var finder))
+				finders[face.LibraryId] = finder = new ClosestPeople(face.LibraryId, _ => [], everywhere: true, numberKeys: NumberKeys);
+			Closest = finder;
+			_ = finder.LoadAsync(face.Face.FaceId, face.Face.Name);
+		}
+
 		private FileFaceViewModel? selected;
 		public FileFaceViewModel? Selected
 		{
@@ -35,6 +74,7 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(NotThemVisibility));
 				OnPropertyChanged(nameof(NotThemText));
 				OnPropertyChanged(nameof(NamePrompt));
+				ShowClosest(value);
 			}
 		}
 
@@ -114,9 +154,12 @@ namespace Files.App.ViewModels.People
 		// The file is untouched.
 		private int UnnamedCount => Faces.Count(f => f.Face.Name is null);
 
-		public Visibility RemoveAllVisibility => UnnamedCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+		// There for one face too: the same button every time, whatever the file holds.
+		public Visibility RemoveAllVisibility => UnnamedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public string RemoveAllText => Utils.MediaMind.Counts.Format(Strings.MediaMind_FaceRemoveAll.GetLocalizedResource(), UnnamedCount);
+		public string RemoveAllText => UnnamedCount == 1
+			? Strings.MediaMind_FaceRemoveOne.GetLocalizedResource()
+			: Utils.MediaMind.Counts.Format(Strings.MediaMind_FaceRemoveAll.GetLocalizedResource(), UnnamedCount);
 
 		private void UnnamedChanged()
 		{
@@ -258,6 +301,8 @@ namespace Files.App.ViewModels.People
 			UnnamedChanged();
 			titleKey = file.Kind == "video" ? Strings.MediaMind_FileFacesVideo : Strings.MediaMind_FileFacesPicture;
 			Header = Faces.Count == 0 ? string.Empty : Utils.MediaMind.Counts.Format(titleKey.GetLocalizedResource(), Faces.Count);
+			if (Suggests && Faces.FirstOrDefault(f => f.Face.Name is null && !f.Face.Background) is { } unnamed)
+				Select(unnamed);
 		}
 
 		public void Clear()

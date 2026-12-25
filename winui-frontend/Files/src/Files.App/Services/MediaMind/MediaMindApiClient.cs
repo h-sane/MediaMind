@@ -331,6 +331,10 @@ namespace Files.App.Services.MediaMind
 			public Task<byte[]> ThumbnailAsync(string path, int size = 256, CancellationToken ct = default)
 				=> _c.GetBytesAsync($"/v1/fs/thumbnail?path={Q(path)}&size={size}", ct);
 
+			// Only one that is kept already: answered at once, empty when there is none.
+			public Task<byte[]> KeptThumbnailAsync(string path, int size = 256, CancellationToken ct = default)
+				=> _c.GetBytesAsync($"/v1/fs/thumbnail?path={Q(path)}&size={size}&cached=true", ct);
+
 			public Task<OkResult> PrewarmAsync(string path, int size, CancellationToken ct = default)
 				=> _c.GetAsync($"/v1/fs/prewarm?path={Q(path)}&size={size}", MediaMindJsonContext.Default.OkResult, ct);
 
@@ -818,8 +822,8 @@ namespace Files.App.Services.MediaMind
 			public Task<List<TeachPerson>> PeopleAsync(string libraryId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/people", MediaMindJsonContext.Default.ListTeachPerson, ct);
 
-			public Task<List<TeachForeignExample>> ExamplesElsewhereAsync(string libraryId, string name, int limit, CancellationToken ct = default)
-				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/examples-elsewhere?name={Q(name)}&limit={limit}", MediaMindJsonContext.Default.ListTeachForeignExample, ct);
+			public Task<List<TeachForeignExample>> ExamplesElsewhereAsync(string libraryId, string name, int limit, bool here = false, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/teach/examples-elsewhere?name={Q(name)}&limit={limit}&here={(here ? "true" : "false")}", MediaMindJsonContext.Default.ListTeachForeignExample, ct);
 
 			// Everyone named in any folder, sorted by name, with the folder they belong to.
 			public Task<List<TeachName>> NamesAsync(string libraryId, CancellationToken ct = default)

@@ -58,6 +58,9 @@ namespace Files.App.Views.People
 				: Model.Names.Where(n => n.Contains(typed, StringComparison.CurrentCultureIgnoreCase)).Distinct().Take(8).ToList();
 		}
 
+		private async void Closest_Picked(object? sender, TeachPickPerson person)
+			=> await Model.CorrectAsync(person.Name);
+
 		private async void NotThem_Click(object sender, RoutedEventArgs e)
 			=> await Model.CorrectAsync(null);
 

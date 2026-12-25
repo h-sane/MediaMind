@@ -272,7 +272,8 @@ round face for everyone found in the file, named or not, one per person. The
 one with the ring is who the question is about. A face with no name has a red
 minus on it: one click removes a face you don't need (a bad angle, a stranger)
 for good. **Remove all (n) faces without a name** under the row does the same
-for every unnamed face at once. The file itself is not touched. Click any face:
+for every unnamed face at once, and is there for a single one too. The file
+itself is not touched. Click any face:
 
 - a video jumps to the moment that face was seen and plays from there; a
   picture outlines it;
@@ -580,6 +581,12 @@ drive. The buttons above show only a part, for example **Can move** or **Group
 pictures to decide**. You can find a file by its name, sort them, and open a
 folder with the button beside its name. Click a file to pick it; **View** or a
 double-click shows it large, with everyone in it on the right.
+
+In the large view a video plays at once. **Delete file** is at the top right of
+the picture and always asks first. A face with no name is picked for you, with
+the people it looks most like under it: click one, or press 1 to 5, to name it.
+Pictures that have been shown once appear at once; the others are made in the
+background, files of named people first.
 
 - **Choose their folder** (in the right column) sets the folder their pictures
   belong in. This alone moves nothing.

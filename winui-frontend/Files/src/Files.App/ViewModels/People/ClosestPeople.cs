@@ -18,10 +18,17 @@ namespace Files.App.ViewModels.People
 		// Only the latest face's answer is shown, even when the same face is asked twice quickly.
 		private int load;
 
-		public ClosestPeople(string libraryId, Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf)
+		private readonly bool everywhere;
+		private readonly bool numberKeys;
+
+		// everywhere: the screen has no examples of its own, so this folder's are asked for too.
+		// numberKeys: the screen takes 1-5, so each name shows its number.
+		public ClosestPeople(string libraryId, Func<long?, IEnumerable<TeachFaceTileViewModel>> examplesOf, bool everywhere = false, bool numberKeys = true)
 		{
 			this.libraryId = libraryId;
 			this.examplesOf = examplesOf;
+			this.everywhere = everywhere;
+			this.numberKeys = numberKeys;
 		}
 
 		public ObservableCollection<TeachPickPerson> Items { get; } = [];
@@ -63,7 +70,7 @@ namespace Files.App.ViewModels.People
 				return;
 			foreach (var n in names.Where(n => !string.Equals(n.Name, except, StringComparison.CurrentCultureIgnoreCase)))
 			{
-				var person = new TeachPickPerson(n.PersonId, n.Name, (Items.Count + 1).ToString());
+				var person = new TeachPickPerson(n.PersonId, n.Name, numberKeys ? (Items.Count + 1).ToString() : string.Empty);
 				Items.Add(person);
 				_ = ShowFaceAsync(person);
 			}
@@ -82,7 +89,7 @@ namespace Files.App.ViewModels.People
 				return null;
 			try
 			{
-				tiles = (await engine.Api.Teach.ExamplesElsewhereAsync(libraryId, name, ExampleCount))
+				tiles = (await engine.Api.Teach.ExamplesElsewhereAsync(libraryId, name, ExampleCount, everywhere))
 					.Select(e => new TeachFaceTileViewModel(e.LibraryId, e.Face)).ToList();
 			}
 			catch (Exception)

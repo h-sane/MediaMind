@@ -6,6 +6,8 @@ it matches on `(volume, path_key)` where this folder-index matches on `path`.
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
+from pathlib import Path
 from typing import Sequence
 
 
@@ -32,6 +34,39 @@ def _at(conn: sqlite3.Connection, rels: Sequence[str], alias: str = "") -> tuple
     # The app-wide index: the view's `path` is computed, so ask the table, which indexes the key.
     return (f"{alias}id IN (SELECT id FROM main.files WHERE volume_id = ? AND path_key IN ({marks}))",
             (volume, *(conn.key_prefix + path_key(rel) for rel in rels)))
+
+
+def indexed_media(path: str) -> sqlite3.Row | None:
+    """(kind, size, mtime, content_hash) of the file at the absolute `path`, from the app-wide
+    index alone: the file's drive is not touched. None when it is not in it (or there is none)."""
+    from mediamind.core import volumes
+    from mediamind.store import unified_views
+    from mediamind.store.db import reads_unified
+
+    if not reads_unified():
+        return None
+    key, _, inside = volumes.locate(Path(path))
+    with closing(unified_views.open_index()) as conn:
+        return conn.execute(
+            "SELECT f.kind, f.size, f.mtime, f.content_hash FROM files f JOIN volumes v ON v.id = f.volume_id"
+            " WHERE v.key = ? AND f.path_key = ?", (key, path_key(inside))).fetchone()
+
+
+def all_media(kinds: Sequence[str]) -> list[sqlite3.Row]:
+    """(volume root, path, kind, size, mtime, content_hash) of every file of `kinds` in the
+    app-wide index: files of named people first, newest first within each."""
+    from mediamind.store import unified_views
+    from mediamind.store.db import reads_unified
+
+    if not reads_unified():
+        return []
+    with closing(unified_views.open_index()) as conn:
+        return conn.execute(
+            "SELECT v.root, f.path, f.kind, f.size, f.mtime, f.content_hash FROM files f"
+            " JOIN volumes v ON v.id = f.volume_id"
+            f" WHERE f.kind IN ({','.join('?' * len(kinds))})"
+            " ORDER BY EXISTS (SELECT 1 FROM faces WHERE faces.file_id = f.id AND faces.person_id IS NOT NULL) DESC,"
+            " f.mtime DESC", tuple(kinds)).fetchall()
 
 
 def file_row_for(conn: sqlite3.Connection, rel: str, columns: str = "id") -> sqlite3.Row | None:

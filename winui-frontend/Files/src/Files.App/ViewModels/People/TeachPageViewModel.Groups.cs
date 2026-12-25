@@ -54,7 +54,7 @@ namespace Files.App.ViewModels.People
 		public string GroupNewFolderHint => CurrentGroup?.NewFolderHint ?? string.Empty;
 
 		// The people in the picture, as in Needs your check.
-		public FileFacesViewModel GroupFileFaces { get; } = new();
+		public FileFacesViewModel GroupFileFaces { get; } = new() { Suggests = true };
 
 		private void FillGroupFaces()
 		{

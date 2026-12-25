@@ -167,6 +167,13 @@ namespace Files.App.Utils.MediaMind
 			var content = new Grid { Padding = new Thickness(8, 0, 8, 8) };
 			content.Children.Add(view);
 			content.Children.Add(failed);
+			var delete = new Views.People.DeleteFileButton
+			{
+				Margin = new Thickness(16),
+				HorizontalAlignment = HorizontalAlignment.Right,
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+			content.Children.Add(delete);
 
 			var name = SystemIO.Path.GetFileName(path);
 			var window = CreateWindow(content, name, name, 960, 640, 480, 360);
@@ -200,6 +207,22 @@ namespace Files.App.Utils.MediaMind
 			{
 				Failed();
 			}
+			delete.Click += async (_, _) =>
+			{
+				if (Ioc.Default.GetRequiredService<IContentPageContext>().ShellPage is not { } shell)
+					return;
+				// A playing file cannot be deleted.
+				var deleted = await ViewerDelete.DeleteAsync(shell, content.XamlRoot, path, () =>
+				{
+					view.SetPlayer(null);
+					player?.Pause();
+					(player?.Source as IDisposable)?.Dispose();
+				});
+				if (deleted == true)
+					window.Close();
+				else if (deleted == false)
+					Failed();
+			};
 			mediaWindows.Add(window);
 			window.Closed += (_, _) =>
 			{

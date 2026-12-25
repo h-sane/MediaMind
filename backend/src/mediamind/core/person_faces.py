@@ -22,6 +22,7 @@ import numpy as np
 from mediamind.core import example_cache, folder_role
 from mediamind.core.who import Who, outermost
 from mediamind.core.faces import classify as clf
+from mediamind.core.faces.in_file import video_position
 from mediamind.core.faces import corrections, teach
 from mediamind.core.people_hub import Person, Snapshot
 from mediamind.store import face_answers, face_assignments, face_writes
@@ -90,6 +91,10 @@ def evidence(snap: Snapshot, p: Person) -> dict:
             " WHERE pm.decision IS NULL AND pm.person_id IN (SELECT value FROM json_each(?)) ORDER BY pm.confidence DESC",
             (json.dumps(persons),)).fetchall()
         refused = teach.refused_faces(conn, provider, persons).get(key) if provider else None
+        # Where each file lies: a face that is only asked about can then be shown, played and deleted.
+        paths = {r["id"]: str(Path(r["root"]) / r["path"]) for r in conn.execute(
+            "SELECT f.id, v.root, f.path FROM files f JOIN volumes v ON v.id = f.volume_id"
+            " WHERE f.id IN (SELECT value FROM json_each(?))", (json.dumps([r["file_id"] for r in (*rows, *asked)]),))}
     mine = _once(r for r in rows if r["id"] in answered)
     # A copy of an answered picture is answered with it.
     known = {_same(r) for r in mine}
@@ -102,7 +107,8 @@ def evidence(snap: Snapshot, p: Person) -> dict:
     def out(r, **more) -> dict:
         return {"face_id": r["id"], "library_id": snap.library_of(r["file_id"]), "file_id": r["file_id"],
                 "name": r["path"].rpartition("/")[2], "kind": r["kind"], "frame_no": r["frame_no"],
-                "width": round(r["bbox_x2"] - r["bbox_x1"]), **more}
+                "width": round(r["bbox_x2"] - r["bbox_x1"]), "path": paths.get(r["file_id"]),
+                "at": video_position(r["frame_no"]) if r["kind"] == "video" else None, **more}
 
     def scored(faces: list) -> list[tuple]:
         """(face, score, id of the closest example, closer to a refused face)."""

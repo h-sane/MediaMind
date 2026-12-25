@@ -261,6 +261,7 @@ def examples_elsewhere(
     request: Request,
     name: str = Query(min_length=1),
     limit: int = Query(default=6, ge=1, le=50),
+    here: bool = Query(default=False, description="This library's examples too"),
 ) -> list[TeachForeignExampleOut]:
     """A person's named examples in the other libraries, clearest first: what a guest looks like
     when this folder has none of their examples. Only the libraries (and face models) the global
@@ -276,7 +277,7 @@ def examples_elsewhere(
         with foreground.turn():
             held = ww.memo(("examples-of", key), lambda: example_cache.examples_of(key))
         for holder_id, r in sorted(held, key=lambda x: (x[0], x[1]["id"])):
-            lib = request.app.state.registry.get(holder_id) if holder_id != library_id else None
+            lib = request.app.state.registry.get(holder_id) if here or holder_id != library_id else None
             if lib is None:
                 continue
             if holder_id not in reachable:
@@ -289,7 +290,7 @@ def examples_elsewhere(
     gp = gp_store.open_global_db()
     try:
         holders = {(lib, provider) for lib, provider, k, _ in example_cache.rows(gp)
-                   if k == key and lib != library_id}
+                   if k == key and (here or lib != library_id)}
     finally:
         gp.close()
 

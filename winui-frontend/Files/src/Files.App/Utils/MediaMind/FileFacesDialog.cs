@@ -20,7 +20,7 @@ namespace Files.App.Utils.MediaMind
 			var root = MainWindow.Instance.Content.XamlRoot;
 			// Beside a 240 wide column, and no bigger than the window leaves room for.
 			var size = Math.Clamp(Math.Min(root.Size.Width - 360, root.Size.Height - 260), 200, 440);
-			var faces = new FileFacesViewModel();
+			var faces = new FileFacesViewModel { Suggests = true };
 			var picture = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
 			var note = new TextBlock
 			{

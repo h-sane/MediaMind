@@ -89,7 +89,7 @@ async def _lifespan(app: FastAPI):
     # Global indexes for watched-folder arrivals (docs/WATCHDOG_PLAN.md D3, D5): filled once per
     # start in the background (an offline vault is read from its off-drive index, never probed),
     # then kept fresh after every write request and finished job.
-    from mediamind.core import copies, example_cache, video_copies
+    from mediamind.core import copies, example_cache, thumbnail_filler, video_copies
     from mediamind.store import fingerprints
 
     def _backfill() -> None:
@@ -101,12 +101,16 @@ async def _lifespan(app: FastAPI):
         # Pairs that came about while nothing compared them (a move, a scan of a full folder).
         compare_watched()
         app.state.video_filler.start()
+        app.state.thumbnail_filler.start()
 
     def compare_watched() -> None:
         app.state.copies_recheck.ask([lib.id for lib in app.state.registry.list() if lib.watched])
 
     app.state.video_filler = video_copies.Filler(
         app.state.registry, app.state.job_manager, done=compare_watched, asked=lambda: _SlowRequestLog.open > 0,
+        busy=lambda: any(j.type != "video-fingerprints" for j in app.state.job_manager.active_jobs()))
+    # Thumbnails come before video fingerprints: they are what a page shows.
+    app.state.thumbnail_filler = thumbnail_filler.Filler(
         busy=lambda: any(j.type != "video-fingerprints" for j in app.state.job_manager.active_jobs()))
     app.state.copies_recheck = copies.Recheck(
         app.state.registry, done=notices.forget_all,
@@ -347,6 +351,7 @@ async def _lifespan(app: FastAPI):
     detach_websocket_handler(log_handler)
     app.state.example_refresher.stop()
     app.state.video_filler.stop()
+    app.state.thumbnail_filler.stop()
     app.state.faces_sweeper.stop()
 
 

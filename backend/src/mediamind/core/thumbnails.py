@@ -9,6 +9,7 @@ crash a request or a run).
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import random
 import tempfile
@@ -148,6 +149,45 @@ def _first_frame(path: Path, kind: str):
     return None
 
 
+def cache_keys(name: str, kind: str, size: int, file_size: int, mtime: float, content_hash: str | None) -> list[tuple]:
+    """Every key a kept thumbnail of an indexed file can be under, from what the index knows of it.
+    The name keys want st_mtime_ns: a vault keeps milliseconds, a local drive 100 ns steps, and the
+    index's float lands within a few of them."""
+    ms = round(mtime * 1000) * 1_000_000
+    fine = round(mtime * 10_000_000) * 100
+    keys: list[tuple] = [("h", content_hash, kind, size)] if content_hash else []
+    return keys + [("n", name, kind, size, ns, file_size)
+                   for ns in (ms, *(fine + step * 100 for step in (0, -1, 1, -2, 2, -3, 3)))]
+
+
+def cached_thumbnail(name: str, kind: str, size: int, file_size: int, mtime: float,
+                     content_hash: str | None) -> bytes | None:
+    """The kept thumbnail of an indexed file, found without touching its drive (on a busy vault
+    even asking whether a file is there takes seconds)."""
+    keys = cache_keys(name, kind, size, file_size, mtime, content_hash)
+    for key in keys:
+        with _cache_lock:
+            data = _cache.get(key)
+        if data is None:
+            data = _disk_get(key)
+        if data is None:
+            continue
+        if content_hash and key[0] == "n":
+            _disk_put(keys[0], data)  # found next time on the first try, under any name
+        _mem_store(keys[0], data)
+        return data
+    return None
+
+
+def kept_names() -> set[str]:
+    """The names of everything on disk, to tell what has no thumbnail yet in one listing."""
+    return {entry.stem for entry in thumbnail_cache_dir().rglob("*.jpg")}
+
+
+def is_kept(keys: list[tuple], names: set[str]) -> bool:
+    return any(_disk_path(key).stem in names for key in keys)
+
+
 def media_thumbnail_jpeg(
     path: Path, kind: str, size: int, content_hash: str | None = None
 ) -> bytes | None:
@@ -221,7 +261,7 @@ def _embedded_thumbnail_bgr(path: Path):
         from PIL import Image
         from PIL.ExifTags import IFD
 
-        with Image.open(str(path)) as im:
+        with Image.open(path) as im:
             raw = im.info.get("exif")
             if not raw:
                 return None
@@ -259,7 +299,7 @@ def _draft_decode_bgr(path: Path, size: int):
         import numpy as np
         from PIL import Image, ImageOps
 
-        with Image.open(str(path)) as im:
+        with Image.open(path) as im:
             im.draft("RGB", (size, size))
             im = ImageOps.exif_transpose(im)
             rgb = np.asarray(im.convert("RGB"))
@@ -274,11 +314,15 @@ def _generate_thumbnail_jpeg(path: Path, kind: str, size: int) -> bytes | None:
     try:
         frame = None
         if kind == KIND_IMAGE:
+            # One read: each time a vault file is opened again is another wait of seconds.
+            data = loaders.read_whole(path)
             if size <= _EXIF_THUMB_MAX_SIZE:
-                frame = _embedded_thumbnail_bgr(path)
+                frame = _embedded_thumbnail_bgr(io.BytesIO(data))
             if frame is None:
-                frame = _draft_decode_bgr(path, size)
-        if frame is None:
+                frame = _draft_decode_bgr(io.BytesIO(data), size)
+            if frame is None:
+                frame = loaders.load_image(path, data)
+        elif frame is None:
             frame = _first_frame(path, kind)
         if frame is None:
             return None

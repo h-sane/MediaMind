@@ -13,7 +13,7 @@ namespace Files.App.ViewModels.People
 	public sealed record PersonViewerItem(string Name, string? Path, bool IsVideo, PersonFileViewModel? File, PersonFaceViewModel? Face, string? NearFace, string Where, string About);
 
 	// One picture or video, full height, with everyone in it and where it lies beside it. A face shows
-	// the frame it was found in with the face outlined; its video plays on request.
+	// the frame it was found in with the face outlined; a video plays at once.
 	public sealed partial class PersonViewerViewModel : ObservableObject
 	{
 		private IReadOnlyList<PersonViewerItem> items = [];
@@ -21,7 +21,7 @@ namespace Files.App.ViewModels.People
 		private int load;
 		private bool playing;
 
-		public FileFacesViewModel FileFaces { get; } = new();
+		public FileFacesViewModel FileFaces { get; } = new() { Suggests = true, NumberKeys = true };
 
 		public PersonViewerItem? Current => index >= 0 && index < items.Count ? items[index] : null;
 
@@ -52,10 +52,7 @@ namespace Files.App.ViewModels.People
 
 		public string NoText => Current?.Face?.NoText ?? string.Empty;
 
-		// A video plays at once, except when a face in it is being judged.
 		public bool IsPlaying => Current is { IsVideo: true, Path: not null } && playing;
-
-		public Visibility PlayVisibility => Current is { IsVideo: true, Path: not null } && !playing ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility ImageVisibility => IsPlaying ? Visibility.Collapsed : Visibility.Visible;
 
@@ -135,25 +132,25 @@ namespace Files.App.ViewModels.People
 			GoTo(items.Count == 0 ? -1 : Math.Min(index, items.Count - 1));
 		}
 
-		public void Play()
-		{
-			playing = true;
-			PlayingChanged();
-			OnPropertyChanged(nameof(Current));
-		}
-
 		// Windows has no codec for it: a frame of it shows instead.
 		public void PlayFailed()
 		{
 			playing = false;
 			PlayingChanged();
+			Error = "MediaMind_ViewerCantPlay".GetLocalizedResource();
 			_ = ShowImageAsync();
+		}
+
+		// The file at `path` is gone: the next takes its place, and after the last it closes.
+		public void TakeOutFile(string path)
+		{
+			items = items.Where(i => i.Path != path).ToList();
+			GoTo(items.Count == 0 ? -1 : Math.Clamp(index, 0, items.Count - 1));
 		}
 
 		private void PlayingChanged()
 		{
 			OnPropertyChanged(nameof(IsPlaying));
-			OnPropertyChanged(nameof(PlayVisibility));
 			OnPropertyChanged(nameof(ImageVisibility));
 			OnPropertyChanged(nameof(PlayerVisibility));
 		}
@@ -161,7 +158,7 @@ namespace Files.App.ViewModels.People
 		private void GoTo(int at)
 		{
 			index = at;
-			playing = Current?.Face is null;
+			playing = Current?.IsVideo == true;
 			load++;
 			Image = null;
 			NearImage = null;

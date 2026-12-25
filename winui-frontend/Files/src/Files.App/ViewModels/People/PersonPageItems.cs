@@ -75,7 +75,30 @@ namespace Files.App.ViewModels.People
 	// One of their files. Its picture is asked for when the grid first shows the tile.
 	public sealed partial class PersonFileViewModel : ObservableObject
 	{
-		private static readonly SemaphoreSlim gate = new(8);
+		// Pictures still to be made, the newest asked for first: what is on screen goes ahead of what
+		// was scrolled past. All of this is on the UI thread.
+		private static readonly Stack<TaskCompletionSource> line = new();
+		private static int making;
+
+		private static Task TurnAsync()
+		{
+			if (making < 8)
+			{
+				making++;
+				return Task.CompletedTask;
+			}
+			var turn = new TaskCompletionSource();
+			line.Push(turn);
+			return turn.Task;
+		}
+
+		private static void Done()
+		{
+			if (line.TryPop(out var next))
+				next.SetResult();
+			else
+				making--;
+		}
 
 		private bool asked;
 
@@ -172,22 +195,34 @@ namespace Files.App.ViewModels.People
 		public bool SameAs(PersonFileViewModel other)
 			=> Path == other.Path && Modified == other.Modified && Others.SequenceEqual(other.Others);
 
+		// A kept picture comes at once and waits for nothing; only the others take a turn.
 		private async Task LoadAsync()
 		{
-			await gate.WaitAsync();
+			var turn = false;
 			try
 			{
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-				if (await engine.EnsureStartedAsync(CancellationToken.None) && engine.Api is not null)
-					Image = await (await engine.Api.Fs.ThumbnailAsync(Path, 256)).ToBitmapAsync();
+				if (!await engine.EnsureStartedAsync(CancellationToken.None) || engine.Api is null)
+					return;
+				var bytes = await engine.Api.Fs.KeptThumbnailAsync(Path, 256);
+				if (bytes.Length == 0)
+				{
+					await TurnAsync();
+					turn = true;
+					bytes = await engine.Api.Fs.ThumbnailAsync(Path, 256);
+				}
+				Image = await bytes.ToBitmapAsync();
 			}
-			// The drive is away or the file cannot be read: the icon says so.
+			// The drive is away or the file cannot be read: the icon says so, and it is asked for
+			// again the next time the tile is shown.
 			catch (Exception)
 			{
+				asked = false;
 			}
 			finally
 			{
-				gate.Release();
+				if (turn)
+					Done();
 				EmptyVisibility = image is null ? Visibility.Visible : Visibility.Collapsed;
 			}
 		}

@@ -7508,6 +7508,9 @@
   <data name="MediaMind_FaceRemoveAll" xml:space="preserve">
     <value>Remove all {0} faces without a name</value>
   </data>
+  <data name="MediaMind_FaceRemoveOne" xml:space="preserve">
+    <value>Remove the face without a name</value>
+  </data>
   <data name="MediaMind_FaceRemoved" xml:space="preserve">
     <value>Face removed. Your file is not touched.</value>
   </data>
