@@ -1232,7 +1232,11 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("elsewhere_files")] int? ElsewhereFiles = null,
 		[property: JsonPropertyName("home")] string? Home = null,
 		[property: JsonPropertyName("tags")] IReadOnlyList<string>? Tags = null,
-		[property: JsonPropertyName("folder_tags")] IReadOnlyList<string>? FolderTags = null);
+		[property: JsonPropertyName("folder_tags")] IReadOnlyList<string>? FolderTags = null,
+		// What their page is opened by; when their newest file changed; faces to show them by ("{library}/{face}").
+		[property: JsonPropertyName("ref")] string? Ref = null,
+		[property: JsonPropertyName("last")] double Last = 0,
+		[property: JsonPropertyName("faces")] IReadOnlyList<string>? Faces = null);
 
 	// POST /people-view/files: one person (part all | home | elsewhere) or several (any, or together).
 	public sealed record PeopleFilesBody(
@@ -1290,7 +1294,177 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("tree")] IReadOnlyList<PeopleNode> Tree,
 		[property: JsonPropertyName("collections")] IReadOnlyList<PeopleCollection> Collections,
 		[property: JsonPropertyName("pins")] IReadOnlyList<PeoplePin> Pins,
-			[property: JsonPropertyName("hidden")] IReadOnlyList<PeopleEntry>? Hidden = null);
+		[property: JsonPropertyName("hidden")] IReadOnlyList<PeopleEntry>? Hidden = null,
+		[property: JsonPropertyName("families")] IReadOnlyList<PeopleFamily>? Families = null);
+
+	// A folder where people come together: it holds the own folders of two or more of them, or groups of
+	// them. Homes: who is in it but in no smaller group; Total: everyone below.
+	public sealed record PeopleFamily(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("parent")] string? Parent,
+		[property: JsonPropertyName("homes")] IReadOnlyList<string> Homes,
+		[property: JsonPropertyName("total")] int Total,
+		[property: JsonPropertyName("files")] int Files);
+
+	// One person's page (docs/PEOPLE_TAB_V4_DESIGN.md). Faces are "{library id}/{face id}", best first; Ref is
+	// what their page is opened by.
+	public sealed record PersonPageBrief(
+		[property: JsonPropertyName("id")] string Id,
+		[property: JsonPropertyName("ref")] string Ref,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("home")] string? Home,
+		[property: JsonPropertyName("faces")] IReadOnlyList<string> Faces);
+
+	public sealed record PersonPagePerson(
+		[property: JsonPropertyName("id")] string Id,
+		[property: JsonPropertyName("ref")] string Ref,
+		[property: JsonPropertyName("name")] string? Name,
+		[property: JsonPropertyName("auto_label")] string AutoLabel,
+		[property: JsonPropertyName("keys")] IReadOnlyList<string> Keys,
+		[property: JsonPropertyName("thumb")] string Thumb,
+		[property: JsonPropertyName("home")] string? Home,
+		[property: JsonPropertyName("tags")] IReadOnlyList<string> Tags,
+		[property: JsonPropertyName("folder_tags")] IReadOnlyList<string> FolderTags,
+		[property: JsonPropertyName("faces")] IReadOnlyList<string> Faces,
+		[property: JsonPropertyName("pinned")] bool Pinned);
+
+	public sealed record PersonPageDir(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("above")] IReadOnlyList<string> Above,
+		[property: JsonPropertyName("own")] bool Own,
+		[property: JsonPropertyName("owner")] string? Owner,
+		[property: JsonPropertyName("inbox")] bool Inbox);
+
+	public sealed record PersonPageGroup(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("total")] int Total,
+		[property: JsonPropertyName("people")] IReadOnlyList<string> People);
+
+	public sealed record PersonPageRelation(
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("total")] int Total,
+		[property: JsonPropertyName("people")] IReadOnlyList<string> People,
+		[property: JsonPropertyName("groups")] IReadOnlyList<PersonPageGroup> Groups);
+
+	// Files as [file id, folder index, name, kind, size, mtime, [index into People of everyone else in it]].
+	public sealed record PersonPageResult(
+		[property: JsonPropertyName("ready")] bool Ready,
+		[property: JsonPropertyName("reason")] string? Reason = null,
+		[property: JsonPropertyName("person")] PersonPagePerson? Person = null,
+		[property: JsonPropertyName("dirs")] IReadOnlyList<PersonPageDir>? Dirs = null,
+		[property: JsonPropertyName("files")] IReadOnlyList<IReadOnlyList<System.Text.Json.JsonElement>>? Files = null,
+		[property: JsonPropertyName("people")] IReadOnlyList<PersonPageBrief>? People = null,
+		[property: JsonPropertyName("with")] IReadOnlyList<IReadOnlyList<int>>? With = null,
+		[property: JsonPropertyName("relations")] IReadOnlyList<PersonPageRelation>? Relations = null,
+		[property: JsonPropertyName("briefs")] Dictionary<string, PersonPageBrief>? Briefs = null);
+
+	public sealed record PersonPlaceFolder(
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("path")] string Path);
+
+	// Pictures of exactly these people: Rule is the folder they go to, "stay", or null (asked each time).
+	public sealed record PersonPlaceGroup(
+		[property: JsonPropertyName("key")] string Key,
+		[property: JsonPropertyName("names")] IReadOnlyList<string> Names,
+		[property: JsonPropertyName("files")] IReadOnlyList<long> Files,
+		[property: JsonPropertyName("waiting")] int Waiting,
+		[property: JsonPropertyName("rule")] string? Rule,
+		[property: JsonPropertyName("folders")] IReadOnlyList<PersonPlaceFolder> Folders,
+		[property: JsonPropertyName("suggested")] string? Suggested);
+
+	public sealed record PersonPlacesResult(
+		[property: JsonPropertyName("ready")] bool Ready,
+		[property: JsonPropertyName("why")] Dictionary<string, string>? Why = null,
+		[property: JsonPropertyName("groups")] IReadOnlyList<PersonPlaceGroup>? Groups = null);
+
+	// A face on that page. Ids: every frame of a video it was found in; Near: the example it is closest to.
+	public sealed record PersonFaceItem(
+		[property: JsonPropertyName("face_id")] long FaceId,
+		[property: JsonPropertyName("library_id")] string? LibraryId,
+		[property: JsonPropertyName("file_id")] long FileId,
+		[property: JsonPropertyName("name")] string Name,
+		[property: JsonPropertyName("kind")] string Kind,
+		[property: JsonPropertyName("frame_no")] int? FrameNo = null,
+		[property: JsonPropertyName("ids")] IReadOnlyList<long>? Ids = null,
+		[property: JsonPropertyName("learn")] bool Learn = true,
+		[property: JsonPropertyName("decides")] int Decides = 0,
+		[property: JsonPropertyName("odd")] bool Odd = false,
+		[property: JsonPropertyName("score")] double? Score = null,
+		[property: JsonPropertyName("near")] long? Near = null,
+		[property: JsonPropertyName("like_refused")] bool LikeRefused = false,
+		[property: JsonPropertyName("sure")] bool Sure = false,
+		[property: JsonPropertyName("same_file")] bool SameFile = false);
+
+	public sealed record PersonFacesResult(
+		[property: JsonPropertyName("ready")] bool Ready,
+		[property: JsonPropertyName("examples")] IReadOnlyList<PersonFaceItem>? Examples = null,
+		[property: JsonPropertyName("filed")] IReadOnlyList<PersonFaceItem>? Filed = null,
+		[property: JsonPropertyName("questions")] IReadOnlyList<PersonFaceItem>? Questions = null,
+		[property: JsonPropertyName("refused")] int Refused = 0,
+		[property: JsonPropertyName("looks")] int Looks = 0,
+		[property: JsonPropertyName("bar")] double? Bar = null,
+		[property: JsonPropertyName("unsure")] int Unsure = 0);
+
+	public sealed record PeopleInsight(
+		[property: JsonPropertyName("examples")] int Examples,
+		[property: JsonPropertyName("left_out")] int LeftOut,
+		[property: JsonPropertyName("filed")] int Filed,
+		[property: JsonPropertyName("questions")] int Questions,
+		[property: JsonPropertyName("looks")] int Looks);
+
+	public sealed record PeopleInsightsResult(
+		[property: JsonPropertyName("ready")] bool Ready,
+		[property: JsonPropertyName("people")] Dictionary<string, PeopleInsight>? People = null);
+
+	// Say: yes, no, someone (with Name), learn, leave_out.
+	public sealed record PersonAnswerBody(
+		[property: JsonPropertyName("person")] string Person,
+		[property: JsonPropertyName("say")] string Say,
+		[property: JsonPropertyName("faces")] IReadOnlyList<long> Faces,
+		[property: JsonPropertyName("files")] IReadOnlyList<long> Files,
+		[property: JsonPropertyName("name")] string? Name = null);
+
+	public sealed record PersonAnswerResult(
+		[property: JsonPropertyName("changed")] int Changed,
+		[property: JsonPropertyName("job")] JobSnapshot? Job = null);
+
+	public sealed record PersonRecheckBody(
+		[property: JsonPropertyName("person")] string Person,
+		[property: JsonPropertyName("more")] bool More);
+
+	public sealed record PersonHomeBody(
+		[property: JsonPropertyName("person")] string Person,
+		[property: JsonPropertyName("path")] string? Path,
+		[property: JsonPropertyName("create")] bool Create);
+
+	public sealed record PersonFilesMoveBody(
+		[property: JsonPropertyName("person")] string Person,
+		[property: JsonPropertyName("files")] IReadOnlyList<long> Files,
+		[property: JsonPropertyName("to")] string? To,
+		[property: JsonPropertyName("create")] bool Create,
+		[property: JsonPropertyName("expected_plan_hash")] string? ExpectedPlanHash = null);
+
+	public sealed record PersonFilesMovePlan(
+		[property: JsonPropertyName("dest")] string Dest,
+		[property: JsonPropertyName("moves")] int Moves,
+		[property: JsonPropertyName("already_there")] int AlreadyThere,
+		[property: JsonPropertyName("group")] int Group,
+		[property: JsonPropertyName("with")] IReadOnlyList<string> With,
+		[property: JsonPropertyName("leaving")] Dictionary<string, int> Leaving,
+		[property: JsonPropertyName("missing")] int Missing,
+		[property: JsonPropertyName("plan_hash")] string PlanHash);
+
+	public sealed record PeopleGroupRuleBody(
+		[property: JsonPropertyName("names")] IReadOnlyList<string> Names,
+		[property: JsonPropertyName("to")] string? To);
+
+	public sealed record PeopleFilesExportBody(
+		[property: JsonPropertyName("files")] IReadOnlyList<long> Files,
+		[property: JsonPropertyName("to")] string To);
 
 	public sealed record PeoplePinBody([property: JsonPropertyName("key")] string Key);
 

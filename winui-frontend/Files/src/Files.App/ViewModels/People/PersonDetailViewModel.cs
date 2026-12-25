@@ -49,7 +49,7 @@ namespace Files.App.ViewModels.People
 			private set => SetProperty(ref items, value);
 		}
 
-		public string Path => Tile?.Path ?? Folder ?? string.Empty;
+		public string Path => Tile?.Address ?? Folder ?? string.Empty;
 
 		// Everyone in the picked photo.
 		public FileFacesViewModel FileFaces { get; } = new();

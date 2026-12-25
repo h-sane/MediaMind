@@ -10,11 +10,11 @@ using Windows.Storage;
 
 namespace Files.App.ViewModels.People
 {
-	// MediaMind: the People page (docs/PEOPLE_VIEW_V2_DESIGN.md) — every scanned
-	// library at once, in two modes: Faces (a flat grid of everyone, the default) and
-	// Folders (people grouped by the folders they came from, with in-page drilling).
-	// Pins and collections are layered on top in both. Everything here is a view over
-	// the engine's /people-view/overview; nothing moves a file on disk.
+	// MediaMind: the People page (docs/PEOPLE_TAB_V4_DESIGN.md): everyone in every scanned folder, in
+	// two modes: People (a grid of everyone, the default) and Folders (the folders they came from,
+	// with in-page drilling). Pins and collections are layered on top in both. What to show first
+	// (lenses, "worth a look", groups) is in .Home.cs. Everything here is a view over the engine's
+	// /people-view/overview; a person's own page does the work on their files.
 	public sealed partial class PeopleHomePageViewModel : ObservableObject, IDisposable
 	{
 		private const string ModeSettingKey = "MediaMindPeopleFoldersMode";
@@ -25,13 +25,17 @@ namespace Files.App.ViewModels.People
 		private readonly List<string> navStack = [];
 		private int refreshVersion;
 
-		// Persons already checked by the background sweep this run (shared across page visits).
-		private static readonly HashSet<string> verifiedKeys = [];
-		private readonly CancellationTokenSource sweepCts = new();
-		private bool sweepStarted;
+		// A new list when the user asked for something else, so the grid draws once; a refresh changes
+		// the one on screen in place, so it keeps its scroll position.
+		private ObservableCollection<PeopleTileViewModel> mainPeople = [];
+		public ObservableCollection<PeopleTileViewModel> MainPeople
+		{
+			get => mainPeople;
+			private set => SetProperty(ref mainPeople, value);
+		}
 
-		public ObservableCollection<PeopleTileViewModel> MainPeople { get; } = [];
-
+		// One tile per person for as long as the page is up: whatever is shown, a face is loaded once.
+		private readonly Dictionary<string, PeopleTileViewModel> tiles = [];
 
 		public ObservableCollection<PeopleTileViewModel> PinnedPeople { get; } = [];
 
@@ -136,10 +140,18 @@ namespace Files.App.ViewModels.People
 			{
 				if (!SetProperty(ref isFoldersMode, value))
 					return;
+				OnPropertyChanged(nameof(FoldersModeChecked));
 
 				SaveMode(value);
-				Rebuild();
+				Rebuild(false);
 			}
+		}
+
+		// For the toggle on the page, whose own state may be neither.
+		public bool? FoldersModeChecked
+		{
+			get => IsFoldersMode;
+			set => IsFoldersMode = value == true;
 		}
 
 		private string searchText = string.Empty;
@@ -149,18 +161,7 @@ namespace Files.App.ViewModels.People
 			set
 			{
 				if (SetProperty(ref searchText, value))
-					Rebuild();
-			}
-		}
-
-		private bool showOnlyUnnamed;
-		public bool ShowOnlyUnnamed
-		{
-			get => showOnlyUnnamed;
-			set
-			{
-				if (SetProperty(ref showOnlyUnnamed, value))
-					Rebuild();
+					Rebuild(false);
 			}
 		}
 
@@ -202,7 +203,6 @@ namespace Files.App.ViewModels.People
 
 		public Visibility PinnedFoldersVisibility => PinnedFolders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-
 		public Visibility FolderCardsVisibility => IsFoldersMode && FolderCards.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility CollectionChipsVisibility => Collections.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -237,7 +237,10 @@ namespace Files.App.ViewModels.People
 		{
 			isFoldersMode = LoadMode();
 			App.PeopleManager.DataChanged += PeopleManager_DataChanged;
-			_ = RefreshAsync();
+			// What was there when the page was last open, at once; then what there is now.
+			if (lastOverview is PeopleOverview last)
+				Take(last);
+			_ = RefreshAsync(true);
 		}
 
 		// A completed scan (PeopleManager.RefreshAsync, triggered by JobUpdated) must
@@ -245,7 +248,10 @@ namespace Files.App.ViewModels.People
 		private async void PeopleManager_DataChanged(object? sender, NotifyCollectionChangedEventArgs e)
 			=> await RefreshAsync();
 
-		public async Task RefreshAsync()
+		private static PeopleOverview? lastOverview;
+
+		// kept: whatever the engine has at hand, even from before the last change; then again.
+		public async Task RefreshAsync(bool kept = false)
 		{
 			var version = Interlocked.Increment(ref refreshVersion);
 			try
@@ -257,24 +263,17 @@ namespace Files.App.ViewModels.People
 					return;
 				}
 
-				var fresh = await engine.Api.PeopleView.OverviewAsync();
+				var keptBefore = engine.Api.KeptReplies;
+				var fresh = await engine.Api.PeopleView.OverviewAsync(kept);
 				if (version != refreshVersion)
 					return; // a newer refresh is already on its way
 
-				await OnUiAsync(() =>
-				{
-					overview = fresh;
-					entriesById = fresh.Entries.ToDictionary(e => e.Id);
-					nodesById = [];
-					foreach (var root in fresh.Tree)
-						IndexNode(root);
-
-					ErrorText = null;
-					IsLoading = false;
-					Rebuild();
-				});
-
-				StartSweep();
+				var isOld = engine.Api.KeptReplies != keptBefore;
+				await OnUiAsync(() => Take(fresh));
+				if (isOld)
+					await RefreshAsync();
+				else
+					await LoadInsightsAsync(engine.Api, version);
 			}
 			// Cause and effect: a failed load says so on the page instead of leaving it blank.
 			catch (Exception)
@@ -283,50 +282,17 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
-		// After the page is up, the engine checks everyone in small batches: a "person"
-		// none of whose faces can be shown is a recognition mistake and leaves the page,
-		// so no card is left without a face. Best-effort — the per-card check still runs.
-		private void StartSweep()
+		private void Take(PeopleOverview fresh)
 		{
-			if (sweepStarted)
-				return;
+			overview = lastOverview = fresh;
+			entriesById = fresh.Entries.ToDictionary(e => e.Id);
+			nodesById = [];
+			foreach (var root in fresh.Tree)
+				IndexNode(root);
 
-			sweepStarted = true;
-			_ = Task.Run(async () =>
-			{
-				try
-				{
-					var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-					var activity = Ioc.Default.GetRequiredService<Files.App.ViewModels.UserControls.MediaMind.ScanActivityViewModel>();
-					while (!sweepCts.IsCancellationRequested && engine.Api is { } api)
-					{
-						// A scan is using the CPU and the drive: the sweep waits until it is done.
-						if (activity.IsBusy)
-						{
-							await Task.Delay(TimeSpan.FromSeconds(5), sweepCts.Token);
-							continue;
-						}
-
-						var batch = (overview?.Entries ?? [])
-							.SelectMany(e => e.Keys)
-							.Where(k => !verifiedKeys.Contains(k))
-							.Take(20)
-							.ToList();
-						if (batch.Count == 0)
-							break;
-
-						var result = await api.PeopleView.VerifyAsync(batch, sweepCts.Token);
-						foreach (var key in batch)
-							verifiedKeys.Add(key);
-
-						if (result.Unusable.Count > 0)
-							await RefreshAsync();
-					}
-				}
-				catch (Exception)
-				{
-				}
-			});
+			ErrorText = null;
+			IsLoading = false;
+			Rebuild();
 		}
 
 		private void Fail()
@@ -355,7 +321,7 @@ namespace Files.App.ViewModels.People
 
 			navStack.Add(nodeId);
 			IsFoldersMode = true; // no-op when already there, rebuilds otherwise
-			Rebuild();
+			Rebuild(false);
 		}
 
 		public void OpenCollection(string collectionId)
@@ -375,12 +341,13 @@ namespace Files.App.ViewModels.People
 					navStack.RemoveRange(index + 1, navStack.Count - index - 1);
 			}
 
-			Rebuild();
+			Rebuild(false);
 		}
 
 		// ---- building the visible lists ---------------------------------------
 
-		private void Rebuild()
+		// inPlace: the same question asked again (a refresh); otherwise another one.
+		private void Rebuild(bool inPlace = true)
 		{
 			if (overview is null)
 			{
@@ -399,6 +366,8 @@ namespace Files.App.ViewModels.People
 			BuildHidden();
 			BuildBreadcrumb();
 
+			BuildHome();
+
 			var main = new List<PeopleTileViewModel>();
 			var cards = new List<FolderCardViewModel>();
 
@@ -411,15 +380,22 @@ namespace Files.App.ViewModels.People
 
 				foreach (var id in current?.PersonIds ?? [])
 					if (entriesById.TryGetValue(id, out var entry) && Matches(entry))
-						main.Add(Track(new PeopleTileViewModel(entry)));
+						main.Add(TileOf(entry));
 			}
 			else
 			{
-				foreach (var entry in Ordered(overview.Entries.Where(Matches)))
-					main.Add(Track(new PeopleTileViewModel(entry)));
+				foreach (var entry in Ordered(overview.Entries.Where(e => Matches(e) && IsIn(e))))
+					main.Add(TileOf(entry));
 			}
 
-			Show(MainPeople, main);
+			foreach (var tile in main)
+				tile.Note = NoteOf(tile.Entry);
+			if (inPlace)
+				Show(MainPeople, main);
+			else
+				MainPeople = new ObservableCollection<PeopleTileViewModel>(main);
+			OnPropertyChanged(nameof(MainTitle));
+			OnPropertyChanged(nameof(NobodyVisibility));
 			BuildQuestion();
 			Show(FolderCards, cards);
 
@@ -430,9 +406,6 @@ namespace Files.App.ViewModels.People
 		// a group's name shows all its members. Case and accents are ignored ("Zoe" finds "Zoë").
 		private bool Matches(PeopleEntry entry)
 		{
-			if (ShowOnlyUnnamed && entry.Name is not null)
-				return false;
-
 			var typed = SearchText.Trim();
 			if (typed.Length == 0)
 				return true;
@@ -471,14 +444,6 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(TagChipsVisibility));
 		}
 
-		// Pinned first, then named before unnamed, then the most-photographed first — so a
-		// one-photo background face sinks below the people who matter.
-		private static IEnumerable<PeopleEntry> Ordered(IEnumerable<PeopleEntry> entries)
-			=> entries
-				.OrderBy(e => e.Pinned ? 0 : 1)
-				.ThenBy(e => e.Name is null ? 1 : 0)
-				.ThenByDescending(e => e.Files ?? e.MediaCount);
-
 		private void BuildCollections()
 		{
 			Collections.SyncTo(overview!.Collections
@@ -486,10 +451,16 @@ namespace Files.App.ViewModels.People
 				.ToList(), c => c.Id, (old, fresh) => old.Text == fresh.Text);
 		}
 
-		private PeopleTileViewModel Track(PeopleTileViewModel tile)
+		private PeopleTileViewModel TileOf(PeopleEntry entry)
 		{
+			if (tiles.TryGetValue(entry.Id, out var tile) && tile.Entry.Members.SequenceEqual(entry.Members))
+			{
+				tile.Take(entry);
+				return tile;
+			}
+			tile = new PeopleTileViewModel(entry);
 			tile.Unusable += OnTileUnusable;
-			return tile;
+			return tiles[entry.Id] = tile;
 		}
 
 		// The engine could not crop any face of this "person": a recognition mistake,
@@ -520,7 +491,7 @@ namespace Files.App.ViewModels.People
 			foreach (var pin in overview!.Pins)
 			{
 				if (pin.Kind == "person" && pin.Available && pin.RefId is not null && entriesById.TryGetValue(pin.RefId, out var entry))
-					people.Add(Track(new PeopleTileViewModel(entry) { IsPinned = true }));
+					people.Add(TileOf(entry));
 				else if (pin.Available && pin.RefId is not null && nodesById.TryGetValue(pin.RefId, out var node))
 					folders.Add(new FolderCardViewModel(node, entriesById) { IsPinned = true });
 				else
@@ -538,7 +509,7 @@ namespace Files.App.ViewModels.People
 
 		private void BuildBreadcrumb()
 		{
-			var crumbs = new List<BreadcrumbItemViewModel> { new(null, "People") };
+			var crumbs = new List<BreadcrumbItemViewModel> { new(null, Strings.People.GetLocalizedResource()) };
 			foreach (var id in navStack)
 				if (nodesById.TryGetValue(id, out var node))
 					crumbs.Add(new BreadcrumbItemViewModel(node.Id, node.Name));
@@ -673,7 +644,6 @@ namespace Files.App.ViewModels.People
 		public void Dispose()
 		{
 			Detail?.Dispose();
-			sweepCts.Cancel();
 			App.PeopleManager.DataChanged -= PeopleManager_DataChanged;
 		}
 	}

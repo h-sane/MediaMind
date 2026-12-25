@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import threading
 from contextlib import closing
 from pathlib import Path
 from typing import Literal
@@ -30,6 +31,7 @@ from pydantic import BaseModel, Field
 from mediamind.api.routes.people_hub import NOT_ONE_INDEX, _snap
 from mediamind.core import foreground, people_hub, person_faces, person_page, placement, who
 from mediamind.core.faces.teach import name_key
+from mediamind.core.jobs import Job
 from mediamind.core.kept_answers import KEPT_HEADER
 from mediamind.store import global_people as gp_store
 from mediamind.store import inbox_writes
@@ -156,11 +158,46 @@ def recheck(body: RecheckIn, request: Request):
     return _recheck(request, p, more=body.more)
 
 
-def _recheck(request: Request, p: who.Who, **how):
+# Answers come faster than faces are sorted: those given while a person's sort runs are taken up by
+# that same job when it is through, and only one person is sorted at a time.
+_rechecks = threading.Lock()
+_asked: dict[str, dict] = {}  # person -> what the next sort of them has to do
+_at_work: dict[str, Job] = {}
+_sorting = threading.Lock()
+
+
+def _recheck(request: Request, p: who.Who, more: bool = False, bare: bool = False, files=()):
     from mediamind.api.routes.organize import _snapshot
 
     registry, jm = request.app.state.registry, request.app.state.job_manager
-    return _snapshot(jm.start("", "people-recheck", lambda ctx: person_faces.recheck(registry, p, ctx=ctx, **how), person=p.name))
+
+    def runner(ctx) -> dict | None:
+        done: dict | None = None
+        try:
+            while not ctx.cancelled():
+                with _rechecks:
+                    if (how := _asked.pop(p.ref, None)) is None:
+                        del _at_work[p.ref]
+                        return done
+                with _sorting:
+                    found = person_faces.recheck(registry, who.find(p.ref) or p, ctx=ctx, **how)
+                if done is not None:
+                    found |= {k: found[k] + done[k] for k in ("taken_back", "added")}
+                done = found
+            return done
+        finally:
+            with _rechecks:
+                if _at_work.get(p.ref) is ctx._job:
+                    del _at_work[p.ref]
+
+    with _rechecks:
+        wanted = _asked.setdefault(p.ref, {"more": False, "bare": False, "files": set()})
+        wanted["more"] |= more
+        wanted["bare"] |= bare
+        wanted["files"].update(files)
+        if p.ref not in _at_work:
+            _at_work[p.ref] = jm.start("", "people-recheck", runner, person=p.name)
+        return _snapshot(_at_work[p.ref])
 
 
 @router.put("/person/home")
@@ -172,17 +209,12 @@ def set_home(body: HomeIn, request: Request):
     if not p.name:
         raise HTTPException(status_code=422, detail="Name this person first.")
     path = _folder(body.path, body.create) if body.path else None
-    with closing(app_wide()) as conn:
-        files = [r[0] for r in conn.execute(
-            f"SELECT file_id FROM faces WHERE person_id IN ({','.join('?' * len(p.persons))}) LIMIT 1", p.persons)]
-        library_id = next(iter(who.outermost(conn, request.app.state.registry, files).values()), None)
-    if library_id is None:
-        raise HTTPException(status_code=409, detail="None of their files is in a folder MediaMind looks after.")
-    with closing(gp_store.open_global_db()) as gp:
-        try:
-            kept = placement.set_primary_folder(gp, library_id, p.persons[0], p.name, p.provider_id, path)
-        except ValueError as e:
-            raise HTTPException(status_code=422, detail=str(e)) from None
+    try:
+        kept = person_page.set_home(request.app.state.registry, p, path)
+    except LookupError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from None
     _invalidate_cache()
     return {"ok": True, "home": kept}
 

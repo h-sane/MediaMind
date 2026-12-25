@@ -119,6 +119,8 @@ namespace Files.App.ViewModels.UserControls
 			{
 				"Home" => sidebarItems.FirstOrDefault(x => x.Path == "Home"),
 				"Settings" => SettingsSidebarItem,
+				// MediaMind: one person, or a group of them, is still the People page.
+				_ when Utils.MediaMind.MediaMindPages.IsPeople(value) => sidebarItems.FirstOrDefault(x => x.Path == "People"),
 				_ => FindDeepestVisibleAncestor(value),
 			};
 

@@ -111,6 +111,31 @@ def cmd_recheck(args) -> int:
     return _recheck(LibraryRegistry(), found[2], args, more=args.more)
 
 
+def cmd_home(args) -> int:
+    """Shows their folder, or sets it (--to) or clears it (--none). Moves nothing."""
+    from mediamind.cli import _emit
+    from mediamind.core import person_page
+
+    if (found := _person(args.name)) is None:
+        return 2
+    _, p, one = found
+    home = p.home
+    if args.to or args.none:
+        if not one.name:
+            logger.error("Name this person first")
+            return 2
+        if args.to and not Path(args.to).is_dir():
+            logger.error("Pick a folder that exists")
+            return 2
+        try:
+            home = person_page.set_home(LibraryRegistry(), one, str(Path(args.to).resolve()) if args.to else None)
+        except (LookupError, ValueError) as e:
+            logger.error("%s", e)
+            return 2
+    _emit({"person": p.entry.name, "home": home}, args.json)
+    return 0
+
+
 def cmd_move(args) -> int:
     """Their files that are ready (or, with --all, every file of theirs outside the folder) to their
     own folder or --to. A dry run without --yes."""
@@ -151,12 +176,17 @@ def add_parsers(people) -> list:
     recheck = people.add_parser("recheck", help="sort a person's faces again by what is known now")
     recheck.add_argument("--more", action="store_true", help="also look through every face nobody named yet")
     recheck.set_defaults(func=cmd_recheck)
+    home = people.add_parser("home", help="a person's own folder: show it, set it with --to, clear it with --none")
+    where = home.add_mutually_exclusive_group()
+    where.add_argument("--to", help="an existing folder")
+    where.add_argument("--none", action="store_true", help="no folder of their own")
+    home.set_defaults(func=cmd_home)
     move = people.add_parser("move", help="move a person's files to their folder (a dry run without --yes)")
     move.add_argument("--to", help="another folder than their own")
     move.add_argument("--all", action="store_true", help="not only what is ready: pictures with others too")
     move.add_argument("--yes", action="store_true")
     move.set_defaults(func=cmd_move)
-    cmds = [show, faces, answer, recheck, move]
+    cmds = [show, faces, answer, recheck, home, move]
     for c in cmds:
         c.add_argument("name")
     return cmds

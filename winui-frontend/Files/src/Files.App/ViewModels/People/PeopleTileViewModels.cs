@@ -28,7 +28,18 @@ namespace Files.App.ViewModels.People
 	{
 		private static readonly SemaphoreSlim thumbnailGate = new(6);
 
-		public PeopleEntry Entry { get; }
+		public PeopleEntry Entry { get; private set; }
+
+		// The same person after a refresh: the tile stays, with its face and what is typed in it.
+		public void Take(PeopleEntry fresh)
+		{
+			if (ReferenceEquals(fresh, Entry))
+				return;
+			Entry = fresh;
+			IsPinned = fresh.Pinned;
+			foreach (var name in new[] { nameof(Entry), nameof(Text), nameof(CaptionText), nameof(IsUnnamed), nameof(NameVisibility), nameof(NameBoxVisibility) })
+				OnPropertyChanged(name);
+		}
 
 		public IReadOnlyList<string> Keys => Entry.Keys;
 
@@ -42,17 +53,30 @@ namespace Files.App.ViewModels.People
 		// "family · friends": the person's own tags, quiet under the name.
 		public string TagsLine => string.Join(" · ", Entry.Tags ?? []);
 
+		// What the page is about right now ("9 questions"), in place of the files.
+		private string? note;
+		public string? Note
+		{
+			get => note;
+			set
+			{
+				if (SetProperty(ref note, value))
+					OnPropertyChanged(nameof(CaptionText));
+			}
+		}
+
 		// The line under the name: "212 files · family · friends".
-		public string CaptionText => TagsLine.Length > 0 ? FilesText + " · " + TagsLine : FilesText;
+		public string CaptionText => Note ?? (TagsLine.Length > 0 ? FilesText + " · " + TagsLine : FilesText);
+
+		public string Address => Entry.Ref is string person
+			? Utils.MediaMind.MediaMindPages.PersonAddress(person, Entry.Name)
+			: $"person:{Entry.Members[0].LibraryId}:{Entry.Members[0].LocalPersonId}";
 
 		public bool IsUnnamed => Entry.Name is null;
 
 		public Visibility NameVisibility => IsUnnamed ? Visibility.Collapsed : Visibility.Visible;
 
 		public Visibility NameBoxVisibility => IsUnnamed ? Visibility.Visible : Visibility.Collapsed;
-
-		// The engine's person-media view is per library; a linked identity opens its first member's.
-		public string Path => $"person:{Entry.Members[0].LibraryId}:{Entry.Members[0].LocalPersonId}";
 
 		private bool isPinned;
 		public bool IsPinned
@@ -77,11 +101,16 @@ namespace Files.App.ViewModels.People
 			set
 			{
 				if (SetProperty(ref isHovered, value))
+				{
 					OnPropertyChanged(nameof(PinButtonVisibility));
+					OnPropertyChanged(nameof(MoreVisibility));
+				}
 			}
 		}
 
 		public Visibility PinButtonVisibility => IsPinned || IsHovered ? Visibility.Visible : Visibility.Collapsed;
+
+		public Visibility MoreVisibility => IsHovered ? Visibility.Visible : Visibility.Collapsed;
 
 		private string? nameError;
 		public string? NameError
@@ -136,6 +165,14 @@ namespace Files.App.ViewModels.People
 		// (engine busy, slow drive) is retried once, then the initials stay.
 		private async Task LoadThumbnailAsync()
 		{
+			// The overview names the face to show, which is a crop kept on disk; asking the engine to
+			// find one takes far longer and is only for a person whose face cannot be shown.
+			if (await Utils.MediaMind.FaceCrops.FirstAsync(Entry.Faces, 192) is BitmapImage face)
+			{
+				Thumbnail = face;
+				return;
+			}
+
 			await thumbnailGate.WaitAsync();
 			try
 			{

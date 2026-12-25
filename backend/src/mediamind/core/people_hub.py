@@ -89,7 +89,16 @@ class Snapshot:
     named_in: dict[int, list[str]] | None = None  # file -> the named people in it, worked out when first asked
 
     def find(self, ref: str) -> Person | None:
-        return self.people.get(ref) or self.people.get(self.by_ref.get(ref, ""))
+        """By entry id, by ref, or by the number of any person joined into the entry (the sidebar
+        lists the people of one folder, who may be one with somebody of another)."""
+        if ref.startswith("n:"):
+            ref = "n:" + name_key(ref[2:])
+        found = self.people.get(ref) or self.people.get(self.by_ref.get(ref, ""))
+        number = ref.rpartition(":")[2]
+        if found is None and ref.startswith("p:") and number.isdigit():
+            found = next((p for p in self.people.values()
+                          if any(m.local_person_id == int(number) for m in p.entry.members)), None)
+        return found
 
     def library_of(self, file_id: int) -> str | None:
         """The outermost registered folder holding the file."""

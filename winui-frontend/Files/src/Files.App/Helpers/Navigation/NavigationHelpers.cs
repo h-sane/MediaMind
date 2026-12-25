@@ -499,6 +499,16 @@ namespace Files.App.Helpers
 			if (associatedInstance.ShellViewModel is null)
 				return false;
 
+			// MediaMind: the People pages have an address and a page of their own.
+			if (Utils.MediaMind.MediaMindPages.IsPeople(path))
+			{
+				if (forceOpenInNewTab)
+					await OpenPathInNewTab(path, true);
+				else
+					associatedInstance.NavigateToPath(path, Utils.MediaMind.MediaMindPages.PageTypeFor(path));
+				return true;
+			}
+
 			// MediaMind: "person:{libraryId}:{id}" (Person media page) and
 			// "group:{libraryId}:{path}" (Group tile page) are virtual paths modeled
 			// on "tag:" — same IsSearchResultPage short-circuit and "Home" working

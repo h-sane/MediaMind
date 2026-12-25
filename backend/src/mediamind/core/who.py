@@ -30,7 +30,7 @@ def find(ref: str) -> Who | None:
     with closing(app_wide()) as conn, closing(gp_store.open_global_db()) as gp:
         if ref.startswith("n:"):
             rows = [r for r in conn.execute("SELECT id, name, provider_id FROM persons WHERE name IS NOT NULL")
-                    if name_key(r["name"]) == ref[2:]]
+                    if name_key(r["name"]) == name_key(ref[2:])]
         else:
             number = ref.rpartition(":")[2]
             rows = conn.execute("SELECT id, name, provider_id FROM persons WHERE id = ?",

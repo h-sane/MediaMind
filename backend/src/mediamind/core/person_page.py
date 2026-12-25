@@ -196,6 +196,19 @@ def _copies(files: list[placement.NamedFile], dest: str) -> list[int]:
 
 # --- moving -----------------------------------------------------------------------------------
 
+def set_home(registry, p: who.Who, path: str | None) -> str | None:
+    """Where their files belong, or None for nowhere. Moves nothing. The folder it is stored under is
+    the outermost one looked after that holds a file of theirs."""
+    with closing(app_wide()) as conn:
+        files = [r[0] for r in conn.execute(
+            f"SELECT file_id FROM faces WHERE person_id IN ({','.join('?' * len(p.persons))}) LIMIT 1", p.persons)]
+        library_id = next(iter(who.outermost(conn, registry, files).values()), None)
+    if library_id is None:
+        raise LookupError("None of their files is in a folder MediaMind looks after.")
+    with closing(gp_store.open_global_db()) as gp:
+        return placement.set_primary_folder(gp, library_id, p.persons[0], p.name, p.provider_id, path)
+
+
 def plan(registry, file_ids: list[int], dest: str, key: str = "") -> tuple[list[placement.Placement], dict]:
     """The files the user picked, as moves to `dest`; what is there already is left out. Counts of
     what the user should know before it: pictures that also show others than `key`, or that come

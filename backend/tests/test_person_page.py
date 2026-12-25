@@ -4,7 +4,9 @@ there, what they are known by, answers about it, and moving their files home."""
 from __future__ import annotations
 
 import json
+import time
 from contextlib import closing
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -217,6 +219,18 @@ def test_yes_no_and_someone_else_from_the_page(band):
     band.post("person/answer", 404, person="n:nobody", faces=[one], say="yes")
 
 
+def test_quick_answers_are_sorted_by_one_job_at_a_time(band, monkeypatch):
+    _with_filed(band, **{f"f{i}": _like(NETTLE, 0.9, 50 + i) for i in range(6)})
+    sort, runs = person_faces.recheck, []
+    monkeypatch.setattr(person_faces, "recheck", lambda *a, **how: (time.sleep(0.3), runs.append(how), sort(*a, **how))[-1])
+    faces = [band.faces[f"inbox/f{i}.png", 0] for i in range(6)]
+    jobs = {band.post("person/answer", person="n:nettle", faces=[f], say="no")["job"]["id"] for f in faces}
+    for job in jobs:
+        _job(band.client, job)
+    assert len(runs) < 6 and {band.person_of(f) for f in faces} == {None}
+    assert set().union(*(how["files"] for how in runs)) == {band.files[f"inbox/f{i}.png"] for i in range(6)}
+
+
 def test_picked_files_can_be_answered_and_zipped(band, tmp_path):
     _with_filed(band, one=_like(NETTLE, 0.9, 50), two=_like(NETTLE, 0.9, 51))
     ids = [band.files["inbox/one.png"], band.files["inbox/two.png"]]
@@ -313,7 +327,10 @@ def test_a_person_is_found_by_name_or_number_across_links(band):
     assert nettle.name == "Nettle" and nettle.key == "nettle"
     assert who.find(f"p:{band.lib_id}:{nettle.persons[0]}").persons == nettle.persons
     assert who.find("n:nobody") is None and who.find("p:x:none") is None
-    assert person_faces._persons(people_hub.snapshot(band.client.app.state.registry, _layout(band)).find("n:nettle")) == nettle.persons
+    snap = people_hub.snapshot(band.client.app.state.registry, _layout(band))
+    assert person_faces._persons(snap.find("n:nettle")) == nettle.persons
+    # The sidebar knows people by their number in one folder, whoever they were joined with.
+    assert all(snap.find(f"p:{band.lib_id}:{n}") is snap.find("n: Nettle") for n in nettle.persons)
 
 
 def test_the_command_line_shows_and_moves_the_same(band, capsys):
@@ -328,6 +345,9 @@ def test_the_command_line_shows_and_moves_the_same(band, capsys):
     assert run("faces", "nettle")["examples"] == 5
     assert run("move", "Nettle")["to_move"] == 1 and (band.root / "inbox/alone.png").exists()
     assert run("move", "Nettle", "--yes")["moved"] == 1 and not (band.root / "inbox/alone.png").exists()
+    run("home", "Nettle", "--none")
+    assert run("home", "Nettle")["home"] is None
+    assert Path(run("home", "Nettle", "--to", str(band.root / "inbox"))["home"]).name == "inbox"
 
 
 def _layout(band):

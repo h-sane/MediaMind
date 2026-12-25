@@ -1,0 +1,119 @@
+# People tab V4
+
+The People tab answers four questions: who is in my pictures, where is everything of one person,
+what still has to be put right, and why does MediaMind think this is them. V3
+(`PEOPLE_TAB_V3_DESIGN.md`) built the snapshot everything here reads. V4 gives each person a page of
+their own, lets that page move files and correct faces, and makes the home page say what is worth
+doing before anything is searched for.
+
+## Pages and addresses
+
+| Address | Page |
+|---|---|
+| `People` | Everyone |
+| `people-in:{folder}` | The people whose own folders lie in that folder: a group |
+| `people:{tab}:{person}` | One person; tab 0 files, 1 faces, 2 with others |
+
+A named person is addressed by name (`n:{name in small letters}`), so a tab, a bookmark or Back still
+finds them after the index was rebuilt or two entries became one. Somebody without a name is addressed
+by their entry (`p:{library}:{number}`). `Utils/MediaMind/MediaMindPages.cs` builds and reads them.
+
+## Home page
+
+1. Search first, at the top: names, tags, groups. Enter opens whoever is first.
+2. Chips narrow everyone down to the people something is to be done about: questions waiting, known from
+   one look, files outside their folder, no folder yet, not named yet. The line under each face then
+   says how much of it there is, and a click opens the tab where it is dealt with.
+3. "Worth a look": at most three cards, the person each of the first three matters most for.
+4. Pinned people and folders, groups, collections, tags, then everyone.
+
+Groups are not made by hand. A folder that holds the own folders of two or more people is a group, and a
+group inside a bigger one is nested in it (`people_hub` "families"). Moving a person's folder changes
+their group and nothing has to be updated.
+
+The page shows the last answer at once and asks again behind it. Coming back to it restores the search,
+the chip, the folder and the scroll position.
+
+## A person's page
+
+**Files.** Every file they are in, grouped by the folder it lies in, their own folder first. Each file has
+its name and one reason (`why`):
+
+| `why` | Meaning |
+|---|---|
+| `home` | In their own folder |
+| `group_home` | With others, in the folder of one of them or the one their rule names |
+| `ready`, `ready_group` | Can move to their folder, or to the group's |
+| `check` | Another face in it needs a look first |
+| `others` | Only them by the faces, but in somebody else's own folder |
+| `group` | Several named people and no rule yet |
+| `no_folder` | They have no folder of their own |
+| `copy` | An exact copy of a file already there; Duplicates deals with it |
+| `kept` | With others, and the user said to leave it here |
+
+The reasons come from the same functions Who's who reads (`placement`), so the two pages never disagree
+about what is ready.
+
+**Faces.** What the engine compares new faces with, and what it filed because of that:
+
+- *Used as examples*: with how many faces each one brought in, and a mark on one unlike the rest.
+- *Is this them?*: too close to call.
+- *Filed without asking*: the least certain first.
+- *Theirs, but not used as examples*.
+
+One click stops a face from being used as an example and keeps the file theirs. "Not them" takes the name
+off and keeps faces like it from being matched again. Every answer sorts that person's unanswered faces
+again, so a wrong example takes back what it brought in. Quick answers one after another share one job.
+
+**With others.** One row per exact set of people, with the folder such pictures go to. The choices are each
+person's folder, the folder that holds all of theirs, any other, leave them, or ask each time.
+
+**The column on the right.** Their folder, tags, who they belong with by their folders, who they are often
+seen with, and the folders their files are in.
+
+## Moving
+
+Nothing moves without a preview: how many files, where to, who else is in them, whose folder they leave, and
+what cannot be reached. The plan carries a hash, and the move is refused when the files changed since. The
+move itself is the one every other page uses: copy, check, then delete the original, with a manifest and Undo.
+A file whose exact copy is in the destination stays and goes on the Duplicates page.
+
+## What counts as known
+
+The bar a face has to pass depends on how many different looks of the person were confirmed
+(`core/faces/classify.py`). Examples closer than `SAME_LOOK` to each other are one look: fifty frames of one
+video say no more than one picture. With one look the bar is highest, with two it is lower, from three on it is the
+usual one. A face that is closer to one the user refused than to any example is not filed; it is asked about.
+
+`face_assignments.learn` (schema v22) lets a face keep its name and teach nothing.
+
+## Engine
+
+| Route | What it answers |
+|---|---|
+| `GET /people-view/overview` | Everyone, folders, families; `kept=true` takes the last answer |
+| `GET /people-view/insights` | Per person: looks, faces filed, questions |
+| `GET /people-view/person` | Files, folders, groups, relations |
+| `GET /people-view/person/places` | The reason for each file, and the rules for sets of people |
+| `GET /people-view/person/faces` | Examples, questions, filed and left-out faces |
+| `POST /people-view/person/answer` | yes, no, someone else, stop using, use again; faces or whole files |
+| `POST /people-view/person/recheck` | Sorts one person's faces again |
+| `PUT /people-view/person/home` | Their folder |
+| `POST /people-view/person/move-plan`, `/move` | Preview and move |
+| `PUT /people-view/group-rule` | Where a set of people's pictures go |
+| `POST /people-view/export` | A zip of everything shown, or of the files picked |
+
+Reads are answered by the pages process (`api/pages.py`), so a scan or a move never makes the page wait. Code:
+`core/people_hub.py` (snapshot), `core/person_page.py`, `core/person_faces.py`,
+`api/routes/person_page.py`. CLI: `mediamind people` (`cli_people.py`, `cli_person.py`).
+
+## Decided against
+
+- **Judging whether her matches are right.** A wrong example looks convincing to the engine by definition. The page
+  shows what decided and lets the user judge.
+- **Deleting faces to gain accuracy.** Measured before (see "Face matching" in `CLAUDE.md`): it does not help, and it
+  loses what the user confirmed.
+- **Groups made by hand.** The folders already say it, and a second list would drift from them. Collections stay for
+  what folders do not say.
+- **A pop-up for one person.** It could not hold folders, faces and groups at once, and Back did not lead to it. It
+  remains for several people picked together and for a folder's files.

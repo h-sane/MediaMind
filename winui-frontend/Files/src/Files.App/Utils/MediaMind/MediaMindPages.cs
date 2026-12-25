@@ -10,7 +10,8 @@ namespace Files.App.Utils.MediaMind
 {
 	// MediaMind's own pages are opened by an address, not a folder: "teach:{library}:{under}"
 	// (Who's who), "duplicates:{library}:{group}:{under}", "studio:{library}:{group}:{under}" (a
-	// set's pictures in the Studio), "group:…", "suggestions:" and "People". The shell
+	// set's pictures in the Studio), "group:…", "suggestions:", "People" ("people-in:{folder}" shows one
+	// group) and "people:{tab}:{person}" (one person's page). The shell
 	// treated those as folders wherever it only had the address: a restored tab opened
 	// "teach:…" as a drive ("Drive unplugged"), the tab showed the address itself, and Home did
 	// nothing because these pages share the Home working directory (2026-09-27).
@@ -27,6 +28,43 @@ namespace Files.App.Utils.MediaMind
 
 		public static bool IsStudio(string? path)
 			=> path?.StartsWith("studio:", StringComparison.Ordinal) == true;
+
+		// One person's page, on one of its tabs (PersonPageViewModel.Tabs).
+		private const string PersonPrefix = "people:";
+
+		public const string PeopleInPrefix = "people-in:";
+
+		private static readonly ConcurrentDictionary<string, string> PersonNames = new();
+
+		public static string PersonAddress(string person, string? name, int tab = 0)
+		{
+			if (!string.IsNullOrEmpty(name))
+				PersonNames[person] = name;
+			return $"{PersonPrefix}{tab}:{person}";
+		}
+
+		public static bool TryPerson(string? path, out string person, out int tab)
+		{
+			person = string.Empty;
+			tab = 0;
+			if (path?.StartsWith(PersonPrefix, StringComparison.Ordinal) != true)
+				return false;
+			var parts = path.Split(':', 3);
+			if (parts.Length < 3 || !int.TryParse(parts[1], out tab))
+				return false;
+			person = parts[2];
+			return true;
+		}
+
+		// "n:{the name in small letters}": good enough for a tab restored before the page is read.
+		private static string PersonTitle(string person)
+			=> PersonNames.TryGetValue(person, out var name) ? name
+				: person.StartsWith("n:", StringComparison.Ordinal)
+					? System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(person[2..])
+					: Strings.People.GetLocalizedResource();
+
+		public static bool IsPeople(string? path)
+			=> path == "People" || path?.StartsWith(PeopleInPrefix, StringComparison.Ordinal) == true || TryPerson(path, out _, out _);
 
 		// The Studio on pictures named one by one (from Suggestions), not on a Duplicates set:
 		// "studio:files:{the paths, one per line, as base64url}". The paths ride in the address so a
@@ -151,7 +189,9 @@ namespace Files.App.Utils.MediaMind
 				return typeof(PeopleGroupPage);
 			if (path.StartsWith(SuggestionsNavigation.Address, StringComparison.Ordinal))
 				return typeof(Views.MediaMind.SuggestionsPage);
-			if (path == "People")
+			if (TryPerson(path, out _, out _))
+				return typeof(PersonPage);
+			if (IsPeople(path))
 				return typeof(PeopleHomePage);
 			return null;
 		}
@@ -159,7 +199,9 @@ namespace Files.App.Utils.MediaMind
 		// The tab's name, as the page's own title says it: "Who's who in Holiday 2024".
 		public static async Task<string?> TitleForAsync(string path)
 		{
-			if (path == "People")
+			if (TryPerson(path, out var person, out _))
+				return PersonTitle(person);
+			if (IsPeople(path))
 				return Strings.People.GetLocalizedResource();
 			if (path.StartsWith(SuggestionsNavigation.Address, StringComparison.Ordinal))
 				return Strings.MediaMind_Suggestions.GetLocalizedResource();
