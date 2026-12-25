@@ -39,6 +39,22 @@ namespace Files.App.Views.People
 			FacesLeaveOutButton.IsEnabled = picked.Any(f => f.Section == PersonFaceViewModel.Learns);
 		}
 
+		private async void FilesDelete_Click(object sender, RoutedEventArgs e)
+			=> await DeletePickedAsync(PickedFiles.Select(f => f.Path).ToList());
+
+		private async void FacesDelete_Click(object sender, RoutedEventArgs e)
+			=> await DeletePickedAsync(PickedFaces.Select(f => f.Face.Path).OfType<string>().ToList());
+
+		private async Task DeletePickedAsync(IReadOnlyList<string> paths)
+		{
+			if (appInstance is null || await Utils.MediaMind.ViewerDelete.DeleteManyAsync(appInstance, XamlRoot, paths) is not { } done)
+				return;
+			FilesGrid.SelectedItems.Clear();
+			FacesGrid.SelectedItems.Clear();
+			ViewModel.Tell(Utils.MediaMind.ViewerDelete.Describe(done));
+			await ViewModel.LoadAsync();
+		}
+
 		private void FilesClear_Click(object sender, RoutedEventArgs e)
 			=> FilesGrid.SelectedItems.Clear();
 

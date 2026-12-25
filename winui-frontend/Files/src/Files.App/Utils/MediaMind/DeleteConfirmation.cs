@@ -56,7 +56,8 @@ namespace Files.App.Utils.MediaMind
 				CloseButtonText = Strings.Cancel.GetLocalizedResource(),
 				DefaultButton = ContentDialogButton.Primary,
 			};
-			if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+			// TryShowAsync: with another dialog already open, ShowAsync throws and takes the app down.
+			if (await dialog.TryShowAsync() != ContentDialogResult.Primary)
 				return false;
 			if (dontAsk.IsChecked == true)
 				SetSkipped(settingKey, true);

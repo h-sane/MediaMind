@@ -158,6 +158,16 @@ namespace Files.App.Views.People
 		private async void IgnoreFacesButton_Click(object sender, RoutedEventArgs e)
 			=> await ViewModel.IgnoreSelectedAsync();
 
+		private async void DeleteSelected_Click(object sender, RoutedEventArgs e)
+		{
+			var paths = FaceGrid.SelectedItems.OfType<TeachFaceTileViewModel>().Select(t => t.Face.AbsPath).ToList();
+			if (appInstance is null || await Utils.MediaMind.ViewerDelete.DeleteManyAsync(appInstance, XamlRoot, paths) is not { } done)
+				return;
+			FaceGrid.SelectedItems.Clear();
+			ViewModel.TellDeleted(done);
+			await ViewModel.RefreshAsync();
+		}
+
 		private void ClearSelectionButton_Click(object sender, RoutedEventArgs e)
 			=> FaceGrid.SelectedItems.Clear();
 

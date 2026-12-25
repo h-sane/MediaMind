@@ -5566,7 +5566,7 @@
     <value>This goes to the Recycle Bin, so you can restore it.</value>
   </data>
   <data name="MediaMind_ReviewDeletePermanent" xml:space="preserve">
-    <value>This drive has no Recycle Bin, so the file is deleted permanently and can't be restored.</value>
+    <value>This drive has no Recycle Bin: deleting is permanent and can't be undone.</value>
   </data>
   <data name="MediaMind_ReviewDeleteDontAsk" xml:space="preserve">
     <value>Don't ask again on this page</value>
@@ -7507,6 +7507,18 @@
   </data>
   <data name="MediaMind_FaceRemoveAll" xml:space="preserve">
     <value>Remove all {0} faces without a name</value>
+  </data>
+  <data name="MediaMind_DeleteFiles" xml:space="preserve">
+    <value>Delete files</value>
+    <comment>Button over picked files or faces.</comment>
+  </data>
+  <data name="MediaMind_DeletedMany" xml:space="preserve">
+    <value>{0} files deleted.</value>
+    <comment>Message. {0} is how many.</comment>
+  </data>
+  <data name="MediaMind_DeletedSomeLeft" xml:space="preserve">
+    <value>{0} files deleted, {1} still there: their drive has no Recycle Bin, or they could not be removed.</value>
+    <comment>Message. {0} deleted, {1} left.</comment>
   </data>
   <data name="MediaMind_FaceRemoveOne" xml:space="preserve">
     <value>Remove the face without a name</value>

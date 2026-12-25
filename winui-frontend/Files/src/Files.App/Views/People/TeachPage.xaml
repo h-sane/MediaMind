@@ -2210,6 +2210,13 @@
 						Content="{helpers:ResourceString Name=MediaMind_TeachRemoveExamples}"
 						IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
 						Visibility="{x:Bind ViewModel.RemoveExamplesVisibility, Mode=OneWay}" />
+					<local:DeleteFileButton
+						x:Name="DeleteSelectedButton"
+						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_DeleteFiles}"
+						Click="DeleteSelected_Click"
+						Content="{helpers:ResourceString Name=MediaMind_DeleteFiles}"
+						IsEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
+						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_ReviewDeleteTip}" />
 					<Button
 						x:Name="ClearSelectionButton"
 						Click="ClearSelectionButton_Click"

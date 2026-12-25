@@ -593,8 +593,12 @@ background, files of named people first.
 - **Move … to their folder** first shows how many files would move, where to,
   whose folder they leave, and what can't be moved and why. Nothing happens
   until you confirm. **Undo** puts them back.
-- Pick files to **move** only those, to say it's **Not them**, or to save them
-  as a zip.
+- Pick files to **move** only those, to say it's **Not them**, to save them
+  as a zip, or to **Delete files**.
+- **Delete files** is on the bar whenever you have files or faces picked, here
+  and in Who's who. It names the files and asks first. Where the drive has a
+  Recycle Bin they go there; a drive without one (a vault, for example) deletes
+  them for good, and the question says so.
 - **Export as zip** saves what is shown (or picked) in one zip file in a folder
   you pick. It never writes over a file that is already there. Files that can't
   be read (a drive that's away) are left out, and the line says how many.

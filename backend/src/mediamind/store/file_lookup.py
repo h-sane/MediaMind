@@ -52,9 +52,9 @@ def indexed_media(path: str) -> sqlite3.Row | None:
             " WHERE v.key = ? AND f.path_key = ?", (key, path_key(inside))).fetchone()
 
 
-def all_media(kinds: Sequence[str]) -> list[sqlite3.Row]:
+def named_media(kinds: Sequence[str]) -> list[sqlite3.Row]:
     """(volume root, path, kind, size, mtime, content_hash) of every file of `kinds` in the
-    app-wide index: files of named people first, newest first within each."""
+    app-wide index that holds a named person's face, newest first."""
     from mediamind.store import unified_views
     from mediamind.store.db import reads_unified
 
@@ -65,8 +65,9 @@ def all_media(kinds: Sequence[str]) -> list[sqlite3.Row]:
             "SELECT v.root, f.path, f.kind, f.size, f.mtime, f.content_hash FROM files f"
             " JOIN volumes v ON v.id = f.volume_id"
             f" WHERE f.kind IN ({','.join('?' * len(kinds))})"
-            " ORDER BY EXISTS (SELECT 1 FROM faces WHERE faces.file_id = f.id AND faces.person_id IS NOT NULL) DESC,"
-            " f.mtime DESC", tuple(kinds)).fetchall()
+            " AND EXISTS (SELECT 1 FROM faces a JOIN persons p ON p.id = a.person_id"
+            " WHERE a.file_id = f.id AND p.name IS NOT NULL)"
+            " ORDER BY f.mtime DESC", tuple(kinds)).fetchall()
 
 
 def file_row_for(conn: sqlite3.Connection, rel: str, columns: str = "id") -> sqlite3.Row | None:

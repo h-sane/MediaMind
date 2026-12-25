@@ -454,6 +454,12 @@
 				<MenuFlyoutItem Click="FilesNotThem_Click" Text="{helpers:ResourceString Name=MediaMind_PP_NotThem}" />
 				<MenuFlyoutItem Click="FilesSomeone_Click" Text="{helpers:ResourceString Name=MediaMind_PP_Someone}" />
 				<MenuFlyoutItem Click="FilesZip_Click" Text="{helpers:ResourceString Name=MediaMind_PeopleExport}" />
+				<MenuFlyoutSeparator />
+				<MenuFlyoutItem Click="FilesDelete_Click" Text="{helpers:ResourceString Name=MediaMind_DeleteFiles}">
+					<MenuFlyoutItem.Icon>
+						<FontIcon Glyph="&#xE74D;" />
+					</MenuFlyoutItem.Icon>
+				</MenuFlyoutItem>
 			</MenuFlyout>
 		</ResourceDictionary>
 	</Page.Resources>
@@ -721,7 +727,7 @@
 							<!--  What can be done with the ones picked: over the bottom of the grid, so nothing on the page moves  -->
 					<Border
 						x:Name="FilesBar"
-						MaxWidth="820"
+						MaxWidth="980"
 						Margin="24,0,24,16"
 						Padding="8,0"
 						VerticalAlignment="Bottom"
@@ -741,6 +747,7 @@
 							</CommandBar.Content>
 							<AppBarButton
 								x:Name="FilesSeeButton"
+								DynamicOverflowOrder="7"
 								Click="FilesSee_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PP_See}">
 								<AppBarButton.Icon>
@@ -749,6 +756,7 @@
 							</AppBarButton>
 							<AppBarButton
 								x:Name="FilesHomeButton"
+								DynamicOverflowOrder="4"
 								Click="FilesHome_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PP_MoveHome}">
 								<AppBarButton.Icon>
@@ -757,6 +765,7 @@
 							</AppBarButton>
 							<AppBarButton
 								x:Name="FilesMoveButton"
+								DynamicOverflowOrder="3"
 								Click="FilesMove_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PP_MoveTo}">
 								<AppBarButton.Icon>
@@ -765,6 +774,7 @@
 							</AppBarButton>
 							<AppBarButton
 								x:Name="FilesNotThemButton"
+								DynamicOverflowOrder="6"
 								Click="FilesNotThem_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PP_NotThem}"
 								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_NotThemTip}">
@@ -774,6 +784,7 @@
 							</AppBarButton>
 							<AppBarButton
 								x:Name="FilesSomeoneButton"
+								DynamicOverflowOrder="5"
 								Click="FilesSomeone_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PP_Someone}">
 								<AppBarButton.Icon>
@@ -781,7 +792,18 @@
 								</AppBarButton.Icon>
 							</AppBarButton>
 							<AppBarButton
+								x:Name="FilesDeleteButton"
+								Click="FilesDelete_Click"
+								DynamicOverflowOrder="8"
+								Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+								Label="{helpers:ResourceString Name=MediaMind_DeleteFiles}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE74D;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
+							<AppBarButton
 								x:Name="FilesZipButton"
+								DynamicOverflowOrder="2"
 								Click="FilesZip_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PeopleExport}">
 								<AppBarButton.Icon>
@@ -790,6 +812,7 @@
 							</AppBarButton>
 							<AppBarButton
 								x:Name="FilesClearButton"
+								DynamicOverflowOrder="1"
 								Click="FilesClear_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PeopleClearSelected}">
 								<AppBarButton.Icon>
@@ -890,7 +913,7 @@
 							<!--  What can be done with the ones picked: over the bottom of the grid, so nothing on the page moves  -->
 					<Border
 						x:Name="FacesBar"
-						MaxWidth="820"
+						MaxWidth="980"
 						Margin="24,0,24,16"
 						Padding="8,0"
 						VerticalAlignment="Bottom"
@@ -910,6 +933,7 @@
 							</CommandBar.Content>
 							<AppBarButton
 								x:Name="FacesSeeButton"
+								DynamicOverflowOrder="4"
 								Click="FacesSee_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PP_See}">
 								<AppBarButton.Icon>
@@ -918,6 +942,7 @@
 							</AppBarButton>
 							<AppBarButton
 								x:Name="FacesYesButton"
+								DynamicOverflowOrder="7"
 								Click="FacesYes_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PP_Yes}"
 								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_YesTip}">
@@ -927,6 +952,7 @@
 							</AppBarButton>
 							<AppBarButton
 								x:Name="FacesNoButton"
+								DynamicOverflowOrder="6"
 								Click="FacesNo_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PP_NotThem}"
 								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_NotThemTip}">
@@ -936,6 +962,7 @@
 							</AppBarButton>
 							<AppBarButton
 								x:Name="FacesLeaveOutButton"
+								DynamicOverflowOrder="2"
 								Click="FacesLeaveOut_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PP_LeaveOut}"
 								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_LeaveOutTip}">
@@ -945,6 +972,7 @@
 							</AppBarButton>
 							<AppBarButton
 								x:Name="FacesSomeoneButton"
+								DynamicOverflowOrder="5"
 								Click="FacesSomeone_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PP_Someone}">
 								<AppBarButton.Icon>
@@ -952,7 +980,18 @@
 								</AppBarButton.Icon>
 							</AppBarButton>
 							<AppBarButton
+								x:Name="FacesDeleteButton"
+								Click="FacesDelete_Click"
+								DynamicOverflowOrder="8"
+								Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+								Label="{helpers:ResourceString Name=MediaMind_DeleteFiles}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE74D;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
+							<AppBarButton
 								x:Name="FacesClearButton"
+								DynamicOverflowOrder="1"
 								Click="FacesClear_Click"
 								Label="{helpers:ResourceString Name=MediaMind_PeopleClearSelected}">
 								<AppBarButton.Icon>

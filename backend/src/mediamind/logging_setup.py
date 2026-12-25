@@ -63,6 +63,8 @@ def watch_for_freeze(path: Path, after: float = 120.0, beat: float = 20.0) -> No
     minutes past its 90 s file limit). The timer is a C thread that needs no lock; the heartbeat
     below puts it off for as long as Python runs. A PC that slept can leave one harmless entry."""
     out = path.open("a", encoding="utf-8")
+    # A crash in native code (access violation) leaves the stacks here too; nothing else records it.
+    faulthandler.enable(file=out, all_threads=True)
 
     def keep_putting_off() -> None:
         while not _loop_watched.is_set():

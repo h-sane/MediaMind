@@ -1,10 +1,12 @@
-"""Makes the thumbnails no one has asked for yet, so that a page opened for the first time does
-not wait on a vault. Files of named people first. It stops for any job (`busy`) and waits while a
-page waits for an answer."""
+"""Makes the thumbnails no one has asked for yet, so that a person's page opened for the first
+time does not wait on a vault. Only files of named people: they are what the pages show, and they
+fit the thumbnail cache. It stops for any job (`busy`), waits while a page waits for an answer,
+and stops when the disk runs low (reading a cloud drive fills its local cache)."""
 
 from __future__ import annotations
 
 import logging
+import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +25,7 @@ BATCH = 8
 TOLD_SECONDS = 30.0
 # Batches in a row with nothing made: the drive is away or locked. Left alone until the next round.
 GIVE_UP = 3
+LOW_DISK_BYTES = 5 * 1024**3
 
 
 class Filler:
@@ -50,7 +53,7 @@ class Filler:
     def missing(self) -> dict[str, list]:
         """By drive root: the files with no kept thumbnail."""
         with foreground.behind_pages():
-            rows = file_lookup.all_media(tuple(MEDIA_KINDS))
+            rows = file_lookup.named_media(tuple(MEDIA_KINDS))
         names = thumbnails.kept_names()
         todo: dict[str, list] = {}
         for r in rows:
@@ -94,11 +97,15 @@ class Filler:
         logger.info("Making %d thumbnails ahead", total)
         made, started = 0, time.monotonic()
         told = started
-        for root, files in todo.items():
+        # The fastest drive first: a slow vault must not hold up the rest.
+        for root, files in sorted(todo.items(), key=lambda item: -drives.read_workers(Path(item[0]))):
             empty = 0
             with ThreadPoolExecutor(drives.read_workers(Path(root)), thread_name_prefix="thumbnail-filler") as pool:
                 for at in range(0, len(files), BATCH):
                     if not self._calm():
+                        return made
+                    if shutil.disk_usage(thumbnails.thumbnail_cache_dir()).free < LOW_DISK_BYTES:
+                        logger.info("The disk is nearly full: thumbnails are not made ahead")
                         return made
                     batch = files[at:at + BATCH]
                     done = list(pool.map(self._make, batch))

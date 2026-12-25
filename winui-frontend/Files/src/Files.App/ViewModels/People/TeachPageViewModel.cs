@@ -471,6 +471,9 @@ namespace Files.App.ViewModels.People
 
 		// Brings the page up to date in place, without hiding anything. Asks made while one runs
 		// fold into one more pass.
+		public void TellDeleted((int Deleted, int Left) done)
+			=> ShowStatus(done.Left == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning, Utils.MediaMind.ViewerDelete.Describe(done), string.Empty);
+
 		public async Task RefreshAsync()
 		{
 			refreshWanted = true;
