@@ -77,6 +77,9 @@ def make(item: dict) -> bool | None:
         return False
 
 
+NETWORK_FLOOR_BYTES = 10 * 1024**3
+
+
 def fill(calm, stop, skipped: set[str], low_disk: int) -> int:
     """Every drive once. `calm` waits for jobs and pages and is False when the app closes. The
     number of files done."""
@@ -90,13 +93,15 @@ def fill(calm, stop, skipped: set[str], low_disk: int) -> int:
     for root, files in sorted(todo.items(), key=lambda t: -drives.read_workers(Path(t[0]))):
         files = [f for f in files if f["content_hash"] not in skipped]
         empty = 0
+        # Reading a network or cloud drive fills the system disk with its cache.
+        floor = max(low_disk, NETWORK_FLOOR_BYTES) if drives.read_workers(Path(root)) == 3 else low_disk
         with ThreadPoolExecutor(min(2, drives.read_workers(Path(root))), thread_name_prefix="face-filler") as pool:
             for at in range(0, len(files), BATCH):
                 if stop.is_set() or not calm():
                     return done
-                if shutil.disk_usage(face_thumb_cache_dir()).free < low_disk:
-                    logger.info("The disk is nearly full: face pictures are not made ahead")
-                    return done
+                if shutil.disk_usage(face_thumb_cache_dir()).free < floor:
+                    logger.info("Little disk space left: %d files of a drive are not read ahead", len(files) - at)
+                    break
                 batch = files[at:at + BATCH]
                 results = list(pool.map(make, batch))
                 skipped.update(f["content_hash"] for f, ok in zip(batch, results) if ok is False)

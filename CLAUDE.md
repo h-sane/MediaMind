@@ -189,7 +189,7 @@ The packaged MSIX engine does not bundle `openvino` yet.
   app with its data in `%USERPROFILE%\MediaMind-Test\data` (drive it with
   `mediamind app <command> --app MediaMindTest`; set `MEDIAMIND_DATA_DIR` to that folder for CLI
   runs). A session in its own worktree adds `-Name <word>`: its own app, `MediaMindTest<word>`, with
-  its own data and a copy of that worktree's engine. `MEDIAMIND_DEV_RELOAD=1` (user env) makes the dev engine exit on a
+  its own data and a copy of that worktree's engine. `python -m pytest tests/seed_test_app.py` (from `backend/`) seeds it with invented people and group pictures. `MEDIAMIND_DEV_RELOAD=1` (user env) makes the dev engine exit on a
   `.py` change and the app restarts it (MediaMindEngineService restarts an engine
   that exits after 10 s or more). Screen changes: build only the app with
   `-p:BuildProjectReferences=false` (about 4 min). Before rebuilding, check the
