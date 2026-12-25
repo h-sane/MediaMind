@@ -70,6 +70,28 @@ def named_media(kinds: Sequence[str]) -> list[sqlite3.Row]:
             " ORDER BY f.mtime DESC", tuple(kinds)).fetchall()
 
 
+def faces_in_order() -> list[sqlite3.Row]:
+    """(volume root, path, kind, size, content_hash, frame_no, bbox) of every face in the app-wide
+    index, in the order a page is likely to show them: the face each person is shown by and the
+    open questions, then named people's faces, then the rest."""
+    from mediamind.store import unified_views
+    from mediamind.store.db import reads_unified
+
+    if not reads_unified():
+        return []
+    with closing(unified_views.open_index()) as conn:
+        return conn.execute(
+            "SELECT v.root, f.path, f.kind, f.size, f.content_hash, a.frame_no,"
+            " a.bbox_x1, a.bbox_y1, a.bbox_x2, a.bbox_y2 FROM ("
+            "  SELECT *, ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY confidence DESC, id) AS nth FROM faces) a"
+            " JOIN files f ON f.id = a.file_id JOIN volumes v ON v.id = f.volume_id"
+            " LEFT JOIN persons p ON p.id = a.person_id"
+            " WHERE f.content_hash IS NOT NULL"
+            " ORDER BY CASE WHEN (a.person_id IS NOT NULL AND a.nth = 1)"
+            "   OR a.id IN (SELECT face_id FROM pending_matches WHERE decision IS NULL) THEN 0"
+            " WHEN p.name IS NOT NULL THEN 1 ELSE 2 END, f.mtime DESC").fetchall()
+
+
 def file_row_for(conn: sqlite3.Connection, rel: str, columns: str = "id") -> sqlite3.Row | None:
     """The `files` row at `rel` with the named columns, or None."""
     where, values = _at(conn, [rel])

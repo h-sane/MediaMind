@@ -158,7 +158,7 @@ def _kept() -> sqlite3.Connection | None:
 
 def face_in_folder(folder_id: str, face_id: int) -> tuple | None:
     """(file id, path inside the folder, kind, frame, bbox, person, confidence, [bbox of each face
-    of that frame]) of one face of the folder `folder_id`, read on the kept connection: a face
+    of that frame], content hash) of one face of the folder `folder_id`, read on the kept connection: a face
     picture asks this, a dozen at once for one question's bubbles, and a folder's own connection
     (its views made afresh) costs more than the picture. None when the folder or the face is not
     in the index, or the face's file is not inside the folder (as its view would say)."""
@@ -171,7 +171,7 @@ def face_in_folder(folder_id: str, face_id: int) -> tuple | None:
             return None
         row = conn.execute(
             """SELECT f.file_id, fi.volume_id, fi.path, fi.path_key, fi.kind, f.frame_no,
-                      f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, f.person_id, f.confidence
+                      f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, f.person_id, f.confidence, fi.content_hash
                FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""", (face_id,)).fetchone()
         if row is None:
             return None
@@ -182,7 +182,7 @@ def face_in_folder(folder_id: str, face_id: int) -> tuple | None:
         boxes = conn.execute("SELECT bbox_x1, bbox_y1, bbox_x2, bbox_y2 FROM faces WHERE file_id = ? AND frame_no = ?",
                              (row[0], row[5])).fetchall()
     rel = row[2][len(base) + 1:] if base else row[2]
-    return (row[0], rel, row[4], row[5], tuple(row[6:10]), row[10], row[11], [tuple(b) for b in boxes])
+    return (row[0], rel, row[4], row[5], tuple(row[6:10]), row[10], row[11], [tuple(b) for b in boxes], row[12])
 
 
 def _add_folder(conn: sqlite3.Connection, library) -> sqlite3.Row:

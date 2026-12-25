@@ -13,7 +13,7 @@ from typing import Callable, Iterator
 
 import numpy as np
 
-from mediamind.core import loaders
+from mediamind.core import face_pictures, loaders
 from mediamind.core.reachability import mark_reachable
 from mediamind.core.scanner import KIND_GIF, KIND_IMAGE, KIND_VIDEO, ScannedFile
 from mediamind.providers.base import FaceProvider
@@ -50,6 +50,7 @@ class FaceRecord:
     frame_no: int                                    # index in the sampled frame sequence
     bbox: tuple[float, float, float, float]          # x1, y1, x2, y2 (pixels)
     embedding: np.ndarray                            # float32, L2-normalized
+    picture: bytes | None = None                     # the face's crop, cut while its frame was here
 
     @property
     def width(self) -> float:
@@ -137,7 +138,9 @@ def extract_file_faces(
                 if w < min_face_size or h < min_face_size:
                     continue
                 embedding = np.asarray(face.embedding, dtype=np.float32)
-                result.faces.append(FaceRecord(frame_no=frame_no, bbox=face.bbox, embedding=embedding))
+                result.faces.append(FaceRecord(
+                    frame_no=frame_no, bbox=face.bbox, embedding=embedding,
+                    picture=face_pictures.crop_jpeg(frame, face.bbox, face_pictures.TILE_SIZE)))
                 if is_video and not any(float(np.dot(embedding, d)) >= VIDEO_DISTINCT_SIM for d in distinct):
                     distinct.append(embedding)
                     added_new = True
@@ -186,18 +189,19 @@ def extract_faces(
 
 
 def load_video_frames(
-    path: Path, frame_nos, *, video_frames: int = DEFAULT_VIDEO_FRAMES
+    path: Path, frame_nos, *, video_frames: int = DEFAULT_VIDEO_FRAMES, opens=None
 ) -> Iterator[tuple[int, np.ndarray]]:
     """(frame_no, frame) for each of those numbers: the video is opened once per sampler that
     numbered them, not once per frame."""
     mark_reachable(path.parent)
+    gate = {} if opens is None else {"opens": opens}
     base = loaders.KEYFRAME_BASE
     seeks = [n for n in frame_nos if n < base]
     keys = [n - base for n in frame_nos if n >= base]
     if seeks:
-        yield from loaders.video_frames_at(path, video_frames, seeks)
+        yield from loaders.video_frames_at(path, video_frames, seeks, **gate)
     if keys:
-        yield from loaders.sample_keyframes(path, video_frames, only=keys)
+        yield from loaders.sample_keyframes(path, video_frames, only=keys, **gate)
 
 
 def load_frame(

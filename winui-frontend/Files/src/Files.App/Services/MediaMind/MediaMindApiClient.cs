@@ -683,8 +683,29 @@ namespace Files.App.Services.MediaMind
 			public Task<List<PersonMediaItem>> MediaAsync(string libraryId, long personId, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/libraries/{Q(libraryId)}/persons/{personId}/media", MediaMindJsonContext.Default.ListPersonMediaItem, ct);
 
-			public Task<byte[]> FaceThumbnailAsync(string libraryId, long faceId, int size = 192, CancellationToken ct = default)
-				=> c.GetBytesAsync($"/v1/libraries/{Q(libraryId)}/faces/{faceId}/thumbnail?size={size}", ct);
+			public async Task<byte[]> FaceThumbnailAsync(string libraryId, long faceId, int size = 192, CancellationToken ct = default)
+			{
+				var kept = await KeptFaceThumbnailAsync(libraryId, faceId, size, ct);
+				if (kept.Length > 0)
+					return kept;
+
+				// Cutting one opens the original, which may have to be downloaded first: those wait in a line of their own.
+				await FaceCuts.EnterAsync();
+				try
+				{
+					return await c.GetBytesAsync($"/v1/libraries/{Q(libraryId)}/faces/{faceId}/thumbnail?size={size}", ct);
+				}
+				finally
+				{
+					FaceCuts.Leave();
+				}
+			}
+
+			// Only one that is kept already: answered at once, empty when there is none.
+			public Task<byte[]> KeptFaceThumbnailAsync(string libraryId, long faceId, int size = 192, CancellationToken ct = default)
+				=> c.GetBytesAsync($"/v1/libraries/{Q(libraryId)}/faces/{faceId}/thumbnail?size={size}&cached=true", ct);
+
+			private static readonly Utils.MediaMind.NewestFirstGate FaceCuts = new(3);
 
 			public Task<RejectFaceResult> RejectFaceAsync(string libraryId, long faceId, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/faces/{faceId}/reject", MediaMindJsonContext.Default.RejectFaceResult, ct);

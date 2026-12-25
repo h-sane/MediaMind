@@ -531,8 +531,6 @@ namespace Files.App.ViewModels.People
 	// grid first binds the tile; videos show the person's face crop instead.
 	public sealed partial class PersonMediaThumbViewModel : ObservableObject
 	{
-		private static readonly SemaphoreSlim faceGate = new(4);
-
 		private static readonly SemaphoreSlim videoGate = new(4);
 
 		private readonly string libraryId;
@@ -629,7 +627,6 @@ namespace Files.App.ViewModels.People
 			if (FaceId is not { } faceId)
 				return;
 
-			await faceGate.WaitAsync();
 			try
 			{
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
@@ -643,10 +640,6 @@ namespace Files.App.ViewModels.People
 			// Best-effort: the tile keeps its empty backdrop.
 			catch (Exception)
 			{
-			}
-			finally
-			{
-				faceGate.Release();
 			}
 		}
 	}

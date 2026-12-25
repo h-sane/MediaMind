@@ -12,7 +12,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from mediamind.core import drives, foreground, thumbnails
+from mediamind.core import drives, face_filler, foreground, thumbnails
+from mediamind.core.reachability import is_root_reachable
 from mediamind.core.scanner import KIND_VIDEO, MEDIA_KINDS
 from mediamind.store import file_lookup
 
@@ -33,6 +34,7 @@ class Filler:
         self._busy = busy
         self._stop = threading.Event()
         self._unreadable: set[tuple[str, str]] = set()  # damaged files: not tried again this run
+        self._faceless: set[str] = set()  # the same, for face pictures (by content hash)
         self._one_video = threading.Lock()  # the screen's own videos keep the other openings
 
     def start(self) -> None:
@@ -46,6 +48,7 @@ class Filler:
         while not self._stop.wait(wait):
             try:
                 self.round()
+                face_filler.fill(self._calm, self._stop, self._faceless, LOW_DISK_BYTES)
             except Exception:
                 logger.exception("Making thumbnails ahead stopped; it is tried again later")
             wait = AGAIN_SECONDS
@@ -70,7 +73,8 @@ class Filler:
             if path.stat().st_size != r["size"]:
                 return False  # changed since it was read: made when it is asked for
         except OSError:
-            return None
+            # One file that cannot be read is not a drive that is away: it must not stop the rest.
+            return False if is_root_reachable(path.parent) else None
         video = r["kind"] == KIND_VIDEO
         if video:
             self._one_video.acquire()

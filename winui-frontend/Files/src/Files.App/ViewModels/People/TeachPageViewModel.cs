@@ -1441,8 +1441,6 @@ namespace Files.App.ViewModels.People
 	// (TeachPage's ContainerContentChanging), so thousands of faces cost nothing up front.
 	public sealed partial class TeachFaceTileViewModel : ObservableObject
 	{
-		private static readonly SemaphoreSlim ThumbnailGate = new(6);
-
 		private readonly string libraryId;
 		private bool thumbnailRequested;
 
@@ -1523,7 +1521,6 @@ namespace Files.App.ViewModels.People
 
 		private async Task LoadThumbnailAsync()
 		{
-			await ThumbnailGate.WaitAsync();
 			try
 			{
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
@@ -1538,10 +1535,6 @@ namespace Files.App.ViewModels.People
 			catch (Exception)
 			{
 				thumbnailRequested = false;
-			}
-			finally
-			{
-				ThumbnailGate.Release();
 			}
 		}
 	}

@@ -15,7 +15,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Callable
 
-from mediamind.core import downloading, folder_choices, placement
+from mediamind.core import downloading, face_pictures, folder_choices, placement
 from mediamind.core.concurrency import MAX_FILE_TIMEOUT_SECONDS, TIMED_OUT, run_with_timeout
 from mediamind.core.faces.engine import extract_file_faces
 from mediamind.core.faces.scan import MAX_LEAKED_STALL_THREADS, SECOND_CHANCE_TIMEOUT_SECONDS, file_facts
@@ -98,6 +98,7 @@ def make_rescan_runner(library_root: Path, paths: list[str], provider_factory: C
                     return "decode_timeout"
                 if not found.decoded_ok:
                     return why_not(path)
+                face_pictures.keep_found(content_hash, found.faces)
                 faces = [CachedFace(frame_no=f.frame_no, bbox=f.bbox, embedding=f.embedding) for f in found.faces]
                 when_free(conn, lambda: put_cached_faces(conn, content_hash, provider_id, faces))
             regions = regions_for(conn, content_hash, provider_id)

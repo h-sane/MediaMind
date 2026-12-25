@@ -377,9 +377,6 @@ namespace Files.App.ViewModels.People
 			private set => SetProperty(ref thumbnail, value);
 		}
 
-		// A line of their own, apart from the grids': these are on screen now.
-		private static readonly SemaphoreSlim turns = new(3);
-
 		public FileFaceViewModel(string libraryId, FileFace face, bool markAsked, Func<bool> wanted)
 		{
 			Face = face;
@@ -390,7 +387,6 @@ namespace Files.App.ViewModels.People
 
 		private async Task LoadAsync(string libraryId, Func<bool> wanted)
 		{
-			await turns.WaitAsync();
 			try
 			{
 				if (!wanted())
@@ -405,10 +401,6 @@ namespace Files.App.ViewModels.People
 			// Best-effort: the tile keeps its initials.
 			catch (Exception)
 			{
-			}
-			finally
-			{
-				turns.Release();
 			}
 		}
 	}

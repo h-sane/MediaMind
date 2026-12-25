@@ -7,7 +7,7 @@ import json
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 
 from mediamind.api.models import (
@@ -463,6 +463,7 @@ def face_thumbnail(
     face_id: int,
     request: Request,
     size: int = Query(default=192, ge=48, le=512),
+    cached: bool = Query(default=False, description="Only a kept one: 204 when there is none yet"),
 ):
     """Return a cropped JPEG thumbnail of a face, disk-cached in the app data
     dir (off-drive, per ADR-0004) so repeat requests (a People grid re-mounting,
@@ -479,8 +480,10 @@ def face_thumbnail(
     _, library_root = _get_library_and_root(request, library_id)
     fast = unified_views.face_in_folder(library_id, face_id) if reads_unified() else None
     if fast is not None:
-        file_id, path, kind, frame_no, bbox, person_id, confidence, boxes = fast
-        info = FaceInfo(face_id, file_id, path, kind, frame_no, bbox, person_id, confidence)
+        file_id, path, kind, frame_no, bbox, person_id, confidence, boxes, content_hash = fast
+        info = FaceInfo(face_id, file_id, path, kind, frame_no, bbox, person_id, confidence, content_hash)
+        if cached and _kept(library_id, info, size) is None:
+            return Response(status_code=204)
         status, response = render_face_thumb(library_id, library_root, info, size, boxes)
         if response is not None:
             return response
@@ -490,8 +493,7 @@ def face_thumbnail(
         info = get_face(conn, face_id)
         # The other faces of its frame: one decode makes their crops too (the bubbles of a file
         # are asked for together). Not needed when this one's crop is kept already.
-        siblings = [] if info is None or face_pictures.thumb_path(
-            library_id, info.path, info.frame_no, info.bbox, size).exists() else [
+        siblings = [] if info is None or cached or _kept(library_id, info, size) is not None else [
             (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]) for r in conn.execute(
                 "SELECT bbox_x1, bbox_y1, bbox_x2, bbox_y2 FROM main.faces WHERE file_id = ? AND frame_no = ?",
                 (info.file_id, info.frame_no))]
@@ -500,6 +502,8 @@ def face_thumbnail(
 
     if info is None:
         raise HTTPException(status_code=404, detail="Unknown face id")
+    if cached and _kept(library_id, info, size) is None:
+        return Response(status_code=204)
 
     status, response = render_face_thumb(library_id, library_root, info, size, siblings)
     if response is None:
@@ -510,6 +514,10 @@ def face_thumbnail(
     return response
 
 
+def _kept(library_id: str, info, size: int) -> Path | None:
+    return face_pictures.kept_crop(library_id, info.path, info.frame_no, info.bbox, size, info.content_hash)
+
+
 def render_face_thumb(library_id: str, library_root: Path, info, size: int, siblings=()):
     """Crop one face to a JPEG response. Returns (status, response): "ok" with a
     response, or "missing" (source file gone), "undecodable" (file present but the
@@ -517,15 +525,17 @@ def render_face_thumb(library_id: str, library_root: Path, info, size: int, sibl
     can fall back to another face (the People card thumbnail) key off the status.
     `siblings`: other faces' boxes in the same frame, cropped from the same decode and kept
     (core/face_pictures.py)."""
-    cache_path = face_pictures.thumb_path(library_id, info.path, info.frame_no, info.bbox, size)
-    if cache_path.exists():
-        return "ok", FileResponse(cache_path, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
+    kept = _kept(library_id, info, size)
+    if kept is not None:
+        return "ok", FileResponse(kept, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
+    cache_path = face_pictures.thumb_path(library_id, info.path, info.frame_no, info.bbox, size, info.content_hash)
 
     abs_path = library_root / info.path
     with face_pictures.file_lock(abs_path):
         # Another request may have made it while this one waited.
-        if cache_path.exists():
-            return "ok", FileResponse(cache_path, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
+        kept = _kept(library_id, info, size)
+        if kept is not None:
+            return "ok", FileResponse(kept, media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)
         try:
             if not abs_path.exists():
                 return "missing", None
@@ -541,7 +551,7 @@ def render_face_thumb(library_id: str, library_root: Path, info, size: int, sibl
             return "crop_failed", None
         face_pictures.keep(cache_path, jpeg_bytes)
         # The same face is asked for small as a bubble and larger as a tile: one decode for both.
-        for each in {size, face_pictures.BUBBLE_SIZE, face_pictures.TILE_SIZE}:
-            face_pictures.crops_of_frame(library_id, info.path, info.frame_no, frame, [*siblings, info.bbox], each)
+        face_pictures.crops_of_frame(library_id, info.path, info.frame_no, frame, [*siblings, info.bbox],
+                                     face_pictures.TILE_SIZE, info.content_hash)
 
     return "ok", StreamingResponse(io.BytesIO(jpeg_bytes), media_type="image/jpeg", headers=_THUMB_CACHE_HEADERS)

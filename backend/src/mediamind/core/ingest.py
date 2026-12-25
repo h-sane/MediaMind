@@ -32,7 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
-from mediamind.core import folder_choices, foreground
+from mediamind.core import face_pictures, folder_choices, foreground
 from mediamind.core.faces.engine import extract_file_faces
 from mediamind.core.hashing import EMPTY_HASH, identity_hash, is_sampled
 from mediamind.core.loaders import register_heif
@@ -420,6 +420,7 @@ def _detect_and_cache(
     clustering handoff, so extracting a further-shared function buys little)."""
     provider.prepare()
     mf = extract_file_faces(scanned, provider)
+    face_pictures.keep_found(content_hash, mf.faces)
     cached_faces = [
         CachedFace(frame_no=fr.frame_no, bbox=fr.bbox, embedding=fr.embedding) for fr in mf.faces
     ]

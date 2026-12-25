@@ -36,6 +36,8 @@ logger = logging.getLogger(__name__)
 
 BUBBLE_SIZE = 128  # FileFacesViewModel's bubbles
 TILE_SIZE = 192  # a face in a grid (the person page, Who's who)
+KEPT_SIZES = (TILE_SIZE, 256, BUBBLE_SIZE)  # any of these answers for another: the app scales it
+BY_CONTENT = "by-content"  # crops filed by what the file holds, not by where it lies
 FRAME_SIZE = 1600  # the review's picture (MediaMindApiClient.FrameAsync)
 AHEAD = 3  # questions made ready after the one asked about
 
@@ -60,8 +62,33 @@ def cache_key(path: str, frame_no: int, bbox, size: int) -> str:
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
-def thumb_path(library_id: str, path: str, frame_no: int, bbox, size: int) -> Path:
+def thumb_path(library_id: str, path: str, frame_no: int, bbox, size: int, content_hash: str | None = None) -> Path:
+    """Where a face's crop is kept: by what the file holds, so it is the same picture from every
+    folder that shows the file and after a move or rename. Without a hash, by folder and path."""
+    if content_hash:
+        return face_thumb_cache_dir() / BY_CONTENT / f"{cache_key(content_hash, frame_no, bbox, size)}.jpg"
     return face_thumb_cache_dir() / library_id / f"{cache_key(path, frame_no, bbox, size)}.jpg"
+
+
+def kept_crop(library_id: str, path: str, frame_no: int, bbox, size: int,
+              content_hash: str | None = None) -> Path | None:
+    """A kept crop that answers for `size` without opening the file: this size, else another; one
+    kept by path before still counts."""
+    sizes = [size, *(s for s in KEPT_SIZES if s != size)]
+    for by in ([content_hash, None] if content_hash else [None]):
+        for s in sizes:
+            kept = thumb_path(library_id, path, frame_no, bbox, s, by)
+            if kept.exists():
+                return kept
+    return None
+
+
+def keep_found(content_hash: str | None, faces) -> None:
+    """Keep the crops cut while the faces were found (engine.extract_file_faces), so showing one
+    never reads the file again."""
+    for f in faces:
+        if content_hash and f.picture:
+            keep(thumb_path("", "", f.frame_no, f.bbox, TILE_SIZE, content_hash), f.picture)
 
 
 def frame_path(library_id: str, path: str, frame_no: int, bbox, size: int) -> Path:
@@ -163,11 +190,12 @@ def keep(path: Path, data: bytes) -> None:
         pass  # cache is an optimization, not a correctness requirement
 
 
-def crops_of_frame(library_id: str, path: str, frame_no: int, frame: np.ndarray, boxes, size: int) -> None:
+def crops_of_frame(library_id: str, path: str, frame_no: int, frame: np.ndarray, boxes, size: int,
+                   content_hash: str | None = None) -> None:
     """Keep a crop of every face of this frame at `size` (the bubbles of one question)."""
     for bbox in boxes:
-        out = thumb_path(library_id, path, frame_no, bbox, size)
-        if not out.exists() and (data := crop_jpeg(frame, bbox, size)) is not None:
+        out = thumb_path(library_id, path, frame_no, bbox, size, content_hash)
+        if kept_crop(library_id, path, frame_no, bbox, size, content_hash) is None and (data := crop_jpeg(frame, bbox, size)) is not None:
             keep(out, data)
 
 
@@ -234,7 +262,7 @@ def prepare(library_id: str, root: Path, face_id: int) -> None:
     conn = open_library_db(root)
     try:
         asked = conn.execute(
-            """SELECT f.file_id, f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.path, fi.kind
+            """SELECT f.file_id, f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, fi.path, fi.kind, fi.content_hash
                FROM main.faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?""", (face_id,)).fetchone()
         if asked is None:
             return
@@ -247,7 +275,7 @@ def prepare(library_id: str, root: Path, face_id: int) -> None:
         conn.close()
     box = {r["id"]: (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]) for r in faces}
     frame_of = {r["id"]: r["frame_no"] for r in faces}
-    path, kind = asked["path"], asked["kind"]
+    path, kind, content_hash = asked["path"], asked["kind"], asked["content_hash"]
     asked_box = (asked["bbox_x1"], asked["bbox_y1"], asked["bbox_x2"], asked["bbox_y2"])
 
     # frame -> what to make from it
@@ -255,7 +283,7 @@ def prepare(library_id: str, root: Path, face_id: int) -> None:
     if kind != "video" and not frame_path(library_id, path, asked["frame_no"], asked_box, FRAME_SIZE).exists():
         wanted.setdefault(asked["frame_no"], []).append(("frame", asked_box))
     for f in shown:
-        if f in box and not thumb_path(library_id, path, frame_of[f], box[f], BUBBLE_SIZE).exists():
+        if f in box and kept_crop(library_id, path, frame_of[f], box[f], BUBBLE_SIZE, content_hash) is None:
             wanted.setdefault(frame_of[f], []).append(("bubble", box[f]))
     if not wanted:
         return
@@ -273,6 +301,5 @@ def prepare(library_id: str, root: Path, face_id: int) -> None:
                     out = frame_path(library_id, path, frame_no, bbox, FRAME_SIZE)
                     if not out.exists() and (data := frame_jpeg(frame, bbox, FRAME_SIZE)) is not None:
                         keep(out, data)
-            for size in (BUBBLE_SIZE, TILE_SIZE):
-                crops_of_frame(library_id, path, frame_no, frame,
-                               [box[i] for i, n in frame_of.items() if n == frame_no], size)
+            crops_of_frame(library_id, path, frame_no, frame,
+                           [box[i] for i, n in frame_of.items() if n == frame_no], TILE_SIZE, content_hash)

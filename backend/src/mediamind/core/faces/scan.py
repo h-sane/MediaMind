@@ -19,7 +19,7 @@ from typing import Callable
 
 import numpy as np
 
-from mediamind.core import downloading, folder_choices
+from mediamind.core import downloading, face_pictures, folder_choices
 from mediamind.core.concurrency import MAX_FILE_TIMEOUT_SECONDS, TIMED_OUT, hash_timeout_for, run_with_timeout
 from mediamind.core.drives import picture_readers, read_workers
 from mediamind.core.reachability import mark_reachable
@@ -373,6 +373,7 @@ def make_face_scan_runner(
                     mf = outcome
                     if not mf.decoded_ok:
                         failures[i] = (scanned, why_not(scanned.path))
+                face_pictures.keep_found(content_hash, mf.faces)
                 cached_faces: list[CachedFace] = [
                     CachedFace(frame_no=fr.frame_no, bbox=fr.bbox, embedding=fr.embedding)
                     for fr in mf.faces

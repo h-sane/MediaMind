@@ -79,6 +79,7 @@ class FaceInfo:
     bbox: tuple[float, float, float, float]
     person_id: int | None
     confidence: float
+    content_hash: str | None = None
 
 
 @dataclass(frozen=True)
@@ -714,7 +715,7 @@ def get_face(conn: sqlite3.Connection, face_id: int) -> FaceInfo | None:
         """
         SELECT f.id, f.file_id, fi.path, fi.kind,
                f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2,
-               f.person_id, f.confidence
+               f.person_id, f.confidence, fi.content_hash
         FROM main.faces f JOIN files fi ON fi.id = f.file_id
         WHERE f.id = ?
         """,
@@ -723,6 +724,7 @@ def get_face(conn: sqlite3.Connection, face_id: int) -> FaceInfo | None:
     if row is None:
         return None
     return FaceInfo(
+        content_hash=row["content_hash"],
         id=row["id"],
         file_id=row["file_id"],
         path=row["path"],
@@ -769,7 +771,7 @@ def person_media(conn: sqlite3.Connection, person_id: int) -> list[FaceInfo]:
         """
         SELECT f.id, f.file_id, fi.path, fi.kind,
                f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2,
-               f.person_id, f.confidence
+               f.person_id, f.confidence, fi.content_hash
         FROM faces f JOIN files fi ON fi.id = f.file_id
         WHERE f.person_id = ?
           AND fi.id = (
@@ -801,6 +803,7 @@ def person_media(conn: sqlite3.Connection, person_id: int) -> list[FaceInfo]:
             bbox=(r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"]),
             person_id=r["person_id"],
             confidence=r["confidence"],
+            content_hash=r["content_hash"],
         )
         for r in rows
     ]
