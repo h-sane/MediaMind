@@ -10,8 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
-        python: ['3.11']
+        include:
+          - {os: windows-latest, index: folders}
+          - {os: windows-latest, index: unified}  # one index for all folders, as in the app
+          - {os: ubuntu-latest, index: folders}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -20,16 +22,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
+          python-version: '3.11'
           cache: pip
       - name: Install (model-free)
         run: pip install -e ".[dev]"
       - name: Tests (no ML models required)
-        run: pytest -m "not integration"
-
-      - name: Tests on the one index (his mode since Dec 11)
-        # Also when the tests above fail, so one run shows everything there is to fix.
-        if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
         env:
-          MEDIAMIND_INDEX: unified
+          MEDIAMIND_INDEX: ${{ matrix.index == 'unified' && 'unified' || '' }}
         run: pytest -m "not integration"

@@ -76,7 +76,7 @@ def test_background_work_waits_for_the_other_process_too():
     try:
         started = time.monotonic()
         foreground.wait_for_pages(0.2)
-        assert time.monotonic() - started >= 0.19
+        assert time.monotonic() - started >= 0.15  # Windows' clock moves in steps of 16 ms
     finally:
         foreground.screen_busy(False)
 

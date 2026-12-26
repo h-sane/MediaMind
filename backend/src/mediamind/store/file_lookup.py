@@ -46,7 +46,11 @@ def indexed_media(path: str) -> sqlite3.Row | None:
     if not reads_unified():
         return None
     key, _, inside = volumes.locate(Path(path))
-    with closing(unified_views.open_index()) as conn:
+    try:
+        index = unified_views.open_index()
+    except FileNotFoundError:
+        return None
+    with closing(index) as conn:
         return conn.execute(
             "SELECT f.kind, f.size, f.mtime, f.content_hash FROM files f JOIN volumes v ON v.id = f.volume_id"
             " WHERE v.key = ? AND f.path_key = ?", (key, path_key(inside))).fetchone()
