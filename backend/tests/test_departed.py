@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -103,14 +104,17 @@ def test_no_drive_is_asked_while_the_index_is_held_for_writing(client, two, monk
     held, connections, real, opened = [], [], copies.Presence.missing, copies.gp_store.open_global_db
 
     def open_global_db(*args, **kw):
-        connections.append(opened(*args, **kw))
-        return connections[-1]
+        conn = opened(*args, **kw)
+        connections.append((threading.get_ident(), conn))
+        return conn
 
     def missing(self, path):
-        for c in connections:
+        for thread, c in connections:
+            if thread != threading.get_ident():
+                continue  # background work writing while this thread asks a drive holds nothing up
             try:
                 held.append(c.in_transaction)
-            except Exception:  # closed, or another thread's
+            except Exception:  # closed
                 pass
         return real(self, path)
 

@@ -26,13 +26,16 @@ def _exact_copies(client, tmp_path, names):
     conn = open_library_db(a)
     _index(conn, a, _picture(a / "orig.png", 5))
     conn.close()
-    ids = []
     for name in names:
         (b / name).write_bytes((a / "orig.png").read_bytes())
         conn = open_library_db(b)
         _index(conn, b, b / name)
         conn.close()
-        ids.append(arrivals.run_batch(client.app.state.registry, b_id, [str(b / name)], P)["exact_copies"][0]["id"])
+        arrivals.run_batch(client.app.state.registry, b_id, [str(b / name)], P)
+    # Every copy is paired with every other one; these are the pairs with the original.
+    copies = client.get("/v1/inbox").json()["copies"]
+    ids = [next(c["id"] for c in copies if (c["path"], c["other_path"]) == (str(b / name), str(a / "orig.png")))
+           for name in names]
     return a, b, ids
 
 
@@ -49,7 +52,8 @@ def test_remove_the_copy_already_there_keeps_the_new_one(tmp_path, monkeypatch):
 
         assert client.post(f"/v1/inbox/copies/{c1}/remove-other").json() == {"status": "ok"}
         assert trashed == [str(a / "orig.png")]
-        assert c2 in [c["id"] for c in client.get("/v1/inbox").json()["copies"]]
+        assert [(c["path"], c["other_path"]) for c in client.get("/v1/inbox").json()["copies"]] == \
+            [(str(b / "c2.png"), str(b / "c1.png"))]  # the two new ones are still copies of each other
 
         # The one already there went away meanwhile: nothing to remove.
         _, _, [c3] = _exact_copies(client, tmp_path / "again", ["c3.png"])
@@ -87,7 +91,7 @@ def test_a_copy_on_a_drive_that_doesnt_answer_is_named_as_unreadable_not_changed
 
 def test_remove_many_copies_skips_a_changed_one_and_says_why(tmp_path, monkeypatch):
     trashed = []
-    monkeypatch.setattr("send2trash.send2trash", lambda p: trashed.append(p))
+    monkeypatch.setattr("send2trash.send2trash", lambda p: (trashed.append(p), Path(p).unlink()))
     with TestClient(create_app(provider_manager=_pm(tmp_path))) as client:
         _, b, ids = _exact_copies(client, tmp_path, ["c1.png", "c2.png", "c3.png"])
         (b / "c2.png").write_bytes(b"changed since")
@@ -96,6 +100,7 @@ def test_remove_many_copies_skips_a_changed_one_and_says_why(tmp_path, monkeypat
         assert job.state == "succeeded"
         assert job.result["removed"] == 2 and [s["id"] for s in job.result["skipped"]] == [ids[1]]
         assert sorted(trashed) == [str(b / "c1.png"), str(b / "c3.png")]
+        assert (tmp_path / "A" / "orig.png").exists() and (b / "c2.png").exists()
         assert [i for i in ids if i in {c["id"] for c in client.get("/v1/inbox").json()["copies"]}] == [ids[1]]
 
 

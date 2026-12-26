@@ -185,7 +185,10 @@ def test_ignoring_waits_for_a_running_scan_to_end(album):
         go.set()
 
 
-@pytest.mark.parametrize("bad", ["../other", "Tansy/../../x", "C:/Windows", "/etc"])
+@pytest.mark.parametrize("bad", [
+    "../other", "Tansy/../../x", "/etc",
+    pytest.param("C:/Windows", marks=pytest.mark.skipif(os.name != "nt", reason="an ordinary folder name off Windows")),
+])
 def test_a_folder_outside_is_refused(album, bad):
     client, root, _ = album  # noqa: F811
     assert client.put("/v1/folder-choices", json={"path": str(root), "ignore": [bad]}).status_code == 422

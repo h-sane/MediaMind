@@ -28,7 +28,8 @@ jobs:
         run: pytest -m "not integration"
 
       - name: Tests on the one index (his mode since Dec 11)
-        if: matrix.os == 'windows-latest'
+        # Also when the tests above fail, so one run shows everything there is to fix.
+        if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
         env:
           MEDIAMIND_INDEX: unified
         run: pytest -m "not integration"
