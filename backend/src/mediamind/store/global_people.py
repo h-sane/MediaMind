@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS group_rules (
     created_at REAL NOT NULL
 );
 
--- Folders a group keeps pictures of several of its people in (Scene\mixed, Group\all).
+-- Folders a group keeps pictures of several of its people in (Scene/mixed, Group/all).
 -- scope: the group's folder; it counts for people whose own folders are anywhere below it.
 CREATE TABLE IF NOT EXISTS group_folders (
     scope TEXT NOT NULL,

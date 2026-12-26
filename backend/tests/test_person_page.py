@@ -340,11 +340,12 @@ def test_a_page_that_takes_what_there_is_is_told_to_ask_again(band):
 def test_a_pin_keeps_what_was_read_of_the_files(band):
     for _ in range(5):  # an app that just started may still write to the index, which is read again for that
         fern = next(e for e in band.get("overview")["entries"] if e["name"] == "Fern")
-        read = people_hub._files[1]
+        read_at, read = people_hub._files
         band.post("pins", key=fern["keys"][0])
         after = band.get("overview")
         if people_hub._files[1] is read:
             break
+    assert people_hub._files[0] == read_at  # says which of index and folder list was written
     assert people_hub._files[1] is read
     assert next(e for e in after["entries"] if e["name"] == "Fern")["pinned"]
     assert {(f["name"], f["total"]) for f in after["families"]} == {("bands", 4), ("orbit", 2), ("crew", 2)}

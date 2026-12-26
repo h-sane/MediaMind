@@ -349,6 +349,7 @@ async def _lifespan(app: FastAPI):
     # leaving it attached after shutdown would accumulate one per app
     # instance created (e.g. once per test in the test suite).
     detach_websocket_handler(log_handler)
+    app.state.watcher.stop()
     app.state.example_refresher.stop()
     app.state.video_filler.stop()
     app.state.thumbnail_filler.stop()
