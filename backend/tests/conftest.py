@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from mediamind.core import whos_who_cache
 from mediamind.store import db as store_db
 from mediamind.store import fingerprints, scoped
 from mediamind.store.unified_views import OF_A_FOLDER
@@ -60,6 +61,13 @@ def _isolate_app_data(tmp_path_factory, monkeypatch):
     per-test `tmp_path` so recursive scans of a test library don't see it."""
     monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path_factory.mktemp("appdata")))
     monkeypatch.setattr(fingerprints, "_buffer", [])  # hashes the test before did not get to write
+    # Answers the app of the test before prepares ahead: it would open that test's folders in this one's index.
+    with whos_who_cache._lock:
+        for timer in (whos_who_cache._warm_timer, whos_who_cache._page_timer):
+            if timer is not None:
+                timer.cancel()
+        for kept in (whos_who_cache._warm, whos_who_cache._asked, whos_who_cache._opened):
+            kept.clear()
     if store_db.reads_unified():
         monkeypatch.setattr(store_db, "BUSY_TIMEOUT_MS", 1000)
 

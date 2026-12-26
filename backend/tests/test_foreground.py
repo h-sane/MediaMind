@@ -40,7 +40,7 @@ def test_background_waits_for_the_page_but_not_for_ever():
     try:
         started = time.monotonic()
         with foreground.behind_pages(0.2):
-            assert time.monotonic() - started >= 0.19
+            assert time.monotonic() - started >= 0.15  # Windows' clock moves in steps of 16 ms
     finally:
         foreground.closed()
     started = time.monotonic()

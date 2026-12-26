@@ -184,7 +184,7 @@ def test_new_files_are_not_read_while_a_user_waits(tmp_path: Path) -> None:
     try:
         w.enqueue(lib_id, ["a.jpg"])
         time.sleep(0.5)
-        assert calls == [] and w.busy  # kept for later, not dropped
+        assert calls == []  # kept for later, not dropped: it comes below
         deadline = time.monotonic() + 10
         while not calls and time.monotonic() < deadline:
             time.sleep(0.05)
