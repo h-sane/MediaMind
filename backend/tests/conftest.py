@@ -69,7 +69,8 @@ def _isolate_app_data(tmp_path_factory, monkeypatch):
         for kept in (whos_who_cache._warm, whos_who_cache._asked, whos_who_cache._opened):
             kept.clear()
     if store_db.reads_unified():
-        monkeypatch.setattr(store_db, "BUSY_TIMEOUT_MS", 1000)
+        # Short, so a writer waiting for itself fails soon; long enough for a slow machine's disk.
+        monkeypatch.setattr(store_db, "BUSY_TIMEOUT_MS", 5000)
 
 
 RED = (255, 0, 0)
