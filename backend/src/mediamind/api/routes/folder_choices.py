@@ -85,7 +85,7 @@ def change_choices(body: FolderChoicesIn, request: Request):
     waiting = False
     try:
         for library_id in changed:
-            state.job_manager.wait_until_free(library_id, timeout=3.0)
+            state.job_manager.wait_until_free(library_id, timeout=0.5)
     except FolderBusy:
         waiting = True
 
