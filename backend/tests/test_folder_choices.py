@@ -91,7 +91,7 @@ def test_an_ignored_folder_is_gone_until_it_is_brought_back(album):
     assert snap["state"] == "succeeded", snap["error"]
     assert _files(root) == outside and _named(root)["loose.png"] == "Tansy"
 
-    assert {k: v for k, v in _change(client, root, restore=["Tansy"]).items() if k not in ("duplicates_only", "faces_removed")} == {"removed": 0, "returned": 2, "ignored": 0, "restored": 1}
+    assert {k: v for k, v in _change(client, root, restore=["Tansy"]).items() if k not in ("duplicates_only", "faces_removed", "waiting")} == {"removed": 0, "returned": 2, "ignored": 0, "restored": 1}
     assert _files(root) == outside | {"Tansy/t1.png", "Tansy/deep/t2.png"}
     snap = _scan(client, lib_id, {"type": "faces", "with_duplicates": True})
     assert snap["state"] == "succeeded", snap["error"]
@@ -186,7 +186,9 @@ def test_a_choice_made_during_a_job_counts_at_once_and_the_index_follows(album, 
     try:
         while jm.get(job.id).state == "queued":
             time.sleep(0.01)
+        asked = time.monotonic()
         res = _change(client, root, ignore=["Tansy"], duplicates_only=["Yarrow"])
+        assert time.monotonic() - asked < 5, "the user waits for the job"
         assert (res["waiting"], res["ignored"], res["duplicates_only"]) == (True, 1, 1)
         assert folder_choices.ignored_at(root / "Tansy") and folder_choices.duplicates_only_at(root / "Yarrow")
         assert "Tansy/t1.png" in _files(root)  # the job may still write it
