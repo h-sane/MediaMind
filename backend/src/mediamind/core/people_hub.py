@@ -31,7 +31,7 @@ from mediamind.core import folder_choices, foreground, kept_answers, marks, peop
 from mediamind.core.faces.clustering import DEFAULT_EPS
 from mediamind.core.faces.teach import name_key
 from mediamind.core.libraries import REGISTRY_FILENAME, LibraryRegistry
-from mediamind.core.people_overview import Entry, load_overview
+from mediamind.core.people_overview import Entry, load_overview, read_people
 from mediamind.store import global_people as gp_store
 from mediamind.store import unified_overview
 from mediamind.store import unified_views
@@ -128,6 +128,7 @@ _building = threading.Lock()  # one build at a time
 _aside: threading.Thread | None = None
 _snapshot: Snapshot | None = None
 _files: tuple[tuple, tuple] | None = None  # (index and folder list it was read at, _files_side); under _building
+_who: tuple[tuple, tuple] | None = None  # the same for people_overview.read_people
 _dirty = True
 
 
@@ -275,12 +276,15 @@ def _build(registry: LibraryRegistry, layout: PeopleLayoutStore) -> Snapshot:
     t = time.monotonic()
     unified_overview.app_wide().close()  # made, and every folder adopted
     # One after the other: side by side the two only take Python's turn from each other.
-    entries, forest, collections, pins, hidden = load_overview(registry, layout)
+    # A pin, a tag or a collection changes no file and no face: then what was read last time holds.
+    global _files, _who
+    read_at = stamp[:2] + stamp[3:4]
+    if _who is None or _who[0] != read_at:
+        _who = (read_at, read_people(registry))
+    entries, forest, collections, pins, hidden = load_overview(registry, layout, _who[1])
     lap("who is who", t)
-    # A pin, a tag or a collection changes no file: then what was read last time still holds.
-    global _files
-    if _files is None or _files[0] != stamp[:2] + stamp[3:4]:
-        _files = (stamp[:2] + stamp[3:4], _files_side())
+    if _files is None or _files[0] != read_at:
+        _files = (read_at, _files_side())
     tree, roots, seen, kept_homes, shown, side_timings = _files[1]
     tree = tree.unmarked()
     timings.update(side_timings)
@@ -329,7 +333,7 @@ def _build(registry: LibraryRegistry, layout: PeopleLayoutStore) -> Snapshot:
     lap("seen again", t)
 
     pairs = sorted({tuple(sorted((e.id, other))) + (round(sim, 4),)
-                    for e in entries for other, sim in e.duplicates}, key=lambda p: -p[2])
+                    for e in entries for other, sim in e.duplicates}, key=lambda p: (-p[2], p[0], p[1]))
     took = time.monotonic() - started
     logger.info("People snapshot: %d people, %d files, %d folders in %.2fs %s",
                 len(people), sum(len(d.files) for d in tree.dirs.values()), len(tree.dirs), took, timings)

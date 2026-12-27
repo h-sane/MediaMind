@@ -230,24 +230,31 @@ def load_entries(
     return entries, entry_of
 
 
-def load_overview(registry: LibraryRegistry, layout: PeopleLayoutStore):
-    """Returns (entries, forest, collections, pins, hidden entries). A person the
-    user removed is left out of everything but the last list (the restore list)."""
+def read_people(registry: LibraryRegistry) -> tuple:
+    """What `load_overview` needs from the index and nothing else. It holds until the index or the
+    list of folders changes: a pin, a collection or a hidden person changes neither."""
     lib_data = _load_all_lib_face_data(registry)
-    all_entries, entry_of = load_entries(registry, layout.unusable(), lib_data)
-    hidden_keys = set(layout.hidden())
-    entries = [e for e in all_entries if not hidden_keys.intersection(e.keys)]
-    hidden = [e for e in all_entries if hidden_keys.intersection(e.keys)]
-    by_id = {e.id: e for e in entries}
-
     gp_conn = gp_store.open_global_db()
     try:
         sync_named_persons(gp_conn, registry, lib_data=lib_data)
         examples = example_cache.name_sums(gp_conn)
     finally:
         gp_conn.close()
+    return lib_data, examples, named_centroids(registry, lib_data)
+
+
+def load_overview(registry: LibraryRegistry, layout: PeopleLayoutStore, known: tuple | None = None):
+    """Returns (entries, forest, collections, pins, hidden entries). A person the
+    user removed is left out of everything but the last list (the restore list).
+    `known` is a `read_people` that still holds."""
+    lib_data, examples, centroids = known or read_people(registry)
+    all_entries, entry_of = load_entries(registry, layout.unusable(), lib_data)
+    hidden_keys = set(layout.hidden())
+    entries = [e for e in all_entries if not hidden_keys.intersection(e.keys)]
+    hidden = [e for e in all_entries if hidden_keys.intersection(e.keys)]
+    by_id = {e.id: e for e in entries}
+
     # Names that look like one person, in one folder or across several: the page asks about them.
-    centroids = named_centroids(registry, lib_data)
     for a, b, similarity in same_person.pairs(entries, centroids, examples, layout.not_same()):
         by_id[a].duplicates.append((b, similarity))
         by_id[b].duplicates.append((a, similarity))

@@ -340,12 +340,16 @@ def test_a_page_that_takes_what_there_is_is_told_to_ask_again(band):
 def test_a_pin_keeps_what_was_read_of_the_files(band):
     fern = next(e for e in band.get("overview")["entries"] if e["name"] == "Fern")
     read_at, read = people_hub._files
+    who_is_who = people_hub._who[1]
     band.post("pins", key=fern["keys"][0])
     after = band.get("overview")
     assert people_hub._files[0] == read_at  # says which of index and folder list was written
-    assert people_hub._files[1] is read
+    assert people_hub._files[1] is read and people_hub._who[1] is who_is_who
     assert next(e for e in after["entries"] if e["name"] == "Fern")["pinned"]
     assert {(f["name"], f["total"]) for f in after["families"]} == {("bands", 4), ("orbit", 2), ("crew", 2)}
+    _, lib, number = fern["keys"][0].split(":")
+    assert band.client.patch(f"/v1/libraries/{lib}/persons/{number}", json={"name": "Sorrel"}).status_code == 200
+    assert {"Sorrel"} == {e["name"] for e in band.get("overview")["entries"]} - {"Nettle", "Jasper", "Moss"}
 
 
 def test_the_reasons_of_the_page_are_the_ones_a_move_would_act_on(band):
