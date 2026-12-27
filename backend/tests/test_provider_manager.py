@@ -362,3 +362,18 @@ def test_a_closer_look_does_not_change_what_the_shared_model_counts_as_a_face(tm
     provider._app = SimpleNamespace(det_model=shared, models={})
     assert provider.get_faces_hard(np.zeros((8, 8, 3), np.uint8)) == []
     assert during == [(ip.HARD_THRESHOLD, 0.5)] * 2
+
+
+def test_the_file_that_stops_the_engine_is_loaded_at_the_start_when_a_model_is_there(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mediamind.api.app import create_app
+    from mediamind.providers import insightface_provider as ip
+
+    monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "data"))
+    for there in (True, False):
+        loaded = threading.Event()
+        monkeypatch.setattr(ProviderManager, "is_installed", lambda self, provider_id, there=there: there)
+        monkeypatch.setattr(ip, "load_what_stops_the_engine", loaded.set)
+        with TestClient(create_app()):
+            assert loaded.wait(10 if there else 1) is there

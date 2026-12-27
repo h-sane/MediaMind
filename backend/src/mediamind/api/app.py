@@ -82,6 +82,9 @@ async def _lifespan(app: FastAPI):
     app.state.quick_access = QuickAccessStore()
     app.state.recent_files = RecentFilesStore()
     app.state.settings = SettingsStore()
+    # Injected in tests; created from config in production. Before `_backfill`, which asks it.
+    if not hasattr(app.state, "providers") or app.state.providers is None:
+        app.state.providers = ProviderManager(models_dir())
     app.state.job_manager = JobManager()
     app.state.job_manager.set_event_loop(asyncio.get_event_loop())
     loop_watch = asyncio.create_task(watch_loop())
@@ -96,6 +99,12 @@ async def _lifespan(app: FastAPI):
         with foreground.behind_pages():
             fingerprints.backfill(app.state.registry.list())
         example_cache.refresh(app.state.registry)
+        if any(entry.kind == "insightface_pack" and app.state.providers.is_installed(entry.id)
+               for entry in app.state.providers.entries()):
+            from mediamind.providers.insightface_provider import load_what_stops_the_engine
+
+            with foreground.behind_pages():
+                load_what_stops_the_engine()
         with foreground.behind_pages():
             fingerprints.warm()
         # Pairs that came about while nothing compared them (a move, a scan of a full folder).
@@ -163,10 +172,6 @@ async def _lifespan(app: FastAPI):
 
     move_journal.configure(journals_dir())
     threading.Thread(target=move_journal.resume_pending, name="journal-resume", daemon=True).start()
-
-    # Provider manager (injected in tests; created from config in production).
-    if not hasattr(app.state, "providers") or app.state.providers is None:
-        app.state.providers = ProviderManager(models_dir())
 
     # Performance & Ingest V4: always-on incremental ingest. Idle (no walking,
     # no model loaded) unless the user has marked a folder as watched.

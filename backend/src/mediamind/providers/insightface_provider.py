@@ -26,6 +26,20 @@ from mediamind.providers.base import DetectedFace
 logger = logging.getLogger("mediamind.providers.insightface")
 
 
+def load_what_stops_the_engine() -> None:
+    """One file the face library needs (ml_dtypes, for onnx) holds Python's lock from start to end
+    while Windows loads it: 0.6 s with nothing beside it, 4 to 8 s beside a scan and other busy
+    programs, and nothing in the engine answers meanwhile (2026-12-27). So the engine loads it on its
+    own soon after it starts, not in the middle of the first look for faces. The rest of the face
+    library stops nobody and is left until it is needed."""
+    started = time.monotonic()
+    try:
+        import ml_dtypes  # noqa: F401
+    except ImportError:
+        return
+    logger.info("Loaded the part of the face library that stops the engine, in %.2f s", time.monotonic() - started)
+
+
 def _scan_thread_budget() -> int:
     """How many CPU threads a scan may use, leaving headroom so the single
     backend process can still serve browsing/thumbnail requests for the app's
