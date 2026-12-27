@@ -378,6 +378,11 @@ _PEOPLE_READS = frozenset({"/v1/people-view/files", "/v1/people-view/export", "/
                            "/v1/people-view/people-tags"})
 
 
+# A delete names the folders its files were in (api/deleted_files.py), so Suggestions reads those
+# again and not every folder there is.
+_NAMES_ITS_FOLDERS = frozenset({"/v1/fs/delete", "/v1/fs/deleted"})
+
+
 async def _follow_notices(every: float = 0.5) -> None:
     """What the user answered in the screen's process, for the Suggestions this one reads."""
     seen = {name: marks.at(name) for name in marks.names(marks.NOTICES)}
@@ -421,7 +426,7 @@ class _ExampleCacheMarker:
                     whos_who_cache.forget()
                 if library_id:
                     placement.forget_named_files(library_id)
-                _forget_notices(library_id, writes)
+                _forget_notices(library_id, everywhere)
                 if library_id and getattr(scope["app"].state, "pages_only", False):
                     marks.bump(marks.NOTICES + library_id)
             await send(message)
@@ -432,7 +437,8 @@ class _ExampleCacheMarker:
             suggestions.forget(library_id)
             placement.forget_named_files(library_id)
         writes = scope["path"] not in _PEOPLE_READS
-        _forget_notices(library_id, writes)
+        everywhere = writes and scope["path"] not in _NAMES_ITS_FOLDERS
+        _forget_notices(library_id, everywhere)
         # Who's who's kept answers go with any write but the check Who's who makes as it opens,
         # which changes the index only when a file is gone, and the index's number says so.
         whos_who = writes and not scope["path"].endswith("/files/forget-missing")

@@ -20,7 +20,30 @@ namespace Files.App.Utils.MediaMind
 		}
 
 		// The tick given for deleting for good is kept apart from the one for the Recycle Bin.
-		private const string ForGood = ".Permanent";
+		public const string ForGood = ".Permanent";
+
+		// Nothing holds the page up between two deletes, so without a question a double click would take
+		// the next file along.
+		private const int DoubleClickMs = 400;
+		private static long lastUnasked;
+
+		// Drives that took a file into their Recycle Bin check before: asking the shell again for every
+		// file held the screen up. The delete itself asks for each file (ViewerDelete.RunAsync).
+		private static readonly HashSet<string> drivesWithBin = new(StringComparer.OrdinalIgnoreCase);
+		private static readonly HashSet<string> refusedByBin = new(StringComparer.OrdinalIgnoreCase);
+
+		public static void BinRefused(string path) => refusedByBin.Add(path);
+
+		public static async Task<bool> GoesToBinAsync(string path)
+		{
+			var drive = SystemIO.Path.GetPathRoot(path) ?? string.Empty;
+			if (drivesWithBin.Contains(drive) && !refusedByBin.Contains(path))
+				return true;
+			if (!await Ioc.Default.GetRequiredService<IStorageTrashBinService>().CanGoTrashBin(path))
+				return false;
+			drivesWithBin.Add(drive);
+			return true;
+		}
 
 		// Either tick.
 		public static bool IsSkippedAny(string settingKey)
@@ -42,7 +65,13 @@ namespace Files.App.Utils.MediaMind
 		public static async Task<bool> ConfirmAsync(XamlRoot xamlRoot, IReadOnlyList<string> paths, bool toRecycleBin, string settingKey)
 		{
 			if (IsSkipped(settingKey))
+			{
+				var now = Environment.TickCount64;
+				if (now - lastUnasked < DoubleClickMs)
+					return false;
+				lastUnasked = now;
 				return true;
+			}
 			var dontAsk = new CheckBox
 			{
 				Content = (toRecycleBin ? Strings.MediaMind_ReviewDeleteDontAsk : Strings.MediaMind_ReviewDeleteDontAskForGood).GetLocalizedResource(),
@@ -94,7 +123,7 @@ namespace Files.App.Utils.MediaMind
 		// Returns whether the removal is permanent, or null when the user cancelled.
 		public static async Task<bool?> ConfirmRemoveAsync(XamlRoot xamlRoot, string path, string settingKey)
 		{
-			var toRecycleBin = await Ioc.Default.GetRequiredService<IStorageTrashBinService>().CanGoTrashBin(path);
+			var toRecycleBin = await GoesToBinAsync(path);
 			if (!await ConfirmAsync(xamlRoot, [path], toRecycleBin, toRecycleBin ? settingKey : settingKey + ForGood))
 				return null;
 			return !toRecycleBin;
@@ -106,10 +135,9 @@ namespace Files.App.Utils.MediaMind
 		{
 			if (paths.Count == 1)
 				return await ConfirmRemoveAsync(xamlRoot, paths[0], settingKey);
-			var trash = Ioc.Default.GetRequiredService<IStorageTrashBinService>();
 			var anyToRecycleBin = false;
 			foreach (var folder in paths.Select(SystemIO.Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase))
-				if (!string.IsNullOrEmpty(folder) && await trash.CanGoTrashBin(paths.First(p => SystemIO.Path.GetDirectoryName(p) == folder)))
+				if (!string.IsNullOrEmpty(folder) && await GoesToBinAsync(paths.First(p => SystemIO.Path.GetDirectoryName(p) == folder)))
 				{
 					anyToRecycleBin = true;
 					break;

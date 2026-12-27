@@ -46,13 +46,14 @@ namespace Files.App.ViewModels.People
 			Person = person;
 			engine.JobUpdated += Engine_JobUpdated;
 			App.PeopleManager.DataChanged += PeopleManager_DataChanged;
-			Viewer.FileFaces.Corrected += async _ => await LoadAsync();
+			Viewer.FileFaces.Corrected += FaceCorrected;
 			_ = LoadAsync(true);
 		}
 
 		public void Dispose()
 		{
 			load++;
+			closed = true;
 			engine.JobUpdated -= Engine_JobUpdated;
 			App.PeopleManager.DataChanged -= PeopleManager_DataChanged;
 			Viewer.Close();
@@ -71,6 +72,7 @@ namespace Files.App.ViewModels.People
 		public async Task LoadAsync(bool kept = false)
 		{
 			var mine = ++load;
+			var known = deleted.ToList();
 			try
 			{
 				var api = await ApiAsync();
@@ -83,6 +85,12 @@ namespace Files.App.ViewModels.People
 					Fail(fresh.Reason);
 					NotOneIndex?.Invoke();
 					return;
+				}
+				// Read after these were deleted, so it says itself whether they are there.
+				if (api.KeptReplies == keptBefore)
+				{
+					leaving.ExceptWith(known);
+					deleted.ExceptWith(known);
 				}
 				Show(fresh);
 				if (api.KeptReplies != keptBefore)

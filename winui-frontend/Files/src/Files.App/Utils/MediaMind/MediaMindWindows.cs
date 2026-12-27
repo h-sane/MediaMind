@@ -143,12 +143,13 @@ namespace Files.App.Utils.MediaMind
 				VerticalAlignment = VerticalAlignment.Center,
 				Visibility = Visibility.Collapsed,
 			};
-			failed.Children.Add(new TextBlock
+			var failedText = new TextBlock
 			{
 				Text = Strings.MediaMind_ViewerCantPlay.GetLocalizedResource(),
 				TextAlignment = TextAlignment.Center,
 				TextWrapping = TextWrapping.Wrap,
-			});
+			};
+			failed.Children.Add(failedText);
 			var otherApp = new Button { Content = Strings.ChooseAnotherApp.GetLocalizedResource(), HorizontalAlignment = HorizontalAlignment.Center };
 			otherApp.Click += async (_, _) =>
 			{
@@ -211,17 +212,23 @@ namespace Files.App.Utils.MediaMind
 			{
 				if (Ioc.Default.GetRequiredService<IContentPageContext>().ShellPage is not { } shell)
 					return;
+				if (await ViewerDelete.AskAsync(content.XamlRoot, path) is not bool forGood)
+					return;
 				// A playing file cannot be deleted.
-				var deleted = await ViewerDelete.DeleteAsync(shell, content.XamlRoot, path, () =>
+				view.SetPlayer(null);
+				player?.Pause();
+				(player?.Source as IDisposable)?.Dispose();
+				// Out of the way at once; it is back, with the reason, if the file is still there.
+				window.AppWindow.Hide();
+				var outcome = await ViewerDelete.RunAsync(shell, [path], forGood);
+				if (outcome.Left.Count == 0)
 				{
-					view.SetPlayer(null);
-					player?.Pause();
-					(player?.Source as IDisposable)?.Dispose();
-				});
-				if (deleted == true)
 					window.Close();
-				else if (deleted == false)
-					Failed();
+					return;
+				}
+				failedText.Text = ViewerDelete.Describe(outcome, [path]);
+				Failed();
+				window.AppWindow.Show();
 			};
 			mediaWindows.Add(window);
 			window.Closed += (_, _) =>

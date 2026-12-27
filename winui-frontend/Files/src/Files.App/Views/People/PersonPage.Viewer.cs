@@ -222,18 +222,14 @@ namespace Files.App.Views.People
 		{
 			if (ViewModel.Viewer.Current?.Path is not string path || appInstance is null)
 				return;
-			var deleted = await ViewerDelete.DeleteAsync(appInstance, XamlRoot, path, StopVideo);
+			var shell = appInstance;
+			var agreed = await ViewerDelete.AskAsync(XamlRoot, path);
 			ShowAskAgain();
-			switch (deleted)
-			{
-				case true:
-					ViewModel.Viewer.TakeOutFile(path);
-					await ViewModel.LoadAsync();
-					break;
-				case false:
-					PlayVideo();
-					break;
-			}
+			if (agreed is not bool forGood)
+				return;
+			// A file that is playing cannot be deleted.
+			StopVideo();
+			await ViewModel.DeleteAsync([path], () => ViewerDelete.RunAsync(shell, [path], forGood));
 		}
 
 		private async void ViewerFirst_Click(object sender, RoutedEventArgs e)

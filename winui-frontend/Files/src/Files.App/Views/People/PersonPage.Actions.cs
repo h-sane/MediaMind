@@ -47,12 +47,11 @@ namespace Files.App.Views.People
 
 		private async Task DeletePickedAsync(IReadOnlyList<string> paths)
 		{
-			if (appInstance is null || await Utils.MediaMind.ViewerDelete.DeleteManyAsync(appInstance, XamlRoot, paths) is not { } done)
+			if (appInstance is not { } shell || await Utils.MediaMind.ViewerDelete.AskManyAsync(XamlRoot, paths) is not bool forGood)
 				return;
 			FilesGrid.SelectedItems.Clear();
 			FacesGrid.SelectedItems.Clear();
-			ViewModel.Tell(Utils.MediaMind.ViewerDelete.Describe(done));
-			await ViewModel.LoadAsync();
+			await ViewModel.DeleteAsync(paths, () => Utils.MediaMind.ViewerDelete.RunAsync(shell, paths, forGood));
 		}
 
 		private void FilesClear_Click(object sender, RoutedEventArgs e)

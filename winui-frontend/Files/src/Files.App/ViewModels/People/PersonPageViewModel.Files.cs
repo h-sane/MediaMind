@@ -127,6 +127,8 @@ namespace Files.App.ViewModels.People
 		// Rows are [file id, folder index, name, kind, size, mtime, [index into People]].
 		private void TakeFiles(PersonPageResult fresh)
 		{
+			lastPage = fresh;
+			leavingIds.Clear();
 			var people = fresh.People ?? [];
 			var first = person is null || files.Count == 0;
 			var known = fileById;
@@ -145,6 +147,11 @@ namespace Files.App.ViewModels.People
 					: row[6].EnumerateArray().Select(i => i.GetInt32()).Where(i => i < people.Count).Select(i => people[i].Name).ToList();
 				var file = new PersonFileViewModel(row[0].GetInt64(), System.IO.Path.Combine(dirs[dir].Path, row[2].GetString() ?? string.Empty),
 					row[3].GetString() ?? string.Empty, row[4].GetInt64(), row[5].GetDouble(), others);
+				if (leaving.Contains(file.Path))
+				{
+					leavingIds.Add(file.Id);
+					continue;
+				}
 				if (known.TryGetValue(file.Id, out var old))
 				{
 					if (old.SameAs(file))
@@ -353,18 +360,7 @@ namespace Files.App.ViewModels.People
 			if (await RunAsync(async api => Answered(await api.PeopleView.AnswerAsync(new(Person, name is null ? "no" : "someone", [], ids, name)), some.Count, name)))
 			{
 				var gone = ids.ToHashSet();
-				foreach (var group in FileGroups.ToList())
-				{
-					foreach (var file in group.Where(f => gone.Contains(f.Id)).ToList())
-						group.Remove(file);
-					if (group.Count == 0)
-						FileGroups.Remove(group);
-					else
-						group.Describe();
-				}
-				files.RemoveAll(f => gone.Contains(f.Id));
-				BuildFileChips();
-				FilesChanged();
+				DropFiles(f => gone.Contains(f.Id));
 				return;
 			}
 			foreach (var file in some)

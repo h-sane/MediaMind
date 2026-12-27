@@ -100,11 +100,10 @@ namespace Files.App.Views.People
 			if (items.Count == 0)
 				return;
 			var paths = items.Select(i => i.File.AbsPath).ToArray();
-			if (!await ConfirmDeleteAsync(paths))
+			if (await AskDeleteAsync(paths) is not { } delete)
 				return;
 			StopNoFaceVideo();
-			if (await DeleteFilesAsync(paths))
-				await ViewModel.AfterNoFacesDeletedAsync(items);
+			await ViewModel.DeleteNoFacesAsync(items, delete);
 		}
 
 		// A video plays by itself (looping, with the video bar), streamed from the file.

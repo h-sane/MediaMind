@@ -279,17 +279,6 @@ namespace Files.App.ViewModels.People
 				_ = RefreshAsync();
 			}
 		}
-
-		// After the page deleted it (Recycle Bin where the drive has one): the counts and list follow.
-		public Task AfterNoFacesDeletedAsync(List<TeachNoFaceItem> items)
-			=> RunAsync(Strings.MediaMind_ActivityLoading.GetLocalizedResource(), async api =>
-			{
-				await api.Teach.ForgetMissingAsync(LibraryId, items.Select(i => i.File.AbsPath).ToList());
-				ShowStatus(InfoBarSeverity.Success,
-					Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceDeletedTitle.GetLocalizedResource(), items.Count == 1
-						? items[0].FileName
-						: Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceFileCount.GetLocalizedResource(), items.Count)), string.Empty);
-			}, optimistic: () => DropNoFaces(items));
 	}
 
 	public sealed partial class TeachNoFaceItem : ObservableObject

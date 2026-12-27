@@ -32,6 +32,10 @@ class FsRenameOut(BaseModel):
     path: str
 
 
+class FsDeletedIn(BaseModel):
+    paths: list[str]  # absolute; already gone from disk
+
+
 class FsDeleteIn(BaseModel):
     paths: list[str]
     permanent: bool = False

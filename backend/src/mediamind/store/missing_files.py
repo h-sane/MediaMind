@@ -13,10 +13,12 @@ unmounted, no permission) is skipped, so an unreachable library never loses its 
 from __future__ import annotations
 
 import os
-from mediamind.store import scoped
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
+
+from mediamind.store import file_lookup, scoped
+from mediamind.store.db import when_free
 
 
 arriving = lambda: []  # noqa: E731  (set by the app: files on their way in; None when that is not known yet)
@@ -43,19 +45,27 @@ def _perhaps_moved(conn: sqlite3.Connection, gone: list[int]) -> set[int]:
     return {fid for fid in gone if sizes and conn.execute("SELECT size FROM files WHERE id = ?", (fid,)).fetchone()[0] in sizes}
 
 
-def forget_missing(conn: sqlite3.Connection, root: Path, only: list[str] | None = None) -> int:
+def _inside(root: Path, paths: list[str]) -> list[str]:
+    """Those of the absolute `paths` that lie under `root`, as the index names them."""
+    top = os.path.normpath(root).rstrip(os.sep) + os.sep
+    return [p[len(top):].replace(os.sep, "/") for p in map(os.path.normpath, paths)
+            if os.path.normcase(p).startswith(os.path.normcase(top))]
+
+
+def forget_missing(conn: sqlite3.Connection, root: Path, only: list[str] | None = None,
+                   sure: bool = False) -> int:
     """Delete files rows whose file no longer exists under `root`; returns how many
     are newly gone, those still waiting to be found elsewhere included. `only`: absolute
-    paths, the files an action just deleted or moved, so no folder is listed for them."""
+    paths, the files an action just deleted or moved, so no folder is listed for them. `sure`: it
+    deleted them itself, so their drive is not even asked whether they are gone."""
     if only is not None:
         from mediamind.core.copies import forget_listings
 
         forget_listings(only)
-        wanted = {os.path.normcase(os.path.normpath(p)) for p in only}
-        gone = [r["id"] for r in conn.execute("SELECT id, path FROM files")
-                if os.path.normcase(os.path.normpath(os.path.join(root, r["path"]))) in wanted
-                and not os.path.lexists(os.path.join(root, r["path"]))]
-        return _forget(conn, gone) if gone and root.is_dir() else 0
+        # Asked for by path: reading a folder's every row to find one file took seconds a delete.
+        gone = [r["id"] for r in file_lookup.file_rows_for(conn, _inside(root, only), "id, path")
+                if sure or not os.path.lexists(os.path.join(root, r["path"]))]
+        return when_free(conn, lambda: _forget(conn, gone)) if gone and (sure or root.is_dir()) else 0
 
     from mediamind.core import copies
 

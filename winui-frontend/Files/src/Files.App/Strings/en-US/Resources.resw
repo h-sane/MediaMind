@@ -7555,8 +7555,24 @@
     <comment>Message. {0} is how many.</comment>
   </data>
   <data name="MediaMind_DeletedSomeLeft" xml:space="preserve">
-    <value>{0} files deleted, {1} still there: their drive has no Recycle Bin, or they could not be removed.</value>
-    <comment>Message. {0} deleted, {1} left.</comment>
+    <value>{0} files deleted. {1} couldn't be deleted and are back in the list: {2}</value>
+    <comment>Message. {0} deleted, {1} left, {2} is the reason.</comment>
+  </data>
+  <data name="MediaMind_DeleteCameBack" xml:space="preserve">
+    <value>Couldn't delete {0}, so it's back in the list: {1}</value>
+    <comment>Message. {0} is a file name, {1} is the reason.</comment>
+  </data>
+  <data name="MediaMind_DeleteNoBin" xml:space="preserve">
+    <value>it can't go to the Recycle Bin. Delete it again to delete it for good.</value>
+    <comment>Reason, ends a sentence.</comment>
+  </data>
+  <data name="MediaMind_DeleteInUse" xml:space="preserve">
+    <value>another program is using it. Close it there and try again.</value>
+    <comment>Reason, ends a sentence.</comment>
+  </data>
+  <data name="MediaMind_DeleteStillThere" xml:space="preserve">
+    <value>the file is still there after the delete.</value>
+    <comment>Reason, ends a sentence.</comment>
   </data>
   <data name="MediaMind_FaceRemoveOne" xml:space="preserve">
     <value>Remove the face without a name</value>

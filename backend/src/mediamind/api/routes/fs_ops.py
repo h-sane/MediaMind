@@ -14,14 +14,16 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
+from mediamind.api import deleted_files
 from mediamind.api.models import ExecutionReportOut, ManifestEntryOut
 from mediamind.api.models_archive import FsCompressIn, FsExtractIn
 from mediamind.api.models_fs_ops import (
     FsCopyIn,
     FsCreateShortcutIn,
     FsCreateShortcutOut,
+    FsDeletedIn,
     FsDeleteIn,
     FsMoveIn,
     FsNewFolderIn,
@@ -35,7 +37,7 @@ from mediamind.api.models_fs_ops import (
 )
 from mediamind.core import archive, fsops, oplog
 from mediamind.core.fsops import FsNameCollisionError, FsOpError
-from mediamind.core.pathsafe import resolve_os_path
+from mediamind.core.pathsafe import on_a_share, resolve_os_path
 from mediamind.core.safety import is_junction
 
 router = APIRouter(prefix="/fs", tags=["fs-ops"])
@@ -100,12 +102,22 @@ def rename(body: FsRenameIn):
 
 
 @router.post("/delete", response_model=ExecutionReportOut)
-def delete(body: FsDeleteIn):
+def delete(body: FsDeleteIn, request: Request):
     if not body.paths:
         raise HTTPException(status_code=422, detail="No paths given")
-    paths = [_resolve_existing(p) for p in body.paths]
+    # For good, on a vault: its name is enough, the delete itself finds out the rest.
+    paths = [(body.permanent and on_a_share(p)) or _resolve_existing(p) for p in body.paths]
     report = fsops.delete_entries(paths, permanent=body.permanent, dry_run=body.dry_run)
+    if not body.dry_run and report.handled:
+        deleted_files.forget(request.app, [e.source for e in report.entries if e.action != "error"], sure=True)
     return _report_out(report, body.dry_run)
+
+
+@router.post("/deleted")
+def deleted(body: FsDeletedIn, request: Request) -> dict:
+    """The app sent these to the Recycle Bin itself: they leave the index of every folder. A path
+    that is still there is left alone."""
+    return {"removed": deleted_files.forget(request.app, body.paths)}
 
 
 @router.post("/move", response_model=ExecutionReportOut)

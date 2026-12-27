@@ -606,13 +606,13 @@ namespace Files.App.ViewModels.People
 				: DecideAsync("confirmed", null, name.Trim(), async (api, targets) =>
 				(await api.Teach.AddExamplesAsync(libraryId, targets.SelectMany(t => t.FaceIds).Distinct().ToList(), null, name.Trim())).PersonId);
 
-		// Once `confirm` says yes, the cards go and the next face shows at once; `delete` (the app's
-		// own delete, Recycle Bin where there is one) finishes in the background and returns true
-		// only when the files are really gone. If it fails, the cards come back with the reason.
-		public async Task DeleteSelectedFilesAsync(Func<IReadOnlyList<string>, Task<bool>> confirm, Func<IReadOnlyList<string>, Task<bool>> delete)
+		// `ask` gives the delete to run, or null when the user said no. The cards go and the next face
+		// shows at once; the delete finishes in the background, and the cards of a file that could not
+		// be deleted come back with the reason. Its questions leave the index with the file.
+		public async Task DeleteSelectedFilesAsync(Func<IReadOnlyList<string>, Task<Func<Task>?>> ask)
 		{
 			var files = SelectedFiles();
-			if (files.Count == 0 || !await confirm(files))
+			if (files.Count == 0 || await ask(files) is not { } delete)
 				return;
 			ErrorText = string.Empty;
 
@@ -628,30 +628,22 @@ namespace Files.App.ViewModels.People
 				Remove(gone);
 				Select(next is null ? [] : [next]);
 
+				IReadOnlyList<string> left = [];
 				try
 				{
-					if (!await delete(files))
-						throw new SystemIO.IOException(Strings.MediaMind_ReviewDeleteStillThere.GetLocalizedResource());
-					foreach (var f in files)
-						onFileDeleted(f);
-					// The files are gone: close their questions so they never come back.
-					var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-					if (engine.Api is not null)
-						await engine.Api.Pending.DecideAsync(libraryId, gone.Select(g => new PendingDecisionItem(g.Match.Id, "rejected", null, g.Match.FaceId, g.Match.PersonId)).ToList());
+					await delete();
 				}
-				catch (Exception ex)
+				catch (Utils.MediaMind.FilesLeftException ex)
 				{
-					if (gone.Any(g => SystemIO.File.Exists(g.Match.AbsPath)))
-					{
-						for (var i = 0; i < gone.Count; i++)
-							if (!Items.Contains(gone[i]))
-								Items.Insert(Math.Min(positions[i], Items.Count), gone[i]);
-						OnPropertyChanged(nameof(CountText));
-						ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDeleteFailed.GetLocalizedResource(), SystemIO.Path.GetFileName(files[0]), ex.Message);
-					}
-					else
-						ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDecideFailed.GetLocalizedResource(), ex.Message);
+					left = ex.Outcome.Left;
+					for (var i = 0; i < gone.Count; i++)
+						if (left.Contains(gone[i].Match.AbsPath, StringComparer.OrdinalIgnoreCase) && !Items.Contains(gone[i]))
+							Items.Insert(Math.Min(positions[i], Items.Count), gone[i]);
+					OnPropertyChanged(nameof(CountText));
+					ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewDeleteFailed.GetLocalizedResource(), SystemIO.Path.GetFileName(left[0]), ex.Outcome.Reason);
 				}
+				foreach (var f in files.Except(left, StringComparer.OrdinalIgnoreCase))
+					onFileDeleted(f);
 			}
 			finally
 			{

@@ -417,6 +417,10 @@ namespace Files.App.Services.MediaMind
 			public Task<ExecutionReport> DeleteAsync(IReadOnlyList<string> paths, bool permanent = false, CancellationToken ct = default)
 				=> c.PostAsync("/v1/fs/delete", new DeletePathsBody(paths, permanent), MediaMindJsonContext.Default.DeletePathsBody, MediaMindJsonContext.Default.ExecutionReport, ct);
 
+			// Files the app sent to the Recycle Bin itself: out of every folder's index.
+			public Task<ForgetMissingResult> DeletedAsync(IReadOnlyList<string> paths, CancellationToken ct = default)
+				=> c.PostAsync("/v1/fs/deleted", new ForgetMissingBody(paths), MediaMindJsonContext.Default.ForgetMissingBody, MediaMindJsonContext.Default.ForgetMissingResult, ct);
+
 			public Task<ExecutionReport> MoveAsync(IReadOnlyList<string> sources, string dest, CancellationToken ct = default)
 				=> c.PostAsync("/v1/fs/move", new MoveCopyBody(sources, dest), MediaMindJsonContext.Default.MoveCopyBody, MediaMindJsonContext.Default.ExecutionReport, ct);
 

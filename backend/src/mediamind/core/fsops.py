@@ -29,8 +29,11 @@ import logging
 import os
 import re
 import shutil
+import stat
 import sys
 import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from mediamind.config import fs_ops_dir
@@ -172,36 +175,74 @@ def rename(path: Path, new_name: str) -> Path:
 # Delete
 # ---------------------------------------------------------------------------
 
-def delete_entries(paths: list[Path], permanent: bool, dry_run: bool = False) -> ExecutionReport:
-    report = ExecutionReport(planned=len(paths))
-    deleted: list[dict] = []
-    for path in paths:
+# A picture the app was just showing, or the engine was reading, is let go of within moments.
+_IN_USE_WAITS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.5)
+_IN_USE = 32  # ERROR_SHARING_VIOLATION
+
+
+def _remove_file(path: Path) -> None:
+    for wait in (*_IN_USE_WAITS, None):
         try:
+            return os.remove(path)
+        except PermissionError as exc:
+            if wait is None or getattr(exc, "winerror", None) != _IN_USE:
+                raise
+            time.sleep(wait)
+
+
+def _delete_for_good(path: Path) -> None:
+    """Removed first, asked about only when that fails: a vault takes 0.2 s for every question and
+    seconds for the first one about a file (measured 2026-12-28)."""
+    try:
+        return _remove_file(path)
+    except FileNotFoundError:
+        raise FileNotFoundError("No longer exists") from None
+    except (PermissionError, IsADirectoryError) as exc:  # a folder, or marked read-only
+        if getattr(exc, "winerror", None) == _IN_USE:
+            raise
+    mode = os.lstat(path).st_mode
+    if stat.S_ISLNK(mode) or is_junction(path):
+        raise FsOpError("Links to other folders are not supported")
+    if stat.S_ISDIR(mode):
+        return shutil.rmtree(path)
+    os.chmod(path, stat.S_IWRITE)  # read-only does not keep a file from being deleted, as in Explorer
+    _remove_file(path)
+
+
+def _delete_one(path: Path, permanent: bool, dry_run: bool) -> ManifestEntry:
+    action = "deleted" if permanent else "trashed"
+    try:
+        if permanent and not dry_run:
+            _delete_for_good(path)
+        else:
             if not path.exists() and not os.path.islink(path):
                 raise FileNotFoundError("No longer exists")
-            action = "deleted" if permanent else "trashed"
             if not permanent and not recycle_bin_supported(path):
                 raise FsOpError("This drive has no Recycle Bin, so nothing was deleted")
             if dry_run:
-                report.entries.append(ManifestEntry(str(path), f"dry-run-{action}", "", ""))
-            else:
-                if permanent:
-                    if path.is_dir() and not os.path.islink(path):
-                        shutil.rmtree(path)
-                    else:
-                        os.remove(path)
-                else:
-                    from send2trash import send2trash
+                return ManifestEntry(str(path), f"dry-run-{action}", "", "")
+            from send2trash import send2trash
 
-                    send2trash(str(path))
-                report.entries.append(ManifestEntry(str(path), action, "", ""))
-                deleted.append({"path": str(path), "permanent": permanent})
-                departed.note(path)
-            report.handled += 1
-        except Exception as exc:  # a bad item never aborts the rest of the batch
-            entry = ManifestEntry(str(path), "error", "", str(exc))
-            report.entries.append(entry)
-            report.errors.append(entry)
+            send2trash(str(path))
+        departed.note(path)
+        return ManifestEntry(str(path), action, "", "")
+    except Exception as exc:  # a bad item never aborts the rest of the batch
+        logger.warning("could not delete a file: %s", exc)
+        return ManifestEntry(str(path), "error", "", getattr(exc, "strerror", None) or str(exc))
+
+
+def delete_entries(paths: list[Path], permanent: bool, dry_run: bool = False) -> ExecutionReport:
+    report = ExecutionReport(planned=len(paths))
+    start = time.perf_counter()
+    if permanent and len(paths) > 1:  # each one is a wait for the drive, and a vault takes several at a time
+        with ThreadPoolExecutor(4) as pool:
+            report.entries = list(pool.map(lambda p: _delete_one(p, permanent, dry_run), paths))
+    else:
+        report.entries = [_delete_one(p, permanent, dry_run) for p in paths]
+    report.errors = [e for e in report.entries if e.action == "error"]
+    report.handled = len(report.entries) - len(report.errors)
+    deleted = [] if dry_run else [{"path": e.source, "permanent": permanent} for e in report.entries if e.action != "error"]
+    logger.info("%d of %d file(s) deleted in %.0f ms", len(deleted), len(paths), (time.perf_counter() - start) * 1000)
 
     manifest_path = new_manifest_path(fs_ops_dir(), "delete")
     _write_manifest(manifest_path, report.entries)
