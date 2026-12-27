@@ -759,6 +759,16 @@ def files_for_person(conn: sqlite3.Connection, person_id: int) -> list[PersonFil
     return [PersonFile(file_id=r["file_id"], path=r["path"], content_hash=r["content_hash"]) for r in rows]
 
 
+def files_per_person(conn: sqlite3.Connection, person_ids: list[int]) -> dict[int, int]:
+    """How many of this folder's files each of these people is in, in one read. The file list is
+    the folder's (a view in the one-index layout), the faces are read by key: joining the folder's
+    view of the faces to its people took over 50 ms for each person."""
+    return dict(conn.execute(
+        "SELECT f.person_id, COUNT(DISTINCT f.file_id) FROM files fi JOIN main.faces f ON f.file_id = fi.id"
+        " WHERE f.person_id IN (SELECT value FROM json_each(?)) GROUP BY f.person_id",
+        (json.dumps(sorted(set(person_ids))),)).fetchall())
+
+
 def person_media(conn: sqlite3.Connection, person_id: int) -> list[FaceInfo]:
     """One FaceInfo per distinct file for this person (the face with largest bbox).
 

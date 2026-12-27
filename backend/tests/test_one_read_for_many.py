@@ -132,3 +132,21 @@ def test_answers_recorded_from_one_read_are_the_same_as_one_read_per_face(tmp_pa
         conn.close()
     assert kept["one read"] == kept["a read each"]
     assert kept["one read"]
+
+
+def test_files_are_counted_once_and_only_in_this_folder(tmp_path):
+    here, there = _open(tmp_path, "here"), _open(tmp_path, "there")
+    who, other = _person(here, "Person_001"), _person(here, "Person_002")
+    for i in range(3):
+        file_id = _file(here, f"{i}.jpg", f"h{i}")
+        _face(here, file_id, who)
+        _face(here, file_id, who)  # twice in one picture is one picture
+    here.commit()
+    away = _person(there, "Person_001")
+    _face(there, _file(there, "far.jpg", "h9"), away)
+    there.commit()
+    assert persons.files_per_person(here, [who, other]) == {who: 3}
+    if away != who:  # one index: numbers are shared, files are not
+        assert persons.files_per_person(here, [who, away]) == {who: 3}
+    here.close()
+    there.close()

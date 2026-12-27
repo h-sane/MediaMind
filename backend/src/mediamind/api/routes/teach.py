@@ -43,7 +43,7 @@ from mediamind.core.faces import corrections, teach
 from mediamind.core.faces.in_file import is_background
 from mediamind.store import face_writes
 from mediamind.store.db import open_library_db, reads_unified
-from mediamind.store.persons import latest_faces_scan
+from mediamind.store.persons import files_per_person, latest_faces_scan
 
 router = APIRouter(tags=["teach"])
 logger = logging.getLogger(__name__)
@@ -194,16 +194,10 @@ def _people(library_id: str, request: Request, root: Path) -> list[TeachPersonOu
         here = defaultdict(int)
         for e in ww.examples(conn, library_id, provider_id):
             here[e.person_id] += 1
-        persons = conn.execute(
-            """SELECT p.id, p.name, p.membership, COUNT(DISTINCT f.file_id) AS n FROM persons p
-               LEFT JOIN faces f ON f.person_id = p.id
-               WHERE p.provider_id = ? AND (p.name IS NOT NULL OR p.id IN (%s))
-               GROUP BY p.id""" % ",".join(str(i) for i in here) if here else
-            """SELECT p.id, p.name, p.membership, COUNT(DISTINCT f.file_id) AS n FROM persons p
-               LEFT JOIN faces f ON f.person_id = p.id
-               WHERE p.provider_id = ? AND p.name IS NOT NULL GROUP BY p.id""",
-            (provider_id,),
-        ).fetchall()
+        persons = [r for r in conn.execute(
+            "SELECT id, name, membership FROM persons WHERE provider_id = ? ORDER BY id", (provider_id,))
+            if r["name"] is not None or r["id"] in here]
+        files_of = files_per_person(conn, [p["id"] for p in persons])
     finally:
         conn.close()
     elsewhere, display = _examples_elsewhere(request, library_id, provider_id)
@@ -220,7 +214,7 @@ def _people(library_id: str, request: Request, root: Path) -> list[TeachPersonOu
     from mediamind.core.folder_role import is_inbox
 
     inbox = is_inbox(request.app.state.registry, library_id)
-    top = max((p["n"] for p in persons), default=0)
+    top = max((files_of.get(p["id"], 0) for p in persons), default=0)
 
     def guest(p, folder: str | None) -> bool:
         # The user's word first. Then the person's own folder: inside this folder they belong
@@ -233,7 +227,7 @@ def _people(library_id: str, request: Request, root: Path) -> list[TeachPersonOu
             return p["membership"] == "guest"
         if folder:
             return not within(folder, str(root))
-        return bool(here) and not here.get(p["id"]) and p["n"] * GUEST_SHARE < top
+        return bool(here) and not here.get(p["id"]) and files_of.get(p["id"], 0) * GUEST_SHARE < top
 
     out, seen = [], set()
     for p in persons:
@@ -243,7 +237,7 @@ def _people(library_id: str, request: Request, root: Path) -> list[TeachPersonOu
         out.append(TeachPersonOut(
             person_id=p["id"], name=p["name"] or "Unnamed person",
             examples_here=here.get(p["id"], 0),
-            examples_elsewhere=len(elsewhere.get(key, [])) if key else 0, files=p["n"],
+            examples_elsewhere=len(elsewhere.get(key, [])) if key else 0, files=files_of.get(p["id"], 0),
             guest=guest(p, folder),
             membership=None if inbox else p["membership"], primary_location=folder,
         ))

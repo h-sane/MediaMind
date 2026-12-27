@@ -30,7 +30,7 @@ from mediamind.core.faces import classify as clf
 from mediamind.core.faces import same_file
 from mediamind.store import face_assignments, face_writes, rejected_matches
 from mediamind.store import frame_backfill
-from mediamind.store.persons import next_auto_label
+from mediamind.store.persons import files_per_person, next_auto_label
 
 logger = logging.getLogger(__name__)
 
@@ -575,13 +575,8 @@ def apply_teaching(
         face_writes.set_person_centroid(conn, pid, (c / max(np.linalg.norm(c), 1e-12)).astype(np.float32).tobytes())
     conn.commit()
 
-    # One read for everyone's file counts: a read per person took over 50 ms each in the
-    # one-index layout (25 s of a 37 s sort at 500 people). The file list here is this
-    # folder's (a view in the one-index layout), the faces and names are read by key.
     ids = json.dumps(sorted(set(key_person.values())) if only_file_ids is None else [])
-    files_of = dict(conn.execute(
-        "SELECT f.person_id, COUNT(DISTINCT f.file_id) FROM files fi JOIN main.faces f ON f.file_id = fi.id"
-        " WHERE f.person_id IN (SELECT value FROM json_each(?)) GROUP BY f.person_id", (ids,)).fetchall())
+    files_of = files_per_person(conn, json.loads(ids))
     label = {r["id"]: r["name"] or r["auto_label"] for r in conn.execute(
         "SELECT id, name, auto_label FROM main.persons WHERE id IN (SELECT value FROM json_each(?))", (ids,))}
     people = []
