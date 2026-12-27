@@ -48,7 +48,11 @@ ANSWERS = re.compile(
 
 
 def answered_here(method: str, path: str) -> bool:
-    return bool(PAGES.fullmatch(path) if method == "GET" else ANSWERS.fullmatch(f"{method} {path}"))
+    return bool(PAGES.fullmatch(path)) if method == "GET" else is_answer(method, path)
+
+
+def is_answer(method: str, path: str) -> bool:
+    return method != "GET" and ANSWERS.fullmatch(f"{method} {path}") is not None
 
 
 class OnlyPages:

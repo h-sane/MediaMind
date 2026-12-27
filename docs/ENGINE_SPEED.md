@@ -52,10 +52,12 @@ for face pictures without a pause (the engine and its pages process over HTTP):
 
 | | Alone | Beside pictures, before | Beside pictures, after |
 |---|---|---|---|
-| The seven reads together | 1.5 s | over 45 s (cut off) | 2.0 to 3.3 s |
+| The seven reads together | 1.5 s | over 45 s (cut off) | 1.9 to 3.3 s |
+| Naming 100 faces | 0.08 s | 1.6 s | 0.1 s |
+| Naming one face | 9 ms | 170 ms | 40 ms |
 
 SQLite hands Python's lock back at every row, so each picture being answered takes its share of every one of the
-thousands of rows a page reads. A picture now lets the read that is running finish (`foreground.after_this_read`, 2 s
+thousands of rows a page reads. A picture now lets the read or the answer that is running finish (`foreground.after_this_read`, 2 s
 at most) and then goes, before the next read is through: the pictures still appear while the rest of the page loads.
 
 ### Actions over many files

@@ -6,6 +6,7 @@ import asyncio
 import threading
 import time
 
+from mediamind.api import pages
 from mediamind.core import foreground
 
 
@@ -119,19 +120,31 @@ def test_a_picture_lets_the_read_that_is_running_finish_and_then_goes():
 
 
 def test_a_picture_waits_for_one_read_not_for_all_of_them():
-    foreground_turn = foreground.turn()
-    with foreground_turn:
-        first = foreground._reading
-
-        async def ask() -> float:
+    async def ask() -> float:
+        with foreground.turn():
             waiting = asyncio.ensure_future(foreground.after_this_read(5))
             await asyncio.sleep(0.05)
-            foreground._reading = first + 1  # the next read started at once
+        with foreground.turn():  # the next read starts at once
             started = time.monotonic()
             await waiting
             return time.monotonic() - started
 
-        assert asyncio.run(ask()) < 1
+    assert asyncio.run(ask()) < 1
+
+
+def test_a_picture_lets_an_answer_be_written_first():
+    async def ask() -> bool:
+        with foreground.before_pictures():
+            waiting = asyncio.ensure_future(foreground.after_this_read(5))
+            await asyncio.sleep(0.05)
+            waited = not waiting.done()
+        await asyncio.wait_for(waiting, 1)
+        return waited
+
+    assert asyncio.run(ask())
+    assert pages.is_answer("POST", "/v1/libraries/abc/teach/examples")
+    assert not pages.is_answer("GET", "/v1/libraries/abc/teach/faces")  # a read takes a turn instead
+    assert not pages.is_answer("POST", "/v1/libraries/abc/inbox/move")  # touches files: may take long
 
 
 def test_only_pictures_step_aside():
