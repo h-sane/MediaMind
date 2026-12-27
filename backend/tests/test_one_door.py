@@ -27,6 +27,7 @@ SCHEMA = re.compile(r"\s*(CREATE|DROP|ALTER|PRAGMA|VACUUM|REINDEX|ATTACH|DETACH)
 MAY_CONNECT = {
     "store/db.py", "store/unified_views.py", "store/global_people.py", "store/legacy_scrub.py", "store/migrate_index.py",
     "core/discovery.py", "core/folder_stats.py", "core/media_index.py", "store/switch.py", "store/parked_files.py",
+    "store/new_database.py",  # makes the files the doors open
 }
 SEPARATE_DATABASES = {"core/discovery.py", "core/folder_stats.py", "core/media_index.py"}
 # Store files whose every write statement already names `main.<table>`.

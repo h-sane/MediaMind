@@ -9,7 +9,6 @@ the view. Writes name `main.<table>`; unqualified names are the views.
 
 from __future__ import annotations
 
-import os
 import sqlite3
 import threading
 from contextlib import closing
@@ -18,6 +17,7 @@ from pathlib import Path
 from mediamind.config import app_data_dir, library_index_db_path
 from mediamind.core.reachability import is_root_reachable
 from mediamind.core.volumes import locate
+from mediamind.store.new_database import make_new
 from mediamind.store.unified_schema import SCHEMA
 
 BY_CONTENT = ("face_assignments", "rejected_matches", "rejected_person_files")
@@ -89,8 +89,9 @@ def moved_marker() -> Path:
 
 
 def build_index() -> Path:
-    """The app-wide index, created if it is not there. Built aside and renamed into place, so
-    no other thread or process ever opens it half-built."""
+    """The app-wide index, created if it is not there."""
+    from mediamind.store.global_people import prepare  # it imports this module
+
     index = app_data_dir() / "index.sqlite3"
     with _building:
         if index.exists():
@@ -98,18 +99,12 @@ def build_index() -> Path:
         if moved_marker().exists():
             # An empty one here would look like every name and face had gone.
             raise IndexMissing(index)
-        index.parent.mkdir(parents=True, exist_ok=True)
-        aside = index.with_name(f"index.new-{os.getpid()}.sqlite3")
-        aside.unlink(missing_ok=True)
-        with closing(sqlite3.connect(aside)) as conn:
-            conn.execute("PRAGMA journal_mode = WAL")
+
+        def set_up(conn: sqlite3.Connection) -> None:
             conn.executescript(SCHEMA)
-            conn.commit()
-        try:
-            os.link(aside, index)  # unlike rename, never replaces one on any system
-        except FileExistsError:  # another process got there first
-            pass
-        aside.unlink()
+            prepare(conn)
+
+        make_new(index, set_up)
     return index
 
 

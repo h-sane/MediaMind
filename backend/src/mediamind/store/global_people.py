@@ -24,6 +24,7 @@ from mediamind.config import app_data_dir
 from mediamind.store import db as store_db
 from mediamind.store import unified_views
 from mediamind.store.db import IndexConn, refuse_if_moved
+from mediamind.store.new_database import make_new
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS global_persons (
@@ -239,8 +240,8 @@ def open_global_db(db_path: Path | None = None) -> sqlite3.Connection:
     else:
         refuse_if_moved()
     path = db_path or global_people_db_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    ready = str(path) in _prepared and path.exists()
+    make_new(path, prepare)
+    ready = str(path) in _prepared
     conn = sqlite3.connect(path, timeout=30, factory=IndexConn)
     conn.row_factory = sqlite3.Row
     conn.execute(f"PRAGMA busy_timeout = {store_db.BUSY_TIMEOUT_MS}")

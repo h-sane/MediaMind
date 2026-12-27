@@ -23,6 +23,7 @@ from typing import Callable
 from mediamind.config import LIBRARY_DATA_DIRNAME, app_data_dir, library_index_db_path
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import legacy_scrub, unified_views
+from mediamind.store.new_database import make_new
 
 logger = logging.getLogger("mediamind.store.db")
 
@@ -642,13 +643,24 @@ def refuse_if_moved() -> None:
         raise IndexMoved()
 
 
+
+def _set_up(conn: sqlite3.Connection) -> None:
+    """Every table there is, in a new index or an older one."""
+    conn.executescript(_V1_SCHEMA)
+    conn.execute(
+        "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', '1')",
+    )
+    conn.commit()
+    _apply_migrations(conn)
+
+
 def open_db(db_path: Path, template: bool = False) -> sqlite3.Connection:
     """`template` is the empty index the app-wide one takes its columns from: not a folder's,
     so the switch does not close it."""
     if not template:
         refuse_if_moved()
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    ready = str(db_path) in _prepared and db_path.exists()
+    make_new(db_path, _set_up)
+    ready = str(db_path) in _prepared
     conn = sqlite3.connect(db_path, factory=IndexConn)
     conn.row_factory = sqlite3.Row
     # Concurrent jobs (e.g. a dedupe scan and a face scan) each open their own
@@ -663,12 +675,7 @@ def open_db(db_path: Path, template: bool = False) -> sqlite3.Connection:
     # connection racing to create the same brand-new file (see _creation_lock).
     with _creation_lock(db_path):
         conn.execute("PRAGMA journal_mode = WAL")
-        conn.executescript(_V1_SCHEMA)
-        conn.execute(
-            "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', '1')",
-        )
-        conn.commit()
-        _apply_migrations(conn)
+        _set_up(conn)
         _prepared.add(str(db_path))
     return conn
 
