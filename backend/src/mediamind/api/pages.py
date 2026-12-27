@@ -43,7 +43,7 @@ PAGES = re.compile(
 # keep two of those apart, and know only their own process).
 ANSWERS = re.compile(
     r"(POST /v1/people-view/files|POST /v1/libraries/[^/]+/(teach/examples|teach/examples/remove|pending/decisions|teach/ignored"
-    r"|teach/ignored/restore|inbox/confirm|faces/\d+/reject)"
+    r"|teach/ignored/restore|inbox/confirm|faces/(\d+/)?reject)"
     r"|PUT /v1/libraries/[^/]+/teach/people/\d+/membership|PATCH /v1/libraries/[^/]+/faces/\d+/person)")
 
 

@@ -458,6 +458,8 @@ class _SlowRequestLog:
         if page:
             foreground.opened()
         try:
+            if foreground.is_picture(scope["path"]):
+                await foreground.after_this_read()
             await self.app(scope, receive, send)
         finally:
             _SlowRequestLog.open -= 1

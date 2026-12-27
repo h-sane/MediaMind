@@ -9,6 +9,7 @@ side do not share the time, they multiply it: the faces, people and questions of
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import contextvars
 import heapq
@@ -23,11 +24,13 @@ ON_SCREEN, REST, BACKGROUND = range(3)
 # others up. They then run side by side, which is slow but right.
 LONGEST_WAIT_S = 10.0
 LONGEST_BEHIND_PAGES_S = 20.0
+LONGEST_BEHIND_A_READ_S = 2.0
 
 _turn = threading.Condition()
 _waiting: list[tuple[int, int]] = []
-_numbers = itertools.count()
+_numbers = itertools.count(1)
 _taken = 0
+_reading = 0  # the number of the page's read being answered now, 0 for none
 _mine = threading.local()
 
 # Seconds the request being answered spent waiting for its turn, for the "slow request" line.
@@ -62,6 +65,19 @@ def closed() -> None:
         _idle.set()
 
 
+def is_picture(path: str) -> bool:
+    return path.endswith("/thumbnail")
+
+
+async def after_this_read(longest: float = LONGEST_BEHIND_A_READ_S) -> None:
+    """Before a small picture is answered: let the read that is running finish. Every row it reads
+    waits for whoever else runs Python, so eight pictures at a time made a read of 0.3 s take 19 s.
+    Only this read, not the next one: the pictures of a page appear while the rest of it loads."""
+    this, until = _reading, time.monotonic() + longest
+    while this and _reading == this and time.monotonic() < until:
+        await asyncio.sleep(0.01)
+
+
 def screen_busy(busy: bool) -> None:
     """Told by the process that answers what is on screen: background work waits for it too."""
     _screen_idle.clear() if busy else _screen_idle.set()
@@ -93,7 +109,7 @@ def turn(who: int = REST, longest: float = LONGEST_WAIT_S) -> Iterator[None]:
     """Run one heavy read on its own. Take it before any lock another reader may hold. `longest` counts
     from when the queue last moved: only a read that hangs lets the next one start beside it, and
     then one, never everyone who has waited that long at once."""
-    global _taken, _moved
+    global _taken, _moved, _reading
     if getattr(_mine, "held", False):  # a read that asks for another one on its own thread
         yield
         return
@@ -113,11 +129,15 @@ def turn(who: int = REST, longest: float = LONGEST_WAIT_S) -> Iterator[None]:
     if (total := waited.get()) is not None:
         total[0] += time.monotonic() - since
     _mine.held = True
+    if who != BACKGROUND:
+        _reading = me[1]
     try:
         yield
     finally:
         _mine.held = False
         with _turn:
+            if _reading == me[1]:
+                _reading = 0
             _taken -= 1
             _moved = time.monotonic()
             _turn.notify_all()

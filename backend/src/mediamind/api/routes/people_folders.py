@@ -28,7 +28,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from mediamind.core import folder_role, move_copies, placement
+from mediamind.core import folder_role, foreground, move_copies, placement
 from mediamind.core import whos_who_cache as ww
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.reachability import is_root_reachable, same_drive_name
@@ -398,7 +398,8 @@ def group_folders(library_id: str, file_id: int, request: Request):
     conn = open_library_db(Path(lib.path))
     gp = gp_store.open_global_db()
     try:
-        q = next((q for q in placement.library_questions(gp, conn, library_id, Path(lib.path)) if q.file.file_id == file_id), None)
+        with foreground.turn():
+            q = next((q for q in placement.library_questions(gp, conn, library_id, Path(lib.path)) if q.file.file_id == file_id), None)
     finally:
         gp.close()
         conn.close()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 
@@ -87,3 +88,55 @@ def test_the_time_waited_for_a_turn_is_counted():
         foreground.waited.reset(token)
         thread.join()
     assert total[0] >= 0.1
+
+
+def test_a_picture_lets_the_read_that_is_running_finish_and_then_goes():
+    """Beside eight picture requests a 0.3 s read of Who's who took 19 s: the read hands Python's
+    lock back at every row, and each picture takes its share of it."""
+    holding, let_go = threading.Event(), threading.Event()
+
+    def read():
+        with foreground.turn():
+            holding.set()
+            let_go.wait(5)
+
+    def waits(longest: float = 5) -> float:
+        started = time.monotonic()
+        asyncio.run(foreground.after_this_read(longest))
+        return time.monotonic() - started
+
+    assert waits() < 0.1  # nothing is being read
+    t = threading.Thread(target=read)
+    t.start()
+    holding.wait(5)
+    try:
+        assert 0.15 <= waits(0.2) < 2  # a read that hangs does not keep the pictures away
+        threading.Timer(0.2, let_go.set).start()
+        assert 0.1 <= waits() < 2
+    finally:
+        let_go.set()
+        t.join(5)
+
+
+def test_a_picture_waits_for_one_read_not_for_all_of_them():
+    foreground_turn = foreground.turn()
+    with foreground_turn:
+        first = foreground._reading
+
+        async def ask() -> float:
+            waiting = asyncio.ensure_future(foreground.after_this_read(5))
+            await asyncio.sleep(0.05)
+            foreground._reading = first + 1  # the next read started at once
+            started = time.monotonic()
+            await waiting
+            return time.monotonic() - started
+
+        assert asyncio.run(ask()) < 1
+
+
+def test_only_pictures_step_aside():
+    assert foreground.is_picture("/v1/libraries/abc/faces/12/thumbnail")
+    assert foreground.is_picture("/v1/fs/thumbnail")
+    assert foreground.is_picture("/v1/people-view/persons/abc/4/thumbnail")
+    assert not foreground.is_picture("/v1/libraries/abc/teach/faces")
+    assert not foreground.is_picture("/v1/libraries/abc/teach/faces/12/frame")  # the one large picture on screen

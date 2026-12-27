@@ -22,7 +22,7 @@ namespace Files.App.Services.MediaMind
 		private static partial Regex Pages();
 
 		[GeneratedRegex(@"^(POST /v1/people-view/files|POST /v1/libraries/[^/]+/(teach/examples|teach/examples/remove|pending/decisions|teach/ignored"
-			+ @"|teach/ignored/restore|inbox/confirm|faces/\d+/reject)"
+			+ @"|teach/ignored/restore|inbox/confirm|faces/(\d+/)?reject)"
 			+ @"|PUT /v1/libraries/[^/]+/teach/people/\d+/membership|PATCH /v1/libraries/[^/]+/faces/\d+/person)$")]
 		private static partial Regex Answers();
 
