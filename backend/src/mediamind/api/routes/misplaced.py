@@ -84,14 +84,15 @@ def move(item_id: int, request: Request) -> dict:
     finally:
         gp.close()
     plan = _placement(registry, row)
-    running = jm.blocking_for(row["library_id"])
-    if running:
-        raise HTTPException(status_code=409, detail=f"A {running.type} job is still running there. Try again when it's done.")
 
     def runner(ctx) -> dict:
+        try:
+            now = _placement(registry, row)  # it may have waited for its turn
+        except HTTPException as exc:
+            raise ValueError(exc.detail) from None
         g = gp_store.open_global_db()
         try:
-            moves, there = move_copies.split([plan])
+            moves, there = move_copies.split([now])
             if there:  # the same file is already in that folder: it stays, and waits on Duplicates
                 move_copies.send(registry, there)
                 return {"moved": 0, "already_there": 1}

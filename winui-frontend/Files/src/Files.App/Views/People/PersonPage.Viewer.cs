@@ -231,6 +231,7 @@ namespace Files.App.Views.People
 			{
 				case true:
 					ViewModel.Viewer.TakeOutFile(path);
+					ViewModel.TakeOut([path]);
 					await ViewModel.LoadAsync();
 					break;
 				case false:

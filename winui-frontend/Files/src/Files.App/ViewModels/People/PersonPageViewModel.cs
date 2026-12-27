@@ -52,6 +52,7 @@ namespace Files.App.ViewModels.People
 
 		public void Dispose()
 		{
+			isLeft = true;
 			load++;
 			engine.JobUpdated -= Engine_JobUpdated;
 			App.PeopleManager.DataChanged -= PeopleManager_DataChanged;
@@ -67,10 +68,36 @@ namespace Files.App.ViewModels.People
 
 		// ---- loading --------------------------------------------------------------
 
-		// kept: whatever is at hand first, even if it is from before the last change; then again.
-		public async Task LoadAsync(bool kept = false)
+		private Task? loading;
+		private bool isLeft;
+
+		// How often it was asked to read again.
+		public int Loads => load;
+
+		// After anything that changes what is shown. Why each file lies where it does comes back at
+		// once; the rest is a longer read, one at a time: asked again meanwhile, it starts over when it
+		// is back. kept: whatever is at hand first, even if it is from before the last change; then again.
+		public Task LoadAsync(bool kept = false)
 		{
-			var mine = ++load;
+			load++;
+			_ = LoadPlacesNowAsync();
+			return loading is { IsCompleted: false } ? loading : loading = ReadAsync(kept);
+		}
+
+		private async Task ReadAsync(bool kept)
+		{
+			int mine;
+			do
+			{
+				mine = load;
+				await ReadOnceAsync(kept, mine);
+				kept = false;
+			}
+			while (mine != load && !isLeft);
+		}
+
+		private async Task ReadOnceAsync(bool kept, int mine)
+		{
 			try
 			{
 				var api = await ApiAsync();
@@ -87,7 +114,7 @@ namespace Files.App.ViewModels.People
 				Show(fresh);
 				if (api.KeptReplies != keptBefore)
 				{
-					await LoadAsync();
+					load++;
 					return;
 				}
 				await Task.WhenAll(LoadPlacesAsync(api, mine), LoadFacesAsync(api, mine));
@@ -357,12 +384,16 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(FilesTabVisibility));
 				OnPropertyChanged(nameof(FacesTabVisibility));
 				OnPropertyChanged(nameof(GroupsTabVisibility));
+				OnPropertyChanged(nameof(ListTabVisibility));
 			}
 		}
 
 		public Visibility FilesTabVisibility => Tab == FilesTab ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility FacesTabVisibility => Tab == FacesTab ? Visibility.Visible : Visibility.Collapsed;
+
+		// Files and Group pictures: the tabs with files to find and sort.
+		public Visibility ListTabVisibility => Tab == FacesTab ? Visibility.Collapsed : Visibility.Visible;
 
 		public Visibility GroupsTabVisibility => Tab == GroupsTab ? Visibility.Visible : Visibility.Collapsed;
 

@@ -119,7 +119,12 @@ def person(request: Request, person: str = Query(...), kept: bool = Query(defaul
 
 
 @router.get("/person/places")
-def places(request: Request, person: str = Query(...)):
+def places(request: Request, person: str = Query(...), kept: bool = Query(default=False)):
+    """`kept`: right after an answer. The reasons are always read afresh; only which files are theirs
+    comes from the snapshot at hand, so this waits for no new one, nor long behind one being made."""
+    if kept and (snap := people_hub.at_hand()) is not None and (p := snap.find(person)) is not None:
+        with foreground.turn(longest=0.2):
+            return JSONResponse(person_page.places(snap, p, request.app.state.registry))
     snap, p = _of(request, person)
     if snap is None:
         return NOT_ONE_INDEX
@@ -291,22 +296,15 @@ def move(body: MoveIn, request: Request):
         raise HTTPException(status_code=409, detail="The files changed since you looked. Try again.")
     if not moves:
         raise HTTPException(status_code=422, detail="Those files are in that folder already.")
-    libraries = sorted({m.file.library_id for m in moves})
-    for library_id in libraries:
-        if running := jm.blocking_for(library_id):
-            raise HTTPException(status_code=409, detail=f"A {running.type} job is still running there. Try again when it's done.")
-    with contextlib.ExitStack() as taking:
-        for library_id in libraries:  # nothing else moves or scans these folders until the job ends
-            taking.enter_context(jm.mark_busy(library_id, "people-move"))
-        dest = _folder(dest, body.create)
-        moves = [placement.Placement(m.file, dest) for m in moves]
-        held = taking.pop_all()  # given back when the job ends, not when this answer is sent
+    dest = _folder(dest, body.create)
 
-        def runner(ctx) -> dict:
-            with held:
-                return person_page.move(registry, moves, f"person-{name_key(p.name or 'unnamed')}", ctx)
+    def runner(ctx) -> dict:
+        # Looked up again: another move may have run while this one waited for its turn.
+        now = person_page.plan(registry, body.files, dest, p.key)[0]
+        return person_page.move(registry, now, f"person-{name_key(p.name or 'unnamed')}", ctx)
 
-        job = jm.start("", "people-move", runner, folder=dest, person=p.name or "")
+    # Nothing else moves or scans these folders until the job ends.
+    job = jm.start("", "people-move", runner, folder=dest, person=p.name or "", takes={m.file.library_id for m in moves})
     _invalidate_cache()
     return _snapshot(job)
 

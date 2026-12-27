@@ -6,6 +6,7 @@ using Files.App.Utils.MediaMind;
 using Files.App.ViewModels.People;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 
@@ -15,7 +16,10 @@ namespace Files.App.Views.People
 	public sealed partial class PersonPage
 	{
 		private IReadOnlyList<PersonFileViewModel> PickedFiles
-			=> FilesGrid.SelectedItems.OfType<PersonFileViewModel>().ToList();
+			=> FileList.SelectedItems.OfType<PersonFileViewModel>().ToList();
+
+		// The files on screen: Group pictures has a grid of its own.
+		private GridView FileList => ViewModel.Tab == PersonPageViewModel.GroupsTab ? GroupGrid : FilesGrid;
 
 		private IReadOnlyList<PersonFaceViewModel> PickedFaces
 			=> FacesGrid.SelectedItems.OfType<PersonFaceViewModel>().ToList();
@@ -23,11 +27,29 @@ namespace Files.App.Views.People
 		// ---- picking ---------------------------------------------------------------------
 
 		private void FilesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+			=> ShowPicked();
+
+		private void ShowPicked()
 		{
-			var count = FilesGrid.SelectedItems.Count;
+			if (ViewModel is null)
+				return;
+			var count = ViewModel.Tab == PersonPageViewModel.FacesTab ? 0 : FileList.SelectedItems.Count;
 			FilesBar.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
 			FilesBarText.Text = Counts.Format(Loc("MediaMind_PeopleSelectedCount"), count);
 			FilesHomeButton.IsEnabled = ViewModel.IsNamed;
+
+			var picked = GroupGrid.SelectedItems.Count;
+			var shown = ViewModel.GroupFolders.Sum(g => g.Count);
+			GroupMoveButton.IsEnabled = picked > 0;
+			GroupMoveButton.Content = picked > 0 ? Counts.Format(Loc("MediaMind_PP_MoveN"), picked) : Loc("MediaMind_PP_Move");
+			GroupSelectAllButton.IsEnabled = shown > 0;
+			GroupSelectAllButton.Content = picked > 0 && picked == shown ? Loc("MediaMind_PeopleClearSelected") : Counts.Format(Loc("MediaMind_PP_GroupSelectAll"), shown);
+		}
+
+		private static void LetGo(GridView grid)
+		{
+			if (grid.SelectedItems.Count > 0 && grid.Items.Count > 0)
+				grid.DeselectRange(new ItemIndexRange(0, (uint)grid.Items.Count));
 		}
 
 		private void FacesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -49,14 +71,15 @@ namespace Files.App.Views.People
 		{
 			if (appInstance is null || await Utils.MediaMind.ViewerDelete.DeleteManyAsync(appInstance, XamlRoot, paths) is not { } done)
 				return;
-			FilesGrid.SelectedItems.Clear();
+			LetGo(FileList);
 			FacesGrid.SelectedItems.Clear();
 			ViewModel.Tell(Utils.MediaMind.ViewerDelete.Describe(done));
+			ViewModel.TakeOut(await Task.Run(() => paths.Where(p => !SystemIO.File.Exists(p)).ToList()));
 			await ViewModel.LoadAsync();
 		}
 
 		private void FilesClear_Click(object sender, RoutedEventArgs e)
-			=> FilesGrid.SelectedItems.Clear();
+			=> LetGo(FileList);
 
 		private void FacesClear_Click(object sender, RoutedEventArgs e)
 			=> FacesGrid.SelectedItems.Clear();
@@ -65,14 +88,15 @@ namespace Files.App.Views.People
 		{
 			if (TagOf(sender) is not PersonFolderGroup group)
 				return;
-			var picked = FilesGrid.SelectedItems.ToHashSet();
+			// As a range: one by one, a folder of thousands would tell the page of each.
+			var before = (ViewModel.Tab == PersonPageViewModel.GroupsTab ? ViewModel.GroupFolders : ViewModel.FileGroups).TakeWhile(g => g != group).Sum(g => g.Count);
+			var range = new ItemIndexRange(before, (uint)group.Count);
 			// Pressed again with all of them picked, it lets go of them.
-			var all = group.All(picked.Contains);
-			foreach (var file in group)
-				if (all)
-					FilesGrid.SelectedItems.Remove(file);
-				else if (!picked.Contains(file))
-					FilesGrid.SelectedItems.Add(file);
+			var picked = FileList.SelectedItems.ToHashSet();
+			if (group.All(picked.Contains))
+				FileList.DeselectRange(range);
+			else
+				FileList.SelectRange(range);
 		}
 
 		private void FilesGrid_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
@@ -82,15 +106,18 @@ namespace Files.App.Views.People
 			var file = at?.DataContext as PersonFileViewModel ?? (at as GridViewItem)?.Content as PersonFileViewModel;
 			if (file is null)
 				return;
-			if (!FilesGrid.SelectedItems.Contains(file))
+			var grid = (GridView)sender;
+			if (!grid.SelectedItems.Contains(file))
 			{
-				FilesGrid.SelectedItems.Clear();
-				FilesGrid.SelectedItems.Add(file);
+				// Where a click adds to what is picked, so does this: hundreds may be picked by now.
+				if (grid.SelectionMode != ListViewSelectionMode.Multiple)
+					grid.SelectedItems.Clear();
+				grid.SelectedItems.Add(file);
 			}
 			e.Handled = true;
 			var menu = (MenuFlyout)Resources["FileMenu"];
-			if (e.TryGetPosition(FilesGrid, out var point))
-				menu.ShowAt(FilesGrid, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
+			if (e.TryGetPosition(grid, out var point))
+				menu.ShowAt(grid, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
 			else
 				menu.ShowAt(at);
 		}
@@ -141,8 +168,10 @@ namespace Files.App.Views.People
 
 		private async void GroupMove_Click(object sender, RoutedEventArgs e)
 		{
-			if (TagOf(sender) is PersonGroupViewModel { WhereFolder: string folder } group)
-				await MoveAsync(group.ToMove, folder);
+			if (ViewModel.GroupDest is string folder)
+				await MoveAsync(PickedFiles, folder);
+			else
+				ShowGroupDestinations();
 		}
 
 		// Planning takes seconds on a network drive; Move pressed again meanwhile does nothing.
@@ -165,7 +194,7 @@ namespace Files.App.Views.People
 			}
 			if (plan is null)
 				return;
-			FilesGrid.SelectedItems.Clear();
+			LetGo(FileList);
 			await ViewModel.MoveAsync(files, to, plan);
 		}
 
@@ -261,24 +290,37 @@ namespace Files.App.Views.People
 		private static string FolderNameOf(string name)
 			=> new string(name.Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray()).Trim();
 
-		// ---- where pictures of a set of people go ---------------------------------------------------
+		// ---- group pictures: who with, and where to ------------------------------------------------
 
-		private void GroupRule_Click(object sender, RoutedEventArgs e)
+		private void GroupsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
 		{
-			if (TagOf(sender) is not PersonGroupViewModel group)
+			if (GroupsList.SelectedItem is PersonGroupViewModel group)
+				ViewModel.PickedGroup = group;
+		}
+
+		private void GroupChip_Click(object sender, RoutedEventArgs e)
+		{
+			if (TagOf(sender) is FilterChipViewModel chip)
+				ViewModel.GroupFilter = chip.Key;
+			KeepOn(sender);
+		}
+
+		private void GroupSelectAll_Click(object sender, RoutedEventArgs e)
+		{
+			if (GroupGrid.SelectedItems.Count == GroupGrid.Items.Count)
+				LetGo(GroupGrid);
+			else
+				GroupGrid.SelectAll();
+		}
+
+		private void GroupDest_Click(object sender, RoutedEventArgs e)
+			=> ShowGroupDestinations();
+
+		private void ShowGroupDestinations()
+		{
+			if (ViewModel.PickedGroup is not PersonGroupViewModel group)
 				return;
 			var menu = new MenuFlyout();
-			var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-			void Add(string text, string to)
-			{
-				if (!listed.Add(to))
-					return;
-				var item = new RadioMenuFlyoutItem { Text = text, GroupName = "Where", IsChecked = group.Where == to };
-				if (to != "stay")
-					ToolTipService.SetToolTip(item, to);
-				item.Click += async (_, _) => await ViewModel.SetWhereAsync(group, to, group.EveryTime);
-				menu.Items.Add(item);
-			}
 			void Choose(string text, string? start, Func<string, Task> chosen)
 			{
 				var item = new MenuFlyoutItem { Text = text };
@@ -290,40 +332,33 @@ namespace Files.App.Views.People
 				menu.Items.Add(item);
 			}
 
-			foreach (var shared in group.Group.Shared ?? [])
-				Add(Counts.Format(Loc("MediaMind_PP_SharedIn"), PersonGroupViewModel.FolderName(shared.Path), shared.Group), shared.Path);
-			foreach (var folder in group.Group.Folders)
-				Add(Counts.Format(Loc("MediaMind_PP_FolderOf"), folder.Name), folder.Path);
-			if (group.Group.Suggested is string suggested)
-				Add(Counts.Format(Loc("MediaMind_PP_RuleTogether"), PersonGroupViewModel.FolderName(suggested)), suggested);
-			if (group.WhereFolder is string now)
-				Add(PersonGroupViewModel.FolderName(now), now);
-			Choose(Loc("MediaMind_PP_RuleOther"), group.WhereFolder ?? group.Group.GroupDir ?? ViewModel.Home,
-				folder => ViewModel.SetWhereAsync(group, folder, group.EveryTime));
-			if (group.Group.GroupDir is string dir)
-				Choose(Counts.Format(Loc("MediaMind_PP_AddShared"), PersonGroupViewModel.FolderName(dir)), dir,
-					folder => ViewModel.AddSharedAsync(group, folder));
-			menu.Items.Add(new MenuFlyoutSeparator());
-			Add(Loc("MediaMind_PP_RuleStay"), "stay");
-			menu.ShowAt((FrameworkElement)sender);
-		}
-
-		private async void GroupAsk_Click(object sender, RoutedEventArgs e)
-		{
-			if (TagOf(sender) is PersonGroupViewModel { EveryTime: true } group)
-				await ViewModel.SetWhereAsync(group, group.WhereFolder, false);
+			foreach (var (text, path) in ViewModel.GroupDestinations())
+			{
+				var item = new RadioMenuFlyoutItem { Text = text, GroupName = "Where", IsChecked = string.Equals(path, ViewModel.GroupDest, StringComparison.OrdinalIgnoreCase) };
+				ToolTipService.SetToolTip(item, MediaMindPaths.OnMappedDrive(path));
+				item.Click += async (_, _) => await ViewModel.ChooseGroupDestAsync(path);
+				menu.Items.Add(item);
+			}
+			if (menu.Items.Count > 0)
+				menu.Items.Add(new MenuFlyoutSeparator());
+			Choose(Loc("MediaMind_PP_RuleOther"), ViewModel.GroupDest ?? group.Group?.GroupDir ?? ViewModel.Home, ViewModel.ChooseGroupDestAsync);
+			if (group.Group?.GroupDir is string dir)
+				Choose(Counts.Format(Loc("MediaMind_PP_AddShared"), PersonGroupViewModel.FolderName(dir)), dir, folder => ViewModel.AddSharedAsync(dir, folder));
+			if (group.Group is not null)
+			{
+				menu.Items.Add(new MenuFlyoutSeparator());
+				var stay = new RadioMenuFlyoutItem { Text = Loc("MediaMind_PP_RuleStay"), GroupName = "Where", IsChecked = group.Stays && ViewModel.GroupDest is null };
+				stay.Click += async (_, _) => await ViewModel.LeaveGroupAsync();
+				menu.Items.Add(stay);
+			}
+			menu.ShowAt(GroupDestButton);
 		}
 
 		private async void GroupEvery_Click(object sender, RoutedEventArgs e)
 		{
-			if (TagOf(sender) is PersonGroupViewModel { AskEachTime: true } group)
-				await ViewModel.SetWhereAsync(group, group.Where, true);
-		}
-
-		private void GroupSee_Click(object sender, RoutedEventArgs e)
-		{
-			if (TagOf(sender) is PersonGroupViewModel { File1: PersonFileViewModel first } group)
-				ViewModel.View(group.Files, first);
+			await ViewModel.SetGroupEveryAsync(GroupEveryBox.IsChecked == true);
+			// A click unticks it by itself; what is saved decides.
+			GroupEveryBox.IsChecked = ViewModel.GroupEvery;
 		}
 
 		// ---- files: open, not them, zip ----------------------------------------------------------------

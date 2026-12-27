@@ -300,9 +300,6 @@ def move(library_id: str, body: InboxMoveIn, request: Request):
 
     lib = _library(request, library_id)
     registry, jm = request.app.state.registry, request.app.state.job_manager
-    running = jm.blocking_for(library_id)
-    if running:
-        raise HTTPException(status_code=409, detail=f"A {running.type} job is still running here. Try again when it's done.")
 
     def runner(ctx) -> dict:
         moves, there, summary = _plan(registry, lib, body.person, ctx, body.under, body.guests)

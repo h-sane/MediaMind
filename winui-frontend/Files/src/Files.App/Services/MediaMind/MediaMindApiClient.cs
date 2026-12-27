@@ -182,11 +182,15 @@ namespace Files.App.Services.MediaMind
 			await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
 		}
 
-		private static readonly TimeSpan BusyLimit = TimeSpan.FromMinutes(15);
+		private static readonly TimeSpan BusyLimit = TimeSpan.FromHours(12);
 
 		// An action the engine could not start only because new files are being read did nothing yet
 		// (X-MediaMind-Busy, FolderBusy in core/jobs.py): it is sent again until the folder is free, so
 		// no page has to handle it. The engine reads no further files there while an action waits.
+		// Something was changed through the engine, from whichever page: what is on screen may be old.
+		// Raised on any thread, before the answer reaches whoever asked.
+		public static event Action? Wrote;
+
 		private async Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string path, string? jsonBody, CancellationToken ct)
 		{
 			var started = Stopwatch.StartNew();
@@ -194,7 +198,12 @@ namespace Files.App.Services.MediaMind
 			{
 				var response = await SendOnceAsync(method, path, jsonBody, ct).ConfigureAwait(false);
 				if (!response.Headers.Contains("X-MediaMind-Busy") || started.Elapsed > BusyLimit)
+				{
+					// A plan only says what would happen, and a job says itself when it is over.
+					if (method != HttpMethod.Get && response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Accepted && !path.Split('?')[0].EndsWith("plan", StringComparison.Ordinal))
+						Wrote?.Invoke();
 					return response;
+				}
 				response.Dispose();
 				await Task.Delay(1000, ct).ConfigureAwait(false);
 			}
@@ -1071,8 +1080,8 @@ namespace Files.App.Services.MediaMind
 			public Task<PersonPageResult> PersonAsync(string person, bool kept = false, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/people-view/person?person={Q(person)}" + (kept ? "&kept=true" : string.Empty), MediaMindJsonContext.Default.PersonPageResult, ct);
 
-			public Task<PersonPlacesResult> PersonPlacesAsync(string person, CancellationToken ct = default)
-				=> c.GetAsync($"/v1/people-view/person/places?person={Q(person)}", MediaMindJsonContext.Default.PersonPlacesResult, ct);
+			public Task<PersonPlacesResult> PersonPlacesAsync(string person, bool kept = false, CancellationToken ct = default)
+				=> c.GetAsync($"/v1/people-view/person/places?person={Q(person)}" + (kept ? "&kept=true" : string.Empty), MediaMindJsonContext.Default.PersonPlacesResult, ct);
 
 			public Task<PersonFacesResult> PersonFacesAsync(string person, CancellationToken ct = default)
 				=> c.GetAsync($"/v1/people-view/person/faces?person={Q(person)}", MediaMindJsonContext.Default.PersonFacesResult, ct);

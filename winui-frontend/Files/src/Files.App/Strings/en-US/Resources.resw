@@ -9089,16 +9089,48 @@
     <comment>Message.</comment>
   </data>
   <data name="MediaMind_PP_TabGroups" xml:space="preserve">
-    <value>With others</value>
+    <value>Group pictures</value>
     <comment>Tab.</comment>
   </data>
   <data name="MediaMind_PP_TabGroupsN" xml:space="preserve">
-    <value>With others ({0})</value>
+    <value>Group pictures ({0})</value>
     <comment>Tab.</comment>
   </data>
   <data name="MediaMind_PP_GroupsAbout" xml:space="preserve">
     <value>Pictures and videos with more than one person. Pick where each set of people belongs, then move them, or have it done every time they are together.</value>
     <comment>Top of the tab.</comment>
+  </data>
+  <data name="MediaMind_PP_MoveQueued" xml:space="preserve">
+    <value>{0} files are in line. They move by themselves when the work before them is done.</value>
+  </data>
+  <data name="MediaMind_PP_GroupsWith" xml:space="preserve">
+    <value>Pictured with</value>
+  </data>
+  <data name="MediaMind_PP_GroupsAll" xml:space="preserve">
+    <value>Everyone</value>
+    <comment>First row of the list of people someone is pictured with: all group pictures together.</comment>
+  </data>
+  <data name="MediaMind_PP_GroupTitle" xml:space="preserve">
+    <value>{0} with {1}</value>
+  </data>
+  <data name="MediaMind_PP_GroupMoveTo" xml:space="preserve">
+    <value>Move to</value>
+    <comment>Before the name of a folder, on a drop-down.</comment>
+  </data>
+  <data name="MediaMind_PP_GroupSelectAll" xml:space="preserve">
+    <value>Select all {0}</value>
+  </data>
+  <data name="MediaMind_PP_GroupRest" xml:space="preserve">
+    <value>Not there yet</value>
+  </data>
+  <data name="MediaMind_PP_GroupThere" xml:space="preserve">
+    <value>In {0}</value>
+  </data>
+  <data name="MediaMind_PP_GroupAllThere" xml:space="preserve">
+    <value>All of them are in {0}.</value>
+  </data>
+  <data name="MediaMind_PP_GroupEvery" xml:space="preserve">
+    <value>Send new pictures of exactly these people there too</value>
   </data>
   <data name="MediaMind_PP_NoGroups" xml:space="preserve">
     <value>No pictures with other named people yet.</value>
