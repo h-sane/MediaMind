@@ -213,6 +213,16 @@ Things to know:
 - **Two faces in one picture are two people.** If two faces in the same
   picture both look like the same person, only the closer match is sorted to
   them; the other waits in Needs your check.
+- **Strangers are left out by themselves.** Someone caught in the background of
+  one or two pictures asks you nothing and holds no file back. MediaMind brings
+  a face without a name up only once it is in **three different pictures** (a
+  video, or one picture saved several times, counts once). Removing a face takes
+  it out of that count at once, and other faces like it are not brought up again.
+  When a face looks like someone you named ("Is this Ana?") you are still asked
+  the first time, because people you know turn up once too; a weak guess stops
+  after you have removed two faces like it. Nothing is deleted: the face is still
+  in **People in this picture**, where you can name it. In a picture with nobody
+  named, every face still shows under No one named yet.
 - **Ignore faces you don't care about.** Select strangers, people in the
   background or faces on a poster and choose **Ignore** in the bar at the
   bottom. They leave the page and are not asked about again, also after a
@@ -744,12 +754,12 @@ to each person's own folder. Other folders are where people's pictures **live**
   the counts as files move. There are no Guests and no Belongs to this folder switch, and
   everyone in the inbox is sorted alike.
 - A person's page shows **one tile per file** and counts files, not faces. Three
-  tabs sort those files so the safe ones can be skimmed first: **Ready** (only
-  this person is in the file; this is what Move takes), **Check** (another face
+  tabs sort those files so the safe ones can be skimmed first: **Ready** (nobody
+  else in the file needs you; this is what Move takes), **Check** (another face
   the sort is unsure about, shown under "Maybe …": name it, or remove it with the
-  minus on the tile) and **Other faces** (another face of a real size that nobody
-  has named or been asked about: mostly bystanders, so remove them with the minus
-  one by one, or name them). A tiny background face never holds a file back. A
+  minus on the tile) and **Other faces** (another face that nobody has named and
+  that keeps coming back: name it, or remove it with the minus). A tiny background
+  face never holds a file back, and neither does a stranger (see below). A
   file with two named people is not here: it waits in **Groups**. When you
   answer the other face (name it, or remove it), the file goes to Ready and the
   number on **Move everyone ready** goes up with it. For someone with no folder
