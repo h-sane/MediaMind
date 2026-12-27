@@ -10,6 +10,7 @@ files makes the provider downloadable again even if a stale marker survives.
 from __future__ import annotations
 
 import gc
+import sys
 import threading
 import time
 from pathlib import Path
@@ -345,9 +346,12 @@ def test_jobs_at_the_same_time_share_one_face_model_and_it_goes_with_the_last(tm
     assert loaded == [1, 1]  # nobody had it any more: it was let go, and is loaded again
 
 
-def test_a_closer_look_does_not_change_what_the_shared_model_counts_as_a_face(tmp_path):
+def test_a_closer_look_does_not_change_what_the_shared_model_counts_as_a_face(monkeypatch):
     from mediamind.providers import insightface_provider as ip
 
+    # The library itself is not installed where the tests run; only the import has to work.
+    for name in ("insightface", "insightface.app", "insightface.app.common"):
+        monkeypatch.setitem(sys.modules, name, SimpleNamespace(Face=object, __path__=[]))
     during = []
 
     class Detector:

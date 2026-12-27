@@ -21,7 +21,8 @@ def test_slow_folder_is_waited_for_once(tmp_path, monkeypatch):
             client.get("/v1/suggestions")
             started = time.monotonic()
             body = client.get("/v1/suggestions").json()
+            took = time.monotonic() - started  # the engine's own end is not part of the answer
         assert body["still_reading"] == 1
-        assert time.monotonic() - started < 0.8
+        assert took < 0.8
     finally:
         release.set()

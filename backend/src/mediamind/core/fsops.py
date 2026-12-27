@@ -462,7 +462,7 @@ def create_shortcut(target: Path, dest_folder: Path, name: str | None = None) ->
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
             check=True,
             capture_output=True,
-            timeout=15,
+            timeout=60,  # PowerShell alone can take over 15 s to start on a busy computer
         )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
         raise FsOpError(f"Could not create shortcut: {exc}") from exc

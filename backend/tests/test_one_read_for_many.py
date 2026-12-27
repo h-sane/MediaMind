@@ -253,7 +253,7 @@ def test_index_changes_are_saved_before_another_folder_writes(tmp_path, monkeypa
     assert a.in_transaction  # saved together
     write(b, "3.jpg")
     assert not a.in_transaction and b.in_transaction
-    monkeypatch.setattr(writes, "EVERY_S", 0.0)  # held long enough: saved before the next change
+    monkeypatch.setattr(writes, "EVERY_S", -1.0)  # held long enough: saved before the next change (Windows' clock moves in steps of 16 ms)
     with _Questions(b) as questions:
         write(b, "4.jpg")
     assert questions.asked.count("COMMIT") == 1

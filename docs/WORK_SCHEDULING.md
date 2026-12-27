@@ -62,6 +62,10 @@ The Duplicates page and the answers given in Who's who (a name, "not them", yes 
 answered there too (`ANSWERS`): they only write the index. What starts a job or touches a file
 stays in the engine, whose locks for files and folders know only their own process.
 
+Since 2026-12-27 the list of folders, whether a folder is watched, the People sidebar, a person's
+picture and the thumbnails of No faces, Ignored and Group pictures are answered there too. Of the
+pages, only Suggestions still asks the engine.
+
 **Why Python stays** (2026-12-23): with nothing beside them these pages take 0.02 to 0.6 s on a large
 index, and the same database reads 5 to 15 times longer beside four busy threads of one process. The
 time is lost to sharing, not to the language; pictures and faces are already decoded and compared
@@ -179,14 +183,70 @@ the window's thumbnails use, so a scan on a slow vault can never make video thum
 - **The engine runs below normal CPU priority** (`BELOW_NORMAL_PRIORITY_CLASS`, set at
   start). The app's window is in a normal-priority process, so it always gets the processor
   first, even when a scan's model threads use every core. The engine's own threads stay
-  equal to each other.
+  equal to each other. Measured again on 2026-12-27 against normal priority, and with the model's
+  idle threads sleeping instead of spinning, twice each on one Windows machine with four cores: no
+  difference that held in both rounds, on the pages or on the other programs. So it stays as it is.
 - **Inference threads**: a scan's model uses every core but two
   (`MEDIAMIND_SCAN_RESERVED_CORES`, default 2), and with one face scan at a time that budget
   is no longer multiplied.
+- **One loaded face model for every job** (`ProviderManager.create`): a copy takes 0.5 to 1.1 GB and
+  brings threads of its own. It goes when the last job lets go of it. Whoever needs another setting
+  (a closer look has a lower cutoff) sets it on a copy of the detector, never on the shared one.
+- **Native code that holds Python's lock stops the whole engine**, whatever its priority. The two
+  found: `ml_dtypes` (loaded early, `load_what_stops_the_engine`) and decoding every file to see
+  whether it is whole (`core/downloading.py` now recognises pictures by their last bytes).
 - **Not used: Windows' background mode** (`PROCESS_MODE_BACKGROUND_BEGIN`). It would also
   lower disk priority, but Microsoft warns that threads in it must not share locks with
   other threads, and every engine thread shares Python's GIL with the threads serving the
   app. That risks stalls in what you are looking at. Measure before trying it.
+
+## Quiet and busy, measured (2026-12-27)
+
+Windows, 4 cores, invented files, the requests the app makes, every 0.35 s; median / slowest answer.
+"Busy" is everything at once: a face scan with the real model, a duplicate check behind it, a new
+file a second in a watched folder, Sort people every 10 s, one other program for every core and one
+that writes to the drive without a pause. Two rounds of each version, taken in turn.
+
+| | Quiet | Busy, before s195 | Busy, after |
+|---|---|---|---|
+| Who's who, faces | 0.6 / 0.7 s | 0.5 / 0.6 s | 0.6 / 1.1 s |
+| Who's who, people | 0.3 / 0.4 s | 0.0 / 0.4 s | 0.5 / 0.7 s |
+| People page | 0.04 / 0.1 s | 0.4 / 0.7 s | 0.06 / 0.5 s |
+| One person's page | 0.5 / 0.5 s | 0.4 / 1.2 s | 0.5 / 0.5 s |
+| One person's files | 0.8 / 1.0 s | 0.5 / 0.5 s | 0.5 / 0.6 s |
+| Duplicates | 0.4 / 0.6 s | 0.2 / 0.4 s | 0.1 / 0.1 s |
+| Name a face | 0.03 / 0.06 s | 0.2 / 0.4 s | 0.08 / 0.2 s |
+| Ignore a face | 0.02 / 0.03 s | 0.6 / 2.0 s | 0.07 / 1.2 s |
+| People sidebar | 0.06 / 0.07 s | 25.8 / 42.8 s | 0.08 / 0.5 s |
+| A person's picture | 0.09 / 0.1 s | 16.7 / 66.9 s | 0.1 / 0.1 s |
+| Thumbnail in No faces, Ignored, groups | 0.01 / 0.03 s | 8.6 / 14.4 s | 0.01 / 0.04 s |
+| List of folders | 0.00 / 0.00 s | 6.8 / 14.2 s | 0.00 / 0.04 s |
+| Suggestions | 0.01 / 0.03 s | 4.3 / 11.9 s | 0.3 / 1.0 s |
+| Sort people, until it begins | - | 3.3 / 20.0 s | 0.2 / 2.7 s |
+| Start of the engine | 2.1 / 2.2 s | 1.8 / 2.2 s | 2.0 / 2.2 s |
+
+The quiet column is another machine than the busy ones, so do not compare them to the tenth. In four
+of eight busy rounds the old version had a sort fail ("database is locked") or left a question
+unanswered for 100 s; the new one in none. Other programs did about twice as much work beside the
+new version (on average; once the same). A drive that stops for three seconds still holds up every
+answer for three seconds (seen once). Not measured: a computer short of memory, and a drive that
+never answers while everything else is busy.
+
+## Locks
+
+- **The index has one writer at a time.** Read and work out first, then write in short goes:
+  `core/faces/sort_writes.py` is the pattern (at most 200 rows or 0.25 s, then a gap longer than the
+  0.1 s a waiting connection sleeps; answers given meanwhile are looked at again; no lock when
+  nothing is new). A sort once held the lock for 16 s, and a name given meanwhile waited for it.
+- **Never ask for a lock while writing the index**, except the four that never write while held
+  (`copies`, `folder_choices`, `jobs`, `libraries`). A run of the whole test suite with every lock
+  watched (2026-12-27: 50 locks, 114 orders) found no two taken in opposite order. It covers only
+  what the tests do.
+- **Two jobs that move files in one folder**: the look and the start are one step
+  (`jobs.FolderTaken`, answered with 409), or two requests at the same moment both passed.
+- **Every save is flushed to the drive** (SQLite's default). Leaving that out would be faster beside
+  a program that keeps the drive busy, but a power cut could take the last answers and the records
+  an undo needs.
 
 ## Logs
 
@@ -205,8 +265,6 @@ once".
 - A vault reached both by a UNC path and a mapped drive letter counts as two drives.
 - A drive's class is decided once per engine start. A disk plugged into a letter that
   earlier had another kind of disk keeps the old class until the engine restarts.
-- The watched-folder ingest model is separate from a scan's model, so a face scan and a
-  watched folder's faces can both hold one.
 - Arrivals and ingest are not queued behind scans: they are small and you are waiting for
   them in Suggestions. They read one file at a time.
 

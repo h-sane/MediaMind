@@ -130,7 +130,7 @@ def test_an_answer_gets_in_while_a_long_sort_saves(folder, monkeypatch):
     monkeypatch.setattr(clf, "classify", lambda embeddings, *a, **k: [
         clf.Verdict(teach.name_key("Bea"), 0.9, 0.1, clf.AUTO) for _ in embeddings])
     monkeypatch.setattr(sort_writes, "BATCH", 1)
-    monkeypatch.setattr(sort_writes, "HOLD_S", 0)
+    monkeypatch.setattr(sort_writes, "HOLD_S", -1)  # not 0: Windows' clock moves in steps of 16 ms
     gaps = []
 
     def someone_else(seconds):
