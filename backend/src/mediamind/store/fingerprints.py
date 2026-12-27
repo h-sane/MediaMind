@@ -39,6 +39,11 @@ _FLUSH_SECONDS = 5.0
 _buffer: list[tuple[str, str, str, int, str | None]] = []  # (root, abs path, hash, size, phash)
 _lock = threading.Lock()
 _last_flush = time.monotonic()
+_RETRY_S = 30.0  # after a write that found the index busy
+_not_before = 0.0
+# Held while rows are on their way from the buffer to the index: whoever reads the index next waits
+# for them, or a copy check misses the files another thread is just writing.
+_writing = threading.Lock()
 
 
 def tells_apart(phash: str) -> bool:
@@ -52,9 +57,13 @@ def note(library_root: Path, abs_path: Path, content_hash: str, size: int, phash
     global _last_flush
     with _lock:
         _buffer.append((str(library_root), str(abs_path), content_hash, size, phash))
-        due = len(_buffer) >= _FLUSH_ROWS or time.monotonic() - _last_flush >= _FLUSH_SECONDS
-    if due:
-        flush()
+        now = time.monotonic()
+        due = now >= _not_before and (len(_buffer) >= _FLUSH_ROWS or now - _last_flush >= _FLUSH_SECONDS)
+    if due and _writing.acquire(blocking=False):  # another thread is writing: these go with the next
+        try:
+            _write()
+        finally:
+            _writing.release()
 
 
 def note_all(rows: list[tuple[str, str, str, int, str | None]]) -> None:
@@ -86,9 +95,16 @@ def _registered():
 
 
 def flush() -> None:
-    """Write buffered fingerprints. Never raises: the global index is a convenience, a scan must
-    never fail because of it."""
-    global _last_flush
+    """Write buffered fingerprints; afterwards the index has every file noted before the call. Not
+    with unsaved changes of your own: another thread may be waiting for them to write its rows."""
+    with _writing:
+        _write()
+
+
+def _write() -> None:
+    """Never raises: a scan must never fail because of this. Rows that found the index busy stay
+    in the buffer; dropped, copies of those files would never be noticed again."""
+    global _last_flush, _not_before
     with _lock:
         rows, _buffer[:] = list(_buffer), []
         _last_flush = time.monotonic()
@@ -108,8 +124,13 @@ def flush() -> None:
             gp.commit()
         finally:
             gp.close()
+    except sqlite3.OperationalError:
+        with _lock:
+            _buffer[:0] = rows  # before the newer ones, which win
+            _not_before = time.monotonic() + _RETRY_S
+        logger.warning("fingerprints: %d rows not saved yet; they go with the next ones", len(rows), exc_info=True)
     except Exception:
-        logger.warning("fingerprints: flush of %d rows failed", len(rows), exc_info=True)
+        logger.exception("fingerprints: flush of %d rows failed", len(rows))
 
 
 def backfill(libraries) -> int:
@@ -117,12 +138,12 @@ def backfill(libraries) -> int:
     newer). Reads only the off-drive indexes, never the libraries' drives, so an offline vault
     costs nothing. Returns the number of libraries read.
 
-    Nothing to copy with the one index: the switch carried these rows over, and every file hashed
-    since is noted as it is stored."""
+    With the one index only what is missing: every file hashed is noted as it is stored, but an
+    engine that is ended in the middle of a scan takes the last seconds of notes with it."""
     from mediamind.store.db import library_index_exists, open_library_db, reads_unified
 
-    if reads_unified():
-        return 0
+    missing = ("" if not reads_unified() else " AND size > 0 AND NOT EXISTS"
+               " (SELECT 1 FROM main.fingerprints p WHERE p.content_hash = files.content_hash)")
     read = 0
     gp = gp_store.open_global_db()
     try:
@@ -133,18 +154,22 @@ def backfill(libraries) -> int:
                 conn = open_library_db(lib.root)
                 try:
                     rows = conn.execute(
-                        "SELECT path, content_hash, size, phash FROM files WHERE content_hash IS NOT NULL").fetchall()
+                        "SELECT path, content_hash, size, phash FROM files WHERE content_hash IS NOT NULL" + missing).fetchall()
                 finally:
                     conn.close()
             except sqlite3.Error:
                 continue
+            read += 1
+            if not rows:
+                continue
+            if missing:
+                logger.info("fingerprints: %d files of %s had none; added", len(rows), lib.name)
             now = time.time()
             gp.executemany(
-                "INSERT OR IGNORE INTO main.fingerprints (path, library_id, content_hash, size, phash, seen_at)"
+                f"INSERT OR {'REPLACE' if missing else 'IGNORE'} INTO main.fingerprints (path, library_id, content_hash, size, phash, seen_at)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
                 [(str(lib.root / r["path"]), lib.id, r["content_hash"], r["size"], r["phash"], now) for r in rows])
             gp.commit()
-            read += 1
     finally:
         gp.close()
     return read

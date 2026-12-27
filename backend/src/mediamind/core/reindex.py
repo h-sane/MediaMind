@@ -23,7 +23,7 @@ from pathlib import Path
 from mediamind.core.faces.teach import _ensure_person
 from mediamind.core.reachability import same_drive_name
 from mediamind.store import face_assignments, face_writes, rejected_matches, scoped
-from mediamind.store.db import open_library_db
+from mediamind.store.db import open_library_db, when_free
 from mediamind.store.duplicates import move_members, store_video_signatures
 from mediamind.store.file_lookup import file_row_for
 
@@ -234,7 +234,7 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
                     continue
                 writes.save()  # _receive saves, or takes back, what is its own
                 try:
-                    stats["names"] += _receive(c, lib.root, new, known)
+                    stats["names"] += when_free(c, lambda: _receive(c, lib.root, new, known))
                     stats["received"] += 1
                     touched.add(lib.id)
                 except sqlite3.Error:

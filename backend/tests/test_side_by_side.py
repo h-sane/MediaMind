@@ -103,8 +103,9 @@ def test_two_removals_never_take_both_copies(tmp_path, monkeypatch):
 
     threads = [threading.Thread(target=remove, args=pair) for pair in ((a, b), (b, a))]
     [t.start() for t in threads]
-    [t.join(20) for t in threads]
-    assert len(refused) == 1 and a.exists() + b.exists() == 1
+    [t.join(120) for t in threads]
+    assert a.exists() + b.exists() == 1
+    assert len(refused) == 1
 
 
 def test_files_copied_side_by_side_all_arrive_under_their_own_name(tmp_path, monkeypatch):

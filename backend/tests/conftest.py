@@ -61,6 +61,7 @@ def _isolate_app_data(tmp_path_factory, monkeypatch):
     per-test `tmp_path` so recursive scans of a test library don't see it."""
     monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path_factory.mktemp("appdata")))
     monkeypatch.setattr(fingerprints, "_buffer", [])  # hashes the test before did not get to write
+    monkeypatch.setattr(fingerprints, "_not_before", 0.0)
     # Answers the app of the test before prepares ahead: it would open that test's folders in this one's index.
     with whos_who_cache._lock:
         for timer in (whos_who_cache._warm_timer, whos_who_cache._page_timer):

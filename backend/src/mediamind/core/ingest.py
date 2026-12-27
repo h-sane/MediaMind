@@ -205,7 +205,7 @@ def hash_and_cache_file(conn: sqlite3.Connection, library_root: Path, scanned: S
     # New files are read behind whatever the user is waiting for, on a drive both may share.
     content_hash = content_hash_of(scanned, lambda: foreground.wait_for_pages(0.1))
     width, height, phash = picture_facts(scanned.path) if scanned.kind == KIND_IMAGE else (0, 0, None)
-    file_id = store_file_cache(conn, library_root, scanned, content_hash, phash, width, height)
+    file_id = when_free(conn, lambda: store_file_cache(conn, library_root, scanned, content_hash, phash, width, height))
     return _HashCache(file_id=file_id, content_hash=content_hash, phash=phash, was_cached=False)
 
 
