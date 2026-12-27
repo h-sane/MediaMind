@@ -71,10 +71,10 @@ def test_every_loose_file_in_the_folder_has_a_reason(tmp_path, monkeypatch):
         assert stats["here"] == {
             "files": 11,            # lying in PRISM itself: not home.jpg, not sub/deeper.jpg
             "home": 0,
-            "ready": 1,             # Kestrel alone: Move takes it into KESTREL, inside PRISM
+            "ready": 2,             # Kestrel alone, and with a stranger seen in no third picture: into KESTREL, inside PRISM
             "ready_elsewhere": 1,   # Willow alone: her folder is outside PRISM
             "confirm": 0,           # the Willow file there was named by the user: nothing to confirm
-            "check": 1,             # Kestrel and a face nobody named
+            "check": 0,
             "no_folder": 1,         # Yucca alone: no folder yet
             "groups_waiting": 2,    # Kestrel and Yucca; Yucca and Zinnia, though neither has a folder
             "groups_no_folder": 0,  # kept for the app: every group picture is a question
@@ -106,7 +106,7 @@ def test_an_inbox_moves_everything_wherever_the_folder_is(tmp_path, monkeypatch)
         lib, _ = _setup(tmp_path, monkeypatch, client)
         assert client.put(f"/v1/libraries/{lib}/role", json={"role": "inbox"}).status_code == 200
         here = client.get(f"/v1/libraries/{lib}/teach/stats", params={"under": "PRISM"}).json()["here"]
-        assert (here["ready"], here["ready_elsewhere"]) == (2, 0)
+        assert (here["ready"], here["ready_elsewhere"]) == (3, 0)
 
 
 def test_a_group_answer_is_remembered_only_when_asked(tmp_path, monkeypatch):
