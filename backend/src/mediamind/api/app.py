@@ -8,7 +8,7 @@ import os
 import sqlite3
 import threading
 import time
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Query, Request, WebSocket
@@ -458,10 +458,7 @@ class _SlowRequestLog:
         if page:
             foreground.opened()
         try:
-            if foreground.is_picture(scope["path"]):
-                await foreground.after_this_read()
-            with foreground.before_pictures() if pages.is_answer(scope["method"], scope["path"]) else nullcontext():
-                await self.app(scope, receive, send)
+            await self.app(scope, receive, send)
         finally:
             _SlowRequestLog.open -= 1
             if page:

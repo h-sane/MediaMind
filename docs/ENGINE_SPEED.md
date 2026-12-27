@@ -44,22 +44,6 @@ On the invented folder of `bench_whos_who.py` (20,000 files, 47,000 faces, 505 p
 
 The table at the top did not move: none of these changes touch it.
 
-### A page and its pictures at the same time
-
-Every table here times one request at a time. The app asks for a page's data and its face pictures together, and that
-was another story: on 6,000 files, the seven reads behind Who's who one after the other, beside eight threads asking
-for face pictures without a pause (the engine and its pages process over HTTP):
-
-| | Alone | Beside pictures, before | Beside pictures, after |
-|---|---|---|---|
-| The seven reads together | 1.5 s | over 45 s (cut off) | 1.9 to 3.3 s |
-| Naming 100 faces | 0.08 s | 1.6 s | 0.1 s |
-| Naming one face | 9 ms | 170 ms | 40 ms |
-
-SQLite hands Python's lock back at every row, so each picture being answered takes its share of every one of the
-thousands of rows a page reads. A picture now lets the read or the answer that is running finish (`foreground.after_this_read`, 2 s
-at most) and then goes, before the next read is through: the pictures still appear while the rest of the page loads.
-
 ### Actions over many files
 
 A second pass timed every route the engine has (93 that read, 140 that write) and followed each loop over files, faces
@@ -94,6 +78,11 @@ tags, export, group rules and folders, watching a folder.
   little quicker and can lose the last answers in a power cut.
 - **Saving a duplicate check's files 50 at a time.** 3.3 s to 3.0 s for 1,000 tiny pictures; decoding real ones takes
   far longer than saving them.
+- **Small pictures waiting for the page's reads.** Beside eight threads asking for face pictures without a pause, the
+  seven reads of Who's who took over 45 s and 2 to 3 s with the wait. The app never asks like that: its own requests
+  replayed on Windows took 3.8 s without and 4.0 s with it. A first version that asked every 10 ms whether the read was
+  over took 7.7 s: Windows' clock ticks every 15 ms, so a shorter `asyncio.sleep` ends at once (Python 3.11) and the
+  event loop spins. Time a change to the engine's loop on Windows, with the requests the app makes.
 - **"Not duplicates" for many sets.** 12 ms per set, the cards leave the screen at once, and a set that fails comes
   back alone.
 - **WebP thumbnails.** 40% smaller, but 4 to 14 times slower to make and 1.5 times slower to open than JPEG. A kept

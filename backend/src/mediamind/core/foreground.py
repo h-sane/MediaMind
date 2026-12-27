@@ -9,7 +9,6 @@ side do not share the time, they multiply it: the faces, people and questions of
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import contextvars
 import heapq
@@ -24,7 +23,6 @@ ON_SCREEN, REST, BACKGROUND = range(3)
 # others up. They then run side by side, which is slow but right.
 LONGEST_WAIT_S = 10.0
 LONGEST_BEHIND_PAGES_S = 20.0
-LONGEST_BEHIND_A_READ_S = 2.0
 
 _turn = threading.Condition()
 _waiting: list[tuple[int, int]] = []
@@ -47,34 +45,6 @@ _moved = 0.0  # when the queue last moved on
 _POLLS = ("/v1/notices", "/v1/health")
 
 
-class _Work:
-    """A page's read, or an answer of the user, while it runs. Who waits for it is woken, never asks
-    again and again: on Windows a sleep shorter than a clock tick (15 ms) ends at once, and the event
-    loop then spins and takes the very time the read needs."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._over = False
-        self._waiting: list[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = []
-
-    def tell(self, loop: asyncio.AbstractEventLoop, over: asyncio.Event) -> None:
-        with self._lock:
-            if not self._over:
-                self._waiting.append((loop, over))
-                return
-        over.set()
-
-    def end(self) -> None:
-        with self._lock:
-            self._over = True
-        for loop, over in self._waiting:
-            with contextlib.suppress(RuntimeError):  # that loop is closed: the engine is ending
-                loop.call_soon_threadsafe(over.set)
-
-
-_running: set[_Work] = set()  # the page's reads and the user's answers being worked on now
-
-
 def is_page(path: str) -> bool:
     return not path.startswith(_POLLS) and "/scans/" not in path
 
@@ -90,41 +60,6 @@ def closed() -> None:
     _open -= 1
     if _open <= 0:
         _idle.set()
-
-
-def is_picture(path: str) -> bool:
-    return path.endswith("/thumbnail")
-
-
-async def after_this_read(longest: float = LONGEST_BEHIND_A_READ_S) -> None:
-    """Before a small picture is answered: let the read that is running finish. Every row it reads
-    waits for whoever else runs Python, so eight pictures at a time made a read of 0.3 s take 19 s.
-    Only this read, not the next one: the pictures of a page appear while the rest of it loads.
-    The same for an answer of the user (a name, a No) that is being written."""
-    now = tuple(_running)
-    if not now:
-        return
-
-    async def all_over() -> None:
-        for work in now:
-            over = asyncio.Event()
-            work.tell(asyncio.get_running_loop(), over)
-            await over.wait()
-
-    with contextlib.suppress(asyncio.TimeoutError):
-        await asyncio.wait_for(all_over(), longest)
-
-
-@contextlib.contextmanager
-def before_pictures() -> Iterator[None]:
-    """Small pictures asked for from here on wait for this to end."""
-    work = _Work()
-    _running.add(work)
-    try:
-        yield
-    finally:
-        _running.discard(work)
-        work.end()
 
 
 def screen_busy(busy: bool) -> None:
@@ -179,8 +114,7 @@ def turn(who: int = REST, longest: float = LONGEST_WAIT_S) -> Iterator[None]:
         total[0] += time.monotonic() - since
     _mine.held = True
     try:
-        with contextlib.nullcontext() if who == BACKGROUND else before_pictures():
-            yield
+        yield
     finally:
         _mine.held = False
         with _turn:
