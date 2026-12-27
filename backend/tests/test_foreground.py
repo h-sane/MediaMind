@@ -153,3 +153,28 @@ def test_only_pictures_step_aside():
     assert foreground.is_picture("/v1/people-view/persons/abc/4/thumbnail")
     assert not foreground.is_picture("/v1/libraries/abc/teach/faces")
     assert not foreground.is_picture("/v1/libraries/abc/teach/faces/12/frame")  # the one large picture on screen
+
+
+def test_waiting_pictures_do_not_keep_the_event_loop_busy():
+    """They asked every 10 ms if the read was over; on Windows that is no wait at all, and the
+    first opening of Who's who went from 8 to 13 s."""
+    async def ask() -> int:
+        loop, turns = asyncio.get_running_loop(), 0
+        once = loop._run_once
+
+        def counted():
+            nonlocal turns
+            turns += 1
+            once()
+
+        with foreground.before_pictures():
+            waiting = [asyncio.ensure_future(foreground.after_this_read(5)) for _ in range(20)]
+            await asyncio.sleep(0.05)
+            loop._run_once = counted
+            await asyncio.sleep(0.4)
+            seen = turns
+            del loop._run_once
+        await asyncio.gather(*waiting)
+        return seen
+
+    assert asyncio.run(ask()) < 5

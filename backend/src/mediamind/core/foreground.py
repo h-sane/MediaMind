@@ -28,9 +28,8 @@ LONGEST_BEHIND_A_READ_S = 2.0
 
 _turn = threading.Condition()
 _waiting: list[tuple[int, int]] = []
-_numbers = itertools.count(1)
+_numbers = itertools.count()
 _taken = 0
-_running: set[int] = set()  # the page's reads and the user's answers being worked on now
 _mine = threading.local()
 
 # Seconds the request being answered spent waiting for its turn, for the "slow request" line.
@@ -46,6 +45,34 @@ _moved = 0.0  # when the queue last moved on
 
 # Asked over and over by the app, on screen or not: they are not a page the user waits for.
 _POLLS = ("/v1/notices", "/v1/health")
+
+
+class _Work:
+    """A page's read, or an answer of the user, while it runs. Who waits for it is woken, never asks
+    again and again: on Windows a sleep shorter than a clock tick (15 ms) ends at once, and the event
+    loop then spins and takes the very time the read needs."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._over = False
+        self._waiting: list[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = []
+
+    def tell(self, loop: asyncio.AbstractEventLoop, over: asyncio.Event) -> None:
+        with self._lock:
+            if not self._over:
+                self._waiting.append((loop, over))
+                return
+        over.set()
+
+    def end(self) -> None:
+        with self._lock:
+            self._over = True
+        for loop, over in self._waiting:
+            with contextlib.suppress(RuntimeError):  # that loop is closed: the engine is ending
+                loop.call_soon_threadsafe(over.set)
+
+
+_running: set[_Work] = set()  # the page's reads and the user's answers being worked on now
 
 
 def is_page(path: str) -> bool:
@@ -74,20 +101,30 @@ async def after_this_read(longest: float = LONGEST_BEHIND_A_READ_S) -> None:
     waits for whoever else runs Python, so eight pictures at a time made a read of 0.3 s take 19 s.
     Only this read, not the next one: the pictures of a page appear while the rest of it loads.
     The same for an answer of the user (a name, a No) that is being written."""
-    now, until = tuple(_running), time.monotonic() + longest
-    while any(n in _running for n in now) and time.monotonic() < until:
-        await asyncio.sleep(0.01)
+    now = tuple(_running)
+    if not now:
+        return
+
+    async def all_over() -> None:
+        for work in now:
+            over = asyncio.Event()
+            work.tell(asyncio.get_running_loop(), over)
+            await over.wait()
+
+    with contextlib.suppress(asyncio.TimeoutError):
+        await asyncio.wait_for(all_over(), longest)
 
 
 @contextlib.contextmanager
 def before_pictures() -> Iterator[None]:
     """Small pictures asked for from here on wait for this to end."""
-    me = next(_numbers)
-    _running.add(me)
+    work = _Work()
+    _running.add(work)
     try:
         yield
     finally:
-        _running.discard(me)
+        _running.discard(work)
+        work.end()
 
 
 def screen_busy(busy: bool) -> None:
@@ -141,14 +178,12 @@ def turn(who: int = REST, longest: float = LONGEST_WAIT_S) -> Iterator[None]:
     if (total := waited.get()) is not None:
         total[0] += time.monotonic() - since
     _mine.held = True
-    if who != BACKGROUND:
-        _running.add(me[1])
     try:
-        yield
+        with contextlib.nullcontext() if who == BACKGROUND else before_pictures():
+            yield
     finally:
         _mine.held = False
         with _turn:
-            _running.discard(me[1])
             _taken -= 1
             _moved = time.monotonic()
             _turn.notify_all()
