@@ -28,7 +28,7 @@ from mediamind.api.routes.pending import ARRIVAL_WINDOW_SECONDS
 from mediamind.config import fs_ops_dir
 from mediamind.core import copies, home_prompts, placement, safety, unknown_faces
 from mediamind.core.arrivals import AUTO_FILE_LABEL
-from mediamind.core.faces import teach
+from mediamind.core.faces import score_memory, teach
 from mediamind.core.global_people import execute_undo, plan_undo
 from mediamind.core.hashing import hash_file, is_sampled, same_bytes, sampled_hash
 from mediamind.core.ingest import picture_hash
@@ -499,7 +499,8 @@ def name_unknown_group(group_id: int, body: NameIn, request: Request) -> dict:
                 try:
                     for provider_id in [r["provider_id"] for r in conn.execute("SELECT DISTINCT provider_id FROM faces")]:
                         foreign, display = example_cache.foreign_examples(g, provider_id, library_id, ids)
-                        teach.apply_teaching(conn, provider_id, foreign, display, inbox=is_inbox(registry, library_id))
+                        teach.apply_teaching(conn, provider_id, foreign, display, inbox=is_inbox(registry, library_id),
+                                             memory=score_memory.of(library_id, provider_id))
                 finally:
                     conn.close()
             return {"sorted": len(touched)}

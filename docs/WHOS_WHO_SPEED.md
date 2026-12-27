@@ -24,7 +24,8 @@ cloud machine. No real files or names. Run it again with:
 | Review tab: answering Yes or No | 9.4 | 0.2 |
 | Ready to move | 9.5 | 0.43 |
 | Group pictures | 2.0 (3.4 after the Ignore-this-file merge) | 0.82 |
-| Sort people now (whole job) | 40.7 | about 8 |
+| Sort people now (whole job) | 40.7 | about 8; since 2026-12-27 6.7 the first time after the engine starts, 2.4 after that |
+| The People list, on an index with query statistics (as the app's has) | 4.4 | 0.8 |
 
 ## What made it slow
 
@@ -48,13 +49,15 @@ cloud machine. No real files or names. Run it again with:
 
 ## What is left, and why
 
-- **Sort people now, about 8 s at 47,000 faces.** About 4.5 s is scoring every face against every
-  person's nearest examples: the product itself is 1.0 s at full use of 4 cores (the floor for a
-  full re-sort in numpy), picking each person's nearest 3 of their examples another 3 s (numpy has
-  no grouped top-3; a padded table, rounds of max and other layouts were tried and were slower).
-  The rest is many small steps of about 0.4 to 1.2 s each (same-file links, saving each filed
-  face's record, matching answers to faces). The next step would be keeping scores between sorts
-  and working out again only the people whose examples changed; not done yet.
+- **Sort people now, 2.4 s at 47,000 faces.** Scores are kept between sorts since 2026-12-27
+  (`core/faces/score_memory.py`): each face keeps its 8 best people and a ceiling for everyone else, and a
+  sort scores the faces only against the people whose examples changed. Where that cannot settle a face's
+  best two, the face is scored against everyone, so the decisions are the ones of a full sort (checked in
+  six situations on the made-up folder, and on random histories in `tests/test_score_memory.py`). What is
+  left is reading the faces and the answers (about 1 s), comparing each filed face with its record and
+  writing. The first sort after the engine starts scores everyone: 6.7 s, two blocks of faces at a time.
+  Keeping the scores on disk would save those 4 s once per start; not done, it needs a file that must be
+  thrown away at the right moments.
 - **The very first open after the engine starts, about 4 s.** That is working every list out once.
   Since 2026-12-22 the last run's lists show meanwhile (`core/kept_answers.py`), unless something
   was answered, moved or run from the command line since they were read.

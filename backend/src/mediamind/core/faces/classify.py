@@ -12,10 +12,13 @@ caller passes them in as plain arrays keyed by a person key.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Hashable
 
 import numpy as np
+
+from mediamind.core.faces.score_memory import ScoreMemory
 
 # Calibration knobs — measured on the bands library, not fixed laws.
 # AUTO_SIM from a leave-one-file-out replay of the answered faces (2026-12-17), with each example
@@ -124,7 +127,8 @@ def person_scores(faces: np.ndarray, examples: dict[Hashable, np.ndarray], top_k
     E = np.concatenate(units)
     centres = np.stack([_unit(e.mean(axis=0)) for e in units])
     bounds = np.cumsum([0] + [len(e) for e in units])
-    for start in range(0, len(F), _BLOCK):
+
+    def block(start: int) -> None:
         Fb = F[start:start + _BLOCK]
         rows = slice(start, start + len(Fb))
         sims = Fb @ E.T
@@ -134,6 +138,13 @@ def person_scores(faces: np.ndarray, examples: dict[Hashable, np.ndarray], top_k
             cut = part.shape[1] - min(top_k, part.shape[1])
             nearest = np.partition(part, cut, axis=1)[:, cut:].mean(axis=1)
             out[rows, j] = (1 - CENTRE_WEIGHT) * nearest + CENTRE_WEIGHT * centre[:, j]
+
+    starts = range(0, len(F), _BLOCK)
+    if len(starts) == 1:
+        block(0)
+    else:  # numpy lets go of Python while it works: a third less time, more threads gain nothing
+        with ThreadPoolExecutor(2, thread_name_prefix="face-scores") as pool:
+            list(pool.map(block, starts))
     return keys, out
 
 
@@ -148,33 +159,37 @@ def classify(
     guests: frozenset | set = frozenset(),
     guest_penalty: float = GUEST_PENALTY,
     refused: dict[Hashable, np.ndarray] | None = None,
+    memory: ScoreMemory | None = None,
 ) -> list[Verdict]:
     """`guests`: people not of this folder; they must beat its members by `guest_penalty`.
     Scores in the verdicts are after the penalty.
     `refused`: per person, faces the user said are not them. A face closer to one of those than to
     their examples was them in 1 of 12 answers, at any score, so it goes one step down: what
-    would be filed is asked about, what would be asked about is left alone."""
+    would be filed is asked about, what would be asked about is left alone.
+    `memory`: what the last sort of these faces worked out; only what changed since is scored."""
     faces = np.asarray(faces, dtype=np.float32).reshape(-1, faces.shape[-1] if len(faces) else 1)
-    keys, S = person_scores(faces, examples, top_k) if len(faces) else ([], None)
-    if not keys:
+    examples = {k: e for k, e in examples.items() if len(e)}
+    if not examples or not len(faces):
         return [Verdict(None, 0.0, 0.0, UNKNOWN) for _ in range(len(faces))]
-    if guests:
-        S = S - np.asarray([guest_penalty if k in guests else 0.0 for k in keys], dtype=np.float32)
-    order = np.argsort(S, axis=1)
-    winner = order[:, -1]
+
+    def score(of: np.ndarray, people: list) -> np.ndarray:
+        S = person_scores(of, {k: examples[k] for k in people}, top_k)[1]
+        return S - np.asarray([guest_penalty if k in guests else 0.0 for k in people], dtype=np.float32)
+
+    keys, winner, first, second = (memory or ScoreMemory()).best_two(faces, examples, guests, score)
     bars = {j: bar_for(examples[keys[j]], auto_sim) for j in set(winner.tolist())}
     doubted = np.zeros(len(faces), dtype=bool)
     for j in bars if refused else ():
         no = refused.get(keys[j])
         if no is not None and len(no):
-            at = np.flatnonzero((winner == j) & (S[:, j] >= suggest_sim))
+            at = np.flatnonzero((winner == j) & (first >= suggest_sim))
             if len(at):
                 doubted[at] = _doubted(faces[at], examples[keys[j]], no)
     verdicts = []
     for i in range(len(faces)):
         best = winner[i]
-        s1 = float(S[i, best])
-        s2 = float(S[i, order[i, -2]]) if len(keys) > 1 else -1.0
+        s1 = float(first[i])
+        s2 = float(second[i]) if len(keys) > 1 else -1.0
         sure = s1 >= bars[best] and s1 - s2 >= margin
         if sure and not doubted[i]:
             d = AUTO

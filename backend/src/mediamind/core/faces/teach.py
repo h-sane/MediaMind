@@ -27,7 +27,8 @@ from typing import Callable, Iterable
 import numpy as np
 
 from mediamind.core.faces import classify as clf
-from mediamind.core.faces import same_file
+from mediamind.core.faces import same_file, score_memory
+from mediamind.core.faces.score_memory import ScoreMemory
 from mediamind.store import face_assignments, face_writes, rejected_matches
 from mediamind.store import frame_backfill
 from mediamind.store.persons import files_per_person, next_auto_label
@@ -362,9 +363,12 @@ def _same_file_links(rows, known: dict, answered: set, refused) -> dict:
         files[r["file_id"]].append(r)
     out: dict = {}
     for faces in files.values():
+        people, frames = [known.get(r["id"]) for r in faces], [r["frame_no"] for r in faces]
+        # Two faces of one frame are never one person, so a picture has nobody to join.
+        if len(set(frames)) < 2 or None not in people:
+            continue
         found = same_file.link(
-            np.asarray([np.frombuffer(r["embedding"], dtype=np.float32) for r in faces], dtype=np.float32),
-            [r["frame_no"] for r in faces], [known.get(r["id"]) for r in faces],
+            np.asarray([np.frombuffer(r["embedding"], dtype=np.float32) for r in faces], dtype=np.float32), frames, people,
             [r["id"] in answered for r in faces], lambda i, key: refused(faces[i], key))
         out.update({faces[i]["id"]: key for i, key in found.items()})
     return out
@@ -438,12 +442,14 @@ def apply_teaching(
     inbox: bool = False,
     only_file_ids: set[int] | None = None,
     refused: dict | None = None,
+    memory: ScoreMemory | None = None,
 ) -> dict:
     """Re-sort this library's faces against every example (local + foreign). An `inbox` (pictures
     arrive there to be sorted out, core/folder_role.py) has no members, so no guests either.
     With `only_file_ids` only the faces of those files are sorted (an arrival batch): comparing
     every face of a big folder with every example took over a minute for one new picture.
     `refused`: `refused_faces`, for a caller that sorts several folders and has them already.
+    `memory`: this folder's `score_memory.of`, for a sort of the whole folder.
     Returns {"people": [{person_id, name, files, examples}], "attached", "pending", "detached"}."""
     # An older engine on the same index (MediaMind stable) saves records without a frame.
     frame_backfill.migrate(conn)
@@ -488,7 +494,11 @@ def apply_teaching(
     verdicts = clf.classify(
         np.asarray([np.frombuffer(r["embedding"], dtype=np.float32) for r in todo], dtype=np.float32).reshape(len(todo), -1),
         examples, guests=guests, refused=refused_faces(conn, provider_id) if refused is None else refused,
+        memory=memory,
     ) if todo else []
+    if memory is not None and todo:
+        logger.info("sort: %d faces and %d people, %d pairs compared (%d without the last sort's scores)",
+                    len(todo), len(examples), memory.compared, len(todo) * len(examples))
     verdicts = _one_per_frame(todo, _video_votes(todo, verdicts))
 
     def person_for(key) -> int:
@@ -614,7 +624,8 @@ def apply_in_registry(registry, library_id: str, conn: sqlite3.Connection, provi
         on_progress(0, 0, "sorting", "")
     from mediamind.core.folder_role import is_inbox
 
-    result = apply_teaching(conn, provider_id, foreign, display, inbox=is_inbox(registry, library_id))
+    result = apply_teaching(conn, provider_id, foreign, display, inbox=is_inbox(registry, library_id),
+                            memory=score_memory.of(library_id, provider_id))
     if reads_unified():
         _drop_ghost_names()
     return result
