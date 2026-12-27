@@ -271,3 +271,36 @@ def test_persons_includes_multi_person_count(client, tmp_path):
     body = res.json()
     assert "multi_person_count" in body
     assert body["multi_person_count"] == 1  # group.jpg is the one ambiguous file
+
+
+def test_many_group_pictures_are_one_read(client, tmp_path, monkeypatch):
+    """A question per picture never ended on a folder of 20,000 files."""
+    from mediamind.api.routes import multi_person
+
+    asked = {}
+    for n in (2, 20):
+        root = tmp_path / f"folder{n}"
+        root.mkdir()
+        _, first, second = _seed_multi_person_db(root)
+        library = _add_library(client, root)
+        with open_library_db(root) as conn:
+            for i in range(n):
+                file_id = upsert_file(conn, f"more_{i:02}.jpg", "photo", 100, 0.0, f"h_more_{i}", True)
+                for person in (first, second, second):
+                    conn.execute("INSERT INTO main.faces (file_id, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
+                                 " VALUES (?, ?, 0, 0, 9, 9, ?, ?)", (file_id, PROVIDER, np.zeros(3, dtype=np.float32).tobytes(), person))
+        statements = []
+        real = multi_person.open_library_db
+
+        def watched(*args, **kwargs):
+            conn = real(*args, **kwargs)
+            conn.set_trace_callback(statements.append)
+            return conn
+
+        with monkeypatch.context() as patch:
+            patch.setattr(multi_person, "open_library_db", watched)
+            files = client.get(f"/v1/libraries/{library}/multi-person").json()
+        asked[n] = len(statements)
+        assert [f["path"] for f in files] == ["group.jpg"] + [f"more_{i:02}.jpg" for i in range(n)]
+        assert [(p["person_id"], p["face_count"]) for p in files[1]["persons"]] == [(second, 2), (first, 1)]
+    assert asked[2] == asked[20]

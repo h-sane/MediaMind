@@ -154,11 +154,12 @@ def list_aggregated(gp_conn: sqlite3.Connection, registry: LibraryRegistry) -> l
 
     library_by_id = {lib.id: lib for lib in registry.list()}
 
+    links = gp_store.links_by_global(gp_conn)
     out: list[dict] = []
     for gperson in gp_store.list_global_persons(gp_conn):
         members: list[dict] = []
         total_media = 0
-        for plink in gp_store.links_for_global(gp_conn, gperson.id):
+        for plink in links.get(gperson.id, ()):
             lib = library_by_id.get(plink.library_id)
             data = lib_data.get(plink.library_id)
             summary = data.summaries.get(plink.local_person_id) if data else None
@@ -312,25 +313,24 @@ def list_move_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry
     it into concrete suggestions for the Suggestions tab (Phase 7) to
     execute, only on explicit confirmation."""
     library_by_id = {lib.id: lib for lib in registry.list()}
+    links = gp_store.links_by_global(gp_conn)
+    # Each folder is opened once, not once per person in it.
+    folders: dict[str, tuple[sqlite3.Connection, Path] | None] = {}
     out: list[dict] = []
-    for gperson in gp_store.list_global_persons(gp_conn):
-        if not gperson.primary_location:
-            continue
-        primary = same_drive_name(Path(gperson.primary_location))
-        dismissed = gp_store.dismissed_move_hashes(gp_conn, gperson.id)
+    try:
+        for gperson in gp_store.list_global_persons(gp_conn):
+            if not gperson.primary_location:
+                continue
+            primary = same_drive_name(Path(gperson.primary_location))
+            dismissed = gp_store.dismissed_move_hashes(gp_conn, gperson.id)
 
-        items: list[dict] = []
-        for plink in gp_store.links_for_global(gp_conn, gperson.id):
-            lib = library_by_id.get(plink.library_id)
-            if lib is None:
-                continue
-            try:
-                conn = open_library_db(lib)
-            except (LibraryOffline, OSError, sqlite3.Error):
-                continue
-            # Resolved once per library, not per file: each resolve is a round-trip on a NAS.
-            root = same_drive_name(Path(lib.path))
-            try:
+            items: list[dict] = []
+            for plink in links.get(gperson.id, ()):
+                if plink.library_id not in folders:
+                    folders[plink.library_id] = _open_folder(library_by_id.get(plink.library_id))
+                if folders[plink.library_id] is None:
+                    continue
+                conn, root = folders[plink.library_id]
                 for pf in persons_store.files_for_person(conn, plink.local_person_id):
                     if pf.content_hash and pf.content_hash in dismissed:
                         continue
@@ -343,25 +343,38 @@ def list_move_suggestions(gp_conn: sqlite3.Connection, registry: LibraryRegistry
                         continue
                     items.append(
                         {
-                            "library_id": lib.id,
+                            "library_id": plink.library_id,
                             "file_id": pf.file_id,
                             "abs_path": str(abs_path),
                             "content_hash": pf.content_hash,
                         }
                     )
-            finally:
-                conn.close()
 
-        if items:
-            out.append(
-                {
-                    "global_person_id": gperson.id,
-                    "global_person_name": gperson.name,
-                    "primary_location": gperson.primary_location,
-                    "items": items,
-                }
-            )
+            if items:
+                out.append(
+                    {
+                        "global_person_id": gperson.id,
+                        "global_person_name": gperson.name,
+                        "primary_location": gperson.primary_location,
+                        "items": items,
+                    }
+                )
+    finally:
+        for opened in folders.values():
+            if opened is not None:
+                opened[0].close()
     return out
+
+
+def _open_folder(lib) -> tuple[sqlite3.Connection, Path] | None:
+    """A registered folder's index and root, or None when it is gone or cannot be opened. The root
+    is resolved once per folder, not per file: each resolve is a round-trip on a NAS."""
+    if lib is None:
+        return None
+    try:
+        return open_library_db(lib), same_drive_name(Path(lib.path))
+    except (LibraryOffline, OSError, sqlite3.Error):
+        return None
 
 
 def resolve_link_suggestion(

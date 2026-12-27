@@ -377,6 +377,14 @@ def links_for_global(conn: sqlite3.Connection, global_person_id: int) -> list[Pe
     return [PersonLink(r["library_id"], r["local_person_id"], r["provider_id"]) for r in rows]
 
 
+def links_by_global(conn: sqlite3.Connection) -> dict[int, list[PersonLink]]:
+    """`links_for_global` for everyone, in one read."""
+    out: dict[int, list[PersonLink]] = {}
+    for global_person_id, link in all_links(conn):
+        out.setdefault(global_person_id, []).append(link)
+    return out
+
+
 def global_for_local(conn: sqlite3.Connection, library_id: str, local_person_id: int) -> int | None:
     row = conn.execute(
         "SELECT global_person_id FROM global_person_links WHERE library_id = ? AND local_person_id = ?",

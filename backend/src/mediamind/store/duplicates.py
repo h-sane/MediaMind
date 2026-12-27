@@ -138,15 +138,20 @@ def load_scan(conn: sqlite3.Connection) -> StoredScan | None:
         (scan_id,),
     ).fetchall()
 
+    # One read for the files of every set: one per set was 603 reads for 603 sets.
+    of_group: dict[int, list[sqlite3.Row]] = {}
+    for m in conn.execute(
+        """SELECT group_id, id, path, size, mtime, kind, width, height, suggested_keep, resolution, content_hash
+           FROM duplicate_members m WHERE group_id IN (SELECT value FROM json_each(?))
+             AND NOT EXISTS (SELECT 1 FROM ignored_files ig WHERE ig.content_hash = m.content_hash)
+           ORDER BY suggested_keep DESC, id""",
+        (json.dumps([gr["id"] for gr in group_rows]),),
+    ):
+        of_group.setdefault(m["group_id"], []).append(m)
+
     groups: list[StoredGroup] = []
     for gr in group_rows:
-        member_rows = conn.execute(
-            """SELECT id, path, size, mtime, kind, width, height, suggested_keep, resolution, content_hash
-               FROM duplicate_members m WHERE group_id = ?
-                 AND NOT EXISTS (SELECT 1 FROM ignored_files ig WHERE ig.content_hash = m.content_hash)
-               ORDER BY suggested_keep DESC, id""",
-            (gr["id"],),
-        ).fetchall()
+        member_rows = of_group.get(gr["id"], [])
         members = [
             StoredMember(
                 id=m["id"],

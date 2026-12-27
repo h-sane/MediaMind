@@ -1,0 +1,134 @@
+"""Lists of many files, faces or people are read at once, never one question per item: twice as many
+of them must not mean more questions to the index."""
+
+from __future__ import annotations
+
+import random
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from conftest import insert
+from mediamind.store import duplicates, face_assignments, face_writes, persons
+from mediamind.store.db import open_library_db
+
+P = "fake"
+
+
+class _Questions:
+    """The statements a connection runs while the block does."""
+
+    def __init__(self, conn):
+        self.conn, self.asked = conn, []
+
+    def __enter__(self):
+        self.conn.set_trace_callback(self.asked.append)
+        return self
+
+    def __exit__(self, *_):
+        self.conn.set_trace_callback(None)
+
+    def __len__(self):
+        return len(self.asked)
+
+
+def _person(conn, label: str) -> int:
+    return insert(conn, "INSERT INTO persons (auto_label, provider_id) VALUES (?, ?)", (label, P)).lastrowid
+
+
+def _file(conn, name: str, content_hash: str | None) -> int:
+    return insert(conn, "INSERT INTO files (path, kind, size, mtime, content_hash, decoded_ok)"
+                        " VALUES (?, 'image', 1, 0, ?, 1)", (name, content_hash)).lastrowid
+
+
+def _face(conn, file_id: int, person_id: int | None, side: float = 50.0) -> int:
+    return insert(conn, "INSERT INTO faces (file_id, provider_id, bbox_x1, bbox_y1, bbox_x2, bbox_y2, embedding, person_id)"
+                        " VALUES (?, ?, 0, 0, ?, ?, ?, ?)",
+                  (file_id, P, side, side, np.ones(4, dtype=np.float32).tobytes(), person_id)).lastrowid
+
+
+def _open(tmp_path: Path, name: str):
+    (tmp_path / name).mkdir()
+    return open_library_db(tmp_path / name)
+
+
+def test_a_persons_files_are_one_read_however_many_there_are(tmp_path):
+    asked = {}
+    for n in (5, 40):
+        conn = _open(tmp_path, f"folder{n}")
+        who = _person(conn, "Person_001")
+        for i in range(n):
+            _face(conn, _file(conn, f"{i:03}.jpg", f"h{i}"), who)
+        copy = _file(conn, "zz_copy.jpg", "h0")       # the same picture again: shown once
+        _face(conn, copy, who)
+        unread = [_file(conn, f"no_hash_{i}.jpg", None) for i in range(2)]  # never folded together
+        for f in unread:
+            _face(conn, f, who, side=10)
+            _face(conn, f, who, side=80)
+        conn.commit()
+        with _Questions(conn) as questions:
+            media = persons.person_media(conn, who)
+        asked[n] = len(questions)
+        assert [m.path for m in media] == [f"{i:03}.jpg" for i in range(n)] + ["no_hash_0.jpg", "no_hash_1.jpg"]
+        assert {m.bbox[2] for m in media if m.path.startswith("no_hash")} == {80.0}  # the largest face
+        conn.close()
+    assert asked[5] == asked[40]
+
+
+def test_every_set_of_copies_is_one_read(tmp_path):
+    asked = {}
+    for n in (3, 30):
+        conn = _open(tmp_path, f"folder{n}")
+        scan = f"scan-{n}"
+        insert(conn, "INSERT INTO scans (id, type, state, started_at, params, summary) VALUES (?, 'dedupe', 'done', 1, '{}', '{}')", (scan,))
+        for g in range(n):
+            group = insert(conn, "INSERT INTO duplicate_groups (scan_id, match) VALUES (?, 'exact')", (scan,)).lastrowid
+            for m in range(3):
+                insert(conn, "INSERT INTO duplicate_members (group_id, path, size, mtime, kind, suggested_keep, content_hash)"
+                             " VALUES (?, ?, 1, 0, 'image', ?, ?)", (group, f"{g}_{m}.jpg", int(m == 1), f"h{g}"))
+        conn.commit()
+        with _Questions(conn) as questions:
+            found = duplicates.load_scan(conn)
+        asked[n] = len(questions)
+        assert [[m.path for m in g.files] for g in found.groups] == [
+            [f"{g}_1.jpg", f"{g}_0.jpg", f"{g}_2.jpg"] for g in range(n)]  # the one to keep first
+        conn.close()
+    assert asked[3] == asked[30]
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_answers_recorded_from_one_read_are_the_same_as_one_read_per_face(tmp_path, seed):
+    """`Recorded` against `record_assignment`, over the same random run of a sort's writes."""
+    rng = random.Random(seed)
+    boxes = [(0.0, 0.0, 50.0, 50.0), (2.0, 0.0, 52.0, 50.0), (200.0, 0.0, 250.0, 50.0)]  # the first two are one face
+    start = [(f"h{rng.randrange(4)}", rng.choice(boxes), rng.randrange(3), rng.choice(["user", "cluster"]),
+              rng.choice([None, 0, 1])) for _ in range(6)]
+    run = [(rng.choice(["record", "record", "drop"]), f"h{rng.randrange(5)}", rng.choice(boxes), rng.randrange(4),
+            rng.choice([None, 0, 1])) for _ in range(60)]
+
+    kept = {}
+    for way in ("one read", "a read each"):
+        conn = _open(tmp_path, way)
+        own = {f"h{i}": f"{way} h{i}" for i in range(5)}  # in the one index both folders share its tables
+        people = [_person(conn, f"Person_{i:03}") for i in range(4)]
+        for i in range(5):  # everyone is in this folder, everyone's file too
+            for who in people:
+                _face(conn, _file(conn, f"{i}_{who}.jpg", own[f"h{i}"]), who)
+        for h, box, who, source, frame in start:
+            face_assignments.record_assignment(conn, own[h], P, box, people[who], source, frame_no=frame)
+        recorded = face_assignments.Recorded(conn, P, own.values())
+        for what, h, box, who, frame in run:
+            if what == "drop":
+                face_writes.drop_cluster_assignments(conn, own[h], P, people[who], frame)
+                recorded.dropped(own[h], people[who], frame)
+            elif way == "one read":
+                recorded.record(own[h], box, people[who], "cluster", frame)
+            else:
+                face_assignments.record_assignment(conn, own[h], P, box, people[who], "cluster", frame_no=frame)
+        conn.commit()
+        kept[way] = [(r["content_hash"][-2:], r["bbox_x1"], people.index(r["person_id"]), r["source"], r["frame_no"], r["learn"])
+                     for r in conn.execute("SELECT * FROM main.face_assignments WHERE content_hash LIKE ? ORDER BY id", (f"{way} %",))]
+        conn.close()
+    assert kept["one read"] == kept["a read each"]
+    assert kept["one read"]

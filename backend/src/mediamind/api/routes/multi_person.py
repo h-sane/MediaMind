@@ -67,19 +67,24 @@ def list_multi_person_files(library_id: str, request: Request):
     try:
         provider_id = _require_provider_id(conn, library_root)
 
-        # Files with >= 2 distinct assigned persons
-        ambiguous_rows = conn.execute(
+        # Everyone in every file, in one read: the folder's files (its view), then their faces and
+        # names by key. A query per file through the folder's views never ended on a big folder.
+        paths: dict[int, tuple[str, str]] = {}
+        people: dict[int, list] = {}
+        for r in conn.execute(
             """
-            SELECT fi.id, fi.path, fi.kind
-            FROM files fi
-            JOIN faces f ON f.file_id = fi.id
-            WHERE f.provider_id = ? AND f.person_id IS NOT NULL
-            GROUP BY fi.id
-            HAVING COUNT(DISTINCT f.person_id) >= 2
-            ORDER BY fi.path
+            SELECT fi.id AS file_id, fi.path, fi.kind, f.person_id, p.auto_label, p.name,
+                   COUNT(*) AS face_count, MIN(f.id) AS sample_face_id
+            FROM files fi CROSS JOIN main.faces f ON f.file_id = fi.id
+            JOIN main.persons p ON p.id = f.person_id
+            WHERE +f.provider_id = ?
+            GROUP BY fi.id, f.person_id
+            ORDER BY face_count DESC, f.person_id
             """,
             (provider_id,),
-        ).fetchall()
+        ):
+            paths[r["file_id"]] = (r["path"], r["kind"])
+            people.setdefault(r["file_id"], []).append(r)
 
         # Current route choices: file_id -> person_id
         choices = {
@@ -88,23 +93,10 @@ def list_multi_person_files(library_id: str, request: Request):
         }
 
         result: list[MultiPersonFileOut] = []
-        for row in ambiguous_rows:
-            fid = int(row["id"])
-
-            # Per-person face counts + sample face id for thumbnails
-            person_rows = conn.execute(
-                """
-                SELECT f.person_id, p.auto_label, p.name,
-                       COUNT(*) AS face_count, MIN(f.id) AS sample_face_id
-                FROM faces f
-                JOIN persons p ON p.id = f.person_id
-                WHERE f.file_id = ? AND f.provider_id = ? AND f.person_id IS NOT NULL
-                GROUP BY f.person_id
-                ORDER BY face_count DESC
-                """,
-                (fid, provider_id),
-            ).fetchall()
-
+        for fid, (path, kind) in sorted(paths.items(), key=lambda item: item[1][0]):
+            person_rows = people[fid]
+            if len(person_rows) < 2:
+                continue
             persons = [
                 PersonOptionOut(
                     person_id=int(pr["person_id"]),
@@ -118,8 +110,8 @@ def list_multi_person_files(library_id: str, request: Request):
             result.append(
                 MultiPersonFileOut(
                     file_id=fid,
-                    path=row["path"],
-                    kind=row["kind"],
+                    path=path,
+                    kind=kind,
                     persons=persons,
                     current_choice=choices.get(fid),
                 )

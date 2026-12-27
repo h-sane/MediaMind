@@ -545,6 +545,7 @@ def apply_teaching(
 
     face_writes.drop_open_questions_for_provider(conn, provider_id, only_file_ids)
     taught_ids = set(key_person.values())
+    recorded = face_assignments.Recorded(conn, provider_id, {r["content_hash"] for r in todo})
 
     attached = pending = detached = 0
     for r, v in zip(todo, verdicts):
@@ -556,13 +557,13 @@ def apply_teaching(
                 face_writes.set_face_person(conn, r["id"], target)
                 attached += 1
             if r["content_hash"]:
-                face_assignments.record_assignment(conn, r["content_hash"], provider_id, bbox, target, source="cluster",
-                                                   frame_no=r["frame_no"])
+                recorded.record(r["content_hash"], bbox, target, "cluster", r["frame_no"])
             continue
         if r["person_id"] is not None and r["person_id"] in taught_ids | ({target} if target else set()):
             face_writes.set_face_person(conn, r["id"], None)
             if r["content_hash"]:
                 face_writes.drop_cluster_assignments(conn, r["content_hash"], provider_id, r["person_id"], r["frame_no"])
+                recorded.dropped(r["content_hash"], r["person_id"], r["frame_no"])
             detached += 1
         if v.decision == clf.PENDING and not refused:
             pending += face_writes.add_pending_match(conn, r["id"], target, v.score)

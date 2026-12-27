@@ -751,7 +751,7 @@ def files_for_person(conn: sqlite3.Connection, person_id: int) -> list[PersonFil
     rows = conn.execute(
         """
         SELECT DISTINCT fi.id AS file_id, fi.path, fi.content_hash
-        FROM faces f JOIN files fi ON fi.id = f.file_id
+        FROM main.faces f JOIN files fi ON fi.id = f.file_id
         WHERE f.person_id = ?
         """,
         (person_id,),
@@ -767,32 +767,29 @@ def person_media(conn: sqlite3.Connection, person_id: int) -> list[FaceInfo]:
     deterministic. Files with no hash (never dedupe-scanned) never collapse
     with anything, including each other.
     """
-    rows = conn.execute(
+    # The person's faces by key (idx_faces_person), then the choosing here: choosing in SQL asked the
+    # folder's views twice more for every face, over 8 s for a person of a 20,000-file folder.
+    of_file: dict[int, sqlite3.Row] = {}
+    for r in conn.execute(
         """
         SELECT f.id, f.file_id, fi.path, fi.kind,
                f.frame_no, f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2,
                f.person_id, f.confidence, fi.content_hash
-        FROM faces f JOIN files fi ON fi.id = f.file_id
+        FROM main.faces f JOIN files fi ON fi.id = f.file_id
         WHERE f.person_id = ?
-          AND fi.id = (
-              SELECT fi2.id
-              FROM faces f2 JOIN files fi2 ON fi2.id = f2.file_id
-              WHERE f2.person_id = ?
-                AND COALESCE(fi2.content_hash, 'file:' || fi2.id)
-                    = COALESCE(fi.content_hash, 'file:' || fi.id)
-              ORDER BY fi2.path
-              LIMIT 1
-          )
-          AND f.id = (
-              SELECT f3.id FROM faces f3
-              WHERE f3.file_id = fi.id AND f3.person_id = ?
-              ORDER BY (f3.bbox_x2 - f3.bbox_x1) * (f3.bbox_y2 - f3.bbox_y1) DESC
-              LIMIT 1
-          )
-        ORDER BY fi.path
+        ORDER BY (f.bbox_x2 - f.bbox_x1) * (f.bbox_y2 - f.bbox_y1) DESC, f.id
         """,
-        (person_id, person_id, person_id),
-    ).fetchall()
+        (person_id,),
+    ):
+        of_file.setdefault(r["file_id"], r)
+    rows = []
+    shown: set[str] = set()
+    for r in sorted(of_file.values(), key=lambda r: r["path"]):
+        if r["content_hash"] is not None:
+            if r["content_hash"] in shown:
+                continue
+            shown.add(r["content_hash"])
+        rows.append(r)
     return [
         FaceInfo(
             id=r["id"],
@@ -841,6 +838,7 @@ def person_placement_media(conn: sqlite3.Connection, person_id: int) -> list[Pla
     if not folders:
         return []
 
+    theirs = {r[0] for r in conn.execute("SELECT DISTINCT file_id FROM main.faces WHERE person_id = ?", (person_id,))}
     seen: set[int] = set()
     out: list[PlacementFile] = []
     for folder_rel in folders:
@@ -856,11 +854,7 @@ def person_placement_media(conn: sqlite3.Connection, person_id: int) -> list[Pla
                 continue
             if PurePosixPath(r["path"]).parent.as_posix() != folder_rel:
                 continue
-            has_face = conn.execute(
-                "SELECT 1 FROM faces WHERE file_id = ? AND person_id = ? LIMIT 1",
-                (r["id"], person_id),
-            ).fetchone()
-            if has_face:
+            if r["id"] in theirs:
                 continue
             seen.add(r["id"])
             out.append(PlacementFile(file_id=r["id"], path=r["path"], kind=r["kind"]))
