@@ -707,8 +707,9 @@ namespace Files.App.Services.MediaMind
 
 			private static readonly Utils.MediaMind.NewestFirstGate FaceCuts = new(3);
 
-			public Task<RejectFaceResult> RejectFaceAsync(string libraryId, long faceId, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/faces/{faceId}/reject", MediaMindJsonContext.Default.RejectFaceResult, ct);
+			// One request for a whole selection, saved together: all of them are ignored or none is.
+			public Task<RejectFaceResult> RejectFacesAsync(string libraryId, IReadOnlyList<long> faceIds, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/faces/reject", new FaceIdsBody(faceIds), MediaMindJsonContext.Default.FaceIdsBody, MediaMindJsonContext.Default.RejectFaceResult, ct);
 
 			public Task<OkResult> ReassignFaceAsync(string libraryId, long faceId, long personId, CancellationToken ct = default)
 				=> c.PatchAsync($"/v1/libraries/{Q(libraryId)}/faces/{faceId}/person", new PersonIdBody(personId), MediaMindJsonContext.Default.PersonIdBody, MediaMindJsonContext.Default.OkResult, ct);
@@ -828,11 +829,11 @@ namespace Files.App.Services.MediaMind
 					MediaMindJsonContext.Default.ListUnprocessedFile,
 					ct);
 
-			public Task<OkResult> TagAsync(string libraryId, string path, long personId, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/unprocessed/tag", new UnprocessedTagBody(path, personId), MediaMindJsonContext.Default.UnprocessedTagBody, MediaMindJsonContext.Default.OkResult, ct);
+			public Task<OkResult> TagAsync(string libraryId, IReadOnlyList<string> paths, long personId, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/unprocessed/tag", new UnprocessedTagBody(paths[0], personId, paths.Skip(1).ToList()), MediaMindJsonContext.Default.UnprocessedTagBody, MediaMindJsonContext.Default.OkResult, ct);
 
 			public Task<OkResult> UntagAsync(string libraryId, string path, long personId, CancellationToken ct = default)
-				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/unprocessed/untag", new UnprocessedTagBody(path, personId), MediaMindJsonContext.Default.UnprocessedTagBody, MediaMindJsonContext.Default.OkResult, ct);
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/unprocessed/untag", new UnprocessedTagBody(path, personId, []), MediaMindJsonContext.Default.UnprocessedTagBody, MediaMindJsonContext.Default.OkResult, ct);
 		}
 
 		public sealed class TeachApi(MediaMindApiClient c)

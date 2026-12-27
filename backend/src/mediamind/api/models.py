@@ -443,6 +443,7 @@ class UnprocessedOut(BaseModel):
 class UnprocessedTagIn(BaseModel):
     path: str
     person_id: int
+    more_paths: list[str] = []  # tag only: the other files of a selection, saved together with it
 
 
 # ---------------------------------------------------------------------------
@@ -978,6 +979,10 @@ class TeachNameOut(BaseModel):
 
 class TeachMembershipIn(BaseModel):
     membership: Literal["member", "guest"] | None = None
+
+
+class FaceIdsIn(BaseModel):
+    face_ids: list[int]
 
 
 class TeachExamplesIn(BaseModel):

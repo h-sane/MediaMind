@@ -263,3 +263,19 @@ def test_index_changes_are_saved_before_another_folder_writes(tmp_path, monkeypa
             b.execute("SELECT COUNT(*) FROM no_face_kept").fetchone()[0]) == (2, 2)
     a.close()
     b.close()
+
+
+def test_a_selection_of_faces_is_ignored_at_once(tmp_path):
+    from mediamind.store.rejected_faces import regions_for, reject_faces
+
+    conn = _open(tmp_path, "folder")
+    faces = [_face(conn, _file(conn, f"{i}.jpg", f"h{i}"), None) for i in range(12)]
+    kept = _face(conn, _file(conn, "kept.jpg", "kept"), None)
+    conn.commit()
+    with _Questions(conn) as questions:
+        gone = reject_faces(conn, [*faces, faces[0], 10**9])  # one twice, one that is gone already
+    assert gone == faces
+    assert questions.asked.count("COMMIT") == 1
+    assert [r["id"] for r in conn.execute("SELECT id FROM faces")] == [kept]
+    assert all(regions_for(conn, f"h{i}", P) for i in range(12)) and not regions_for(conn, "kept", P)
+    conn.close()

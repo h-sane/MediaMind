@@ -307,7 +307,7 @@ def dismiss_group(gp: sqlite3.Connection, registry, group_id: int) -> bool:
     """"Not someone I know": the faces are ignored (store.rejected_faces), so no rescan brings
     them back."""
     from mediamind.store.db import open_library_db
-    from mediamind.store.rejected_faces import reject_face
+    from mediamind.store.rejected_faces import reject_faces
 
     by_lib = _faces_by_library(gp, group_id)
     if by_lib is None:
@@ -318,8 +318,7 @@ def dismiss_group(gp: sqlite3.Connection, registry, group_id: int) -> bool:
             continue
         conn = open_library_db(lib.root)
         try:
-            for fid in sorted(_still_unknown(conn, pooled)):
-                reject_face(conn, fid)
+            reject_faces(conn, sorted(_still_unknown(conn, pooled)))
         finally:
             conn.close()
     _close(gp, group_id, "dismissed")

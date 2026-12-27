@@ -184,6 +184,7 @@ namespace Files.App.Services.MediaMind
 	[JsonSerializable(typeof(TeachRemoveResult))]
 	[JsonSerializable(typeof(TeachApplyResult))]
 	[JsonSerializable(typeof(ForgetMissingResult))]
+	[JsonSerializable(typeof(FaceIdsBody))]
 	[JsonSerializable(typeof(RejectFaceResult))]
 	[JsonSerializable(typeof(TeachMembershipBody))]
 	[JsonSerializable(typeof(TeachMembershipResult))]

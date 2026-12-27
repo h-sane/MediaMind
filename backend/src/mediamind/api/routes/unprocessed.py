@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from mediamind.api.models import UnprocessedOut, UnprocessedTagIn
 from mediamind.store.db import open_library_db
-from mediamind.store.unprocessed import list_unprocessed, tag_file, untag_file
+from mediamind.store.unprocessed import list_unprocessed, tag_files, untag_file
 
 router = APIRouter(tags=["unprocessed"])
 
@@ -53,10 +53,10 @@ def get_unprocessed(library_id: str, request: Request, under: str | None = Query
 
 @router.post("/libraries/{library_id}/unprocessed/tag")
 def tag_unprocessed(library_id: str, body: UnprocessedTagIn, request: Request):
-    """Label a file with a person by hand; it then appears in that person's view."""
+    """Label files with a person by hand; they then appear in that person's view."""
     conn = open_library_db(_library_root(request, library_id))
     try:
-        ok = tag_file(conn, body.path, body.person_id)
+        ok = tag_files(conn, [body.path, *body.more_paths], body.person_id)
     finally:
         conn.close()
     if not ok:

@@ -543,7 +543,8 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record UnprocessedTagBody(
 		[property: JsonPropertyName("path")] string Path,
-		[property: JsonPropertyName("person_id")] long PersonId);
+		[property: JsonPropertyName("person_id")] long PersonId,
+		[property: JsonPropertyName("more_paths")] IReadOnlyList<string> MorePaths);
 
 	// Teach who's who (backend api/routes/teach.py): one detected face to pick as an example.
 	public sealed record TeachFace(
@@ -867,6 +868,9 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("removed")] int Removed);
 
 	// The ignored face and the same face in the file's other frames.
+	public sealed record FaceIdsBody([property: JsonPropertyName("face_ids")] IReadOnlyList<long> FaceIds);
+
+	// Every face that went: the ones asked for and the same faces in the file's other frames.
 	public sealed record RejectFaceResult(
 		[property: JsonPropertyName("face_ids")] IReadOnlyList<long> FaceIds);
 

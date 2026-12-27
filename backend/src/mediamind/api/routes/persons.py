@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 
 from mediamind.api.models import (
+    FaceIdsIn,
     FaceReassignIn,
     MergeSuggestionDismissIn,
     MergeSuggestionOut,
@@ -51,7 +52,7 @@ from mediamind.store.persons import (
     latest_faces_scan,
 )
 from mediamind.store.pending_repeats import open_folded
-from mediamind.store.rejected_faces import reject_face
+from mediamind.store.rejected_faces import reject_face, reject_faces
 from mediamind.store.unprocessed import manual_tagged_paths
 
 logger = logging.getLogger(__name__)
@@ -447,6 +448,17 @@ def reject_face_endpoint(library_id: str, face_id: int, request: Request):
     if result is None:
         raise HTTPException(status_code=404, detail="Unknown face id")
     return {"ok": True, "face_ids": list(result.face_ids)}
+
+
+@router.post("/libraries/{library_id}/faces/reject")
+def reject_faces_endpoint(library_id: str, body: FaceIdsIn, request: Request):
+    """The same for a whole selection, in one go. Faces that are gone already are passed over."""
+    _, library_root = _get_library_and_root(request, library_id)
+    conn = _open_library_db(library_root)
+    try:
+        return {"ok": True, "face_ids": reject_faces(conn, body.face_ids)}
+    finally:
+        conn.close()
 
 
 _THUMB_CACHE_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}

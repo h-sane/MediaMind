@@ -1109,10 +1109,7 @@ namespace Files.App.ViewModels.People
 		{
 			return RunAsync(Strings.MediaMind_ActivityIgnoringFaces.GetLocalizedResource(), async api =>
 			{
-				var ignored = new HashSet<long>();
-				foreach (var face in ids.Where(id => !ignored.Contains(id)))
-					foreach (var id in (await api.Persons.RejectFaceAsync(LibraryId, face)).FaceIds)
-						ignored.Add(id);
+				await api.Persons.RejectFacesAsync(LibraryId, ids);
 				ShowStatus(InfoBarSeverity.Success,
 					Utils.MediaMind.Counts.Format(Strings.MediaMind_TeachIgnoredTitle.GetLocalizedResource(), ids.Count),
 					Strings.MediaMind_TeachIgnoredMessage.GetLocalizedResource());

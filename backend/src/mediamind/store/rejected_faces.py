@@ -136,12 +136,28 @@ def reject_face(conn: sqlite3.Connection, face_id: int) -> RejectedFaceResult | 
     Returns the affected file_id/person_id (for cache invalidation upstream) and every removed
     face id, or None if the face doesn't exist.
     """
+    result = _reject(conn, face_id)
+    conn.commit()
+    return result
+
+
+def reject_faces(conn: sqlite3.Connection, face_ids: list[int]) -> list[int]:
+    """`reject_face` for a whole selection, saved together. A face that is gone already, also as
+    another frame of one before it, is passed over. Returns every removed face id."""
+    removed: dict[int, None] = {}
+    for face_id in face_ids:
+        if face_id not in removed and (result := _reject(conn, face_id)):
+            removed.update(dict.fromkeys(result.face_ids))
+    conn.commit()
+    return list(removed)
+
+
+def _reject(conn: sqlite3.Connection, face_id: int) -> RejectedFaceResult | None:
     row = conn.execute(_FACE_ROW + " WHERE f.id = ?", (face_id,)).fetchone()
     if row is None:
         return None
     rows = [row, *_same_face_in_file(conn, row)]
     for r in rows:
         _reject_one(conn, r)
-    conn.commit()
     return RejectedFaceResult(file_id=row["file_id"], person_id=row["person_id"],
                               face_ids=tuple(r["id"] for r in rows))

@@ -182,8 +182,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		public async Task<bool> TagAsync(IReadOnlyList<UnprocessedItemViewModel> items, long personId)
 			=> await RunAsync(async api =>
 			{
-				foreach (var item in items)
-					await api.Unprocessed.TagAsync(LibraryId!, item.File.Path, personId);
+				if (items.Count > 0)
+					await api.Unprocessed.TagAsync(LibraryId!, items.Select(i => i.File.Path).ToList(), personId);
 			});
 
 		public async Task<bool> UntagAsync(UnprocessedItemViewModel item)

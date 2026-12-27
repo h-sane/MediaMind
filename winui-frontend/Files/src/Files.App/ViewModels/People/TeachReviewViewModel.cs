@@ -511,11 +511,8 @@ namespace Files.App.ViewModels.People
 			onWriting();
 			try
 			{
-				var ignored = new HashSet<long>();
-				foreach (var faceId in face.Face.FaceIds.Where(id => !ignored.Contains(id)))
-					foreach (var id in (await engine.Api.Persons.RejectFaceAsync(libraryId, faceId)).FaceIds)
-						if (ignored.Add(id))
-							onFaceIgnored(id);
+				foreach (var id in (await engine.Api.Persons.RejectFacesAsync(libraryId, face.Face.FaceIds)).FaceIds)
+					onFaceIgnored(id);
 				BackToQuestion(item);
 			}
 			catch (Exception ex)
@@ -685,32 +682,23 @@ namespace Files.App.ViewModels.People
 				Remove(targets);
 				Select(next is null ? [] : [next]);
 
-				var failed = new List<int>();
 				var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-				for (var i = 0; i < targets.Count; i++)
+				try
 				{
-					try
-					{
-						if (engine.Api is null)
-							throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
-						var ignored = new HashSet<long>();
-						foreach (var faceId in targets[i].FaceIds.Where(id => !ignored.Contains(id)))
-						{
-							foreach (var id in (await engine.Api.Persons.RejectFaceAsync(libraryId, faceId)).FaceIds)
-								if (ignored.Add(id))
-									onFaceIgnored(id);
-						}
-					}
-					catch (Exception ex)
-					{
-						failed.Add(i);
-						ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewIgnoreFailed.GetLocalizedResource(), ex.Message);
-					}
+					if (engine.Api is null)
+						throw new InvalidOperationException(Strings.MediaMind_ReviewEngineDown.GetLocalizedResource());
+					var faces = targets.SelectMany(t => t.FaceIds).Distinct().ToList();
+					foreach (var id in (await engine.Api.Persons.RejectFacesAsync(libraryId, faces)).FaceIds)
+						onFaceIgnored(id);
 				}
-				foreach (var i in failed)
-					Items.Insert(Math.Min(positions[i], Items.Count), targets[i]);
-				if (failed.Count > 0)
+				catch (Exception ex)
+				{
+					// None was ignored: every card comes back to its place, the first one first.
+					ErrorText = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewIgnoreFailed.GetLocalizedResource(), ex.Message);
+					foreach (var (position, target) in positions.Zip(targets).OrderBy(p => p.First))
+						Items.Insert(Math.Min(position, Items.Count), target);
 					OnPropertyChanged(nameof(CountText));
+				}
 			}
 			finally
 			{

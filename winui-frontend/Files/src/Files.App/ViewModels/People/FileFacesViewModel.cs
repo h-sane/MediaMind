@@ -185,16 +185,8 @@ namespace Files.App.ViewModels.People
 			try
 			{
 				var removed = new HashSet<long>();
-				foreach (var pick in picked)
-				{
-					foreach (var id in pick.Face.FaceIds)
-					{
-						if (removed.Contains(id))
-							continue;
-						foreach (var gone in (await engine.Api.Persons.RejectFaceAsync(pick.LibraryId, id)).FaceIds)
-							removed.Add(gone);
-					}
-				}
+				foreach (var folder in picked.GroupBy(p => p.LibraryId))
+					removed.UnionWith((await engine.Api.Persons.RejectFacesAsync(folder.Key, folder.SelectMany(p => p.Face.FaceIds).Distinct().ToList())).FaceIds);
 				if (mine == shownFor)
 				{
 					if (Selected is not null && picked.Contains(Selected))

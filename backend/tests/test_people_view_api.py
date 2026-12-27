@@ -5,13 +5,15 @@ through HTTP."""
 from __future__ import annotations
 
 import time
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from mediamind.api.app import create_app
+from mediamind.api.app import create_app
+
 from mediamind.store.db import open_library_db
 from mediamind.store.embeddings import CachedFace
 from mediamind.store.persons import FileFaces, persist_face_scan, rename_person, upsert_file
@@ -303,5 +305,9 @@ def test_unprocessed_files_are_listed_and_can_be_tagged_to_a_person(client, tmp_
     assert [m["path"] for m in media if m["via_manual"]] == ["sub/long.mp4"]
 
     assert client.post(f"/v1/libraries/{lib}/unprocessed/tag", json={"path": "x.mp4", "person_id": 9999}).status_code == 404
+    several = {"path": "sub/long.mp4", "more_paths": ["sub/b.mp4", "sub/c.mp4"], "person_id": pid}
+    assert client.post(f"/v1/libraries/{lib}/unprocessed/tag", json=several).status_code == 200
+    with closing(open_library_db(root)) as conn:
+        assert {r["path"] for r in conn.execute("SELECT path FROM manual_tags")} == {"sub/long.mp4", "sub/b.mp4", "sub/c.mp4"}
     client.post(f"/v1/libraries/{lib}/unprocessed/untag", json={"path": "sub/long.mp4", "person_id": pid})
     assert client.get(f"/v1/libraries/{lib}/unprocessed").json()[0]["person_ids"] == []

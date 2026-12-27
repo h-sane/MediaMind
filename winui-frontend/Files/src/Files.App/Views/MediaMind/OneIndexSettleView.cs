@@ -332,10 +332,7 @@ namespace Files.App.Views.MediaMind
 			actions.IsHitTestVisible = false;
 			try
 			{
-				var ignored = new HashSet<long>();
-				foreach (var id in ids)
-					if (!ignored.Contains(id))
-						ignored.UnionWith((await api.Persons.RejectFaceAsync(library, id)).FaceIds);
+				await api.Persons.RejectFacesAsync(library, ids);
 				await ReloadAsync();
 			}
 			catch (Exception ex)
