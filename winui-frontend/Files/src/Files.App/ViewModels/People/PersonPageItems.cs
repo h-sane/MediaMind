@@ -491,6 +491,8 @@ namespace Files.App.ViewModels.People
 	// The pictures of exactly these people, or (no Group) all pictures with others together.
 	public sealed class PersonGroupViewModel
 	{
+		public override string ToString() => Names;
+
 		public PersonPlaceGroup? Group { get; }
 
 		public string Key => Group?.Key ?? string.Empty;

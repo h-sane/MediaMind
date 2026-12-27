@@ -8702,7 +8702,7 @@
     <comment>Filter chip.</comment>
   </data>
   <data name="MediaMind_PP_FilterGroup" xml:space="preserve">
-    <value>Group pictures to decide</value>
+    <value>Group pictures to move</value>
     <comment>Filter chip.</comment>
   </data>
   <data name="MediaMind_PP_FilterCheck" xml:space="preserve">
@@ -9113,7 +9113,7 @@
     <comment>Tab.</comment>
   </data>
   <data name="MediaMind_PP_MoveQueued" xml:space="preserve">
-    <value>{0} files are in line. They move by themselves when the work before them is done.</value>
+    <value>{0} files are in line. The move starts by itself when the work before it is done.</value>
   </data>
   <data name="MediaMind_PP_GroupsWith" xml:space="preserve">
     <value>Pictured with</value>
@@ -9231,5 +9231,20 @@
   </data>
   <data name="MediaMind_PP_CountWaiting" xml:space="preserve">
     <value>{0}, {1} waiting</value>
+  </data>
+  <data name="MediaMind_PP_NextCheck" xml:space="preserve">
+    <value>Look at them</value>
+  </data>
+  <data name="MediaMind_PP_NextCopy" xml:space="preserve">
+    <value>Open Duplicates</value>
+  </data>
+  <data name="MediaMind_PP_NextGroup" xml:space="preserve">
+    <value>Open Group pictures</value>
+  </data>
+  <data name="MediaMind_JobRunning_FolderChoices" xml:space="preserve">
+    <value>Updating what is known of folders you changed</value>
+  </data>
+  <data name="MediaMind_FoldersSavedWaiting" xml:space="preserve">
+    <value>Saved. MediaMind finishes what it is doing there first, then takes care of the files already known by itself.</value>
   </data>
 </root>

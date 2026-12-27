@@ -337,7 +337,8 @@ def start_scan(library_id: str, body: ScanIn, request: Request):
     refuse_ignored(lib.path)
     jm = _job_manager(request)
     # Asked for twice, it is the same scan. Behind anything else it waits for its turn (core/jobs.py).
-    if (same := jm.running_for(library_id, body.type)) is not None:
+    # A choice about its folders came after that one read them: then it takes another.
+    if (same := jm.running_for(library_id, body.type)) is not None and jm.running_for(library_id, "folder-choices") is None:
         return _snapshot(same)
 
     try:

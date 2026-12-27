@@ -68,6 +68,10 @@ its name and one reason (`why`):
 | `copy` | An exact copy of a file already there; Duplicates deals with it |
 | `kept` | With others, and the user said to leave it here |
 
+Every reason but the first two is a filter with something to do under it (`FileMoveVisibility`,
+`FileNextText`): select, choose a folder and move; or the page or tab where it is dealt with. A new
+reason needs one too: a count nobody can act on is a dead end.
+
 The reasons come from the same functions Who's who reads (`placement`), so the two pages never disagree
 about what is ready.
 

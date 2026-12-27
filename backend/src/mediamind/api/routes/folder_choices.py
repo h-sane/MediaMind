@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from mediamind.core import folder_choices, ignored_folders
-from mediamind.core.jobs import FILE_JOB_TYPES, WAITING
+from mediamind.core.jobs import FolderBusy, Job
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,7 @@ class FolderChoicesResult(BaseModel):
     restored: int = 0  # folders where more is looked for than before: they want a scan, known files or not
     duplicates_only: int = 0  # folders now kept for duplicates only
     faces_removed: int = 0  # files whose faces left the index while the file stayed
+    waiting: bool = False  # saved, and counting; the records follow when the work running there is done
 
 
 @router.get("/folder-choices", response_model=FolderChoicesOut)
@@ -79,21 +80,26 @@ def change_choices(body: FolderChoicesIn, request: Request):
 
     changed = [lib.id for lib in {lib.id: lib for f in (*ignore, *duplicates_only, *restore)
                                   for lib in ignored_folders.holding(registry, f)}.values()]
-    for library_id in changed:
-        state.job_manager.wait_until_free(library_id)  # background reading is waited out
-    # A scan keeps what it found until its end and would save it over the choice; one still
-    # waiting for its turn reads the choices when it starts.
-    if any(j.phase != WAITING and j.triggered_by != "watcher"
-           and (j.library_id in changed or (not j.library_id and j.type in FILE_JOB_TYPES))
-           for j in state.job_manager.active_jobs()):
-        raise HTTPException(status_code=409, detail="MediaMind is still working in this folder. "
-                                                    "Wait until it is done, or stop it, then try again.")
+    # A scan keeps what it found until its end and would save it over the choice, and a move writes
+    # where files lie: the records wait for them, the choice does not.
+    waiting = False
+    try:
+        for library_id in changed:
+            state.job_manager.wait_until_free(library_id, timeout=3.0)
+    except FolderBusy:
+        waiting = True
 
     folder_choices.change(watch=watch)
     if unwatch:
         ignored_folders.unwatch(registry, unwatch)
-    returned = ignored_folders.restore(registry, restore) if restore else 0
     back = [f for f in duplicates_only if folder_choices.ignored_at(f)]  # known again, not yet checked for copies
+    if waiting:
+        ignored_folders.choose_now(registry, ignore=ignore, duplicates_only=duplicates_only, restore=restore)
+        settle(state)
+        logger.info("folder choices: saved while a job works there; the records follow when it is done")
+        return FolderChoicesResult(removed=0, returned=0, ignored=len(ignore), restored=len(restore) + len(back),
+                                   duplicates_only=len(duplicates_only), waiting=True)
+    returned = ignored_folders.restore(registry, restore) if restore else 0
     faces_removed = 0
     if duplicates_only:
         known, faces_removed = ignored_folders.duplicates_only(registry, duplicates_only)
@@ -109,3 +115,22 @@ def change_choices(body: FolderChoicesIn, request: Request):
         state.watcher.look_again()
     return FolderChoicesResult(removed=removed, returned=returned, ignored=len(ignore), restored=len(restore) + len(back),
                                duplicates_only=len(duplicates_only), faces_removed=faces_removed)
+
+
+def settle(state) -> Job | None:
+    """Queue what choices saved during other work still have to do in the indexes; None when there
+    is nothing. Asked for at start too: MediaMind may have been closed before its turn came."""
+    registry = state.registry
+    folders = ignored_folders.pending()
+    if not folders:
+        return None
+    touched = list({lib.id: lib for f in folders for lib in ignored_folders.holding(registry, f)})
+
+    def runner(ctx) -> dict:
+        done = ignored_folders.settle(registry)
+        for library_id in touched:
+            state.example_refresher.mark(library_id)
+        state.watcher.look_again()
+        return done
+
+    return state.job_manager.start("", "folder-choices", runner, folder=folders[0], takes=touched)

@@ -38,12 +38,81 @@ namespace Files.App.Views.People
 			FilesBarText.Text = Counts.Format(Loc("MediaMind_PeopleSelectedCount"), count);
 			FilesHomeButton.IsEnabled = ViewModel.IsNamed;
 
-			var picked = GroupGrid.SelectedItems.Count;
-			var shown = ViewModel.GroupFolders.Sum(g => g.Count);
-			GroupMoveButton.IsEnabled = picked > 0;
-			GroupMoveButton.Content = picked > 0 ? Counts.Format(Loc("MediaMind_PP_MoveN"), picked) : Loc("MediaMind_PP_Move");
-			GroupSelectAllButton.IsEnabled = shown > 0;
-			GroupSelectAllButton.Content = picked > 0 && picked == shown ? Loc("MediaMind_PeopleClearSelected") : Counts.Format(Loc("MediaMind_PP_GroupSelectAll"), shown);
+			ShowPicked(GroupSelectAllButton, GroupMoveButton, GroupGrid.SelectedItems.Count, ViewModel.GroupFolders.Sum(g => g.Count));
+			ShowPicked(FileSelectAllButton, FileMoveButton, FilesGrid.SelectedItems.Count, ViewModel.FileGroups.Sum(g => g.Count));
+		}
+
+		private static void ShowPicked(Button all, Button move, int picked, int shown)
+		{
+			move.IsEnabled = picked > 0;
+			move.Content = picked > 0 ? Counts.Format(Loc("MediaMind_PP_MoveN"), picked) : Loc("MediaMind_PP_Move");
+			all.IsEnabled = shown > 0;
+			all.Content = picked > 0 && picked == shown ? Loc("MediaMind_PeopleClearSelected") : Counts.Format(Loc("MediaMind_PP_GroupSelectAll"), shown);
+		}
+
+		// ---- the part of Files on screen: what to do with it --------------------------------
+
+		private async void FileNext_Click(object sender, RoutedEventArgs e)
+		{
+			if (ViewModel.FileGroups.FirstOrDefault()?.FirstOrDefault() is not PersonFileViewModel first)
+				return;
+			switch (ViewModel.FileFilter)
+			{
+				case "check":
+					ViewModel.View(first);
+					break;
+				case "group":
+					TabBar.SelectedItem = GroupsTabItem;
+					break;
+				case "copy":
+					await OpenDuplicatesAsync(System.IO.Path.GetDirectoryName(first.Path) ?? string.Empty);
+					break;
+			}
+		}
+
+		private void FileSelectAll_Click(object sender, RoutedEventArgs e)
+			=> SelectAllOrNone(FilesGrid);
+
+		private void FileDest_Click(object sender, RoutedEventArgs e)
+			=> ShowFileDestinations();
+
+		private void ShowFileDestinations()
+		{
+			var menu = new MenuFlyout();
+			if (ViewModel.Home is string home)
+			{
+				var own = new RadioMenuFlyoutItem
+				{
+					Text = Counts.Format(Loc("MediaMind_PP_FolderOf"), ViewModel.Name),
+					GroupName = "FileWhere",
+					IsChecked = string.Equals(home, ViewModel.FileDest, StringComparison.OrdinalIgnoreCase),
+				};
+				ToolTipService.SetToolTip(own, MediaMindPaths.OnMappedDrive(home));
+				own.Click += (_, _) => ViewModel.ChooseFileDest(null);
+				menu.Items.Add(own);
+			}
+			else
+			{
+				var choose = new MenuFlyoutItem { Text = Loc("MediaMind_PP_TheirFolder") + "…" };
+				choose.Click += (_, _) => ShowHomeMenu(FileDestButton);
+				menu.Items.Add(choose);
+			}
+			var other = new MenuFlyoutItem { Text = Loc("MediaMind_PP_RuleOther") };
+			other.Click += (_, _) =>
+			{
+				if (FolderPicker.Pick(out var folder, ViewModel.FileDest, true))
+					ViewModel.ChooseFileDest(folder);
+			};
+			menu.Items.Add(other);
+			menu.ShowAt(FileDestButton);
+		}
+
+		private async void FileMove_Click(object sender, RoutedEventArgs e)
+		{
+			if (ViewModel.FileDest is string folder)
+				await MoveAsync(PickedFiles, folder == ViewModel.Home ? null : folder);
+			else
+				ShowFileDestinations();
 		}
 
 		private static void LetGo(GridView grid)
@@ -304,11 +373,14 @@ namespace Files.App.Views.People
 		}
 
 		private void GroupSelectAll_Click(object sender, RoutedEventArgs e)
+			=> SelectAllOrNone(GroupGrid);
+
+		private static void SelectAllOrNone(GridView grid)
 		{
-			if (GroupGrid.SelectedItems.Count == GroupGrid.Items.Count)
-				LetGo(GroupGrid);
+			if (grid.SelectedItems.Count == grid.Items.Count)
+				LetGo(grid);
 			else
-				GroupGrid.SelectAll();
+				grid.SelectAll();
 		}
 
 		private void GroupDest_Click(object sender, RoutedEventArgs e)

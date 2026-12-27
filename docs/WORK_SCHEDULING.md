@@ -130,8 +130,14 @@ with the click.
 - **A scan asked for twice** is the same scan. Behind a move it waits in the queue.
 
 The queue is in memory: a move still in line when MediaMind closes does not run, and its files are where
-they were. Still answered with "wait": switching to one index, and changing which folders are ignored while
-a scan of that folder runs (the scan would save what it found over the choice; stopping it is offered).
+they were.
+
+- **What a folder is looked at for** (ignore, duplicates only, all again) counts from the click: scans, the
+  watcher and moves read the choice as they go. Only the index waits, since the running job may still write
+  what the choice takes out: a `folder-choices` job puts it right afterwards (`ignored_folders.settle`), by the
+  choices as they are then. `folder_choices_pending.json` keeps it over a restart.
+
+Still answered with "wait": switching to one index, which restarts the engine.
 
 ## Why a queue, and why not round robin
 

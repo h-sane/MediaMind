@@ -45,7 +45,8 @@ FACE_LIBRARY_AFTER_S = 5.0  # the app has its first page by then
 # Finished, one of these may have made a copy of a watched folder's file in another folder, or left
 # one behind: the watched folder is compared again (core/copies.py). A duplicate check does it itself.
 _CHANGES_FILES = {"faces", "people-move", "organize-execute", "global-move-execute", "misplaced-move",
-                  "auto-file-undo", "faces-merge-execute", "faces-materialize-execute", ready_everywhere.JOB_TYPE}
+                  "auto-file-undo", "faces-merge-execute", "faces-materialize-execute", ready_everywhere.JOB_TYPE,
+                  "folder-choices"}
 
 
 # What these find is only shown once another job or a later read has taken it up, so their end
@@ -306,6 +307,9 @@ async def _lifespan(app: FastAPI):
     )
     downloading.hand_over = app.state.watcher.wait_for
     app.state.watcher.start()
+    from mediamind.api.routes import folder_choices
+
+    folder_choices.settle(app.state)  # saved while other work ran, and MediaMind was closed before its turn
     from mediamind.store import missing_files
 
     # A file moved in Explorer is gone from one folder before it is seen in the other: its record
