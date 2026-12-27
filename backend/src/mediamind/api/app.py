@@ -40,6 +40,7 @@ from mediamind.store.unified_views import IndexMissing
 logger = logging.getLogger("mediamind.api")
 
 _ARRIVALS_WAIT_FOR_BACKFILL_S = 300
+FACE_LIBRARY_AFTER_S = 5.0  # the app has its first page by then
 
 # Finished, one of these may have made a copy of a watched folder's file in another folder, or left
 # one behind: the watched folder is compared again (core/copies.py). A duplicate check does it itself.
@@ -99,18 +100,25 @@ async def _lifespan(app: FastAPI):
         with foreground.behind_pages():
             fingerprints.backfill(app.state.registry.list())
         example_cache.refresh(app.state.registry)
-        if any(entry.kind == "insightface_pack" and app.state.providers.is_installed(entry.id)
-               for entry in app.state.providers.entries()):
-            from mediamind.providers.insightface_provider import load_what_stops_the_engine
-
-            with foreground.behind_pages():
-                load_what_stops_the_engine()
         with foreground.behind_pages():
             fingerprints.warm()
         # Pairs that came about while nothing compared them (a move, a scan of a full folder).
         compare_watched()
         app.state.video_filler.start()
         app.state.thumbnail_filler.start()
+
+    def _load_what_stops_the_engine() -> None:
+        if any(entry.kind == "insightface_pack" and app.state.providers.is_installed(entry.id)
+               for entry in app.state.providers.entries()):
+            from mediamind.providers.insightface_provider import load_what_stops_the_engine
+
+            with foreground.behind_pages():
+                load_what_stops_the_engine()
+
+    # Not while the app starts: there it made the start 1.5 s longer on a busy computer.
+    face_library = threading.Timer(FACE_LIBRARY_AFTER_S, _load_what_stops_the_engine)
+    face_library.daemon = True
+    face_library.start()
 
     def compare_watched() -> None:
         app.state.copies_recheck.ask([lib.id for lib in app.state.registry.list() if lib.watched])
@@ -347,6 +355,7 @@ async def _lifespan(app: FastAPI):
     yield
     loop_watch.cancel()
     notices_watch.cancel()
+    face_library.cancel()
     summary_stop.set()
     # Daemon threads die with the process, nothing to join. The log handler
     # is the one thing that must be detached — it's registered on the root
