@@ -71,6 +71,7 @@ logger = logging.getLogger("mediamind.watcher")
 DEFAULT_INTERVAL_SECONDS = 60.0  # poll-fallback cadence: each poll re-lists the whole folder
 _NATIVE_DEBOUNCE_SECONDS = 1.5  # settle window for native FS events
 _NATIVE_FLUSH_TICK_SECONDS = 1.0  # how often the debounce buffer is checked
+_CLOCK_STEP_SECONDS = 0.05  # a file's date can lag the clock by one step (16 ms on Windows)
 _CATCH_UP_RETRY_SECONDS = 60.0  # after a catch-up that could not reach the folder or its index
 
 
@@ -83,7 +84,7 @@ class _WatchdogHandler(FileSystemEventHandler):
         self._watcher = watcher
         self._lib = lib
 
-    def _record(self, raw_path: str, is_directory: bool) -> None:
+    def _record(self, raw_path: str, is_directory: bool, landed: bool = False) -> None:
         if is_directory:
             return
         path = Path(raw_path)
@@ -91,16 +92,18 @@ class _WatchdogHandler(FileSystemEventHandler):
             return  # e.g. our own thumbnail-cache writes under .mediamind
         if kind_of(path) not in MEDIA_KINDS or folder_choices.unwatched_test(self._lib.root)(path):
             return
+        if landed:
+            self._watcher._mark_landed(self._lib.id, str(path))
         self._watcher._mark_dirty(self._lib.id, str(path))
 
     def on_created(self, event) -> None:
-        self._record(event.src_path, event.is_directory)
+        self._record(event.src_path, event.is_directory, landed=True)
 
     def on_modified(self, event) -> None:
         self._record(event.src_path, event.is_directory)
 
     def on_moved(self, event) -> None:
-        self._record(event.dest_path, event.is_directory)
+        self._record(event.dest_path, event.is_directory, landed=True)
 
 
 # Tier-3 ("system" mode) path-part exclusions, on top of the library handler's
@@ -181,6 +184,8 @@ class LibraryWatcher:
         # Files a catch-up found (normcased): they may be old files an interrupted first scan never
         # reached, so they are never filed by themselves (take_caught_up).
         self._caught_up_paths: set[str] = set()
+        self._watching_since: dict[str, float] = {}  # library -> when its watch began, by the clock files are dated with
+        self._landed: dict[str, set[str]] = {}  # library -> files seen to arrive before its catch-up is done (normcased)
         self._caught_up_lock = threading.Lock()
         self._catching_up = threading.Lock()
         self._catchup_retry_at: dict[str, float] = {}
@@ -219,6 +224,7 @@ class LibraryWatcher:
             logger.exception("watcher: native observer unavailable — all libraries will use polling")
             self._observer = None
         self._at_start = {lib.id for lib in self._watched()}
+        self._watching_since = dict.fromkeys(self._at_start, time.time())
         self._thread = threading.Thread(target=self._loop, name="library-watcher", daemon=True)
         self._thread.start()
 
@@ -243,6 +249,7 @@ class LibraryWatcher:
         live_ids = set()
         for lib in self._watched():
             live_ids.add(lib.id)
+            self._watching_since.setdefault(lib.id, self._registry.watched_since.get(lib.id, time.time()))
             if lib.id in self._attempted_native:
                 continue
             if self._schedule_native(lib):
@@ -262,6 +269,9 @@ class LibraryWatcher:
             self._settle.drop(lib_id)
             self._caught_up.discard(lib_id)
             self._catchup_retry_at.pop(lib_id, None)
+            self._watching_since.pop(lib_id, None)
+            with self._caught_up_lock:
+                self._landed.pop(lib_id, None)
 
         self._ensure_catch_up(self._watched())
         self._ensure_drive_watches()
@@ -271,6 +281,7 @@ class LibraryWatcher:
         for lib in libs:
             if not is_root_reachable(lib.root):
                 self._caught_up.discard(lib.id)  # catches up again when it answers
+                self._watching_since[lib.id] = time.time()  # what lands there meanwhile is not seen landing
                 continue
             if lib.id in self._caught_up or lib.id in self._catching or now < self._catchup_retry_at.get(lib.id, 0.0):
                 continue
@@ -279,6 +290,8 @@ class LibraryWatcher:
 
     def look_again(self) -> None:
         """What is watched changed inside a watched folder: compare them with their index once more."""
+        now = time.time()  # a file that came while its folder was left out is not a new arrival
+        self._watching_since = {lib_id: now for lib_id in self._watching_since}
         self._caught_up.clear()
 
     def _start_catch_up(self, lib: Library) -> None:
@@ -304,14 +317,36 @@ class LibraryWatcher:
             if delta is None:
                 self._catchup_retry_at[lib.id] = self._clock() + _CATCH_UP_RETRY_SECONDS
                 return
-            self._caught_up.add(lib.id)
+            before = [p for p in delta if not self._came_since(lib.id, p)]
+            with self._caught_up_lock:
+                self._caught_up.add(lib.id)
+                landed = self._landed.pop(lib.id, set())
+                self._caught_up_paths.update({os.path.normcase(p) for p in before} - landed)
             if delta:
-                logger.info("watcher: %s: %d files arrived while MediaMind was not watching", lib.path, len(delta))
-                with self._caught_up_lock:
-                    self._caught_up_paths.update(os.path.normcase(p) for p in delta)
+                logger.info("watcher: %s: %d files arrived while MediaMind was not watching, %d since", lib.path,
+                            len(before), len(delta) - len(before))
                 self._settle.hold(lib.id, delta)
         finally:
             self._catching.discard(lib.id)
+
+    def _came_since(self, library_id: str, path: str) -> bool:
+        """Whether the file was put there after the watch began: new, though the catch-up met it
+        before the watch did. Its own date says nothing, a copy keeps the old one."""
+        since = self._watching_since.get(library_id)
+        try:
+            st = os.stat(path)
+        except OSError:
+            return False
+        put_there = getattr(st, "st_birthtime", st.st_ctime)  # Windows: st_ctime is when it was made here
+        return since is not None and put_there >= since - _CLOCK_STEP_SECONDS
+
+    def _mark_landed(self, library_id: str, path: str) -> None:
+        """A file made or moved here under the watch's eyes (a move keeps the day the file was made)."""
+        key = os.path.normcase(path)
+        with self._caught_up_lock:
+            self._caught_up_paths.discard(key)
+            if library_id not in self._caught_up:
+                self._landed.setdefault(library_id, set()).add(key)
 
     def _ensure_drive_watches(self) -> None:
         if self._observer is None:

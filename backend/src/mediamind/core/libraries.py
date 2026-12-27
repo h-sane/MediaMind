@@ -12,6 +12,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -78,6 +79,8 @@ class LibraryRegistry:
         self._path = registry_path or (app_data_dir() / REGISTRY_FILENAME)
         self._cache: dict[str, Library] = {}
         self._loaded_mtime: int | None = None
+        # When this process turned a folder's watch on. Not saved: a later start counts from itself.
+        self.watched_since: dict[str, float] = {}
         # One thread at a time reads the file in or changes the list: a reload on another thread
         # replaced the list halfway through a change, which was then saved without it.
         self._lock = threading.RLock()
@@ -171,6 +174,8 @@ class LibraryRegistry:
             if lib is None:
                 return None
             faces = lib.watch_faces if faces is None else faces
+            if watched and not lib.watched:
+                self.watched_since[library_id] = time.time()
             if lib.watched != watched or lib.watch_faces != faces:
                 lib.watched, lib.watch_faces = watched, faces
                 self._save()

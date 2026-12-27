@@ -12,6 +12,7 @@ synchronously rather than relying on a real unsupported filesystem.
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
@@ -292,3 +293,45 @@ def test_a_root_busy_at_first_is_watched_natively_once_it_answers_never_re_walke
     assert [p for p, _ in w._observer.scheduled] == [str(lib.root)]
     w.poll_once()
     assert lib.id not in w._snapshots  # natively watched: never walked
+
+
+def _catch_up(tmp_path, monkeypatch, before=(), after=(), moved=()):
+    """A watch turned on between the files of `before` and `after`, listed only once all are there."""
+    from mediamind.core import watcher
+
+    root = tmp_path / "Inbox"
+    root.mkdir()
+    reg = LibraryRegistry(tmp_path / "libs.json")
+    lib = reg.add(root)
+    monkeypatch.setattr(watcher, "catch_up_delta", lambda r: sorted(str(f) for f in r.iterdir()))
+    for name in before:
+        (root / name).write_bytes(b"x")
+    time.sleep(0.2)
+    reg.set_watched(lib.id, True, faces=True)
+    w = LibraryWatcher(reg, on_change=lambda lib, paths: None)
+    for name in after:
+        (root / name).write_bytes(b"x")
+        os.utime(root / name, (1.0, 1.0))  # a copy keeps its old date
+    monkeypatch.setattr(w, "_start_catch_up", lambda lib: None)
+    w._ensure_watches()
+    handler = watcher._WatchdogHandler(w, lib)
+    for name in moved:  # from elsewhere on the drive: it keeps the day it was made
+        handler.on_moved(type("Moved", (), {"dest_path": str(root / name), "is_directory": False}))
+    return w, lib, root
+
+
+def test_a_file_that_lands_before_the_watch_has_listed_its_folder_is_a_new_one(tmp_path, monkeypatch):
+    """It was taken for an old one a first scan had not reached, and never filed by itself."""
+    w, lib, root = _catch_up(tmp_path, monkeypatch, before=["old.jpg", "moved in.jpg"], after=["new.jpg"], moved=["moved in.jpg"])
+    w._catch_up(lib)
+    files = [str(f) for f in root.iterdir()]
+    assert w.take_caught_up(files) == {os.path.normcase(str(root / "old.jpg"))}
+    assert set(w._settle.held()) == set(files)  # all of them are read
+
+
+def test_a_file_of_a_folder_that_was_left_out_is_not_a_new_one(tmp_path, monkeypatch):
+    w, lib, root = _catch_up(tmp_path, monkeypatch, after=["while left out.jpg"])
+    time.sleep(0.2)
+    w.look_again()
+    w._catch_up(lib)
+    assert len(w.take_caught_up([str(root / "while left out.jpg")])) == 1
