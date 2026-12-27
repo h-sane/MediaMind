@@ -242,6 +242,12 @@ never answers while everything else is busy.
   (`copies`, `folder_choices`, `jobs`, `libraries`). A run of the whole test suite with every lock
   watched (2026-12-27: 50 locks, 114 orders) found no two taken in opposite order. It covers only
   what the tests do.
+- **A busy index delays a save, it never cancels it.** Results that cannot be worked out again for
+  free go through `store/db.when_free`; fingerprints that could not be saved stay in their buffer
+  (`store/fingerprints.py`). Whoever reads rows that another thread buffers calls `flush()` first,
+  which also waits for the rows being written at that moment.
+- **A new, empty index** is made aside with one wait for the disk (`store/new_database.py`), not one
+  for every table: 0.2 s instead of 0.7 to 1.1 s on Windows, and seconds on a slow disk.
 - **Two jobs that move files in one folder**: the look and the start are one step
   (`jobs.FolderTaken`, answered with 409), or two requests at the same moment both passed.
 - **Every save is flushed to the drive** (SQLite's default). Leaving that out would be faster beside
