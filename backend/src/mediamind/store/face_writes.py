@@ -4,8 +4,10 @@ Callers keep the transaction: nothing here commits. Each statement names `main.<
 clear which database it writes to once the app holds more than one."""
 from __future__ import annotations
 
-from mediamind.store import scoped
 import sqlite3
+
+from mediamind.store import scoped
+from mediamind.store.file_lookup import at_paths
 
 
 def add_person(conn: sqlite3.Connection, auto_label: str, name: str | None, provider_id: str) -> int:
@@ -171,11 +173,12 @@ def prune_unseen(conn: sqlite3.Connection, provider_id: str, seen_file_ids: set[
 
 def move_file_path(conn: sqlite3.Connection, old: str, new: str) -> int:
     """The file is now at `new`: drop any row already there and rename `old`. Returns 1 if `old` was indexed."""
-    conn.execute("DELETE FROM main.files WHERE id IN (SELECT id FROM files WHERE path = ? AND path != ?)", (new, old))
     row = scoped.place(conn, new)
-    return conn.execute(
-        f"UPDATE main.files SET {', '.join(f'{c} = ?' for c in row)} WHERE id IN (SELECT id FROM files WHERE path = ?)",
-        (*row.values(), old)).rowcount
+    there, at_new = at_paths(conn, [new])
+    conn.execute(f"DELETE FROM main.files WHERE {there} AND path != ?", (*at_new, scoped.place(conn, old)["path"]))
+    here, at_old = at_paths(conn, [old])
+    return conn.execute(f"UPDATE main.files SET {', '.join(f'{c} = ?' for c in row)} WHERE {here}",
+                        (*row.values(), *at_old)).rowcount
 
 
 def relocate_file(conn: sqlite3.Connection, old: str, to: sqlite3.Connection, new: str) -> int:
@@ -197,7 +200,8 @@ def relocate_file(conn: sqlite3.Connection, old: str, to: sqlite3.Connection, ne
 
 
 def forget_file(conn: sqlite3.Connection, path: str) -> int:
-    return conn.execute("DELETE FROM main.files WHERE id IN (SELECT id FROM files WHERE path = ?)", (path,)).rowcount
+    here, values = at_paths(conn, [path])
+    return conn.execute(f"DELETE FROM main.files WHERE {here}", values).rowcount
 
 
 def keep_no_face(conn: sqlite3.Connection, path: str, when: float) -> None:

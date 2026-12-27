@@ -26,6 +26,7 @@ from mediamind.core.video_file import why_not
 from mediamind.providers.base import FaceProvider
 from mediamind.store.db import library_index_exists, open_library_db, when_free
 from mediamind.store.embeddings import CachedFace, get_cached_faces, put_cached_faces
+from mediamind.store.file_lookup import file_row_for
 from mediamind.store.rejected_faces import WHOLE_FILE, clear_regions, is_rejected, regions_for
 from mediamind.store.unprocessed import forget_unprocessed, note_unprocessed
 
@@ -134,7 +135,7 @@ def make_rescan_runner(library_root: Path, paths: list[str], provider_factory: C
         def give_up(conn, rel: str, why: str) -> None:
             stats["unreadable"] += 1
             path = library_root / rel
-            row = conn.execute("SELECT kind, size FROM files WHERE path = ?", (rel,)).fetchone()
+            row = file_row_for(conn, rel, "kind, size")
             when_free(conn, lambda: note_unprocessed(conn, rel, row["kind"] if row else kind_of(path),
                                                      row["size"] if row else 0, why))
 

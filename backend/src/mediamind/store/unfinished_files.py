@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import sqlite3
 
-from mediamind.store import scoped
+from mediamind.store import face_writes, scoped
 
 
 def forget(conn: sqlite3.Connection, paths: list[str]) -> list[str]:
@@ -14,7 +14,7 @@ def forget(conn: sqlite3.Connection, paths: list[str]) -> list[str]:
     where, args = scoped.here(conn)
     known = []
     for path in paths:
-        rows = conn.execute("DELETE FROM main.files WHERE id IN (SELECT id FROM files WHERE path = ?)", (path,)).rowcount
+        rows = face_writes.forget_file(conn, path)
         rows += conn.execute("DELETE FROM main.duplicate_members WHERE id IN (SELECT id FROM duplicate_members"
                              " WHERE path = ? AND resolution IS NOT 'trashed')", (path,)).rowcount
         for table in ("unprocessed_files", "video_signatures"):

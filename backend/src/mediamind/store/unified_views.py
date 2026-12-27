@@ -291,7 +291,10 @@ def _create_views(conn: sqlite3.Connection, library_id: str, folder_path: str) -
     inside, rel = under("t")
     for table in ("files", "manual_tags", "no_face_kept"):
         view(table, f"main.{table} t WHERE {inside}", path=rel)
-    view("faces", "main.faces t WHERE t.file_id IN (SELECT id FROM temp.files)")
+    # A join, not `file_id IN (the folder's files)`: that listed every file of the folder again for each
+    # question about one face (2 ms at 6,000 files, more on a bigger folder), so naming 200 faces took
+    # 2.5 s. Joined, SQLite starts from the face or from the folder, whichever the question gives it.
+    view("faces", f"main.faces t JOIN main.files home ON home.id = t.file_id AND {under('home')[0]}")
     # The UNION makes SQLite start from this folder's people, not from every person of the app: a
     # People page opens every folder.
     view("persons",

@@ -150,3 +150,58 @@ def test_files_are_counted_once_and_only_in_this_folder(tmp_path):
         assert persons.files_per_person(here, [who, away]) == {who: 3}
     here.close()
     there.close()
+
+
+def _steps(conn, act) -> int:
+    """How much work SQLite did for `act`, in hundreds of its steps."""
+    steps = [0]
+
+    def step():
+        steps[0] += 1
+        return 0
+
+    conn.set_progress_handler(step, 100)
+    act()
+    conn.set_progress_handler(None, 0)
+    return steps[0]
+
+
+ONE_FACE = "SELECT f.id, fi.path FROM faces f JOIN files fi ON fi.id = f.file_id WHERE f.id = ?"
+OF_ONE_FILE = {
+    "a face": lambda conn, face: conn.execute(ONE_FACE, (face,)).fetchall(),
+    "a rename": lambda conn, _: face_writes.move_file_path(conn, "7.jpg", "People/seven.jpg"),
+    "a file that is gone": lambda conn, _: face_writes.forget_file(conn, "7.jpg"),
+}
+
+
+@pytest.mark.parametrize("what", OF_ONE_FILE)
+def test_one_file_is_found_without_reading_the_folder(tmp_path, what):
+    """Naming 200 faces asks about one face 600 times, and organizing renames thousands of files:
+    the size of the folder must not matter."""
+    work = {}
+    for n in (20, 3000):
+        conn = _open(tmp_path, f"folder{n}")
+        face = [_face(conn, _file(conn, f"{i}.jpg", f"{n}-{i}"), None) for i in range(n)][7]
+        conn.commit()
+        work[n] = _steps(conn, lambda: OF_ONE_FILE[what](conn, face))
+        conn.commit()
+        conn.close()
+    assert work[3000] <= work[20] + 2
+
+
+def test_a_renamed_file_replaces_only_the_record_at_its_new_place(tmp_path):
+    here, there = _open(tmp_path, "here"), _open(tmp_path, "there")
+    for conn in (here, there):
+        for name in ("a.jpg", "b.jpg", "c.jpg"):
+            _file(conn, name, name)
+        conn.commit()
+    assert face_writes.move_file_path(here, "a.jpg", "b.jpg") == 1  # over a record of a file no longer there
+    assert face_writes.move_file_path(here, "c.jpg", "C.jpg") == 1  # only its capitals change
+    assert face_writes.move_file_path(here, "none.jpg", "d.jpg") == 0
+    here.commit()
+    assert {(r["path"], r["content_hash"]) for r in here.execute("SELECT * FROM files")} == {("b.jpg", "a.jpg"), ("C.jpg", "c.jpg")}
+    assert face_writes.forget_file(here, "b.jpg") == 1
+    here.commit()
+    assert [r["path"] for r in there.execute("SELECT path FROM files ORDER BY path")] == ["a.jpg", "b.jpg", "c.jpg"]
+    here.close()
+    there.close()
