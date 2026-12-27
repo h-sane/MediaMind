@@ -23,7 +23,7 @@ from mediamind.core.folder_stats import FolderStatsIndex
 from mediamind.api import pages
 from mediamind.api.routes import downloading as downloading_routes
 from mediamind.api.routes import notices, ready_everywhere, suggestions
-from mediamind.core.jobs import FolderBusy, JobManager
+from mediamind.core.jobs import FolderBusy, FolderTaken, JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
 from mediamind.core import foreground, marks, people_hub, placement, whos_who_cache
 from mediamind.core.media_index import MediaIndex
@@ -524,6 +524,10 @@ def create_app(
         # index yet. Not an error — the UI badges it "offline" and offers to
         # connect the drive. 409 (conflict with current state), not 500.
         return JSONResponse(status_code=409, content={"detail": "library_offline", "root": exc.root})
+
+    @app.exception_handler(FolderTaken)
+    async def folder_taken_handler(request: Request, exc: FolderTaken) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     @app.exception_handler(FolderBusy)
     async def folder_busy_handler(request: Request, exc: FolderBusy) -> JSONResponse:

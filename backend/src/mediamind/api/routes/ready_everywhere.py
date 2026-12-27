@@ -15,6 +15,7 @@ already in the person's folder are found and handed back as copies to compare.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
@@ -25,7 +26,7 @@ from pydantic import BaseModel
 from mediamind.api.routes.folder_inbox import _plan
 from mediamind.core import folder_role, move_copies, placement
 from mediamind.core.faces import teach
-from mediamind.core.jobs import FolderBusy
+from mediamind.core.jobs import FolderBusy, FolderTaken
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
 from mediamind.store import unified_overview
@@ -156,14 +157,17 @@ def move_everywhere(body: MoveEverywhereIn, request: Request):
             if not is_root_reachable(Path(lib.root)):
                 entry["skipped"] = "unreachable"
                 continue
+            taken = contextlib.ExitStack()
             try:
                 busy = jm.blocking_for(lib.id, timeout=BUSY_WAIT_SECONDS)
-            except FolderBusy as exc:
+                if not busy:
+                    taken.enter_context(jm.mark_busy(lib.id, "people-move"))
+            except (FolderBusy, FolderTaken) as exc:
                 busy = exc.job
             if busy:
                 entry["skipped"] = f"busy: {busy.type}"
                 continue
-            with jm.mark_busy(lib.id, "people-move"):
+            with taken:
                 moves, there, summary = _plan(registry, lib, body.person, None, None)
                 move_copies.send(registry, there)
                 copies += summary["already_there_files"]

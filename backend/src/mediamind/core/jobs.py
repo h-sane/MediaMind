@@ -60,6 +60,10 @@ FILE_JOB_TYPES = EXCLUSIVE_JOB_TYPES | {"inbox-remove-copies", "misplaced-move",
 # same folder never waits for them.
 PER_FILE_JOB_TYPES = {"inbox-remove-copies"}
 
+# Jobs that need their folder to themselves. Asked for while another one works there, they are refused
+# in `start` and `mark_busy` themselves: a route that looks first and starts after would let two in.
+FOLDER_JOB_TYPES = FILE_JOB_TYPES - PER_FILE_JOB_TYPES - {"auto-file"}
+
 # Long scans that read a whole folder and, for faces, run the model. They queue
 # (see _blocker); round-robin between two scans of one drive would interleave
 # their reads and slow both, so each runs to the end before the next starts.
@@ -231,6 +235,10 @@ class JobContext:
                 pass  # loop closed (e.g. test teardown)
 
 
+def _in_background(job: Job) -> bool:
+    return job.type == "ingest" or job.triggered_by == "watcher"
+
+
 class FolderBusy(RuntimeError):
     """Only background work (new files being read) kept a user's action from starting. Nothing was
     done, so the same request may simply be sent again: the app does that by itself."""
@@ -238,6 +246,14 @@ class FolderBusy(RuntimeError):
     def __init__(self, job: Job) -> None:
         self.job = job
         super().__init__("New files are still being read in this folder. Try again in a moment.")
+
+
+class FolderTaken(RuntimeError):
+    """Another job took this folder first. Nothing was done."""
+
+    def __init__(self, job: Job) -> None:
+        self.job = job
+        super().__init__(f"A {job.type} job is still running here. Try again when it's done.")
 
 
 class JobManager:
@@ -282,17 +298,30 @@ class JobManager:
         for exclusive jobs before it starts. Neither does a PER_FILE_JOB_TYPES job.
         """
         with self._lock:
-            for job in self._jobs.values():
-                if job.library_id != library_id:
-                    continue
-                if job.state not in ("queued", "running"):
-                    continue
-                if job_type is not None and job.type != job_type:
-                    continue
-                if job_type is None and (job.phase == WAITING or job.type in PER_FILE_JOB_TYPES):
-                    continue
-                return job
+            return self._running_for(library_id, job_type)
+
+    def _running_for(self, library_id: str, job_type: str | None = None) -> Job | None:
+        """`running_for` for a caller that holds _lock."""
+        for job in self._jobs.values():
+            if job.library_id != library_id:
+                continue
+            if job.state not in ("queued", "running"):
+                continue
+            if job_type is not None and job.type != job_type:
+                continue
+            if job_type is None and (job.phase == WAITING or job.type in PER_FILE_JOB_TYPES):
+                continue
+            return job
         return None
+
+    def _add(self, job: Job) -> None:
+        """Put `job` in the registry, or raise FolderTaken: looking and taking are one step. Caller
+        holds _lock. Background work is not looked at here: `blocking_for` waits it out before."""
+        if job.library_id and job.type in FOLDER_JOB_TYPES:
+            other = self._running_for(job.library_id)
+            if other is not None and not _in_background(other):
+                raise FolderTaken(other)
+        self._jobs[job.id] = job
 
     def blocking_for(self, library_id: str, timeout: float = 60.0) -> Job | None:
         """`running_for(library_id)` for a user's action: the watcher's background work (an
@@ -303,7 +332,7 @@ class JobManager:
         deadline = time.monotonic() + timeout
         while True:
             job = self.running_for(library_id)
-            if job is None or not (job.type == "ingest" or job.triggered_by == "watcher"):
+            if job is None or not _in_background(job):
                 return job
             now = time.monotonic()
             self._user_waits[library_id] = now + self._USER_FIRST_SECONDS
@@ -347,7 +376,7 @@ class JobManager:
         done_event = threading.Event()
 
         with self._lock:
-            self._jobs[job_id] = job
+            self._add(job)
             self._cancel_events[job_id] = cancel_event
             self._done_events[job_id] = done_event
 
@@ -399,7 +428,7 @@ class JobManager:
         job_id = uuid.uuid4().hex[:12]
         job = Job(id=job_id, library_id=library_id, type=job_type, state="running", shown=False)
         with self._lock:
-            self._jobs[job_id] = job
+            self._add(job)
         try:
             yield
         finally:

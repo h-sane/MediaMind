@@ -295,16 +295,18 @@ def move(body: MoveIn, request: Request):
     for library_id in libraries:
         if running := jm.blocking_for(library_id):
             raise HTTPException(status_code=409, detail=f"A {running.type} job is still running there. Try again when it's done.")
-    dest = _folder(dest, body.create)
-    moves = [placement.Placement(m.file, dest) for m in moves]
+    with contextlib.ExitStack() as taking:
+        for library_id in libraries:  # nothing else moves or scans these folders until the job ends
+            taking.enter_context(jm.mark_busy(library_id, "people-move"))
+        dest = _folder(dest, body.create)
+        moves = [placement.Placement(m.file, dest) for m in moves]
+        held = taking.pop_all()  # given back when the job ends, not when this answer is sent
 
-    def runner(ctx) -> dict:
-        with contextlib.ExitStack() as busy:
-            for library_id in libraries:  # nothing else moves or scans these folders meanwhile
-                busy.enter_context(jm.mark_busy(library_id, "people-move"))
-            return person_page.move(registry, moves, f"person-{name_key(p.name or 'unnamed')}", ctx)
+        def runner(ctx) -> dict:
+            with held:
+                return person_page.move(registry, moves, f"person-{name_key(p.name or 'unnamed')}", ctx)
 
-    job = jm.start("", "people-move", runner, folder=dest, person=p.name or "")
+        job = jm.start("", "people-move", runner, folder=dest, person=p.name or "")
     _invalidate_cache()
     return _snapshot(job)
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from mediamind.core.jobs import FolderBusy, Job, JobManager
+from mediamind.core.jobs import FolderBusy, FolderTaken, Job, JobManager
 
 
 def _make_manager() -> JobManager:
@@ -392,3 +392,29 @@ def test_a_planned_job_has_one_percentage_that_never_goes_back():
         seen.append((job.step, job.percent))
     assert job.steps == ["read", "faces"]
     assert seen == [(0, 12.5), (1, 25.0), (1, 43.75), (1, 43.75), (1, 43.75), (1, 100.0)]
+
+
+def test_two_moves_asked_for_together_never_share_a_folder():
+    """Every move route looks whether the folder is free and then starts. Two requests at the same moment
+    both saw it free (24 of 300 times): taking the folder and looking are one step now."""
+    jm = _make_manager()
+    everyone_looked = threading.Barrier(2)
+    go, refused, jobs = threading.Event(), [], []
+
+    def ask():
+        assert jm.blocking_for("lib") is None
+        everyone_looked.wait(5)
+        try:
+            jobs.append(jm.start("lib", "people-move", lambda ctx: go.wait(5) and {}))
+        except FolderTaken as exc:
+            refused.append(exc)
+
+    asking = [threading.Thread(target=ask) for _ in range(2)]
+    [t.start() for t in asking]
+    [t.join(5) for t in asking]
+    assert (len(jobs), len(refused)) == (1, 1)
+    with pytest.raises(FolderTaken):
+        with jm.mark_busy("lib", "global-move-execute"):
+            pass
+    jm.start("other", "people-move", lambda ctx: {})  # another folder is nobody's business
+    go.set()
