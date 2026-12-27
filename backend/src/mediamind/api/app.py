@@ -23,7 +23,7 @@ from mediamind.core.folder_stats import FolderStatsIndex
 from mediamind.api import pages
 from mediamind.api.routes import downloading as downloading_routes
 from mediamind.api.routes import notices, ready_everywhere, suggestions
-from mediamind.core.jobs import FolderBusy, FolderTaken, JobManager
+from mediamind.core.jobs import FolderBusy, JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
 from mediamind.core import foreground, marks, people_hub, placement, whos_who_cache
 from mediamind.core.media_index import MediaIndex
@@ -545,14 +545,10 @@ def create_app(
         # connect the drive. 409 (conflict with current state), not 500.
         return JSONResponse(status_code=409, content={"detail": "library_offline", "root": exc.root})
 
-    @app.exception_handler(FolderTaken)
-    async def folder_taken_handler(request: Request, exc: FolderTaken) -> JSONResponse:
-        return JSONResponse(status_code=409, content={"detail": str(exc)})
-
     @app.exception_handler(FolderBusy)
     async def folder_busy_handler(request: Request, exc: FolderBusy) -> JSONResponse:
         # The header tells the app to send the same request again (MediaMindApiClient.SendRequestAsync).
-        logger.info("%s %s waits for background work (%s)", request.method, request.url.path, exc.job.type)
+        logger.info("%s %s waits for other work there (%s)", request.method, request.url.path, exc.job.type)
         return JSONResponse(status_code=409, content={"detail": str(exc)}, headers={"X-MediaMind-Busy": "background"})
 
     @app.exception_handler(IndexMissing)

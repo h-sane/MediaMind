@@ -412,16 +412,14 @@ def test_an_action_refused_by_arrivals_says_ask_again(lib_with_dups, client, mon
     from mediamind.core.jobs import JobManager
 
     lib_id, *_ = lib_with_dups
-    waits = JobManager.blocking_for
-    monkeypatch.setattr(JobManager, "blocking_for", lambda self, library_id, timeout=0: waits(self, library_id, 0))
+    waits = JobManager.wait_until_free
+    monkeypatch.setattr(JobManager, "wait_until_free", lambda self, library_id, timeout=0: waits(self, library_id, 0))
     url = f"/v1/libraries/{lib_id}/duplicates/dismissals"
     jm = client.app.state.job_manager
-    with jm.mark_busy(lib_id, "ingest"):
-        res = client.delete(url)
-        assert res.status_code == 409 and res.headers["X-MediaMind-Busy"] == "background"
-    with jm.mark_busy(lib_id, "people-move"):  # the user's own job: said, not retried
-        res = client.delete(url)
-        assert res.status_code == 409 and "X-MediaMind-Busy" not in res.headers
+    for work in ("ingest", "people-move"):  # new files being read, or the user's own job
+        with jm.mark_busy(lib_id, work):
+            res = client.delete(url)
+            assert res.status_code == 409 and res.headers["X-MediaMind-Busy"]
     assert client.delete(url).status_code == 200
 
 

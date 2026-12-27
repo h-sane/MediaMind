@@ -80,7 +80,7 @@ def change_choices(body: FolderChoicesIn, request: Request):
     changed = [lib.id for lib in {lib.id: lib for f in (*ignore, *duplicates_only, *restore)
                                   for lib in ignored_folders.holding(registry, f)}.values()]
     for library_id in changed:
-        state.job_manager.blocking_for(library_id)  # background reading is waited out
+        state.job_manager.wait_until_free(library_id)  # background reading is waited out
     # A scan keeps what it found until its end and would save it over the choice; one still
     # waiting for its turn reads the choices when it starts.
     if any(j.phase != WAITING and j.triggered_by != "watcher"

@@ -102,6 +102,60 @@
 			TextWrapping="Wrap" />
 		<!--  The picked face: say who it is, or that it isn't who it's called  -->
 		<StackPanel Spacing="6" Visibility="{x:Bind Model.CorrectVisibility, Mode=OneWay}">
+			<!--  Who the sort thinks it is, asked first: the matches below leave them out  -->
+			<ItemsControl
+				IsEnabled="{x:Bind Model.IsIdle, Mode=OneWay}"
+				IsTabStop="False"
+				ItemsSource="{x:Bind Model.Question}">
+				<ItemsControl.ItemTemplate>
+					<DataTemplate x:DataType="vm:FaceQuestion">
+						<Grid
+							Margin="0,6,0,6"
+							ColumnSpacing="12"
+							RowSpacing="8">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="*" />
+								<ColumnDefinition Width="*" />
+							</Grid.ColumnDefinitions>
+							<Grid.RowDefinitions>
+								<RowDefinition Height="Auto" />
+								<RowDefinition Height="Auto" />
+							</Grid.RowDefinitions>
+							<PersonPicture
+								Grid.RowSpan="2"
+								Width="72"
+								Height="72"
+								VerticalAlignment="Center"
+								DisplayName="{x:Bind Person.Name}"
+								ProfilePicture="{x:Bind Person.Face.Thumbnail, Mode=OneWay}" />
+							<TextBlock
+								Grid.Column="1"
+								Grid.ColumnSpan="2"
+								VerticalAlignment="Center"
+								MaxLines="2"
+								Style="{StaticResource BodyStrongTextBlockStyle}"
+								Text="{x:Bind Text}"
+								TextTrimming="CharacterEllipsis"
+								TextWrapping="Wrap"
+								ToolTipService.ToolTip="{x:Bind Text}" />
+							<Button
+								Grid.Row="1"
+								Grid.Column="1"
+								HorizontalAlignment="Stretch"
+								Click="QuestionYes_Click"
+								Content="{x:Bind YesText}"
+								Style="{StaticResource AccentButtonStyle}" />
+							<Button
+								Grid.Row="1"
+								Grid.Column="2"
+								HorizontalAlignment="Stretch"
+								Click="QuestionNo_Click"
+								Content="{x:Bind NoText}" />
+						</Grid>
+					</DataTemplate>
+				</ItemsControl.ItemTemplate>
+			</ItemsControl>
 			<local:ClosestFacesPanel
 				Model="{x:Bind Model.Closest, Mode=OneWay}"
 				Picked="Closest_Picked"
@@ -130,4 +184,4 @@
 			TextWrapping="Wrap"
 			Visibility="{x:Bind Model.StatusVisibility, Mode=OneWay}" />
 	</StackPanel>
-</UserControl>
+</UserControl>

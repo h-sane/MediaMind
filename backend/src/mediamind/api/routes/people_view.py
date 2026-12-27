@@ -28,6 +28,7 @@ from mediamind.api.models import (
     PeoplePinOut,
 )
 from mediamind.core import same_person
+from mediamind.core.jobs import FolderBusy
 from mediamind.core.faces.teach import name_key
 from mediamind.core.global_people import open_library_db, resolve_link_suggestion
 from mediamind.core.kept_answers import KEPT_HEADER
@@ -274,8 +275,9 @@ def _two_names(body: PeopleNamesIn) -> tuple[str, str]:
 def merge_same_person(body: PeopleNamesIn, request: Request):
     """The user said two names are one person: everything under `drop` moves to `keep`."""
     _two_names(body)
-    if any(j.type == "faces" and j.state == "running" for j in request.app.state.job_manager.active_jobs()):
-        raise HTTPException(status_code=409, detail="A face scan is running. Merge these two when it has finished.")
+    scan = next((j for j in request.app.state.job_manager.active_jobs() if j.type == "faces" and j.state == "running"), None)
+    if scan is not None:  # it would save the old name over this: the app asks again until it is done
+        raise FolderBusy(scan)
     try:
         same_person.merge_names(request.app.state.registry, body.keep, body.drop)
     except (LibraryOffline, OSError) as exc:

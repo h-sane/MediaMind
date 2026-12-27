@@ -11,9 +11,9 @@ namespace Files.App.ViewModels.People
 
 		// Walks the files on screen, in their order.
 		public void View(PersonFileViewModel file)
-			=> View(FileGroups.SelectMany(g => g).ToList(), file);
+			=> View((Tab == GroupsTab ? GroupFolders : FileGroups).SelectMany(g => g).ToList(), file);
 
-		public void View(IReadOnlyList<PersonFileViewModel> some, PersonFileViewModel file)
+		private void View(IReadOnlyList<PersonFileViewModel> some, PersonFileViewModel file)
 			=> Viewer.Open(some.Select(ItemOf).ToList(), Math.Max(some.ToList().IndexOf(file), 0));
 
 		public void View(PersonFaceViewModel face)

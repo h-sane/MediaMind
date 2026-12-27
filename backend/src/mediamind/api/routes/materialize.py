@@ -87,12 +87,7 @@ def preview_materialize(library_id: str, person_id: int, request: Request):
 )
 def materialize(library_id: str, person_id: int, body: MaterializeIn, request: Request):
     jm = _job_manager(request)
-    running = jm.blocking_for(library_id)
-    if running:
-        raise HTTPException(
-            status_code=409,
-            detail=f"A {running.type} scan is still running — wait for it to finish",
-        )
+    jm.wait_until_free(library_id)
 
     name = body.name.strip()
     if not name:

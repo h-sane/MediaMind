@@ -222,6 +222,8 @@ namespace Files.App.ViewModels.People
 				FileFaces.Clear();
 				return;
 			}
+			FileFaces.AskedAbove = item.Face?.Section == PersonFaceViewModel.Question;
+			FileFaces.AnswerKeys = item.Face is null;
 			_ = item.Face is PersonFaceViewModel face ? FileFaces.LoadAsync(face.LibraryId, face.Face.FaceId) : FileFaces.LoadByPathAsync(item.Path!);
 			if (!IsPlaying)
 				_ = ShowImageAsync();

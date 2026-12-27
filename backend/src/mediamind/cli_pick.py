@@ -64,7 +64,7 @@ def cmd_in_file(args) -> int:
         logger.error("no face %s in %s", args.face_id, lib.name)
         return 2
     _emit({"folder": lib.name, "kind": out["kind"], "faces": len(out["faces"]),
-           **{str(f["face_id"]): f"{f['name'] or 'no name'}"
+           **{str(f["face_id"]): f"{f['name'] or ('no name, maybe ' + f['maybe']['name'] if f['maybe'] else 'no name')}"
               + ("" if f["at"] is None else f" at {f['at']:.0%}") + f", {len(f['face_ids'])} frame(s)"
               for f in out["faces"]}}, args.json)
     return 0
@@ -95,7 +95,8 @@ def cmd_strangers(args) -> int:
 def cmd_correct(args) -> int:
     """`rename` and `not-them`: the same corrections the app's screens make."""
     from mediamind.cli import _emit
-    from mediamind.core.faces import corrections
+    from mediamind.core.faces import corrections, teach
+    from mediamind.core.faces.in_file import faces_in_file
     from mediamind.store.db import open_library_db
 
     registry = LibraryRegistry()
@@ -106,6 +107,10 @@ def cmd_correct(args) -> int:
     try:
         if args.name is None:
             changed = corrections.not_them(registry, lib.id, conn, args.face_ids)
+            for fid in sorted(set(args.face_ids) - set(changed)):  # no name to take off: No to its open question
+                found = faces_in_file(conn, fid)
+                if found and found["faces"][0]["maybe"]:
+                    changed += teach.not_this_person(conn, [fid], found["faces"][0]["maybe"]["person_id"])
             result = {"folder": lib.name, "faces cleared": len(changed)}
         else:
             corrections.name_faces(registry, lib.id, conn, args.face_ids, name=args.name)
@@ -166,7 +171,7 @@ def add_parsers(faces) -> list:
     r.add_argument("name")
     r.add_argument("face_ids", type=int, nargs="+")
     r.set_defaults(func=cmd_correct)
-    x = faces.add_parser("not-them", help="take a wrong name off a face and keep it off")
+    x = faces.add_parser("not-them", help="take a wrong name off a face and keep it off, or say No to the name it might have")
     x.add_argument("folder")
     x.add_argument("face_ids", type=int, nargs="+")
     x.set_defaults(func=cmd_correct, name=None)

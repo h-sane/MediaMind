@@ -20,7 +20,6 @@ namespace Files.App.ViewModels.People
 		private PersonPageResult? lastPage;
 		private PersonFacesResult? lastFaces;
 		private int deletes;
-		private bool closed;
 
 		// `delete` removes the files behind the page. One that could not be is back where it was.
 		internal async Task DeleteAsync(IReadOnlyList<string> paths, Func<Task<DeleteOutcome>> delete)
@@ -29,17 +28,14 @@ namespace Files.App.ViewModels.People
 			leaving.UnionWith(gone);
 			deletes++;
 			var putBack = Viewer.TakeOut(i => i.Path is string path && gone.Contains(path));
-			var facesGone = faces.RemoveAll(f => PathOf(f) is string path && gone.Contains(path));
-			DropFiles(f => gone.Contains(f.Path));
-			if (facesGone > 0)
-				BuildFaces(true);
+			TakeOut(gone);
 
 			var outcome = await delete();
 			deletes--;
 			var left = outcome.Left.ToHashSet(StringComparer.OrdinalIgnoreCase);
 			leaving.ExceptWith(left);
 			deleted.UnionWith(gone.Except(left, StringComparer.OrdinalIgnoreCase));
-			if (closed)
+			if (isLeft)
 				return;
 			if (left.Count > 0)
 			{
@@ -60,40 +56,33 @@ namespace Files.App.ViewModels.People
 		{
 			var mine = load;
 			await Task.Delay(1500);
-			if (mine == load && deletes == 0 && !closed)
+			if (mine == load && deletes == 0 && !isLeft)
 				await LoadAsync();
 		}
 
 		private string? PathOf(PersonFaceViewModel face)
 			=> fileById.GetValueOrDefault(face.Face.FileId)?.Path ?? face.Face.Path;
 
-		private void DropFiles(Func<PersonFileViewModel, bool> gone)
+		// A question is settled by naming or removing the face it asks about, not only by Yes or No: it
+		// leaves the viewer and the list at once.
+		private Action SettleQuestions(IReadOnlyList<long> faceIds)
 		{
-			foreach (var group in FileGroups.ToList())
+			var ids = faceIds.ToHashSet();
+			bool Asks(PersonFaceViewModel? face)
+				=> face is { Section: PersonFaceViewModel.Question } && face.Ids.Any(ids.Contains);
+			var putBack = Viewer.TakeOut(i => Asks(i.Face));
+			if (faces.RemoveAll(Asks) > 0)
+				BuildFaces(true);
+			return () =>
 			{
-				var some = group.Where(gone).ToList();
-				if (some.Count == 0)
-					continue;
-				foreach (var file in some)
-					group.Remove(file);
-				if (group.Count == 0)
-					FileGroups.Remove(group);
-				else
-					group.Describe();
-			}
-			foreach (var file in files.Where(gone).ToList())
-			{
-				files.Remove(file);
-				fileById.Remove(file.Id);
-				dirOf.Remove(file.Id);
-			}
-			BuildFileChips();
-			BuildPlaces();
-			FilesChanged();
+				if (lastFaces is not null)
+					TakeFaces(lastFaces);
+				putBack(_ => true);
+				if (!Viewer.IsOpen)
+					Say("MediaMind_PeopleActionFailed".GetLocalizedResource(), InfoBarSeverity.Error);
+			};
 		}
 
-		// A face of the file on screen was named, refused or removed. A question about it is settled by
-		// any of these, not only by Yes or No, so it leaves the viewer and the list at once.
 		private async void FaceCorrected(FaceCorrection correction)
 		{
 			var ids = correction.FaceIds.ToHashSet();
@@ -102,11 +91,9 @@ namespace Files.App.ViewModels.People
 				=> face.Ids.Any(ids.Contains) && (face.Section == PersonFaceViewModel.Question || !stillTheirs);
 			Viewer.TakeOut(i => i.Face is { } face && Settled(face));
 			if (faces.RemoveAll(Settled) > 0)
-			{
 				BuildFaces(true);
-				if (correction.Removed)
-					Say("MediaMind_FaceRemoved".GetLocalizedResource());
-			}
+			if (correction.Removed && !Viewer.IsOpen)
+				Say("MediaMind_FaceRemoved".GetLocalizedResource());
 			await LoadAsync();
 		}
 	}

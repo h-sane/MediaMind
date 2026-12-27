@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from mediamind.api.models import JobSnapshot, RescanIn, ScanIn, job_snapshot
 from mediamind.core import copies, downloading, folder_choices, ignored_folders
 from mediamind.core.dedupe import DEFAULT_NEAR_THRESHOLD, find_duplicates, group_signature
-from mediamind.core.jobs import EXCLUSIVE_JOB_TYPES, JobContext, JobManager
+from mediamind.core.jobs import JobContext, JobManager
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.scanner import scan_folder
 from mediamind.store.db import open_library_db
@@ -311,11 +311,6 @@ def rescan_files(library_id: str, body: RescanIn, request: Request):
     if lib is None:
         raise HTTPException(status_code=404, detail="Unknown library")
     jm = _job_manager(request)
-    if jm.running_for(library_id, "faces") is not None:
-        raise HTTPException(status_code=409, detail="A faces scan is already running for this library")
-    blocking = jm.running_for(library_id)
-    if blocking is not None and blocking.type in EXCLUSIVE_JOB_TYPES:
-        raise HTTPException(status_code=409, detail=f"A {blocking.type} operation is in progress — wait for it to finish")
     conn = open_library_db(Path(lib.path))
     try:
         if body.paths is None:
@@ -341,22 +336,9 @@ def start_scan(library_id: str, body: ScanIn, request: Request):
 
     refuse_ignored(lib.path)
     jm = _job_manager(request)
-    # Same-type guard only: a dedupe scan and a face scan are independent
-    # (disjoint DB tables, read-only filesystem walks) and may run
-    # concurrently; two scans of the same type may not.
-    if jm.running_for(library_id, body.type) is not None:
-        raise HTTPException(
-            status_code=409,
-            detail=f"A {body.type} scan is already running for this library",
-        )
-    # An exclusive-write job (organize/merge/materialize/dedupe-execute) must
-    # never overlap a scan in either direction — see EXCLUSIVE_JOB_TYPES.
-    blocking = jm.running_for(library_id)
-    if blocking is not None and blocking.type in EXCLUSIVE_JOB_TYPES:
-        raise HTTPException(
-            status_code=409,
-            detail=f"A {blocking.type} operation is in progress — wait for it to finish",
-        )
+    # Asked for twice, it is the same scan. Behind anything else it waits for its turn (core/jobs.py).
+    if (same := jm.running_for(library_id, body.type)) is not None:
+        return _snapshot(same)
 
     try:
         runner = build_scan_runner(

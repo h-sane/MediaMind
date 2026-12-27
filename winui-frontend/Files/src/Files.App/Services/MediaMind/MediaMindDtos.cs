@@ -833,7 +833,13 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("name")] string? Name,
 		[property: JsonPropertyName("at")] double? At,
 		[property: JsonPropertyName("background")] bool Background,
-		[property: JsonPropertyName("asked")] bool Asked);
+		[property: JsonPropertyName("asked")] bool Asked,
+		[property: JsonPropertyName("maybe")] FaceMaybe? Maybe = null);
+
+	// Who the sort thinks an unnamed face is, not answered yet.
+	public sealed record FaceMaybe(
+		[property: JsonPropertyName("person_id")] long PersonId,
+		[property: JsonPropertyName("name")] string Name);
 
 	public sealed record FileFaceList(
 		[property: JsonPropertyName("kind")] string Kind,
@@ -846,7 +852,8 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record TeachRemoveBody(
 		[property: JsonPropertyName("face_ids")] IReadOnlyList<long> FaceIds,
-		[property: JsonPropertyName("not_them")] bool NotThem = false);
+		[property: JsonPropertyName("not_them")] bool NotThem = false,
+		[property: JsonPropertyName("person_id")] long? PersonId = null);
 
 	public sealed record TeachRemoveResult(
 		[property: JsonPropertyName("removed")] int Removed,

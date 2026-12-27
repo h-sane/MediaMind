@@ -5,8 +5,12 @@ Jobs are ephemeral (in-memory); results are written to SQLite by the runner.
 Concurrency policy: at most one active job of a given *type* per library
 (two dedupe scans can't overlap, but a dedupe scan and a face scan can —
 they touch disjoint tables and only read the filesystem). Destructive
-operations (organize, trash) still refuse to start while ANY job is active
-for the library via `running_for(library_id)` with no type filter.
+operations never overlap another job in the same folder.
+
+Nothing the user asks for is refused because something else is running. A job that needs its folder
+to itself (FOLDER_JOB_TYPES) is taken at once and queues behind whatever works there, in the order
+asked (`takes`); it works out what to do when its turn comes. An action done within its request waits
+in `wait_until_free`, and the app sends the request again until the folder is free.
 
 Long scans (HEAVY_JOB_TYPES started with `where=`) queue: one per drive, one
 face scan in the whole app, user before watcher, then first come first served.
@@ -25,7 +29,7 @@ import traceback
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Callable, Iterable, Iterator
 
 from mediamind.core.drives import drive_key
 
@@ -60,8 +64,8 @@ FILE_JOB_TYPES = EXCLUSIVE_JOB_TYPES | {"inbox-remove-copies", "misplaced-move",
 # same folder never waits for them.
 PER_FILE_JOB_TYPES = {"inbox-remove-copies"}
 
-# Jobs that need their folder to themselves. Asked for while another one works there, they are refused
-# in `start` and `mark_busy` themselves: a route that looks first and starts after would let two in.
+# Jobs that need their folder to themselves. `start` queues them behind whatever works there. Looking
+# and taking are one step, there and in `mark_busy`: a route that looks first would let two in.
 FOLDER_JOB_TYPES = FILE_JOB_TYPES - PER_FILE_JOB_TYPES - {"auto-file"}
 
 # Long scans that read a whole folder and, for faces, run the model. They queue
@@ -92,6 +96,7 @@ class Job:
     finished_at: float | None = None
     triggered_by: str = "user"  # "user" | "watcher" (Phase 8 auto-scan); watcher jobs queue behind user ones
     shown: bool = True  # False: only keeps others off its folder; never sent to the screen
+    takes: tuple[str, ...] = ()  # every folder (library id) a FOLDER_JOB_TYPES job needs to itself
     device: str = ""  # drive a heavy job reads (core/drives.drive_key); "" = not queued
     progress_at: float = field(default_factory=time.monotonic)  # last report, for the stall warning
     # A long scan says up front what it will do: the step names, which one is running (0-based)
@@ -240,26 +245,23 @@ def _in_background(job: Job) -> bool:
 
 
 class FolderBusy(RuntimeError):
-    """Only background work (new files being read) kept a user's action from starting. Nothing was
-    done, so the same request may simply be sent again: the app does that by itself."""
+    """Other work in the folder kept a user's action from starting. Nothing was done, so the same
+    request may simply be sent again: the app does that by itself."""
 
     def __init__(self, job: Job) -> None:
         self.job = job
-        super().__init__("New files are still being read in this folder. Try again in a moment.")
+        super().__init__("MediaMind is still working in this folder. This starts when that is done.")
 
 
-class FolderTaken(RuntimeError):
-    """Another job took this folder first. Nothing was done."""
-
-    def __init__(self, job: Job) -> None:
-        self.job = job
-        super().__init__(f"A {job.type} job is still running here. Try again when it's done.")
+class FolderTaken(FolderBusy):
+    """Another job took this folder between the look and the take. Nothing was done."""
 
 
 class JobManager:
     """Thread-safe registry of running and recently-finished jobs."""
 
     _USER_FIRST_SECONDS = 10.0  # how long background work stands aside after a user's action last asked
+    _USER_JOB_SECONDS = 3.0  # how long one request waits for a job the user started before the app asks again
 
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
@@ -303,7 +305,7 @@ class JobManager:
     def _running_for(self, library_id: str, job_type: str | None = None) -> Job | None:
         """`running_for` for a caller that holds _lock."""
         for job in self._jobs.values():
-            if job.library_id != library_id:
+            if job.library_id != library_id and library_id not in job.takes:
                 continue
             if job.state not in ("queued", "running"):
                 continue
@@ -316,27 +318,26 @@ class JobManager:
 
     def _add(self, job: Job) -> None:
         """Put `job` in the registry, or raise FolderTaken: looking and taking are one step. Caller
-        holds _lock. Background work is not looked at here: `blocking_for` waits it out before."""
+        holds _lock. Background work is not looked at here: `wait_until_free` waits it out before."""
         if job.library_id and job.type in FOLDER_JOB_TYPES:
             other = self._running_for(job.library_id)
             if other is not None and not _in_background(other):
                 raise FolderTaken(other)
         self._jobs[job.id] = job
 
-    def blocking_for(self, library_id: str, timeout: float = 60.0) -> Job | None:
-        """`running_for(library_id)` for a user's action: the watcher's background work (an
-        ingest of new arrivals, often set off by the user's own last move) is waited out
-        instead of refusing the action, and starts nothing new there meanwhile (user_waits).
-        Only a job the user started is returned as blocking; background work still running after
-        `timeout` raises FolderBusy. Call it before anything is changed."""
-        deadline = time.monotonic() + timeout
-        while True:
-            job = self.running_for(library_id)
-            if job is None or not _in_background(job):
-                return job
+    def wait_until_free(self, library_id: str, timeout: float = 60.0) -> None:
+        """For a user's action done within its request: returns once nothing else works in this
+        folder. Background work (an ingest of new arrivals, often set off by the user's own last
+        move) is waited out and starts nothing new there meanwhile (user_waits). Otherwise, or after
+        a moment when the user's own job is in the way, FolderBusy: the app asks again, so no
+        request sits on a thread for the length of a scan. Call it before anything is changed."""
+        started = time.monotonic()
+        while (job := self.running_for(library_id)) is not None:
             now = time.monotonic()
-            self._user_waits[library_id] = now + self._USER_FIRST_SECONDS
-            if now >= deadline:
+            background = _in_background(job)
+            if background:
+                self._user_waits[library_id] = now + self._USER_FIRST_SECONDS
+            if now - started >= (timeout if background else min(timeout, self._USER_JOB_SECONDS)):
                 raise FolderBusy(job)
             time.sleep(0.2)
 
@@ -362,21 +363,25 @@ class JobManager:
         where: Path | None = None,
         folder: str | Path = "",
         person: str = "",
+        takes: Iterable[str] = (),
     ) -> Job:
         """`where`: the folder a HEAVY_JOB_TYPES job reads. Given, the job waits its turn on that drive.
         `folder` and `person` say on screen where it works and for whom: `where` or the library's
-        own folder when not given."""
+        own folder when not given. `takes`: the folders a FOLDER_JOB_TYPES job needs to itself, its
+        own library's when not given; it waits for them, so `runner` looks at the files itself."""
         job_id = uuid.uuid4().hex[:12]
         job = Job(id=job_id, library_id=library_id, type=job_type, state="queued", triggered_by=triggered_by,
                   folder=str(folder or where or self.folder_of(library_id)), person=person,
                   device=drive_key(where) if where is not None and job_type in HEAVY_JOB_TYPES else "")
-        if job.device:
-            job.phase = WAITING
+        if job_type in FOLDER_JOB_TYPES:
+            job.takes = tuple(sorted({t for t in (library_id, *takes) if t}))
         cancel_event = threading.Event()
         done_event = threading.Event()
 
         with self._lock:
-            self._add(job)
+            if job.device or self._blocker(job) is not None:
+                job.phase = WAITING
+            self._jobs[job_id] = job
             self._cancel_events[job_id] = cancel_event
             self._done_events[job_id] = done_event
 
@@ -509,7 +514,25 @@ class JobManager:
         A heavy job waits while: another heavy job reads the same drive; another face
         scan runs anywhere (one model, one graphics chip: two at once each run at half
         speed and hold two models in memory); an exclusive job (a move, a delete) works
-        on its library; or a job ahead of it in the queue wants the same slot."""
+        on its library; or a job ahead of it in the queue wants the same slot.
+
+        A job that takes folders waits for whatever works in one of them, and for the ones that asked
+        for one before it; not for a scan that has not started, which looks again before it does."""
+        if job.type in FOLDER_JOB_TYPES:
+            before = True  # by the order they were taken in: two can have the same time
+            for other in self._jobs.values():
+                if other is job:
+                    before = False
+                    continue
+                if other.state not in ("queued", "running") or other.type in PER_FILE_JOB_TYPES:
+                    continue
+                if not set(job.takes) & {other.library_id, *other.takes}:
+                    continue
+                if other.phase == WAITING and (other.type not in FOLDER_JOB_TYPES or not before):
+                    continue
+                return other
+            return None
+
         def conflicts(a: Job, b: Job) -> bool:
             return a.device == b.device or (a.type == "faces" and b.type == "faces")
 
@@ -519,7 +542,7 @@ class JobManager:
         for other in self._jobs.values():
             if other is job or other.state not in ("queued", "running"):
                 continue
-            if other.library_id == job.library_id and other.type in EXCLUSIVE_JOB_TYPES:
+            if job.library_id in (other.library_id, *other.takes) and other.type in EXCLUSIVE_JOB_TYPES:
                 return other
             if other.type not in HEAVY_JOB_TYPES or not other.device:
                 continue
@@ -541,10 +564,13 @@ class JobManager:
                     job.phase = ""
                     job.state = "running"
                     break
+                if _in_background(blocker):  # it starts nothing new here while this waits
+                    for library_id in job.takes:
+                        self._user_waits[library_id] = time.monotonic() + self._USER_FIRST_SECONDS
                 if blocker is not logged_for:
                     logged_for = blocker
                     logger.info("Job %s (%s) waits for job %s (%s) on the same %s", job.id, job.type, blocker.id,
-                                blocker.type, "library" if blocker.type in EXCLUSIVE_JOB_TYPES else "drive or face model")
+                                blocker.type, "library" if job.takes or blocker.type in EXCLUSIVE_JOB_TYPES else "drive or face model")
                 # The timeout only re-checks a cancel that raced the notify.
                 self._changed.wait(timeout=1.0)
         if logged_for is not None:
@@ -574,7 +600,7 @@ class JobManager:
         done_event: threading.Event,
     ) -> None:
         loop = self._loop or asyncio.get_event_loop()
-        if job.device:
+        if job.phase == WAITING:
             try:
                 loop.call_soon_threadsafe(self._emit, job)  # the task bar shows it as waiting
             except RuntimeError:

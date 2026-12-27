@@ -13,7 +13,7 @@ doing before anything is searched for.
 | `People` | Everyone |
 | `people-in:{folder}` | A group: the people whose own folders lie in that folder, then those only seen in its files |
 | `people-in:c:{id}` | A collection, shown as a group page |
-| `people:{tab}:{person}` | One person; tab 0 files, 1 faces, 2 with others |
+| `people:{tab}:{person}` | One person; tab 0 files, 1 faces, 2 group pictures |
 
 A named person is addressed by name (`n:{name in small letters}`), so a tab, a bookmark or Back still
 finds them after the index was rebuilt or two entries became one. Somebody without a name is addressed
@@ -87,10 +87,21 @@ Any answer can be undone from its message. `store/face_answers.py` keeps what wa
 had followed from the answer. The last 50 are kept while the engine runs. A No also counts against faces like
 it, so undoing one looks through every face without a name again, not only the ones answered.
 
-**With others.** One row per exact set of people. *Where* (drop-down: group folders nearest first, each
-person's folder, the folder that holds all of theirs, any other, leave them) and *when* (ask every time, or
-every time they are together) are stored apart: a rule in `group_rules`, a folder picked while still asked in
-`group_picks`. Move takes the waiting files that are not already in the folder.
+**Group pictures** (redone 2026-12-28; it was cards with three pictures and a Move that only took files
+"waiting", so with everything in somebody's folder there was nothing to press). A work place: the sets of
+people on the left ("Everyone" first), the picked set's files beside it by the folder they lie in, all of
+them, whatever their reason. One folder is chosen for the set (`GroupDestinations`: group folders nearest
+first, each person's own, their common folder, any other); files already in it leave the list, so Select
+all, let go of some, Move, choose another folder, Select all empties the set in rounds. Move takes the
+picked files through the same plan, question and undo as the Files tab. A click toggles a file
+(`SelectionMode=Multiple`), because letting go of a few out of hundreds is the main gesture. The choice is
+kept as `picked` unless a rule ("every time", the box) already stands.
+
+**Always up to date.** The page listens to every write the app makes (`MediaMindApiClient.Wrote`) and every
+job that ends, from any page (`PersonPage.Fresh.cs`). The reasons and counts are asked for at once with
+`places?kept=true`, which reads them afresh over the snapshot at hand; the page itself, which needs a new
+snapshot (5 to 9 s on a large index), follows, one read at a time. Before, each answer threw away the read
+the one before it had started, so ten answers in a row left the counts old for over a minute.
 
 **Group folders.** `group_folders` lists, per group folder on disk, where its pictures of several people go.
 Membership is where people's own folders lie, so nobody lists members by hand. `placement.shared_for` offers

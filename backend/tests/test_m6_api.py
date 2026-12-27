@@ -381,11 +381,11 @@ def test_persons_endpoint_includes_pending_count(client, tmp_path):
     lib_dir = tmp_path / "lib"
     lib_dir.mkdir()
     _make_library(lib_dir)
-    _seed_persons_db(lib_dir)
+    _seed_persons_db(lib_dir, name_alice=True)  # only a named person is ever asked about
     lib_id = _add_library(client, lib_dir)
 
     conn = open_library_db(lib_dir)
-    pid = conn.execute("SELECT id FROM persons WHERE provider_id = ? ORDER BY id LIMIT 1", (PROVIDER,)).fetchone()["id"]
+    pid = conn.execute("SELECT id FROM persons WHERE provider_id = ? AND name IS NOT NULL LIMIT 1", (PROVIDER,)).fetchone()["id"]
     # A face of someone else suggested as this person (one already theirs is never asked about).
     face_id = conn.execute("SELECT id FROM faces WHERE person_id IS NOT ? LIMIT 1", (pid,)).fetchone()["id"]
     insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)", (face_id, pid, 0.9))

@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from mediamind.api.routes.folder_inbox import _plan
 from mediamind.core import folder_role, move_copies, placement
 from mediamind.core.faces import teach
-from mediamind.core.jobs import FolderBusy, FolderTaken
+from mediamind.core.jobs import FolderBusy
 from mediamind.core.reachability import is_root_reachable
 from mediamind.store import global_people as gp_store
 from mediamind.store import unified_overview
@@ -159,13 +159,10 @@ def move_everywhere(body: MoveEverywhereIn, request: Request):
                 continue
             taken = contextlib.ExitStack()
             try:
-                busy = jm.blocking_for(lib.id, timeout=BUSY_WAIT_SECONDS)
-                if not busy:
-                    taken.enter_context(jm.mark_busy(lib.id, "people-move"))
-            except (FolderBusy, FolderTaken) as exc:
-                busy = exc.job
-            if busy:
-                entry["skipped"] = f"busy: {busy.type}"
+                jm.wait_until_free(lib.id, timeout=BUSY_WAIT_SECONDS)
+                taken.enter_context(jm.mark_busy(lib.id, "people-move"))
+            except FolderBusy as exc:
+                entry["skipped"] = f"busy: {exc.job.type}"
                 continue
             with taken:
                 moves, there, summary = _plan(registry, lib, body.person, None, None)

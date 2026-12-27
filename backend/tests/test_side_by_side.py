@@ -61,7 +61,8 @@ def test_a_removal_never_holds_its_folder():
     jm.start("lib", "inbox-remove-copies", lambda ctx: go.wait(10) and {})
     try:
         assert jm.running_for("lib", "inbox-remove-copies") is not None
-        assert jm.running_for("lib") is None and jm.blocking_for("lib") is None
+        assert jm.running_for("lib") is None
+        jm.wait_until_free("lib", timeout=0)
     finally:
         go.set()
 
