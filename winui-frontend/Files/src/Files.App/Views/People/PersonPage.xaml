@@ -438,7 +438,8 @@
 								Content="{x:Bind MoveText}"
 								IsEnabled="{x:Bind CanMove}"
 								Style="{StaticResource AccentButtonStyle}"
-								Tag="{x:Bind}" />
+								Tag="{x:Bind}"
+								Visibility="{x:Bind MoveVisibility}" />
 						</StackPanel>
 						<StackPanel>
 							<RadioButton

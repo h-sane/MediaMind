@@ -9196,6 +9196,12 @@
   <data name="MediaMind_PH_SharedRemove" xml:space="preserve">
     <value>Remove from this list</value>
   </data>
+  <data name="MediaMind_PP_CountThere" xml:space="preserve">
+    <value>{0}, already in {1}</value>
+  </data>
+  <data name="MediaMind_PP_CountNoneWaiting" xml:space="preserve">
+    <value>{0}, nothing waiting</value>
+  </data>
   <data name="MediaMind_PP_CountWaiting" xml:space="preserve">
     <value>{0}, {1} waiting</value>
   </data>

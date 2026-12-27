@@ -658,7 +658,9 @@ two separate choices:
   Switching between the two keeps the folder you picked.
 
 **Move** beside it sends the waiting pictures to that folder, after showing you
-what will move.
+what will move. When they all lie in that folder, the row says so ("1 file,
+already in mixed"), there is no **Move**, and they are not asked about again,
+here or in Who's who. Pick another folder and **Move** comes back.
 
 #### Group folders
 

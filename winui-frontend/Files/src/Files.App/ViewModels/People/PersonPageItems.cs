@@ -528,14 +528,14 @@ namespace Files.App.ViewModels.People
 
 		public bool CanMove => ToMove.Count > 0;
 
+		// Greyed only while a folder is still to be chosen; with nothing to move there is no button.
+		public Visibility MoveVisibility => CanMove || (Where is null && Group.Waiting > 0) ? Visibility.Visible : Visibility.Collapsed;
+
 		public PersonGroupViewModel(PersonPlaceGroup group, IReadOnlyList<string> names, IReadOnlyList<PersonFileViewModel> files)
 		{
 			Group = group;
 			Files = files;
 			Names = string.Join(", ", names);
-			CountText = Counts.Format("MediaMind_PeopleTileFiles".GetLocalizedResource(), files.Count);
-			if (group.Waiting > 0)
-				CountText = Counts.Format("MediaMind_PP_CountWaiting".GetLocalizedResource(), CountText, group.Waiting);
 			// Nearest group first: its only folder wins over the wider group's.
 			var shared = group.Shared ?? [];
 			var nearest = shared.Where(s => s.Group == shared[0].Group).ToList();
@@ -547,12 +547,21 @@ namespace Files.App.ViewModels.People
 				_ => Counts.Format("MediaMind_PP_RuleFolder".GetLocalizedResource(), FolderName(Where)),
 			};
 			ToMove = [];
+			var allThere = false;
 			if (WhereFolder is string folder)
 			{
 				var inside = MediaMindPaths.OnMappedDrive(folder).TrimEnd('\\') + "\\";
-				ToMove = files.Where(f => f.Why is "group" or "ready_group"
-					&& !MediaMindPaths.OnMappedDrive(f.Path).StartsWith(inside, StringComparison.OrdinalIgnoreCase)).ToList();
+				var outside = files.Where(f => !MediaMindPaths.OnMappedDrive(f.Path).StartsWith(inside, StringComparison.OrdinalIgnoreCase)).ToList();
+				ToMove = outside.Where(f => f.Why is "group" or "ready_group").ToList();
+				allThere = outside.Count == 0;
 			}
+			CountText = Counts.Format("MediaMind_PeopleTileFiles".GetLocalizedResource(), files.Count);
+			if (allThere)
+				CountText = Counts.Format("MediaMind_PP_CountThere".GetLocalizedResource(), CountText, FolderName(Where!));
+			else if (group.Waiting > 0)
+				CountText = Counts.Format("MediaMind_PP_CountWaiting".GetLocalizedResource(), CountText, group.Waiting);
+			else if (ToMove.Count == 0)
+				CountText = Counts.Format("MediaMind_PP_CountNoneWaiting".GetLocalizedResource(), CountText);
 		}
 
 		public static string FolderName(string path)
@@ -560,6 +569,7 @@ namespace Files.App.ViewModels.People
 
 		public bool SameAs(PersonGroupViewModel other)
 			=> Where == other.Where && EveryTime == other.EveryTime && Files.SequenceEqual(other.Files) && ToMove.Count == other.ToMove.Count
+				&& CountText == other.CountText && MoveVisibility == other.MoveVisibility
 				&& (Group.Shared ?? []).SequenceEqual(other.Group.Shared ?? []);
 	}
 }

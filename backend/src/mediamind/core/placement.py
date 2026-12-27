@@ -229,16 +229,18 @@ def settle_groups(gp_conn: sqlite3.Connection, files: list[NamedFile]) -> None:
 
 class Rules(dict):
     """The group rules by group key, with the folders each group keeps pictures of several of its
-    people in (`shared`: resolved group folder -> folders)."""
+    people in (`shared`: resolved group folder -> folders) and the folder picked for a set of
+    people who are still asked about each time (`picks`: group key -> folder)."""
 
-    def __init__(self, rules=(), shared: dict[str, list[str]] | None = None) -> None:
+    def __init__(self, rules=(), shared: dict[str, list[str]] | None = None, picks: dict[str, str] | None = None) -> None:
         super().__init__(rules)
         self.shared = shared or {}
+        self.picks = picks or {}
 
 
 def group_rules(gp_conn: sqlite3.Connection) -> Rules:
     return Rules({r["key"]: GroupRule(r["dest"]) for r in gp_conn.execute("SELECT key, dest FROM group_rules")},
-                 group_folders(gp_conn))
+                 group_folders(gp_conn), group_picks(gp_conn))
 
 
 def group_picks(gp_conn: sqlite3.Connection) -> dict[str, str]:
@@ -273,7 +275,10 @@ def shared_for(homes: list[str], shared: dict[str, list[str]]) -> list[tuple[str
 
 
 def _in_shared(f: "NamedFile", homes: list[str], rules: dict) -> bool:
-    """The picture already lies in a folder its people's groups keep such pictures in."""
+    """The picture already lies in the folder picked for exactly these people, or in one their
+    groups keep such pictures in."""
+    if _under(f, getattr(rules, "picks", {}).get(group_key(set(f.names)))):
+        return True
     return any(_under(f, path) for path, _ in shared_for(homes, getattr(rules, "shared", {})))
 
 
@@ -693,7 +698,7 @@ GROUP_STATES = ("waiting", "answered", "rule", "no_folder")  # no_folder: always
 
 def group_state(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRule], settled: set[str]) -> str | None:
     """Where a picture of two or more named people stands, as `classify` sees it; None when it
-    is already in one of their own folders (or in the folder their group's rule names):
+    is already in one of their own folders (or in the folder picked for them or their group):
       waiting    a question in Group pictures
       answered   the user answered it, or a rule they saved answered it: it stays where it is
       rule       a saved rule moves it, with the next Move"""
