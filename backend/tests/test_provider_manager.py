@@ -9,7 +9,13 @@ files makes the provider downloadable again even if a stale marker survives.
 
 from __future__ import annotations
 
+import gc
+import threading
+import time
 from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
 
 from mediamind.providers.catalog import (
     CATALOG,
@@ -302,3 +308,57 @@ def test_catalog_entries_are_well_formed():
             assert e.extract_subdir == f"models/{pack}", e.id
             assert e.required_files, f"{e.id}: zip packs must declare required_files"
             assert all(f.endswith(".onnx") for f in e.required_files), e.id
+
+
+# ---------------------------------------------------------------------------
+# One loaded face model for every job (2026-12-27: a scan and a watched folder each had one)
+# ---------------------------------------------------------------------------
+
+def test_jobs_at_the_same_time_share_one_face_model_and_it_goes_with_the_last(tmp_path, monkeypatch):
+    from mediamind.providers import insightface_provider as ip
+
+    entry = _pack_entry()
+    _write_pack_files(tmp_path / "ifcache", "buffalo_l", entry.required_files)
+    pm, loaded = _pm(tmp_path, entry), []
+
+    def load(self):
+        time.sleep(0.05)  # long enough for the other job to ask while it loads
+        loaded.append(1)
+        return object()
+
+    monkeypatch.setattr(ip.InsightFaceProvider, "_load", load)
+    got = []
+
+    def job():
+        provider = pm.create(entry.id)
+        provider.prepare()
+        assert provider._app is not None  # never handed out half ready
+        got.append(provider)
+
+    jobs = [threading.Thread(target=job) for _ in range(4)]
+    [j.start() for j in jobs]
+    [j.join() for j in jobs]
+    assert len(got) == 4 and len({id(p) for p in got}) == 1 and loaded == [1]
+    got.clear()
+    gc.collect()
+    pm.create(entry.id).prepare()
+    assert loaded == [1, 1]  # nobody had it any more: it was let go, and is loaded again
+
+
+def test_a_closer_look_does_not_change_what_the_shared_model_counts_as_a_face(tmp_path):
+    from mediamind.providers import insightface_provider as ip
+
+    during = []
+
+    class Detector:
+        det_thresh = 0.5
+
+        def detect(self, frame, **_):
+            during.append((self.det_thresh, shared.det_thresh))
+            return None, None
+
+    shared = Detector()
+    provider = ip.InsightFaceProvider()
+    provider._app = SimpleNamespace(det_model=shared, models={})
+    assert provider.get_faces_hard(np.zeros((8, 8, 3), np.uint8)) == []
+    assert during == [(ip.HARD_THRESHOLD, 0.5)] * 2

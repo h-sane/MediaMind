@@ -12,6 +12,7 @@ Requires the `faces` extra (insightface + onnxruntime).
 
 from __future__ import annotations
 
+import copy
 import logging
 import os
 import threading
@@ -205,44 +206,44 @@ class InsightFaceProvider:
         self._det_size = det_size
         self._root = root  # model weights directory; None = InsightFace default (~/.insightface)
         self._app = None
-        self._hard_lock = threading.Lock()
+        self._prepare_lock = threading.Lock()
         self.device = "onnx-cpu"
 
     def prepare(self) -> None:
-        if self._app is not None:
-            return
+        with self._prepare_lock:  # shared by every job (ProviderManager.create): the second one waits
+            if self._app is None:
+                self._app = self._load()
+
+    def _load(self):
         _apply_cpu_budget()
         from insightface.app import FaceAnalysis
 
         kwargs = dict(name=self._pack, allowed_modules=["detection", "recognition"])
         if self._root is not None:
             kwargs["root"] = self._root
-        self._app = FaceAnalysis(**kwargs)
-        self._app.prepare(ctx_id=self._ctx_id, det_size=(self._det_size, self._det_size))
+        app = FaceAnalysis(**kwargs)
+        app.prepare(ctx_id=self._ctx_id, det_size=(self._det_size, self._det_size))
         if self._ctx_id < 0 and self._root is not None:
             with _getting_ready:
-                self.device = _use_openvino(self._app, self._det_size, Path(self._root) / "openvino_cache") or "onnx-cpu"
+                self.device = _use_openvino(app, self._det_size, Path(self._root) / "openvino_cache") or "onnx-cpu"
+        return app
 
     def get_faces_hard(self, frame_bgr: np.ndarray) -> list[DetectedFace]:
         """A closer look for a frame the usual pass found nobody in: a lower confidence cutoff, the
         detector run again on a finer grid (small and far-away faces), and faces down to
-        HARD_MIN_FACE px, those under SMALL_FACE px only when the detector is sure. Swaps the
-        detector's cutoff while it runs, so one thread at a time per provider (a rescan job's own)."""
+        HARD_MIN_FACE px, those under SMALL_FACE px only when the detector is sure. Its lower cutoff
+        is on a detector of its own (the same loaded model): another job may be looking with the
+        shared one at that moment."""
         assert self._app is not None, "prepare() must be called first"
         from insightface.app.common import Face
 
-        det, found = self._app.det_model, []
-        with self._hard_lock:
-            cutoff = det.det_thresh
-            det.det_thresh = HARD_THRESHOLD
-            try:
-                for size in (self._det_size, HARD_DET_SIZE):
-                    boxes, points = det.detect(frame_bgr, input_size=(size, size), max_num=0, metric="default")
-                    if boxes is None or points is None:
-                        continue
-                    found += [(float(b[4]), b[:4].astype(float), p) for b, p in zip(boxes, points)]
-            finally:
-                det.det_thresh = cutoff
+        det, found = copy.copy(self._app.det_model), []
+        det.det_thresh = HARD_THRESHOLD
+        for size in (self._det_size, HARD_DET_SIZE):
+            boxes, points = det.detect(frame_bgr, input_size=(size, size), max_num=0, metric="default")
+            if boxes is None or points is None:
+                continue
+            found += [(float(b[4]), b[:4].astype(float), p) for b, p in zip(boxes, points)]
         kept: list[tuple[float, np.ndarray, np.ndarray]] = []
         for score, box, pts in sorted(found, key=lambda f: -f[0]):
             side = min(box[2] - box[0], box[3] - box[1])

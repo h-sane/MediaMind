@@ -26,7 +26,9 @@ without any marker.
 from __future__ import annotations
 
 import json
+import threading
 import time
+import weakref
 from pathlib import Path
 
 from mediamind.providers.base import FaceProvider
@@ -54,6 +56,8 @@ class ProviderManager:
             insightface_root if insightface_root is not None else default_insightface_root()
         )
         self._catalog = catalog if catalog is not None else CATALOG
+        self._shared: weakref.WeakValueDictionary[str, FaceProvider] = weakref.WeakValueDictionary()
+        self._shared_lock = threading.Lock()
 
     def entries(self) -> list[CatalogEntry]:
         return list(self._catalog)
@@ -134,11 +138,18 @@ class ProviderManager:
             # Shared root: FaceAnalysis(root=X) loads X/models/<pack> — the same
             # place is_installed() just verified the .onnx files exist, so
             # InsightFace will never trigger its own surprise download here.
-            return InsightFaceProvider(
-                pack=pack_name,
-                root=str(self._insightface_root),
-                embedding_dim=entry.embedding_dim,
-            )
+            # One loaded model for every job that looks for faces: each copy takes 0.5 to 1.1 GB and
+            # brings processor threads of its own, and a scan runs beside a watched folder's
+            # arrivals. It goes when the last one using it lets go.
+            with self._shared_lock:
+                provider = self._shared.get(provider_id)
+                if provider is None:
+                    provider = self._shared[provider_id] = InsightFaceProvider(
+                        pack=pack_name,
+                        root=str(self._insightface_root),
+                        embedding_dim=entry.embedding_dim,
+                    )
+            return provider
         if entry.kind == "opencv_zoo":
             from mediamind.providers.opencv_provider import OpenCVYuNetSFaceProvider
             return OpenCVYuNetSFaceProvider(self.model_dir(entry))

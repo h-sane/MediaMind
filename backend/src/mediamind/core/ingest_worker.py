@@ -50,7 +50,7 @@ class IngestWorker:
     _MAX_QUEUE = 20_000  # backpressure ceiling; overflow drops-with-warn — the
     # next full/manual scan is the backstop that catches anything dropped.
     _BATCH = 64  # commit/report cadence
-    _PROVIDER_IDLE_UNLOAD_S = 300.0  # unload the ~300MB face model after 5 min idle
+    _PROVIDER_IDLE_UNLOAD_S = 300.0  # unload the face model (0.5 to 1.1 GB) after 5 min idle
     _DEFER_BACKOFF_S = 2.0  # avoid busy-spinning while an exclusive job holds a library
     _WAIT_POLL_S = 5.0  # wake periodically on an empty queue so idle-unload still runs
 
