@@ -274,7 +274,7 @@ leaves something in it.
 | Phase | Work | Proof |
 |---|---|---|
 | W1 **done s105** | `watched` flag; watch API; watcher and 60 s poll only for watched folders, one watch per watched tree; prompt after every scan; toolbar Watch toggle; settings lists watched only | 8 backend tests; live on `test/watch_w1` (see s105 handoff) |
-| W2 | Settled-file detection (size steady 2 s, file opens, partial-download names wait); catch-up on start and when a folder comes back online (D7, D13) | Tests with a file growing on disk; live copy of a large video into the test inbox |
+| W2 | Settled-file detection (size steady 2 s, file opens, partial-download names wait); catch-up on start and when a folder comes back online (D7, D13). What the catch-up finds is never filed by itself, unless it was put there after the watch began or the watch saw it land (`watcher._came_since`, `_mark_landed`): then it is a new file like any other | Tests with a file growing on disk; live copy of a large video into the test inbox |
 | W3 | Global fingerprint index (D3), filled by `store_file_cache`; arrival copy check; Duplicates subfolder check uses it | Tests: exact and look-alike across two libraries; live: copy a picture from one test folder into the inbox |
 | W4 | Global example cache (D5); arrival matching reads it | Test: batch with an offline library takes no probe time |
 | W5 | Unknown-face pool and groups: 3 different files, video frames and copies count once (D4) | Tests: 2 files = no question, the 3rd file = one group; 3 frames of one video = no question |

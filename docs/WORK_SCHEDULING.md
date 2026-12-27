@@ -230,8 +230,13 @@ twelve busy rounds of each version on six machines, the old one met "database is
 question unanswered for 100 s in seven; the new one in none, with 4.6 s as its slowest answer. A page
 that was not waiting for anything can take a little longer than before: the face scan next to it now
 gets through its work instead of standing still. A drive that stops for three seconds still holds up every
-answer for three seconds (seen once). Not measured: a computer short of memory, and a drive that
-never answers while everything else is busy.
+answer for three seconds (seen once). Not measured: a drive that never answers while everything else
+is busy.
+
+Almost no memory left (another program takes it until under 1 GB is free and keeps using it, beside
+MediaMind's own work; two rounds of each version): slow, but it keeps answering. The slowest answer
+was 9.2 s and nothing was refused; before s195 five questions had no answer in 100 s and 12 were refused.
+The face scan crawls, some pages take 4 to 9 s at their worst, and the engine stood still for 3 s once.
 
 ## Locks
 
