@@ -7,16 +7,19 @@ Then scripts/test-app.ps1 -Name Delete. Writes only under %USERPROFILE%/MediaMin
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from contextlib import closing
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from mediamind.api.app import create_app
+from mediamind.core.faces import teach
 from mediamind.store.db import moved_marker, open_library_db
 
 from conftest import insert
-from test_arrivals import P, _pm
+from test_arrivals import P, _face, _index, _pm
 from test_person_page import AXES, NETTLE, Band, _like
 
 
@@ -32,6 +35,11 @@ def test_seed(tmp_path, monkeypatch):
             with closing(open_library_db(root)) as conn:
                 for i in range(6):
                     band.add(conn, f"Nettle/f{n}{i}.png", 100 * n + i, (_like(NETTLE, 0.8, 5 + i), "Nettle"))
+                # A video that plays while it is deleted.
+                clip = root / "Nettle" / f"clip{n}.mp4"
+                subprocess.run([shutil.which("ffmpeg"), "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"testsrc=size=320x240:rate=15:duration={6 + n}",
+                                "-pix_fmt", "yuv420p", str(clip)], check=True, timeout=60)
+                teach.add_examples(conn, [_face(conn, _index(conn, root, clip, kind="video"), _like(NETTLE, 0.8, 60 + n))], name="Nettle")
                 nettle = conn.execute("SELECT id FROM persons WHERE name = 'Nettle'").fetchone()[0]
                 for i in range(4):
                     band.add(conn, f"inbox/ask{n}{i}.png", 100 * n + 50 + i, (_like(NETTLE, 0.45, 20 + 10 * n + i), None), (AXES[45 + 5 * n + i], None))

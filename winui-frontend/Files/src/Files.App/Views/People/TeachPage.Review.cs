@@ -282,12 +282,10 @@ namespace Files.App.Views.People
 		{
 			if (appInstance is not { } shell)
 				return null;
-			var toBin = await Utils.MediaMind.DeleteConfirmation.GoesToBinAsync(paths[0]);
-			// A "don't ask" for the Recycle Bin does not cover a file that would not go there after all.
-			var key = toBin || Utils.MediaMind.MediaMindPaths.OnNetwork(paths[0]) ? DeleteWithoutAskingKey : DeleteWithoutAskingKey + Utils.MediaMind.DeleteConfirmation.ForGood;
-			var ok = await Utils.MediaMind.DeleteConfirmation.ConfirmAsync(XamlRoot, paths, toBin, key);
+			// A "don't ask" for the Recycle Bin never covers a file that would be deleted for good.
+			var agreed = await Utils.MediaMind.DeleteConfirmation.ConfirmRemoveManyAsync(XamlRoot, paths, DeleteWithoutAskingKey);
 			UpdateAskAgainLink();
-			return ok ? () => Utils.MediaMind.ViewerDelete.RunOrThrowAsync(shell, paths, !toBin) : null;
+			return agreed is bool forGood ? () => Utils.MediaMind.ViewerDelete.RunOrThrowAsync(shell, paths, forGood) : null;
 		}
 
 		private static void Label(FrameworkElement element, string resource)

@@ -115,7 +115,7 @@ namespace Files.App.Utils.MediaMind
 							free.Select(p => StorageHelpers.FromPathAndType(p, FilesystemItemType.File)), DeleteConfirmationPolicies.Never, false, true);
 					var binned = new List<string>();
 					foreach (var file in free)
-						if (await IsGoneAsync(file))
+						if (await IsGoneSoonAsync(file))
 							binned.Add(file);
 						else if (reason.Length == 0)
 							reason = Strings.MediaMind_DeleteStillThere.GetLocalizedResource();
@@ -141,6 +141,18 @@ namespace Files.App.Utils.MediaMind
 		// Not there although its folder is: a drive that went away has lost nothing.
 		private static Task<bool> IsGoneAsync(string path)
 			=> Task.Run(() => !SystemIO.File.Exists(path) && SystemIO.Directory.Exists(SystemIO.Path.GetDirectoryName(path)));
+
+		// The shell can say it is done a moment before the file has left.
+		private static async Task<bool> IsGoneSoonAsync(string path)
+		{
+			for (var i = 0; i < 15; i++)
+			{
+				if (await IsGoneAsync(path))
+					return true;
+				await Task.Delay(200);
+			}
+			return false;
+		}
 
 		// A video that was playing is let go of a moment after its player is.
 		private static Task<bool> IsFreeAsync(string path)
