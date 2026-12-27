@@ -27,7 +27,7 @@ from typing import Callable, Iterable
 import numpy as np
 
 from mediamind.core.faces import classify as clf
-from mediamind.core.faces import same_file, score_memory
+from mediamind.core.faces import same_file, score_memory, sort_writes
 from mediamind.core.faces.score_memory import ScoreMemory
 from mediamind.store import face_assignments, face_writes, rejected_matches
 from mediamind.store import frame_backfill
@@ -422,7 +422,7 @@ def link_files(conn: sqlite3.Connection, provider_id: str, file_ids: set[int]) -
 def _answered_meanwhile(conn: sqlite3.Connection, provider_id: str, rows) -> set[int]:
     """Faces among `rows` (read earlier) that the user has answered since: their person changed or
     they became an example. Read under the write lock. A No changes neither: it is in the Nos,
-    which the sort reads again under the lock."""
+    which `sort_writes` reads again under the lock."""
     if not rows:
         return set()
     ids = json.dumps([r["id"] for r in rows])
@@ -536,54 +536,10 @@ def apply_teaching(
     verdicts = [clf.Verdict(linked[r["id"]], v.score, v.runner_up, clf.AUTO) if r["id"] in linked else v
                 for r, v in zip(todo, verdicts)]
 
-    # The writes start here. Take the write lock first, then look again at the faces the matching
-    # was about: the user may have answered some of them while it ran (a Yes, a No, a name), and
-    # those answers are newer than what was read above. Writing from the old reading gave a
-    # face answered Yes to someone else, or asked about it again (2026-12-14: the same faces
-    # came back to "Is this that person?" after each sort, with no message).
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
-    changed = _answered_meanwhile(conn, provider_id, todo)
-    if changed:
-        logger.warning("sort: %d faces were answered while the sort ran; their answers are kept", len(changed))
-        keep = [i for i, r in enumerate(todo) if r["id"] not in changed]
-        todo = [todo[i] for i in keep]
-        verdicts = [verdicts[i] for i in keep]
-    rejected = {(r["face_id"], r["person_id"]) for r in conn.execute(
-        "SELECT face_id, person_id FROM pending_matches WHERE decision = 'rejected'")}
-    said_no = rejected_matches.load(conn, provider_id)
-
-    face_writes.drop_open_questions_for_provider(conn, provider_id, only_file_ids)
-    taught_ids = set(key_person.values())
-    recorded = face_assignments.Recorded(conn, provider_id, {r["content_hash"] for r in todo})
-
-    attached = pending = detached = 0
-    for r, v in zip(todo, verdicts):
-        bbox = (r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])
-        target = person_for(v.person) if v.decision in (clf.AUTO, clf.PENDING) else None
-        refused = is_refused(r, target)
-        if v.decision == clf.AUTO and not refused:
-            if r["person_id"] != target:
-                face_writes.set_face_person(conn, r["id"], target)
-                attached += 1
-            if r["content_hash"]:
-                recorded.record(r["content_hash"], bbox, target, "cluster", r["frame_no"])
-            continue
-        if r["person_id"] is not None and r["person_id"] in taught_ids | ({target} if target else set()):
-            face_writes.set_face_person(conn, r["id"], None)
-            if r["content_hash"]:
-                face_writes.drop_cluster_assignments(conn, r["content_hash"], provider_id, r["person_id"], r["frame_no"])
-                recorded.dropped(r["content_hash"], r["person_id"], r["frame_no"])
-            detached += 1
-        if v.decision == clf.PENDING and not refused:
-            pending += face_writes.add_pending_match(conn, r["id"], target, v.score)
-
-    for key, pid in key_person.items():
-        if key not in examples:
-            continue
-        c = examples[key].mean(axis=0)
-        face_writes.set_person_centroid(conn, pid, (c / max(np.linalg.norm(c), 1e-12)).astype(np.float32).tobytes())
-    conn.commit()
+    # Up to here, and in `plan`, nothing is written: the index is locked only while `write` saves
+    # what differs (core/faces/sort_writes.py).
+    changes = sort_writes.plan(conn, provider_id, todo, verdicts, key_person, examples, rejected, said_no, only_file_ids)
+    done = sort_writes.write(conn, changes, key_person, person_for, _answered_meanwhile)
 
     ids = json.dumps(sorted(set(key_person.values())) if only_file_ids is None else [])
     files_of = files_per_person(conn, json.loads(ids))
@@ -594,7 +550,7 @@ def apply_teaching(
         people.append({"person_id": pid, "name": label.get(pid), "files": files_of.get(pid, 0),
                        "examples": len(examples.get(key, ()))})
     people.sort(key=lambda p: -p["files"])
-    return {"people": people, "attached": attached, "pending": pending, "detached": detached}
+    return {"people": people, **done}
 
 
 def apply_in_registry(registry, library_id: str, conn: sqlite3.Connection, provider_id: str,

@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from mediamind.core.faces import classify as clf
-from mediamind.core.faces import teach
+from mediamind.core.faces import sort_writes, teach
 from mediamind.store.db import open_library_db
 from mediamind.store.pending_repeats import open_folded
 from conftest import insert
@@ -101,3 +101,68 @@ def test_a_no_given_during_a_sort_is_kept(folder, monkeypatch):
                  for q in open_folded(conn)}
     conn.close()
     assert asked not in asked_now
+
+
+def test_a_sort_with_nothing_new_never_locks_the_index(folder):
+    """2026-12-27: with other work going on, a sort kept the index locked for 16 s and every name
+    given meanwhile waited for it, although the sort had nothing to save."""
+    root = folder[0]
+    conn = open_library_db(root)
+    teach.apply_teaching(conn, P)
+    other = open_library_db(root)
+    other.execute("BEGIN IMMEDIATE")  # would make a sort that asks for the lock wait 30 s, then fail
+    try:
+        conn.execute("PRAGMA busy_timeout = 100")
+        teach.apply_teaching(conn, P)
+    finally:
+        other.rollback()
+        other.close()
+        conn.close()
+
+
+def test_an_answer_gets_in_while_a_long_sort_saves(folder, monkeypatch):
+    """A long save lets go of the index in between, and what the user answers there is kept."""
+    root, asked, ana, bea = folder
+    conn = open_library_db(root)
+    look = np.frombuffer(conn.execute("SELECT embedding FROM faces WHERE id = ?", (asked,)).fetchone()[0], dtype=np.float32)
+    more = [_face(conn, f"m{i}.jpg", f"hm{i}", look) for i in range(4)]
+    conn.commit()
+    monkeypatch.setattr(clf, "classify", lambda embeddings, *a, **k: [
+        clf.Verdict(teach.name_key("Bea"), 0.9, 0.1, clf.AUTO) for _ in embeddings])
+    monkeypatch.setattr(sort_writes, "BATCH", 1)
+    monkeypatch.setattr(sort_writes, "HOLD_S", 0)
+    gaps = []
+
+    def someone_else(seconds):
+        gaps.append(seconds)
+        if len(gaps) == 1:
+            other = open_library_db(root)
+            other.execute("PRAGMA busy_timeout = 100")
+            teach.add_examples(other, [more[-1]], person_id=ana)
+            other.commit()
+            other.close()
+
+    monkeypatch.setattr(sort_writes.time, "sleep", someone_else)
+    done = teach.apply_teaching(conn, P)
+    people = {r["id"]: r["person_id"] for r in conn.execute("SELECT id, person_id FROM faces")}
+    conn.close()
+    assert gaps, "the sort never let go of the index"
+    assert people[more[-1]] == ana
+    assert [people[f] for f in (asked, *more[:-1])] == [bea] * 4 and done["attached"] == 4
+
+
+def test_a_question_asked_already_stays_the_same_question(folder, monkeypatch):
+    root, asked, ana, bea = folder
+    score = [0.4]
+    monkeypatch.setattr(clf, "classify", lambda embeddings, *a, **k: [
+        clf.Verdict(teach.name_key("Bea"), score[0], 0.1, clf.PENDING) for _ in embeddings])
+    conn = open_library_db(root)
+    read = lambda: [tuple(r) for r in conn.execute("SELECT id, face_id, person_id, confidence FROM pending_matches")]
+    assert teach.apply_teaching(conn, P)["pending"] == 1
+    first = read()
+    score[0] = 0.45
+    assert teach.apply_teaching(conn, P)["pending"] == 1
+    again = read()
+    conn.close()
+    assert [q[:3] for q in again] == [q[:3] for q in first] == [(first[0][0], asked, bea)]
+    assert again[0][3] == 0.45

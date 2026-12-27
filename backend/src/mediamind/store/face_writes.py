@@ -4,6 +4,7 @@ Callers keep the transaction: nothing here commits. Each statement names `main.<
 clear which database it writes to once the app holds more than one."""
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from mediamind.store import scoped
@@ -119,14 +120,27 @@ def drop_open_questions_on_face(conn: sqlite3.Connection, face_id: int, answered
                  (face_id, answered_person_id))
 
 
-def drop_open_questions_for_provider(conn: sqlite3.Connection, provider_id: str,
-                                     file_ids: set[int] | None = None) -> None:
-    """Open questions of the provider's faces; only those in `file_ids` when given."""
-    only = f" AND file_id IN ({','.join('?' * len(file_ids))})" if file_ids is not None else ""
-    conn.execute(
-        "DELETE FROM main.pending_matches WHERE decision IS NULL"
-        f" AND face_id IN (SELECT id FROM main.faces WHERE provider_id = ?{only})"
-        " AND id IN (SELECT id FROM pending_matches)", (provider_id, *sorted(file_ids or ())))
+def open_questions(conn: sqlite3.Connection, provider_id: str, file_ids: set[int] | None = None) -> list[sqlite3.Row]:
+    """This folder's unanswered questions about the provider's faces; only those in `file_ids` when given."""
+    only = " AND f.file_id IN (SELECT value FROM json_each(?))" if file_ids is not None else ""
+    return conn.execute(
+        "SELECT q.id, q.face_id, q.person_id, q.confidence FROM pending_matches q JOIN main.faces f ON f.id = q.face_id"
+        f" WHERE q.decision IS NULL AND f.provider_id = ?{only} ORDER BY q.id",
+        (provider_id, *([json.dumps(sorted(file_ids))] if file_ids is not None else ()))).fetchall()
+
+
+def drop_questions(conn: sqlite3.Connection, question_ids: list[int]) -> None:
+    """Forget these questions, but none that was answered since they were read."""
+    conn.executemany("DELETE FROM main.pending_matches WHERE id = ? AND decision IS NULL", [(q,) for q in question_ids])
+
+
+def set_question_scores(conn: sqlite3.Connection, scores: list[tuple[float, int]]) -> None:
+    conn.executemany("UPDATE main.pending_matches SET confidence = ? WHERE id = ? AND decision IS NULL", scores)
+
+
+def is_asked(conn: sqlite3.Connection, face_id: int, person_id: int) -> bool:
+    return conn.execute("SELECT 1 FROM main.pending_matches WHERE face_id = ? AND person_id = ? AND decision IS NULL",
+                        (face_id, person_id)).fetchone() is not None
 
 
 def drop_open_questions_about(conn: sqlite3.Connection, person_ids: list[int]) -> None:

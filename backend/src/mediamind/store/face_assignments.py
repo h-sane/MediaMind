@@ -68,9 +68,11 @@ class Recorded:
     30,000 questions for 47,000 faces. For one connection's write transaction: nobody else may
     write meanwhile."""
 
-    def __init__(self, conn: sqlite3.Connection, provider_id: str, content_hashes) -> None:
+    def __init__(self, conn: sqlite3.Connection, provider_id: str, content_hashes, here: set[int] | None = None) -> None:
         self._conn, self._provider = conn, provider_id
-        self._here = {r[0] for r in conn.execute("SELECT id FROM persons")}
+        # The folder's people. Listing them reads every face of the folder, so a caller that
+        # writes in batches hands the same set to each.
+        self.here = {r[0] for r in conn.execute("SELECT id FROM persons")} if here is None else here
         self._by_hash: dict[str, list[Assignment]] = {}
         # From the table itself, with the folder's people read once above: its view lists them again.
         for r in conn.execute(
@@ -83,11 +85,18 @@ class Recorded:
                 id=r["id"], person_id=r["person_id"], source=r["source"], frame_no=r["frame_no"], learn=bool(r["learn"]),
                 bbox=(r["bbox_x1"], r["bbox_y1"], r["bbox_x2"], r["bbox_y2"])))
 
+    def has(self, content_hash: str, bbox: BBox, person_id: int, source: str, frame_no: int | None) -> bool:
+        """Whether `record` would find nothing to write."""
+        prior = find_assignment([a for a in self._by_hash.get(content_hash, ()) if a.person_id in self.here or a.person_id == person_id],
+                                bbox, frame_no)
+        return prior is not None and (prior.source == "user" and source != "user" or (
+            prior.person_id, prior.source, tuple(prior.bbox), prior.frame_no) == (person_id, source, tuple(bbox), frame_no))
+
     def record(self, content_hash: str, bbox: BBox, person_id: int, source: str, frame_no: int | None) -> None:
         """`record_assignment` for a face that is already on this person."""
-        self._here.add(person_id)
+        self.here.add(person_id)
         rows = self._by_hash.setdefault(content_hash, [])
-        seen = [a for a in rows if a.person_id in self._here]
+        seen = [a for a in rows if a.person_id in self.here]
         written = record_assignment(self._conn, content_hash, self._provider, bbox, person_id, source, seen, frame_no)
         if written is not None:
             new, replaced = written
