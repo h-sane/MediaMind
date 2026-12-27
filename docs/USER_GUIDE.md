@@ -605,8 +605,11 @@ right of the picture, or F) gives the picture the whole screen, with the answers
 still beside it; Esc brings the page back. **Delete file** is next to it and asks
 first, unless you have ticked "don't ask again". When a face is compared with one
 of the examples, **Stop using** and **Not them** sit beside that example, so a
-blurry or wrong one can go while you answer. A face with no name is picked for you, with
-the people it looks most like under it: click one, or press 1 to 5, to name it.
+blurry or wrong one can go while you answer. A face with no name is picked for you.
+When MediaMind thinks it knows who it is, it asks first: **Is this …?** with a face
+of theirs, **Yes** (Y) and **No** (N). Under it are the other people the face looks
+like: click one, or press 1 to 5, to name it. After a No the same face stays picked,
+so you can choose who it is.
 Pictures that have been shown once appear at once; the others are made in the
 background, files of named people first.
 
@@ -1098,7 +1101,7 @@ page does the same with pictures in front of you):
 `mediamind faces in-file "D:\Photos" "Tripeach.mp4"` lists the faces in a
 file with their numbers. `mediamind faces rename "D:\Photos" "Alex" 41` says
 face 41 is Alex; `mediamind faces not-them "D:\Photos" 41` only takes the
-wrong name off.
+wrong name off; for a face listed as "no name, maybe Alex" it says it is not Alex.
 
 **Deleting a whole set from the terminal**, like **Delete all** in the app:
 `mediamind dupes groups "D:\Photos"` lists the sets of the last scan with

@@ -17,7 +17,7 @@ using Windows.System;
 namespace Files.App.Views.People
 {
 	// One picture or video at full height, the answers beside it. Left and Right walk, Y and N answer
-	// a face, 1-5 name the picked face as one of the top matches, F fills the screen, Esc goes back.
+	// "Is this X?", 1-5 name the picked face as one of the top matches, F fills the screen, Esc goes back.
 	public sealed partial class PersonPage
 	{
 		// Full screen: the viewer and the message line, lifted out of the page over the whole window.
@@ -68,6 +68,9 @@ namespace Files.App.Views.People
 					return true;
 				case VirtualKey.N when ViewModel.Viewer.Current?.Face is not null:
 					ViewerNo_Click(this, new RoutedEventArgs());
+					return true;
+				case VirtualKey.Y or VirtualKey.N when ViewModel.Viewer.FileFaces is { AnswerKeys: true, Question.Count: > 0 } faces:
+					_ = faces.AnswerAsync(key == VirtualKey.Y);
 					return true;
 				case VirtualKey.Number0 or VirtualKey.NumberPad0:
 					ViewerMedia.ResetZoom(false);

@@ -61,6 +61,12 @@ namespace Files.App.Views.People
 		private async void Closest_Picked(object? sender, TeachPickPerson person)
 			=> await Model.CorrectAsync(person.Name);
 
+		private async void QuestionYes_Click(object sender, RoutedEventArgs e)
+			=> await Model.AnswerAsync(true);
+
+		private async void QuestionNo_Click(object sender, RoutedEventArgs e)
+			=> await Model.AnswerAsync(false);
+
 		private async void NotThem_Click(object sender, RoutedEventArgs e)
 			=> await Model.CorrectAsync(null);
 
@@ -81,4 +87,4 @@ namespace Files.App.Views.People
 				player.MediaOpened += (_, _) => Go();
 		}
 	}
-}
+}

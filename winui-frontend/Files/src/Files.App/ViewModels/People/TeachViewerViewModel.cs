@@ -50,7 +50,7 @@ namespace Files.App.ViewModels.People
 		// The person the sort asks about for this unnamed face ("Maybe X"). The closest names leave
 		// them out, so they get their own button: one press says yes, it is them.
 		public string? Suggested => string.IsNullOrEmpty(FaceName) && (picked?.Face.FaceId ?? Current?.Face.FaceId) is long id
-			? askedAbout(id) : null;
+			? askedAbout(id) ?? picked?.Face.Maybe?.Name : null;
 
 		public string YesSuggestedText => Suggested is { } who
 			? Utils.MediaMind.Counts.Format(Strings.MediaMind_ViewerYesSuggested.GetLocalizedResource(), who)
@@ -77,10 +77,10 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(Suggested));
 			OnPropertyChanged(nameof(YesSuggestedText));
 			OnPropertyChanged(nameof(YesSuggestedVisibility));
-			_ = Finder.LoadAsync(picked?.Face.FaceId ?? Current?.Face.FaceId, FaceName);
+			_ = Finder.LoadAsync(picked?.Face.FaceId ?? Current?.Face.FaceId, FaceName, asked: !string.IsNullOrEmpty(FaceName) || Suggested is not null);
 		}
 
-		public FileFacesViewModel FileFaces { get; } = new();
+		public FileFacesViewModel FileFaces { get; } = new() { Asks = false };
 
 		// Another face of this file, clicked in the strip: the names then go to it.
 		private FileFaceViewModel? picked;

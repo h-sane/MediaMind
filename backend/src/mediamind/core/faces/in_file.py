@@ -50,7 +50,7 @@ def faces_of_path(libraries, path: str) -> dict | None:
 
 def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
     """The faces of the file `face_id` is in, one entry per person: that face first, then the
-    unnamed, then the named. A face joins the entry with its name that it looks like, so a
+    unnamed (those with an open question, `maybe`, before the others), then the named. A face joins the entry with its name that it looks like, so a
     wrongly named face stands apart and can be corrected; one the sort named never shares an
     entry with one the user named, so correcting it cannot undo their answer. Two faces of one frame are never the same entry. None for an unknown face."""
     # main.: the whole index's tables, read by key, once the file is known to be in this folder
@@ -73,6 +73,19 @@ def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
         widths[r["frame_no"]].append(r["w"])
     for w in widths.values():
         w.sort(reverse=True)
+
+    # The open "is this X?" of a face without a name. Nobody already in the same frame: the closest
+    # people (api/routes/teach_pick.py) leave out exactly those too, and the person asked about.
+    maybe: dict[int, sqlite3.Row] = {}
+    in_frame = {(r["frame_no"], r["person_id"]) for r in rows if r["name"]}
+    frame_of = {r["id"]: r["frame_no"] for r in rows if not r["name"]}
+    for q in conn.execute(
+            """SELECT q.face_id, q.person_id, q.confidence, p.name FROM main.faces f
+               JOIN main.pending_matches q ON q.face_id = f.id JOIN main.persons p ON p.id = q.person_id
+               WHERE f.file_id = ? AND q.decision IS NULL AND p.name IS NOT NULL AND p.name != ''
+               ORDER BY q.confidence""", (asked["file_id"],)):
+        if q["face_id"] in frame_of and (frame_of[q["face_id"]], q["person_id"]) not in in_frame:
+            maybe[q["face_id"]] = q
 
     groups: list[dict] = []
     for r in sorted(rows, key=lambda r: (r["id"] != face_id, not r["name"], -r["w"])):
@@ -98,10 +111,14 @@ def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
 
     def out(g: dict) -> dict:
         r = g["face"]
+        # Of several frames, the surest question.
+        q = max((maybe[i] for i in g["face_ids"] if i in maybe), key=lambda q: q["confidence"], default=None)
         return {"face_id": r["id"], "face_ids": g["face_ids"], "person_id": r["person_id"] if g["key"] else None,
                 "name": r["name"] or None, "frame_no": r["frame_no"],
                 "at": video_position(r["frame_no"]) if asked["kind"] == "video" else None,
-                "background": g["background"], "asked": r["id"] == face_id}
+                "background": g["background"], "asked": r["id"] == face_id,
+                "maybe": {"person_id": q["person_id"], "name": q["name"]} if q else None}
 
-    faces = sorted((out(g) for g in groups), key=lambda f: (not f["asked"], f["name"] is not None, f["background"]))
+    faces = sorted((out(g) for g in groups), key=lambda f: (
+        not f["asked"], f["name"] is not None, f["maybe"] is None, f["background"]))
     return {"kind": asked["kind"], "faces": faces}

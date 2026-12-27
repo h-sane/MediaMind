@@ -110,6 +110,18 @@ def test_closest_and_names_routes(tmp_path, monkeypatch):
         assert all(g["person_id"] is None for g in got)            # not people of ORBIT yet
         assert client.get(f"/v1/libraries/{here_id}/teach/closest", params={"face_id": 999}).status_code == 404
 
+        # The person left out is the one the file's faces are asked about; after a No nobody is, and
+        # they stay out of the closest.
+        def asked() -> dict:
+            return next(f for f in client.get(f"/v1/libraries/{here_id}/teach/faces/{q}/in-file").json()["faces"]
+                        if f["face_id"] == q)
+        assert asked()["maybe"] == {"person_id": nettle_id, "name": "Nettle"}
+        assert client.post(f"/v1/libraries/{here_id}/teach/examples/remove",
+                           json={"face_ids": [q], "not_them": True, "person_id": nettle_id}).json()["removed"] == 1
+        assert asked()["maybe"] is None and asked()["name"] is None
+        got = client.get(f"/v1/libraries/{here_id}/teach/closest", params={"face_id": q}).json()
+        assert "Nettle" not in [g["name"] for g in got]
+
         names = {n["name"]: (n["person_id"], n["group"]) for n in client.get(f"/v1/libraries/{here_id}/teach/names").json()}
         assert names == {
             "Jasper": (None, "COMET"), "Lantern": (None, "COMET"), "Moss": (moss_id, "ORBIT"),

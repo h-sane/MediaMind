@@ -994,6 +994,7 @@ class TeachExamplesIn(BaseModel):
 class TeachExamplesRemoveIn(BaseModel):
     face_ids: list[int]
     not_them: bool = False
+    person_id: int | None = None  # with not_them: No to "is this X?" about an unnamed face
 
 
 class TeachApplyPersonOut(BaseModel):

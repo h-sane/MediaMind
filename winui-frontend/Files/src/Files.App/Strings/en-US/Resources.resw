@@ -5495,6 +5495,9 @@
   <data name="MediaMind_ReviewClosestHeader" xml:space="preserve">
     <value>Or is it one of them?</value>
   </data>
+  <data name="MediaMind_ClosestHeaderFirst" xml:space="preserve">
+    <value>Is it one of them?</value>
+  </data>
   <data name="MediaMind_ReviewClosestNone" xml:space="preserve">
     <value>No one else is named yet.</value>
   </data>
@@ -7533,6 +7536,9 @@
   </data>
   <data name="MediaMind_FaceCleared" xml:space="preserve">
     <value>Saved. This is no longer {0}.</value>
+  </data>
+  <data name="MediaMind_FaceNotThisPerson" xml:space="preserve">
+    <value>Saved. This is not {0}.</value>
   </data>
   <data name="MediaMind_FaceCorrectFailed" xml:space="preserve">
     <value>Couldn't save that: {0}</value>

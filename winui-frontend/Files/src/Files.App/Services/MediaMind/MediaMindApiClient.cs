@@ -967,6 +967,10 @@ namespace Files.App.Services.MediaMind
 			public Task<TeachRemoveResult> NotThemAsync(string libraryId, IReadOnlyList<long> faceIds, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/examples/remove", new TeachRemoveBody(faceIds, true), MediaMindJsonContext.Default.TeachRemoveBody, MediaMindJsonContext.Default.TeachRemoveResult, ct);
 
+			// No to "Is this X?": the faces keep whoever they have, and X is not asked about again.
+			public Task<TeachRemoveResult> NotThisPersonAsync(string libraryId, IReadOnlyList<long> faceIds, long personId, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/teach/examples/remove", new TeachRemoveBody(faceIds, true, personId), MediaMindJsonContext.Default.TeachRemoveBody, MediaMindJsonContext.Default.TeachRemoveResult, ct);
+
 			public Task<byte[]> FrameAsync(string libraryId, long faceId, int size = 1600, CancellationToken ct = default)
 				=> c.GetBytesAsync($"/v1/libraries/{Q(libraryId)}/teach/faces/{faceId}/frame?size={size}", FrameAttempts, ct);
 

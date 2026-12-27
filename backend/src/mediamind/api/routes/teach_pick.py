@@ -88,7 +88,7 @@ def closest_for(registry, lib, face_id: int, limit: int) -> list[TeachNameOut] |
         local = ww.memo(("local-ids", lib.id, provider_id), lambda: _read_local_ids(lib.path, provider_id), warm=True)
         by_id = {pid: key for key, pid in local.items()}
         # The open question and every earlier answer about this face.
-        left_out = {r["person_id"] for r in conn.execute("SELECT person_id FROM pending_matches WHERE face_id = ?",
+        left_out = {r["person_id"] for r in conn.execute("SELECT person_id FROM main.pending_matches WHERE face_id = ?",
                                                          (face_id,))}
         bbox = (face["bbox_x1"], face["bbox_y1"], face["bbox_x2"], face["bbox_y2"])
         said_no: dict = {}

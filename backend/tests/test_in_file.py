@@ -50,6 +50,23 @@ def test_one_entry_per_person_asked_first_with_its_moment(tmp_path: Path):
     assert len(out[2]["face_ids"]) == 2
 
 
+def test_the_face_with_an_open_question_comes_first_among_the_unnamed(tmp_path: Path):
+    conn, fid = _video(tmp_path)
+    ana, bea = (insert(conn, "INSERT INTO persons (auto_label, name, provider_id) VALUES (?, ?, 'fake')", (n, n)).lastrowid
+                for n in ("Ana", "Bea"))
+    named = _face(conn, fid, 0, look=0, person_id=ana)
+    _face(conn, fid, 0, look=1)
+    in_frame_with_ana = _face(conn, fid, 0, look=2)
+    unsure = _face(conn, fid, 4, look=3)
+    for face, person, sure in ((in_frame_with_ana, ana, 0.9), (unsure, ana, 0.3), (unsure, bea, 0.4)):
+        insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, ?)", (face, person, sure))
+
+    out = faces_in_file(conn, named)["faces"]
+
+    assert out[1]["face_id"] == unsure and out[1]["maybe"] == {"person_id": bea, "name": "Bea"}
+    assert [f["maybe"] for f in out if f["face_id"] != unsure] == [None, None, None]
+
+
 def test_naming_one_frame_leaves_the_other_person_in_that_spot_alone(tmp_path: Path):
     conn, fid = _video(tmp_path)
     first = _face(conn, fid, 0, look=0)

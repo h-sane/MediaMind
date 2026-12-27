@@ -97,7 +97,7 @@ namespace Files.App.ViewModels.People
 
 		public ObservableCollection<TeachFaceTileViewModel> CandidateExamples { get; } = [];
 
-		public FileFacesViewModel FileFaces { get; } = new();
+		public FileFacesViewModel FileFaces { get; } = new() { AskedAbove = true };
 
 		// A face of the file other than the one asked about, clicked to be named here.
 		private FileFaceViewModel? picked;

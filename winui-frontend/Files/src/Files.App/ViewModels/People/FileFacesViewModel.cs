@@ -31,6 +31,39 @@ namespace Files.App.ViewModels.People
 
 		public bool NumberKeys { get; init; }
 
+		// False where the screen itself asks "Is this X?" about whichever face is picked.
+		public bool Asks { get; init; } = true;
+
+		// The screen asks about the face it was opened on, so that one is not asked about here too.
+		public bool AskedAbove { get; set; }
+
+		// The screen takes Y and N for the question here.
+		public bool AnswerKeys { get; set; }
+
+		// "Is this X?" about the picked face; one entry or none. The closest matches leave X out.
+		public ObservableCollection<FaceQuestion> Question { get; } = [];
+
+		public Task AnswerAsync(bool yes)
+			=> Question.FirstOrDefault() is not { } question ? Task.CompletedTask
+				: yes ? CorrectAsync(question.Person.Name) : SaveAsync(null, question.Person);
+
+		private void ShowQuestion(FileFaceViewModel? face)
+		{
+			Question.Clear();
+			if (!Asks || face?.Face is not { Name: null, Maybe: { } maybe } || AskedAbove && face.IsAsked)
+				return;
+			var person = new TeachPickPerson(maybe.PersonId, maybe.Name);
+			Question.Add(new(person, AnswerKeys));
+			_ = FinderFor(face.LibraryId).ShowFaceAsync(person);
+		}
+
+		private ClosestPeople FinderFor(string libraryId)
+		{
+			if (!finders.TryGetValue(libraryId, out var finder))
+				finders[libraryId] = finder = new ClosestPeople(libraryId, _ => [], everywhere: true, numberKeys: NumberKeys);
+			return finder;
+		}
+
 		private ClosestPeople? closest;
 		public ClosestPeople? Closest
 		{
@@ -56,10 +89,9 @@ namespace Files.App.ViewModels.People
 				Closest = null;
 				return;
 			}
-			if (!finders.TryGetValue(face.LibraryId, out var finder))
-				finders[face.LibraryId] = finder = new ClosestPeople(face.LibraryId, _ => [], everywhere: true, numberKeys: NumberKeys);
-			Closest = finder;
-			_ = finder.LoadAsync(face.Face.FaceId, face.Face.Name);
+			Closest = FinderFor(face.LibraryId);
+			var known = face.Face.Name ?? face.Face.Maybe?.Name;
+			_ = Closest.LoadAsync(face.Face.FaceId, known, asked: known is not null);
 		}
 
 		private FileFaceViewModel? selected;
@@ -74,6 +106,7 @@ namespace Files.App.ViewModels.People
 				OnPropertyChanged(nameof(NotThemVisibility));
 				OnPropertyChanged(nameof(NotThemText));
 				OnPropertyChanged(nameof(NamePrompt));
+				ShowQuestion(value);
 				ShowClosest(value);
 			}
 		}
@@ -112,7 +145,11 @@ namespace Files.App.ViewModels.People
 		}
 
 		// name null: "not them". The faces are the picked entry's.
-		public async Task CorrectAsync(string? name)
+		public Task CorrectAsync(string? name)
+			=> SaveAsync(name, null);
+
+		// not: No to "Is this X?"; the face has no name to lose.
+		private async Task SaveAsync(string? name, TeachPickPerson? not)
 		{
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
 			if (Selected is not { } face || !IsIdle || engine.Api is null)
@@ -120,14 +157,16 @@ namespace Files.App.ViewModels.People
 			name = name is null ? null : string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 			if (name?.Length == 0)
 				return;
-			var was = face.Face.Name;
+			var was = not?.Name ?? face.Face.Name;
 			var mine = shownFor;
 			IsIdle = false;
 			Status = string.Empty;
 			try
 			{
 				IReadOnlyList<long> ids = face.Face.FaceIds;
-				if (name is null)
+				if (not?.PersonId is long person)
+					await engine.Api.Teach.NotThisPersonAsync(face.LibraryId, ids, person);
+				else if (name is null)
 					ids = (await engine.Api.Teach.NotThemAsync(face.LibraryId, ids)).FaceIds ?? ids;
 				else
 					await engine.Api.Teach.AddExamplesAsync(face.LibraryId, ids, null, name);
@@ -135,7 +174,11 @@ namespace Files.App.ViewModels.People
 				{
 					shown = string.Empty;
 					await reload();
-					Status = Utils.MediaMind.Counts.Format((name is null ? Strings.MediaMind_FaceCleared : Strings.MediaMind_FaceNowNamed).GetLocalizedResource(), name ?? was);
+					// Who is it, then? The same face stays picked, now with its other matches.
+					if (not is not null && Faces.FirstOrDefault(f => f.Face.FaceIds.Contains(face.Face.FaceId)) is { } same)
+						Select(same);
+					var said = not is not null ? Strings.MediaMind_FaceNotThisPerson : name is null ? Strings.MediaMind_FaceCleared : Strings.MediaMind_FaceNowNamed;
+					Status = Utils.MediaMind.Counts.Format(said.GetLocalizedResource(), name ?? was);
 				}
 				Corrected?.Invoke(new(face.LibraryId, ids, name));
 			}
@@ -326,6 +369,25 @@ namespace Files.App.ViewModels.People
 				Status = string.Empty;
 				_ = LoadNamesAsync(face.LibraryId);
 			}
+		}
+	}
+
+	public sealed class FaceQuestion
+	{
+		public TeachPickPerson Person { get; }
+
+		public string Text { get; }
+
+		public string YesText { get; }
+
+		public string NoText { get; }
+
+		public FaceQuestion(TeachPickPerson person, bool keys)
+		{
+			Person = person;
+			Text = Utils.MediaMind.Counts.Format(Strings.MediaMind_ReviewQuestion.GetLocalizedResource(), person.Name);
+			YesText = (keys ? Strings.MediaMind_ReviewYes : Strings.MediaMind_PP_Yes).GetLocalizedResource();
+			NoText = (keys ? Strings.MediaMind_ReviewNo : Strings.MediaMind_PP_No).GetLocalizedResource();
 		}
 	}
 

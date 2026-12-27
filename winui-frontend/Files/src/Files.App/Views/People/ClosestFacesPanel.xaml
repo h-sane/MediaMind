@@ -12,7 +12,7 @@
 		<TextBlock
 			Opacity="0.7"
 			Style="{StaticResource CaptionTextBlockStyle}"
-			Text="{helpers:ResourceString Name=MediaMind_ReviewClosestHeader}" />
+			Text="{x:Bind Model.Header, Mode=OneWay}" />
 		<Grid MinHeight="150">
 			<ItemsControl ItemsSource="{x:Bind Model.Items, Mode=OneWay}">
 								<ItemsControl.ItemsPanel>
