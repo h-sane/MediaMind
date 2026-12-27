@@ -35,7 +35,7 @@ from mediamind.core.oplog import append_op_log
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.safety import FileOp, is_junction, execute as safety_execute
 from mediamind.core.scanner import MEDIA_KINDS
-from mediamind.store import face_writes, fingerprints, inbox_writes, missing_files, rejected_matches
+from mediamind.store import face_writes, fingerprints, inbox_writes, missing_files, rejected_matches, strangers
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import file_rows_for
@@ -373,7 +373,7 @@ class NamedFile:
 @dataclass(frozen=True)
 class HeldFace:
     """A face nobody named in a file where someone is named, that is big enough to be a person
-    in the shot (not a background face). `suggestion` is who the sort doubts it is: None when it
+    in the shot (not a background face) and not a stranger (store/strangers.py). `suggestion` is who the sort doubts it is: None when it
     has no open question, "" when the question is about someone with no name yet."""
     face_id: int
     width: float
@@ -441,7 +441,9 @@ def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tupl
             if doubt and any(name_key(names[person[f]]) == name_key(doubt) for f in named.get(r["file_id"], ())):
                 continue
             held.setdefault(r["file_id"], []).append(HeldFace(r["id"], r["w"], doubt))
-    return {k: tuple(v) for k, v in held.items()}
+    passing = strangers.strangers(conn, [h.face_id for faces in held.values() for h in faces])
+    kept = {k: tuple(h for h in v if h.face_id not in passing) for k, v in held.items()}
+    return {k: v for k, v in kept.items() if v}
 
 
 _NAMED_TTL_SECONDS = 2.0

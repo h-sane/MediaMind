@@ -37,6 +37,8 @@ def test_a_second_face_that_needs_the_user_holds_the_file(tmp_path):
             _face(conn, fid, ben, 30)        # a bystander: too small to count
         if rel == "again.jpg":
             _face(conn, fid, ana, 100, 1)    # Ana in another frame, unmatched: still her
+    for i, look in enumerate(([0, 0.8, 0.6, 0], [0, 0.8, -0.6, 0])):
+        _face(conn, _file(conn, f"ben{i}.jpg"), look, 100)  # seen in three pictures: not a passer-by
     conn.commit()
     teach.add_examples(conn, named, name="Ana")
     conn.commit()

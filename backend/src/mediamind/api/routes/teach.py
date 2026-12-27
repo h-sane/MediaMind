@@ -43,6 +43,7 @@ from mediamind.core.faces import corrections, teach
 from mediamind.core.faces.in_file import is_background
 from mediamind.store import face_writes
 from mediamind.store.db import open_library_db, reads_unified
+from mediamind.store.strangers import strangers
 from mediamind.store.persons import files_per_person, latest_faces_scan
 
 router = APIRouter(tags=["teach"])
@@ -151,6 +152,10 @@ def _faces(library_id: str, root: Path, under, person_id, unnamed, include_backg
             (provider_id,),
         ).fetchall()
         example_ids = {e.face_id for e in ww.examples(conn, library_id, provider_id)}
+        # A stranger beside someone who is named is a background face of any size. In a file where
+        # nobody is named every face stays: it may be the first picture of someone new.
+        sorted_files = {r["file_id"] for r in rows if r["name"]}
+        passing = strangers(conn, [r["id"] for r in rows if not r["name"] and r["file_id"] in sorted_files])
     finally:
         conn.close()
 
@@ -164,7 +169,7 @@ def _faces(library_id: str, root: Path, under, person_id, unnamed, include_backg
     picked = []  # (not an example, -width, order read, row, background)
     for r in rows:
         ws = frames[(r["file_id"], r["frame_no"])]
-        background = is_background(r["w"], ws)
+        background = is_background(r["w"], ws) or r["id"] in passing
         if prefix and not r["path"].replace("\\", "/").startswith(prefix):
             continue
         if person_id is not None and r["person_id"] != person_id:
