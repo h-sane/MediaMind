@@ -225,10 +225,11 @@ that writes to the drive without a pause. Two rounds of each version, taken in t
 | Sort people, until it begins | - | 3.3 / 20.0 s | 0.2 / 2.7 s |
 | Start of the engine | 2.1 / 2.2 s | 1.8 / 2.2 s | 2.0 / 2.2 s |
 
-The quiet column is another machine than the busy ones, so do not compare them to the tenth. In four
-of eight busy rounds the old version had a sort fail ("database is locked") or left a question
-unanswered for 100 s; the new one in none. Other programs did about twice as much work beside the
-new version (on average; once the same). A drive that stops for three seconds still holds up every
+The quiet column is another machine than the busy ones, so do not compare them to the tenth. Over
+twelve busy rounds of each version on six machines, the old one met "database is locked" or left a
+question unanswered for 100 s in seven; the new one in none, with 4.6 s as its slowest answer. A page
+that was not waiting for anything can take a little longer than before: the face scan next to it now
+gets through its work instead of standing still. A drive that stops for three seconds still holds up every
 answer for three seconds (seen once). Not measured: a computer short of memory, and a drive that
 never answers while everything else is busy.
 
