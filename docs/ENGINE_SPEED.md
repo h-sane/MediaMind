@@ -44,6 +44,20 @@ On the invented folder of `bench_whos_who.py` (20,000 files, 47,000 faces, 505 p
 
 The table at the top did not move: none of these changes touch it.
 
+### A page and its pictures at the same time
+
+Every table here times one request at a time. The app asks for a page's data and its face pictures together, and that
+was another story: on 6,000 files, the seven reads behind Who's who one after the other, beside eight threads asking
+for face pictures without a pause (the engine and its pages process over HTTP):
+
+| | Alone | Beside pictures, before | Beside pictures, after |
+|---|---|---|---|
+| The seven reads together | 1.5 s | over 45 s (cut off) | 2.0 to 3.3 s |
+
+SQLite hands Python's lock back at every row, so each picture being answered takes its share of every one of the
+thousands of rows a page reads. A picture now lets the read that is running finish (`foreground.after_this_read`, 2 s
+at most) and then goes, before the next read is through: the pictures still appear while the rest of the page loads.
+
 ### Actions over many files
 
 A second pass timed every route the engine has (93 that read, 140 that write) and followed each loop over files, faces
