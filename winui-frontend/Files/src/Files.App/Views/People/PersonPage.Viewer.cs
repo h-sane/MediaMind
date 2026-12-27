@@ -17,7 +17,7 @@ using Windows.System;
 namespace Files.App.Views.People
 {
 	// One picture or video at full height, the answers beside it. Left and Right walk, Y and N answer
-	// a face, 1-5 name the picked face as one of the top matches, F fills the screen, Esc goes back.
+	// "Is this X?", 1-5 name the picked face as one of the top matches, F fills the screen, Esc goes back.
 	public sealed partial class PersonPage
 	{
 		// Full screen: the viewer and the message line, lifted out of the page over the whole window.
@@ -68,6 +68,9 @@ namespace Files.App.Views.People
 					return true;
 				case VirtualKey.N when ViewModel.Viewer.Current?.Face is not null:
 					ViewerNo_Click(this, new RoutedEventArgs());
+					return true;
+				case VirtualKey.Y or VirtualKey.N when ViewModel.Viewer.FileFaces is { AnswerKeys: true, Question.Count: > 0 } faces:
+					_ = faces.AnswerAsync(key == VirtualKey.Y);
 					return true;
 				case VirtualKey.Number0 or VirtualKey.NumberPad0:
 					ViewerMedia.ResetZoom(false);
@@ -222,18 +225,14 @@ namespace Files.App.Views.People
 		{
 			if (ViewModel.Viewer.Current?.Path is not string path || appInstance is null)
 				return;
-			var deleted = await ViewerDelete.DeleteAsync(appInstance, XamlRoot, path, StopVideo);
+			var shell = appInstance;
+			var agreed = await ViewerDelete.AskAsync(XamlRoot, path);
 			ShowAskAgain();
-			switch (deleted)
-			{
-				case true:
-					ViewModel.Viewer.TakeOutFile(path);
-					await ViewModel.LoadAsync();
-					break;
-				case false:
-					PlayVideo();
-					break;
-			}
+			if (agreed is not bool forGood)
+				return;
+			// A file that is playing cannot be deleted.
+			StopVideo();
+			await ViewModel.DeleteAsync([path], () => ViewerDelete.RunAsync(shell, [path], forGood));
 		}
 
 		private async void ViewerFirst_Click(object sender, RoutedEventArgs e)

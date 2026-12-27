@@ -76,6 +76,9 @@ namespace Files.App.Utils.MediaMind
 			return $@"{head}\…\{tail}";
 		}
 
+		public static bool OnNetwork(string path)
+			=> Canonical(path).StartsWith(@"\\", StringComparison.Ordinal);
+
 		public static bool IsUnder(string path, string root)
 		{
 			path = Canonical(path);

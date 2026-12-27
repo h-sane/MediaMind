@@ -7,6 +7,7 @@
 	xmlns:helpers="using:Files.App.Helpers"
 	xmlns:local="using:Files.App.Views.People"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
 	xmlns:vm="using:Files.App.ViewModels.People"
 	KeyDown="Page_KeyDown"
 	mc:Ignorable="d">
@@ -378,84 +379,34 @@
 				</StackPanel>
 			</DataTemplate>
 
-			<!--  Pictures of exactly these people, and where such pictures go  -->
+			<!--  A set of people they are pictured with  -->
 			<DataTemplate x:Key="GroupTemplate" x:DataType="vm:PersonGroupViewModel">
 				<Grid
-					Margin="0,0,0,8"
-					Padding="12"
-					Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-					BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-					BorderThickness="1"
-					ColumnSpacing="16"
-					CornerRadius="{StaticResource ControlCornerRadius}">
+					Padding="0,8"
+					ColumnSpacing="10"
+					ToolTipService.ToolTip="{x:Bind Names}">
 					<Grid.ColumnDefinitions>
 						<ColumnDefinition Width="Auto" />
 						<ColumnDefinition Width="*" />
 					</Grid.ColumnDefinitions>
-					<Button
-						Padding="0"
-						Background="Transparent"
-						BorderThickness="0"
-						AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_GroupSee}"
-						Click="GroupSee_Click"
-						Tag="{x:Bind}"
-						ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_GroupSee}">
-						<StackPanel Orientation="Horizontal" Spacing="4">
-							<Grid Width="84" Height="84" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" CornerRadius="{StaticResource ControlCornerRadius}">
-								<Image Source="{x:Bind File1.Image, Mode=OneWay}" Stretch="UniformToFill" />
-							</Grid>
-							<Grid Width="84" Height="84" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" CornerRadius="{StaticResource ControlCornerRadius}">
-								<Image Source="{x:Bind File2.Image, Mode=OneWay}" Stretch="UniformToFill" />
-							</Grid>
-							<Grid Width="84" Height="84" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" CornerRadius="{StaticResource ControlCornerRadius}">
-								<Image Source="{x:Bind File3.Image, Mode=OneWay}" Stretch="UniformToFill" />
-							</Grid>
-						</StackPanel>
-					</Button>
-					<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+					<Grid
+						Width="44"
+						Height="44"
+						Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+						CornerRadius="{StaticResource ControlCornerRadius}">
+						<Image Source="{x:Bind First.Image, Mode=OneWay}" Stretch="UniformToFill" />
+					</Grid>
+					<StackPanel Grid.Column="1" VerticalAlignment="Center">
 						<TextBlock
 							MaxLines="2"
-							Style="{StaticResource BodyStrongTextBlockStyle}"
 							Text="{x:Bind Names}"
 							TextTrimming="CharacterEllipsis"
 							TextWrapping="Wrap" />
 						<TextBlock
 							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-							Text="{x:Bind CountText}" />
-						<StackPanel Orientation="Horizontal" Spacing="8">
-							<DropDownButton
-								Click="GroupRule_Click"
-								Tag="{x:Bind}"
-								ToolTipService.ToolTip="{x:Bind WhereTip}">
-								<TextBlock
-									MaxWidth="200"
-									Text="{x:Bind WhereText}"
-									TextTrimming="CharacterEllipsis"
-									TextWrapping="NoWrap" />
-							</DropDownButton>
-							<Button
-								Click="GroupMove_Click"
-								Content="{x:Bind MoveText}"
-								IsEnabled="{x:Bind CanMove}"
-								Style="{StaticResource AccentButtonStyle}"
-								Tag="{x:Bind}"
-								Visibility="{x:Bind MoveVisibility}" />
-						</StackPanel>
-						<StackPanel>
-							<RadioButton
-								MinHeight="28"
-								Click="GroupAsk_Click"
-								Content="{helpers:ResourceString Name=MediaMind_PP_AskEvery}"
-								IsChecked="{x:Bind AskEachTime}"
-								Tag="{x:Bind}" />
-							<RadioButton
-								MinHeight="28"
-								Click="GroupEvery_Click"
-								Content="{helpers:ResourceString Name=MediaMind_PP_AlwaysTogether}"
-								IsChecked="{x:Bind EveryTime}"
-								IsEnabled="{x:Bind CanAlways}"
-								Tag="{x:Bind}" />
-						</StackPanel>
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind CountText}"
+							TextWrapping="Wrap" />
 					</StackPanel>
 				</Grid>
 			</DataTemplate>
@@ -625,13 +576,13 @@
 				Margin="24,0,0,0"
 				VerticalAlignment="Center"
 				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_FindFile}"
-				Visibility="{x:Bind ViewModel.FilesTabVisibility, Mode=OneWay}"
+				Visibility="{x:Bind ViewModel.ListTabVisibility, Mode=OneWay}"
 				PlaceholderText="{helpers:ResourceString Name=MediaMind_PP_FindFile}"
 				Text="{x:Bind ViewModel.FileSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 			<DropDownButton
 				x:Name="SortButton"
 				Grid.Column="2"
-				Visibility="{x:Bind ViewModel.FilesTabVisibility, Mode=OneWay}"
+				Visibility="{x:Bind ViewModel.ListTabVisibility, Mode=OneWay}"
 				VerticalAlignment="Center"
 				AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_Sort}"
 				ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_Sort}">
@@ -677,7 +628,7 @@
 							<RowDefinition Height="Auto" />
 							<RowDefinition Height="*" />
 						</Grid.RowDefinitions>
-						<Grid Margin="24,0,24,4">
+						<StackPanel Margin="24,0,24,4" Spacing="8">
 							<ScrollViewer
 						HorizontalScrollBarVisibility="Auto"
 						HorizontalScrollMode="Enabled"
@@ -701,7 +652,43 @@
 							</ItemsControl.ItemTemplate>
 						</ItemsControl>
 					</ScrollViewer>
-						</Grid>
+							<!--  What to do with the part shown  -->
+							<toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+								<Button
+									x:Name="FileNextButton"
+									Click="FileNext_Click"
+									Content="{x:Bind ViewModel.FileNextText, Mode=OneWay}"
+									Style="{StaticResource AccentButtonStyle}"
+									Visibility="{x:Bind ViewModel.FileNextVisibility, Mode=OneWay}" />
+								<Button
+									x:Name="FileSelectAllButton"
+									MinWidth="104"
+									Click="FileSelectAll_Click"
+									Visibility="{x:Bind ViewModel.FileMoveVisibility, Mode=OneWay}" />
+								<DropDownButton
+									x:Name="FileDestButton"
+									Click="FileDest_Click"
+									ToolTipService.ToolTip="{x:Bind ViewModel.FileDestTip, Mode=OneWay}"
+									Visibility="{x:Bind ViewModel.FileMoveVisibility, Mode=OneWay}">
+									<StackPanel Orientation="Horizontal" Spacing="6">
+										<TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{helpers:ResourceString Name=MediaMind_PP_GroupMoveTo}" />
+										<TextBlock
+											MaxWidth="180"
+											Text="{x:Bind ViewModel.FileDestText, Mode=OneWay}"
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="NoWrap" />
+									</StackPanel>
+								</DropDownButton>
+								<Button
+									x:Name="FileMoveButton"
+									MinWidth="88"
+									Click="FileMove_Click"
+									IsEnabled="False"
+									Style="{StaticResource AccentButtonStyle}"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_MoveTip}"
+									Visibility="{x:Bind ViewModel.FileMoveVisibility, Mode=OneWay}" />
+							</toolkit:WrapPanel>
+						</StackPanel>
 						<GridView
 							x:Name="FilesGrid"
 							Grid.Row="1"
@@ -739,105 +726,6 @@
 							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 							Text="{helpers:ResourceString Name=MediaMind_PP_NoFiles}"
 							Visibility="{x:Bind ViewModel.NoFilesVisibility, Mode=OneWay}" />
-						<Grid Grid.Row="1">
-							<!--  What can be done with the ones picked: over the bottom of the grid, so nothing on the page moves  -->
-					<Border
-						x:Name="FilesBar"
-						MaxWidth="980"
-						Margin="24,0,24,16"
-						Padding="8,0"
-						VerticalAlignment="Bottom"
-						Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-						BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-						BorderThickness="1"
-						CornerRadius="{StaticResource OverlayCornerRadius}"
-						Visibility="Collapsed">
-						<CommandBar
-							Background="Transparent"
-							DefaultLabelPosition="Right">
-							<CommandBar.Content>
-								<TextBlock
-									x:Name="FilesBarText"
-									Margin="12,14,12,0"
-									Style="{StaticResource BodyStrongTextBlockStyle}" />
-							</CommandBar.Content>
-							<AppBarButton
-								x:Name="FilesSeeButton"
-								DynamicOverflowOrder="7"
-								Click="FilesSee_Click"
-								Label="{helpers:ResourceString Name=MediaMind_PP_See}">
-								<AppBarButton.Icon>
-									<FontIcon Glyph="&#xE890;" />
-								</AppBarButton.Icon>
-							</AppBarButton>
-							<AppBarButton
-								x:Name="FilesHomeButton"
-								DynamicOverflowOrder="4"
-								Click="FilesHome_Click"
-								Label="{helpers:ResourceString Name=MediaMind_PP_MoveHome}">
-								<AppBarButton.Icon>
-									<FontIcon Glyph="&#xE8DE;" />
-								</AppBarButton.Icon>
-							</AppBarButton>
-							<AppBarButton
-								x:Name="FilesMoveButton"
-								DynamicOverflowOrder="3"
-								Click="FilesMove_Click"
-								Label="{helpers:ResourceString Name=MediaMind_PP_MoveTo}">
-								<AppBarButton.Icon>
-									<FontIcon Glyph="&#xE8F4;" />
-								</AppBarButton.Icon>
-							</AppBarButton>
-							<AppBarButton
-								x:Name="FilesNotThemButton"
-								DynamicOverflowOrder="6"
-								Click="FilesNotThem_Click"
-								Label="{helpers:ResourceString Name=MediaMind_PP_NotThem}"
-								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_NotThemTip}">
-								<AppBarButton.Icon>
-									<FontIcon Glyph="&#xE711;" />
-								</AppBarButton.Icon>
-							</AppBarButton>
-							<AppBarButton
-								x:Name="FilesSomeoneButton"
-								DynamicOverflowOrder="5"
-								Click="FilesSomeone_Click"
-								Label="{helpers:ResourceString Name=MediaMind_PP_Someone}">
-								<AppBarButton.Icon>
-									<FontIcon Glyph="&#xE77B;" />
-								</AppBarButton.Icon>
-							</AppBarButton>
-							<AppBarButton
-								x:Name="FilesDeleteButton"
-								Click="FilesDelete_Click"
-								DynamicOverflowOrder="8"
-								Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-								Label="{helpers:ResourceString Name=MediaMind_DeleteFiles}">
-								<AppBarButton.Icon>
-									<FontIcon Glyph="&#xE74D;" />
-								</AppBarButton.Icon>
-							</AppBarButton>
-							<AppBarButton
-								x:Name="FilesZipButton"
-								DynamicOverflowOrder="2"
-								Click="FilesZip_Click"
-								Label="{helpers:ResourceString Name=MediaMind_PeopleExport}">
-								<AppBarButton.Icon>
-									<FontIcon Glyph="&#xE896;" />
-								</AppBarButton.Icon>
-							</AppBarButton>
-							<AppBarButton
-								x:Name="FilesClearButton"
-								DynamicOverflowOrder="1"
-								Click="FilesClear_Click"
-								Label="{helpers:ResourceString Name=MediaMind_PeopleClearSelected}">
-								<AppBarButton.Icon>
-									<FontIcon Glyph="&#xE8E6;" />
-								</AppBarButton.Icon>
-							</AppBarButton>
-						</CommandBar>
-					</Border>
-						</Grid>
 					</Grid>
 
 					<!--  Faces: what they are known by, and what was filed from it  -->
@@ -1019,28 +907,140 @@
 						</Grid>
 					</Grid>
 
-					<!--  With others: each set of people, and where their pictures go  -->
+					<!--  Group pictures: who with on the left, their files by folder beside it, and where to move the picked ones  -->
 					<Grid Visibility="{x:Bind ViewModel.GroupsTabVisibility, Mode=OneWay}">
-						<ListView
-							x:Name="GroupsList"
-							Padding="24,0,16,24"
-							ItemTemplate="{StaticResource GroupTemplate}"
-							ItemsSource="{x:Bind ViewModel.Groups, Mode=OneWay}"
-							SelectionMode="None">
-							<ListView.Header>
+						<Grid Visibility="{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition x:Name="GroupsColumn" Width="220" />
+								<ColumnDefinition Width="*" />
+							</Grid.ColumnDefinitions>
+							<ListView
+								x:Name="GroupsList"
+								Padding="16,0,4,24"
+								AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_PP_GroupsWith}"
+								ItemTemplate="{StaticResource GroupTemplate}"
+								ItemsSource="{x:Bind ViewModel.Groups}"
+								SelectionChanged="GroupsList_SelectionChanged"
+								SelectionMode="Single">
+								<ListView.ItemContainerStyle>
+									<Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+										<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+										<Setter Property="Padding" Value="12,0,8,0" />
+									</Style>
+								</ListView.ItemContainerStyle>
+							</ListView>
+							<Grid Grid.Column="1">
+								<Grid.RowDefinitions>
+									<RowDefinition Height="Auto" />
+									<RowDefinition Height="*" />
+								</Grid.RowDefinitions>
+								<StackPanel Margin="12,0,24,4" Spacing="8">
+									<TextBlock
+										MaxLines="2"
+										Style="{StaticResource BodyStrongTextBlockStyle}"
+										Text="{x:Bind ViewModel.GroupTitle, Mode=OneWay}"
+										TextTrimming="CharacterEllipsis"
+										TextWrapping="Wrap" />
+									<toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+										<Button
+											x:Name="GroupSelectAllButton"
+											MinWidth="104"
+											Click="GroupSelectAll_Click" />
+										<DropDownButton
+											x:Name="GroupDestButton"
+											Click="GroupDest_Click"
+											ToolTipService.ToolTip="{x:Bind ViewModel.GroupDestTip, Mode=OneWay}">
+											<StackPanel Orientation="Horizontal" Spacing="6">
+												<TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{helpers:ResourceString Name=MediaMind_PP_GroupMoveTo}" />
+												<TextBlock
+													MaxWidth="180"
+													Text="{x:Bind ViewModel.GroupDestText, Mode=OneWay}"
+													TextTrimming="CharacterEllipsis"
+													TextWrapping="NoWrap" />
+											</StackPanel>
+										</DropDownButton>
+										<Button
+											x:Name="GroupMoveButton"
+											MinWidth="88"
+											Click="GroupMove_Click"
+											IsEnabled="False"
+											Style="{StaticResource AccentButtonStyle}"
+											ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_MoveTip}" />
+									</toolkit:WrapPanel>
+									<CheckBox
+										x:Name="GroupEveryBox"
+										MinHeight="28"
+										Padding="8,4,0,0"
+										Click="GroupEvery_Click"
+										IsChecked="{x:Bind ViewModel.GroupEvery, Mode=OneWay}"
+										Visibility="{x:Bind ViewModel.GroupEveryVisibility, Mode=OneWay}">
+										<TextBlock Text="{helpers:ResourceString Name=MediaMind_PP_GroupEvery}" TextWrapping="Wrap" />
+									</CheckBox>
+									<ScrollViewer
+										HorizontalScrollBarVisibility="Auto"
+										HorizontalScrollMode="Enabled"
+										VerticalScrollMode="Disabled">
+										<ItemsControl ItemsSource="{x:Bind ViewModel.GroupChips}">
+											<ItemsControl.ItemsPanel>
+												<ItemsPanelTemplate>
+													<StackPanel Orientation="Horizontal" Spacing="8" />
+												</ItemsPanelTemplate>
+											</ItemsControl.ItemsPanel>
+											<ItemsControl.ItemTemplate>
+												<DataTemplate x:DataType="vm:FilterChipViewModel">
+													<ToggleButton
+														Padding="12,4"
+														Click="GroupChip_Click"
+														Content="{x:Bind Text}"
+														CornerRadius="14"
+														IsChecked="{x:Bind IsOn, Mode=OneWay}"
+														Tag="{x:Bind}" />
+												</DataTemplate>
+											</ItemsControl.ItemTemplate>
+										</ItemsControl>
+									</ScrollViewer>
+								</StackPanel>
+								<!--  A click picks or lets go of one, Shift+click a whole stretch  -->
+								<GridView
+									x:Name="GroupGrid"
+									Grid.Row="1"
+									Padding="12,0,16,88"
+									ContextRequested="FilesGrid_ContextRequested"
+									DoubleTapped="FilesGrid_DoubleTapped"
+									IsSynchronizedWithCurrentItem="False"
+									ItemContainerTransitions="{x:Null}"
+									ItemTemplate="{StaticResource FileTileTemplate}"
+									SelectionChanged="FilesGrid_SelectionChanged"
+									SelectionMode="Multiple">
+									<GridView.ItemContainerStyle>
+										<Style BasedOn="{StaticResource DefaultGridViewItemStyle}" TargetType="GridViewItem">
+											<Setter Property="Margin" Value="0,0,8,8" />
+											<Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+										</Style>
+									</GridView.ItemContainerStyle>
+									<GridView.GroupStyle>
+										<GroupStyle HeaderTemplate="{StaticResource FolderHeaderTemplate}">
+											<GroupStyle.HeaderContainerStyle>
+												<Style TargetType="GridViewHeaderItem">
+													<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+													<Setter Property="Margin" Value="0,12,0,4" />
+													<Setter Property="Padding" Value="0" />
+													<Setter Property="MinHeight" Value="0" />
+												</Style>
+											</GroupStyle.HeaderContainerStyle>
+										</GroupStyle>
+									</GridView.GroupStyle>
+								</GridView>
 								<TextBlock
-									Margin="0,0,0,12"
+									Grid.Row="1"
+									Margin="24,48"
+									HorizontalAlignment="Center"
 									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-									Text="{helpers:ResourceString Name=MediaMind_PP_GroupsAbout}"
-									TextWrapping="Wrap" />
-							</ListView.Header>
-							<ListView.ItemContainerStyle>
-								<Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
-									<Setter Property="HorizontalContentAlignment" Value="Stretch" />
-									<Setter Property="Padding" Value="0" />
-								</Style>
-							</ListView.ItemContainerStyle>
-						</ListView>
+									Text="{x:Bind ViewModel.NoGroupFilesText, Mode=OneWay}"
+									TextWrapping="Wrap"
+									Visibility="{x:Bind ViewModel.NoGroupFilesVisibility, Mode=OneWay}" />
+							</Grid>
+						</Grid>
 						<ProgressRing
 							Width="32"
 							Height="32"
@@ -1051,8 +1051,107 @@
 							HorizontalAlignment="Center"
 							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
 							Text="{helpers:ResourceString Name=MediaMind_PP_NoGroups}"
+							TextWrapping="Wrap"
 							Visibility="{x:Bind ViewModel.NoGroupsVisibility, Mode=OneWay}" />
 					</Grid>
+
+					<!--  What can be done with the files picked in either tab: over the bottom of the grid, so nothing on the page moves  -->
+					<Border
+						x:Name="FilesBar"
+						MaxWidth="980"
+						Margin="24,0,24,16"
+						Padding="8,0"
+						VerticalAlignment="Bottom"
+						Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+						BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+						BorderThickness="1"
+						CornerRadius="{StaticResource OverlayCornerRadius}"
+						Visibility="Collapsed">
+						<CommandBar
+							Background="Transparent"
+							DefaultLabelPosition="Right">
+							<CommandBar.Content>
+								<TextBlock
+									x:Name="FilesBarText"
+									Margin="12,14,12,0"
+									Style="{StaticResource BodyStrongTextBlockStyle}" />
+							</CommandBar.Content>
+							<AppBarButton
+								x:Name="FilesSeeButton"
+								DynamicOverflowOrder="7"
+								Click="FilesSee_Click"
+								Label="{helpers:ResourceString Name=MediaMind_PP_See}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE890;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
+							<AppBarButton
+								x:Name="FilesHomeButton"
+								DynamicOverflowOrder="4"
+								Click="FilesHome_Click"
+								Label="{helpers:ResourceString Name=MediaMind_PP_MoveHome}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE8DE;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
+							<AppBarButton
+								x:Name="FilesMoveButton"
+								DynamicOverflowOrder="3"
+								Click="FilesMove_Click"
+								Label="{helpers:ResourceString Name=MediaMind_PP_MoveTo}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE8F4;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
+							<AppBarButton
+								x:Name="FilesNotThemButton"
+								DynamicOverflowOrder="6"
+								Click="FilesNotThem_Click"
+								Label="{helpers:ResourceString Name=MediaMind_PP_NotThem}"
+								ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_NotThemTip}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE711;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
+							<AppBarButton
+								x:Name="FilesSomeoneButton"
+								DynamicOverflowOrder="5"
+								Click="FilesSomeone_Click"
+								Label="{helpers:ResourceString Name=MediaMind_PP_Someone}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE77B;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
+							<AppBarButton
+								x:Name="FilesDeleteButton"
+								Click="FilesDelete_Click"
+								DynamicOverflowOrder="8"
+								Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+								Label="{helpers:ResourceString Name=MediaMind_DeleteFiles}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE74D;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
+							<AppBarButton
+								x:Name="FilesZipButton"
+								DynamicOverflowOrder="2"
+								Click="FilesZip_Click"
+								Label="{helpers:ResourceString Name=MediaMind_PeopleExport}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE896;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
+							<AppBarButton
+								x:Name="FilesClearButton"
+								DynamicOverflowOrder="1"
+								Click="FilesClear_Click"
+								Label="{helpers:ResourceString Name=MediaMind_PeopleClearSelected}">
+								<AppBarButton.Icon>
+									<FontIcon Glyph="&#xE8E6;" />
+								</AppBarButton.Icon>
+							</AppBarButton>
+						</CommandBar>
+					</Border>
 				</Grid>
 
 				<SplitView.Pane>

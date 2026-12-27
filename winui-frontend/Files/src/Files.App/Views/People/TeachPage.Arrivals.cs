@@ -37,7 +37,8 @@ namespace Files.App.Views.People
 		// Raised off the UI thread, for every job of every folder.
 		private void Engine_JobUpdated(object? sender, JobSnapshot job)
 		{
-			if (job.Type is not ("arrivals" or "faces") || job.State is not ("succeeded" or "failed" or "cancelled") || job.LibraryId != ViewModel.LibraryId)
+			if (job.Type is not ("arrivals" or "faces" or "folder-choices") || job.State is not ("succeeded" or "failed" or "cancelled")
+				|| (job.LibraryId != ViewModel.LibraryId && job.Type != "folder-choices"))
 				return;
 			DispatcherQueue.TryEnqueue(() =>
 			{

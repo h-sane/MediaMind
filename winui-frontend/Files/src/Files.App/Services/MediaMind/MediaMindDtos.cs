@@ -84,13 +84,15 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("ignored")] int Ignored = 0,
 		[property: JsonPropertyName("restored")] int Restored = 0,
 		[property: JsonPropertyName("duplicates_only")] int DuplicatesOnly = 0,
-		[property: JsonPropertyName("faces_removed")] int FacesRemoved = 0)
+		[property: JsonPropertyName("faces_removed")] int FacesRemoved = 0,
+		// Saved, and counting; what is known follows by itself when the work running there is done.
+		[property: JsonPropertyName("waiting")] bool Waiting = false)
 	{
 		public bool ChangedWhatIsKnown => Ignored + Restored + DuplicatesOnly > 0;
 
 		public static FolderChoicesResult operator +(FolderChoicesResult a, FolderChoicesResult b)
 			=> new(a.Removed + b.Removed, a.Returned + b.Returned, a.Ignored + b.Ignored, a.Restored + b.Restored,
-				a.DuplicatesOnly + b.DuplicatesOnly, a.FacesRemoved + b.FacesRemoved);
+				a.DuplicatesOnly + b.DuplicatesOnly, a.FacesRemoved + b.FacesRemoved, a.Waiting || b.Waiting);
 	}
 
 	// Faces null keeps the folder's faces setting (off for a folder never watched).
@@ -833,7 +835,13 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("name")] string? Name,
 		[property: JsonPropertyName("at")] double? At,
 		[property: JsonPropertyName("background")] bool Background,
-		[property: JsonPropertyName("asked")] bool Asked);
+		[property: JsonPropertyName("asked")] bool Asked,
+		[property: JsonPropertyName("maybe")] FaceMaybe? Maybe = null);
+
+	// Who the sort thinks an unnamed face is, not answered yet.
+	public sealed record FaceMaybe(
+		[property: JsonPropertyName("person_id")] long PersonId,
+		[property: JsonPropertyName("name")] string Name);
 
 	public sealed record FileFaceList(
 		[property: JsonPropertyName("kind")] string Kind,
@@ -846,7 +854,8 @@ namespace Files.App.Services.MediaMind
 
 	public sealed record TeachRemoveBody(
 		[property: JsonPropertyName("face_ids")] IReadOnlyList<long> FaceIds,
-		[property: JsonPropertyName("not_them")] bool NotThem = false);
+		[property: JsonPropertyName("not_them")] bool NotThem = false,
+		[property: JsonPropertyName("person_id")] long? PersonId = null);
 
 	public sealed record TeachRemoveResult(
 		[property: JsonPropertyName("removed")] int Removed,

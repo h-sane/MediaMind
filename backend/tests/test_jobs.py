@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from mediamind.core.jobs import FolderBusy, FolderTaken, Job, JobManager
+from mediamind.core.jobs import WAITING, FolderBusy, FolderTaken, Job, JobManager
 
 
 def _make_manager() -> JobManager:
@@ -206,13 +206,15 @@ def test_user_action_waits_out_background_ingest_but_not_a_user_job():
     t.start()
     time.sleep(0.05)
     assert jm.running_for("lib") is not None
-    assert jm.blocking_for("lib", timeout=5) is None  # waited for the ingest to end
+    jm.wait_until_free("lib", timeout=5)  # waited for the ingest to end
     t.join()
 
     with jm.mark_busy("lib", "people-move"):
+        jm._USER_JOB_SECONDS = 0.3
         start = time.monotonic()
-        assert jm.blocking_for("lib", timeout=5).type == "people-move"
-        assert time.monotonic() - start < 0.5  # a user's job blocks at once
+        with pytest.raises(FolderBusy):  # which the app answers by asking again
+            jm.wait_until_free("lib", timeout=60)
+        assert time.monotonic() - start < 2  # no request sits there for the length of a move
 
 
 def test_background_work_never_refuses_a_user_for_good():
@@ -221,9 +223,9 @@ def test_background_work_never_refuses_a_user_for_good():
     with jm.mark_busy("lib", "ingest"):
         assert not jm.user_waits("lib")
         with pytest.raises(FolderBusy):
-            jm.blocking_for("lib", timeout=0)
+            jm.wait_until_free("lib", timeout=0)
     assert jm.user_waits("lib") and not jm.user_waits("other")
-    assert jm.blocking_for("lib", timeout=0) is None
+    jm.wait_until_free("lib", timeout=0)
 
 
 # ---------------------------------------------------------------------------
@@ -394,27 +396,46 @@ def test_a_planned_job_has_one_percentage_that_never_goes_back():
     assert seen == [(0, 12.5), (1, 25.0), (1, 43.75), (1, 43.75), (1, 43.75), (1, 100.0)]
 
 
-def test_two_moves_asked_for_together_never_share_a_folder():
-    """Every move route looks whether the folder is free and then starts. Two requests at the same moment
-    both saw it free (24 of 300 times): taking the folder and looking are one step now."""
+def test_moves_queue_for_their_folders_in_the_order_asked():
+    """None is refused: each waits for what works in one of its folders, and for the ones asked before
+    it; one in another folder starts at once. Two never share a folder, however close together."""
     jm = _make_manager()
-    everyone_looked = threading.Barrier(2)
-    go, refused, jobs = threading.Event(), [], []
+    go, order, running, most = threading.Event(), [], [], []
 
-    def ask():
-        assert jm.blocking_for("lib") is None
-        everyone_looked.wait(5)
-        try:
-            jobs.append(jm.start("lib", "people-move", lambda ctx: go.wait(5) and {}))
-        except FolderTaken as exc:
-            refused.append(exc)
+    def work(name):
+        def run(ctx):
+            running.append(name)
+            most.append(len([n for n in running if n != "other"]))
+            if name == "first":
+                go.wait(5)
+            order.append(name)
+            running.remove(name)
+            return {}
+        return run
 
-    asking = [threading.Thread(target=ask) for _ in range(2)]
-    [t.start() for t in asking]
-    [t.join(5) for t in asking]
-    assert (len(jobs), len(refused)) == (1, 1)
+    first = jm.start("a", "people-move", work("first"))
+    both = jm.start("", "people-move", work("both"), takes=("a", "b"))
+    last = jm.start("b", "organize-execute", work("last"))
+    other = jm.start("c", "people-move", work("other"))
+    assert [j.phase == WAITING for j in (first, both, last, other)] == [False, True, True, False]
+    assert jm.running_for("b") is None  # one in line keeps nobody off the folder
     with pytest.raises(FolderTaken):
-        with jm.mark_busy("lib", "global-move-execute"):
+        with jm.mark_busy("a", "global-move-execute"):
             pass
-    jm.start("other", "people-move", lambda ctx: {})  # another folder is nobody's business
     go.set()
+    for job in (first, both, last, other):
+        assert jm._done_events[job.id].wait(5) and job.state == "succeeded"
+    assert [n for n in order if n != "other"] == ["first", "both", "last"] and max(most) == 1
+
+
+def test_a_move_in_line_can_be_cancelled_and_waits_for_arrivals_too():
+    jm = _make_manager()
+    with jm.mark_busy("lib", "ingest"):
+        moved = []
+        gone = jm.start("lib", "people-move", lambda ctx: moved.append("gone") or {})
+        kept = jm.start("lib", "people-move", lambda ctx: moved.append("kept") or {})
+        assert gone.phase == kept.phase == WAITING
+        jm.cancel(gone.id)
+        assert jm._done_events[gone.id].wait(5) and gone.state == "cancelled"
+        assert jm.user_waits("lib") and moved == []
+    assert jm._done_events[kept.id].wait(5) and moved == ["kept"]

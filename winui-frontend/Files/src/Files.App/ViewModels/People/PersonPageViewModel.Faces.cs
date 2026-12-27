@@ -86,7 +86,12 @@ namespace Files.App.ViewModels.People
 			}
 			if (mine != load || !fresh.Ready)
 				return;
+			TakeFaces(fresh);
+		}
 
+		private void TakeFaces(PersonFacesResult fresh)
+		{
+			lastFaces = fresh;
 			var known = faces.ToDictionary(f => (f.FaceKey, f.Section));
 			var all = new List<PersonFaceViewModel>();
 			void Take(IReadOnlyList<PersonFaceItem>? some, Func<PersonFaceItem, string> section)
@@ -96,6 +101,8 @@ namespace Files.App.ViewModels.People
 					if (item.LibraryId is not string libraryId)
 						continue;
 					var face = new PersonFaceViewModel(item, section(item), libraryId);
+					if (leavingIds.Contains(item.FileId) || PathOf(face) is string path && leaving.Contains(path))
+						continue;
 					all.Add(known.TryGetValue((face.FaceKey, face.Section), out var old) && old.SameAs(face) ? old : face);
 				}
 			}
@@ -108,6 +115,9 @@ namespace Files.App.ViewModels.People
 			looks = fresh.Looks;
 			unsure = fresh.Unsure;
 			BuildFaces(!first);
+			// Settled meanwhile by something else: nothing is left to ask in the viewer either.
+			var open = faces.Where(f => f.Section == PersonFaceViewModel.Question).SelectMany(f => f.Ids).ToHashSet();
+			Viewer.TakeOut(i => i.Face is { Section: PersonFaceViewModel.Question } asked && !asked.Ids.Any(open.Contains));
 		}
 
 		private int looks, unsure;

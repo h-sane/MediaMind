@@ -46,10 +46,19 @@ namespace Files.App.ViewModels.People
 
 		public Visibility NoteVisibility => Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		// except: the name the face already has; it is not an "or is it" answer.
-		public async Task LoadAsync(long? faceId, string? except = null)
+		private string header = Strings.MediaMind_ReviewClosestHeader.GetLocalizedResource();
+		public string Header
+		{
+			get => header;
+			private set => SetProperty(ref header, value);
+		}
+
+		// except: the name the face already has, or is asked about; it is not an "or is it" answer.
+		// asked: the screen names somebody above these; without that there is nothing to say "or" to.
+		public async Task LoadAsync(long? faceId, string? except = null, bool asked = true)
 		{
 			var mine = ++load;
+			Header = (asked ? Strings.MediaMind_ReviewClosestHeader : Strings.MediaMind_ClosestHeaderFirst).GetLocalizedResource();
 			Items.Clear();
 			Note = string.Empty;
 			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
@@ -101,7 +110,7 @@ namespace Files.App.ViewModels.People
 		}
 
 		// One of their examples here, else one from the folder that named them.
-		private async Task ShowFaceAsync(TeachPickPerson person)
+		public async Task ShowFaceAsync(TeachPickPerson person)
 		{
 			var face = person.PersonId is long id ? examplesOf(id).FirstOrDefault() : null;
 			face ??= (await ElsewhereAsync(person.Name))?.FirstOrDefault();

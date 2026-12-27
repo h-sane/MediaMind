@@ -85,15 +85,6 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
-		// Deleted from Group pictures: the index forgets it and the list moves on to the next one.
-		public Task AfterGroupDeletedAsync(TeachGroupItem item)
-			=> RunAsync(Strings.MediaMind_ActivityLoading.GetLocalizedResource(), async api =>
-			{
-				await api.Teach.ForgetMissingAsync(LibraryId, [item.Question.AbsPath]);
-				ShowStatus(InfoBarSeverity.Success,
-					Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceDeletedTitle.GetLocalizedResource(), item.FileName), string.Empty);
-			}, optimistic: () => DropGroup(item));
-
 		public ObservableCollection<GroupFolderOption>? GroupFolders => CurrentGroup?.Folders;
 
 		public Visibility GroupAnswerVisibility => CurrentGroup is null ? Visibility.Collapsed : Visibility.Visible;

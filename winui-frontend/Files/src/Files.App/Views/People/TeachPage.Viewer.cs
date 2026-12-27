@@ -74,14 +74,11 @@ namespace Files.App.Views.People
 			if (ViewModel.Viewer.Current is not { } tile)
 				return;
 			string[] paths = [tile.Face.AbsPath];
-			if (!await ConfirmDeleteAsync(paths))
+			if (await AskDeleteAsync(paths) is not { } delete)
 				return;
 			// A file that is playing cannot be deleted.
 			StopViewerVideo();
-			if (await DeleteFilesAsync(paths))
-				ViewModel.OnFileDeleted(paths[0]);
-			else
-				PlayViewerVideo();
+			await ViewModel.DeleteFilesAsync(paths, delete);
 		}
 
 		private async void ViewerOpen_Click(object sender, RoutedEventArgs e)

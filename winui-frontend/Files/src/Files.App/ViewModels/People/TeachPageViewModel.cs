@@ -471,9 +471,6 @@ namespace Files.App.ViewModels.People
 
 		// Brings the page up to date in place, without hiding anything. Asks made while one runs
 		// fold into one more pass.
-		public void TellDeleted((int Deleted, int Left) done)
-			=> ShowStatus(done.Left == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning, Utils.MediaMind.ViewerDelete.Describe(done), string.Empty);
-
 		public async Task RefreshAsync()
 		{
 			refreshWanted = true;
@@ -882,15 +879,6 @@ namespace Files.App.ViewModels.People
 			reviewFilter?.SetCount(Review.Items.Count);
 			ApplyFilter(keepOrder: true);
 			_ = RefreshAsync();
-		}
-
-		public void OnFileDeleted(string absPath)
-		{
-			allFaces.RemoveAll(f => string.Equals(f.Face.AbsPath, absPath, StringComparison.OrdinalIgnoreCase));
-			reviewFilter?.SetCount(Review.Items.Count);
-			ApplyFilter(keepOrder: true);
-			// The file's other faces and questions leave the index too, so they are never asked.
-			_ = ForgetMissingAsync([absPath]);
 		}
 
 		private void BuildFolders()

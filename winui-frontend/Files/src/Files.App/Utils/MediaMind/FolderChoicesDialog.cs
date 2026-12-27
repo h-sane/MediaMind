@@ -167,7 +167,7 @@ namespace Files.App.Utils.MediaMind
 
 		// What a saved choice did, in sentences.
 		public static string Describe(FolderChoicesResult done)
-			=> string.Join(" ", new[]
+			=> done.Waiting ? Strings.MediaMind_FoldersSavedWaiting.GetLocalizedResource() : string.Join(" ", new[]
 			{
 				done.Ignored > 0 ? Counts.Format(Strings.MediaMind_FoldersSavedRemoved.GetLocalizedResource(), done.Removed) : string.Empty,
 				done.DuplicatesOnly > 0 ? Counts.Format(Strings.MediaMind_FoldersSavedFacesRemoved.GetLocalizedResource(), done.FacesRemoved) : string.Empty,
