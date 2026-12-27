@@ -169,7 +169,9 @@ After MediaMind was closed, Who's who opens with the lists as you left them and
 brings them up to date a moment later. Anything you answered or moved never
 comes back.
 
-You never have to wait for the page. A name or an answer shows at once and is
+You never have to wait for the page, and nothing you ask for is refused because
+something else is running: a move asked for during another move or a scan gets in
+line, shows in the bar at the bottom, and starts by itself. A name or an answer shows at once and is
 saved behind. Moves and sorts of one folder take turns: ask for the next one
 while one runs and it says **Next in line**, then runs by itself, also if you
 go to another page. If one fails, the page shows why and puts things back.
@@ -660,20 +662,28 @@ Someone you confirmed only once is easy to mix up with others, so MediaMind is
 stricter with them: it files only very close faces and asks you about the rest.
 A few clear faces from different days help the most.
 
-**With others** has one row for each set of people they appear with. There are
-two separate choices:
+**Group pictures** is for the pictures and videos that show them with somebody
+else. On the left is everyone they are pictured with, one row for each set of
+people, and **Everyone** for all of them. Beside it are those files, under the
+folder each lies in now. To file them:
 
-- **Where** (the drop-down): a group folder, the folder of one of them,
-  directly in the folder that holds all of theirs, any other folder, or
-  **Leave them where they are**.
-- **When** (beside it): **Ask every time**, where you press **Move** yourself
-  and are asked again about new pictures, or **Every time they are together**.
-  Switching between the two keeps the folder you picked.
+1. Click a row, for example "Ana, 15 files".
+2. Choose the folder under **Move to**: a group folder, the folder of one of
+   them, directly in the folder that holds all of theirs, or **Another folder…**.
+   Choosing moves nothing.
+3. Press **Select all**, then click the pictures that should stay out of it. Or
+   click only the ones you want; Shift+click takes a whole stretch, and the
+   button beside a folder's name takes that folder.
+4. Press **Move**. You see what will move before it does, and can undo it.
 
-**Move** beside it sends the waiting pictures to that folder, after showing you
-what will move. When they all lie in that folder, the row says so ("1 file,
-already in mixed"), there is no **Move**, and they are not asked about again,
-here or in Who's who. Pick another folder and **Move** comes back.
+What has moved leaves the list, so **Not there yet** always shows what is left.
+Choose another folder and **Select all** takes the rest. **In …** shows what is
+in the chosen folder already, and **All** shows both. Pictures that already lie
+in one person's folder are listed too: they can go to any other.
+
+Tick **Send new pictures of exactly these people there too** to have it done
+without being asked from now on. **Leave them where they are**, in the same
+drop-down, stops the questions about them.
 
 #### Group folders
 

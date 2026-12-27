@@ -17,7 +17,6 @@ which looks the person up by name (core/who.py) and waits for no snapshot.
 
 from __future__ import annotations
 
-import contextlib
 import logging
 import threading
 from contextlib import closing

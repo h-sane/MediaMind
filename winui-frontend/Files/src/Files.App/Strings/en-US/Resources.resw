@@ -9096,10 +9096,6 @@
     <value>Group pictures ({0})</value>
     <comment>Tab.</comment>
   </data>
-  <data name="MediaMind_PP_GroupsAbout" xml:space="preserve">
-    <value>Pictures and videos with more than one person. Pick where each set of people belongs, then move them, or have it done every time they are together.</value>
-    <comment>Top of the tab.</comment>
-  </data>
   <data name="MediaMind_PP_MoveQueued" xml:space="preserve">
     <value>{0} files are in line. They move by themselves when the work before them is done.</value>
   </data>
@@ -9136,16 +9132,8 @@
     <value>No pictures with other named people yet.</value>
     <comment>Empty tab.</comment>
   </data>
-  <data name="MediaMind_PP_GroupSee" xml:space="preserve">
-    <value>View these</value>
-    <comment>Button on the thumbnails.</comment>
-  </data>
   <data name="MediaMind_PP_RuleStay" xml:space="preserve">
     <value>Leave them where they are</value>
-    <comment>Where a set of people's pictures go.</comment>
-  </data>
-  <data name="MediaMind_PP_RuleFolder" xml:space="preserve">
-    <value>Goes to {0}</value>
     <comment>Where a set of people's pictures go.</comment>
   </data>
   <data name="MediaMind_PP_RuleTogether" xml:space="preserve">
@@ -9207,20 +9195,11 @@
   <data name="MediaMind_PP_WhereNone" xml:space="preserve">
     <value>Choose a folder</value>
   </data>
-  <data name="MediaMind_PP_AskEvery" xml:space="preserve">
-    <value>Ask every time</value>
-  </data>
-  <data name="MediaMind_PP_AlwaysTogether" xml:space="preserve">
-    <value>Every time they are together</value>
-  </data>
   <data name="MediaMind_PP_SharedIn" xml:space="preserve">
     <value>{0}, in {1}</value>
   </data>
   <data name="MediaMind_PP_AddShared" xml:space="preserve">
     <value>Add a group folder for {0}…</value>
-  </data>
-  <data name="MediaMind_PP_PickSaved" xml:space="preserve">
-    <value>{0} picked. Move sends the waiting files there; you are still asked about new ones.</value>
   </data>
   <data name="MediaMind_PH_SharedTitle" xml:space="preserve">
     <value>Folders for pictures of several people here</value>
@@ -9233,12 +9212,6 @@
   </data>
   <data name="MediaMind_PH_SharedRemove" xml:space="preserve">
     <value>Remove from this list</value>
-  </data>
-  <data name="MediaMind_PP_CountThere" xml:space="preserve">
-    <value>{0}, already in {1}</value>
-  </data>
-  <data name="MediaMind_PP_CountNoneWaiting" xml:space="preserve">
-    <value>{0}, nothing waiting</value>
   </data>
   <data name="MediaMind_PP_CountWaiting" xml:space="preserve">
     <value>{0}, {1} waiting</value>

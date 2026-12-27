@@ -12,6 +12,7 @@ from mediamind.core.faces.teach import examples_among, name_key
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import newest_face_id_in
 from mediamind.store.pending_repeats import SAME_FACE_SIM, _unit
+from mediamind.store.strangers import strangers
 
 # A face narrower than this share of its frame's largest face, or not among the
 # frame's two largest, is treated as a background face (bystander, crowd).
@@ -86,6 +87,8 @@ def faces_in_file(conn: sqlite3.Connection, face_id: int) -> dict | None:
                ORDER BY q.confidence""", (asked["file_id"],)):
         if q["face_id"] in frame_of and (frame_of[q["face_id"]], q["person_id"]) not in in_frame:
             maybe[q["face_id"]] = q
+    for passing in strangers(conn, maybe):  # asked nowhere else either
+        del maybe[passing]
 
     groups: list[dict] = []
     for r in sorted(rows, key=lambda r: (r["id"] != face_id, not r["name"], -r["w"])):

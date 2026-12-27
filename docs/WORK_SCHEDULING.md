@@ -80,7 +80,7 @@ server alone (they share the same lock).
 | Class | Work | Rule |
 |---|---|---|
 | P0, what you are looking at | Who's who and its pictures (own process), thumbnails, folder listing, Suggestions read, reachability probes, people pictures | Never queued. Protected by headroom: scans leave cores free and read fewer files at once on slow drives. |
-| P1, short user actions | teach-sort (Sort), sort plans, moves (`people-move`, `organize-execute`, global moves), copy removal (`dedupe-execute`, `inbox-remove-copies`), merge, materialize | Start at once. Copy removal holds only the files it names (`core/file_claims.py`, `PER_FILE_JOB_TYPES`) and runs beside anything else in the folder; the others never overlap another job on the same folder (`EXCLUSIVE_JOB_TYPES`). |
+| P1, short user actions | teach-sort (Sort), sort plans, moves (`people-move`, `organize-execute`, global moves), copy removal (`dedupe-execute`, `inbox-remove-copies`), merge, materialize | Taken at once, never refused. They start at once unless something works in one of their folders; then they queue there, in the order asked (see below). Copy removal holds only the files it names (`core/file_claims.py`, `PER_FILE_JOB_TYPES`) and runs beside anything else in the folder; the others never overlap another job on the same folder (`EXCLUSIVE_JOB_TYPES`). |
 | P1, video collage | `studio-collage` (Studio) | Starts at once, although it can run for minutes: you are waiting for these few files, and behind a long scan of the same drive it would wait hours. So it is not in `HEAVY_JOB_TYPES`. It only reads its videos and writes one new file. |
 | P2, long user scans | face scan (`faces`), duplicate check (`dedupe`) | Queue: one per drive, and one face scan in the whole app. First come, first served. |
 | P3, background | watched-folder arrivals and ingest, the watcher's catch-up, thumbnail pre-warm, example backfill | Small batches; not queued (see Known limits). Waits, between files and while reading one, for as long as a page waits for an answer. |
@@ -113,6 +113,25 @@ P1 jumping ahead of P2 is the practical form of "shortest job first": the job ty
 size estimate (a Sort takes seconds, a scan takes minutes), and shortest-first is the proven
 best order for the average wait (Schrage; Harchol-Balter et al., *Analysis of SRPT
 scheduling*, 2001).
+
+## Nothing is refused because something else runs
+
+Set 2026-12-28, after a second move was answered with "try again when it's done". The user's part ends
+with the click.
+
+- **Jobs that need a folder to themselves** (`FOLDER_JOB_TYPES`) queue in `JobManager.start`. `takes` names
+  every folder the job needs; it waits for whatever works in one of them and for the jobs that asked for one
+  before it, never for a scan that has not started. New files being read stand aside (`user_waits`). A job in
+  line keeps nobody else off the folder, is shown as waiting, and can be cancelled. Its runner works out what
+  to do when it starts, so a file an earlier move took elsewhere is found there or left out.
+- **Actions done within their request** (undo, a group picture put away, a merge of two names) call
+  `wait_until_free` before they change anything. After a moment it raises `FolderBusy`; the app sends the
+  request again until the folder is free, so no request holds a thread for the length of a scan.
+- **A scan asked for twice** is the same scan. Behind a move it waits in the queue.
+
+The queue is in memory: a move still in line when MediaMind closes does not run, and its files are where
+they were. Still answered with "wait": switching to one index, and changing which folders are ignored while
+a scan of that folder runs (the scan would save what it found over the choice; stopping it is offered).
 
 ## Why a queue, and why not round robin
 
@@ -282,7 +301,7 @@ once".
 
 ## Who's who: moves and sorts take turns in the app
 
-The engine refuses a second move in a folder while one runs, so the app lines them up
+The engine queues a second move in a folder while one runs; the app also lines them up
 (`Utils/MediaMind/LibraryQueue.cs`): one per folder, in the order asked, for sorts, person
 and inbox moves, group-picture placement, copy removal, move undo and no-face moves.
 Names and answers don't queue. The line lives in the app's process: closing the window to the tray keeps it, Quit drops it

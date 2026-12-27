@@ -519,12 +519,16 @@ class JobManager:
         A job that takes folders waits for whatever works in one of them, and for the ones that asked
         for one before it; not for a scan that has not started, which looks again before it does."""
         if job.type in FOLDER_JOB_TYPES:
+            before = True  # by the order they were taken in: two can have the same time
             for other in self._jobs.values():
-                if other is job or other.state not in ("queued", "running") or other.type in PER_FILE_JOB_TYPES:
+                if other is job:
+                    before = False
+                    continue
+                if other.state not in ("queued", "running") or other.type in PER_FILE_JOB_TYPES:
                     continue
                 if not set(job.takes) & {other.library_id, *other.takes}:
                     continue
-                if other.phase == WAITING and (other.type not in FOLDER_JOB_TYPES or other.created_at > job.created_at):
+                if other.phase == WAITING and (other.type not in FOLDER_JOB_TYPES or not before):
                     continue
                 return other
             return None

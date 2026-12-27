@@ -106,7 +106,7 @@ def test_scan_results_persisted_to_db(client, tmp_path):
     assert body["summary"]["groups"] == 1
 
 
-def test_409_when_scan_already_running(client, tmp_path, monkeypatch):
+def test_a_scan_asked_for_twice_is_the_same_scan(client, tmp_path, monkeypatch):
     lib_dir = tmp_path / "photos"
     lib_dir.mkdir()
     _make_dup_library(lib_dir)
@@ -132,7 +132,7 @@ def test_409_when_scan_already_running(client, tmp_path, monkeypatch):
     import time; time.sleep(0.05)  # let the worker thread start
 
     res2 = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "dedupe"})
-    assert res2.status_code == 409
+    assert (res2.status_code, res2.json()["id"]) == (202, res1.json()["id"])
     block.set()
 
 
@@ -199,7 +199,7 @@ def faces_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 def test_a_faces_scan_queues_behind_a_dedupe_scan_of_the_same_drive(faces_client, tmp_path, monkeypatch):
     """A second scan type is accepted and waits its turn (one long scan per drive,
-    docs/WORK_SCHEDULING.md); a second scan of the same type is refused."""
+    docs/WORK_SCHEDULING.md); a second scan of the same type is the first one."""
     client = faces_client
     lib_dir = tmp_path / "photos"
     lib_dir.mkdir()
@@ -230,9 +230,9 @@ def test_a_faces_scan_queues_behind_a_dedupe_scan_of_the_same_drive(faces_client
     assert res_faces.status_code == 202
     assert res_faces.json()["state"] == "queued"
 
-    # Same type: still refused.
+    # Same type: the scan that runs.
     res_dedupe2 = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "dedupe"})
-    assert res_dedupe2.status_code == 409
+    assert res_dedupe2.json()["id"] == res_dedupe.json()["id"]
 
     time.sleep(0.3)
     faces_mid = client.get(f"/v1/libraries/{lib_id}/scans/{res_faces.json()['id']}").json()
@@ -274,7 +274,7 @@ def test_a_dedupe_scan_queues_behind_a_faces_scan_of_the_same_drive(faces_client
 
     # Same type: refused while a faces scan is active.
     res_faces2 = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "faces"})
-    assert res_faces2.status_code == 409
+    assert res_faces2.json()["id"] == res_faces.json()["id"]
 
     res_dedupe = client.post(f"/v1/libraries/{lib_id}/scans", json={"type": "dedupe"})
     assert res_dedupe.status_code == 202

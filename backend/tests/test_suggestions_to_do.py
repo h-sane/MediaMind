@@ -44,11 +44,11 @@ def test_a_folder_with_work_left_gets_a_line_and_loses_it_when_done(tmp_path, mo
     with TestClient(create_app()) as client:
         lib, bands = _setup(tmp_path, monkeypatch, client)
         [line] = client.get("/v1/suggestions").json()["to_do"]
-        # Kestrel alone and Willow alone are ready to move (into KESTREL, and Willow's own folder
-        # outside PRISM); Kestrel with a stranger, Kestrel with Yucca, and Yucca with Zinnia wait for an answer.
+        # Kestrel alone, Kestrel with a stranger seen only there, and Willow alone are ready to move (into
+        # KESTREL, and Willow's own folder outside PRISM); Kestrel with Yucca, and Yucca with Zinnia wait.
         # KESTREL holds only Kestrel's own picture and sub only Yucca's (no folder): no lines.
         assert line == {"library_id": lib, "library_name": "BANDS", "under": "PRISM", "name": "PRISM",
-                        "path": str(bands / "PRISM"), "to_move": 2, "to_check": 3, "duplicates": 0}
+                        "path": str(bands / "PRISM"), "to_move": 3, "to_check": 2, "duplicates": 0}
 
         # All of them are dealt with (moved, answered): nothing left, so the line goes.
         conn = open_library_db(bands)
@@ -85,7 +85,7 @@ def test_waiting_duplicate_sets_put_the_folder_on_the_list(tmp_path, monkeypatch
         suggestions.forget(lib)
         lines = _lines(client)
         # The folder's own line carries them: the Duplicates page is the folder's, not PRISM's.
-        assert ("", 0, 0, 1) in lines and ("PRISM", 2, 3, 0) in lines
+        assert ("", 0, 0, 1) in lines and ("PRISM", 3, 2, 0) in lines
 
 
 def test_a_folder_that_cant_be_reached_is_left_out(tmp_path, monkeypatch):
