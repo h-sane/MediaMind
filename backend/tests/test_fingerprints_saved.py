@@ -103,3 +103,46 @@ def test_a_new_file_that_met_a_busy_index_is_saved_later(tmp_path, monkeypatch):
     assert conn.execute("SELECT path FROM files").fetchone()["path"] == "a.jpg"
     conn.close()
     other.close()
+
+
+def test_an_older_look_at_the_names_never_replaces_a_newer_one(tmp_path, monkeypatch):
+    """Two refreshes at once: the one that read first must not save last."""
+    from mediamind.core import example_cache
+
+    monkeypatch.setattr(example_cache, "reads_unified", lambda: False)  # the one index keeps no copy
+    names, saved, first_read, go = ["old"], [], threading.Event(), threading.Event()
+
+    def look_then_save(gp, library_id, conn):
+        seen = list(names)
+        if not first_read.is_set():
+            first_read.set()
+            go.wait(10)
+        saved[:] = seen
+
+    monkeypatch.setattr(example_cache, "_refresh_library", look_then_save)
+    store = sqlite3.connect(":memory:", check_same_thread=False)
+    threads = [threading.Thread(target=example_cache.refresh_library, args=(store, "lib", None)) for _ in range(2)]
+    threads[0].start()
+    assert first_read.wait(10)
+    names.append("Willow")
+    threads[1].start()
+    threads[1].join(0.3)
+    go.set()
+    [t.join(10) for t in threads]
+    assert saved == ["old", "Willow"]
+
+
+def test_a_kept_list_of_names_is_read_again_in_the_background(monkeypatch):
+    from mediamind.core import example_cache
+
+    done = threading.Event()
+    monkeypatch.setattr(example_cache, "_memo", {})
+    monkeypatch.setattr(example_cache, "_moment", lambda: 7)
+    monkeypatch.setattr(example_cache, "_read_app_examples", lambda provider: done.set() or ["Ana"])
+    example_cache._refresh_aside(("here", "p"), "p")
+    assert done.wait(10)
+    for _ in range(100):
+        if example_cache._memo and not example_cache._refreshing:
+            break
+        threading.Event().wait(0.05)
+    assert example_cache._memo == {("here", "p"): (7, ["Ana"])} and not example_cache._refreshing

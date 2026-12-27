@@ -33,16 +33,26 @@ from mediamind.core.faces import teach
 from mediamind.store import fingerprints
 from mediamind.store import global_people as gp_store
 from mediamind.store import pool_writes, unified_views
-from mediamind.store.db import reads_unified
+from mediamind.store.db import reads_unified, when_free
 from mediamind.store.unified_overview import app_wide, folders_holding
 
 logger = logging.getLogger(__name__)
 
 
+# One at a time: of two side by side, the one that read before a name was given could save last.
+_one_refresh = threading.Lock()
+
+
 def refresh_library(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Connection) -> int:
-    """Replace this library's cached examples with what its database says now."""
+    """Replace this library's cached examples with what its database says now. Saves `gp`."""
     if reads_unified():
         return 0
+    gp.commit()  # never wait for the other one with the store locked
+    with _one_refresh:
+        return _refresh_library(gp, library_id, conn)
+
+
+def _refresh_library(gp: sqlite3.Connection, library_id: str, conn: sqlite3.Connection) -> int:
     rows = []
     providers = [r["provider_id"] for r in conn.execute(
         "SELECT DISTINCT provider_id FROM face_assignments WHERE source = 'user'")]
@@ -252,7 +262,7 @@ def refresh(registry, library_ids: list[str] | None = None) -> None:
                 if conn is None:
                     continue
                 try:
-                    refresh_library(gp, lib.id, conn)
+                    when_free(gp, lambda: refresh_library(gp, lib.id, conn))
                 finally:
                     conn.close()
             except sqlite3.Error:
