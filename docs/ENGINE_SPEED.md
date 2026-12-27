@@ -44,6 +44,32 @@ On the invented folder of `bench_whos_who.py` (20,000 files, 47,000 faces, 505 p
 
 The table at the top did not move: none of these changes touch it.
 
+### Actions over many files
+
+A second pass timed every route the engine has (93 that read, 140 that write) and followed each loop over files, faces
+or people that asks the index something. On an invented folder of 6,000 files, one index:
+
+| What | Before | After | How |
+|---|---|---|---|
+| Naming 200 faces | 2.5 s | 0.2 s | a face is found by its number, not by listing the folder's files |
+| "Not them" for 60 faces | 0.5 s | 0.04 s | the same |
+| Answering 200 review questions | 0.6 s | 0.3 s | the same |
+| Organizing 5,400 files into people's folders | 25 s | 1.6 s | a moved file is found by its key, not by reading the folder |
+| Undoing that | 31 s | 2.0 s | the same |
+| Organize preview, 30 bound folders | 2.0 s | 0.2 s | bound folders compared once per folder, not once per file |
+| Folder suggestions, 150 of them | 11 s | 0.4 s | the folder's files read once for all of them |
+| No faces found: 100 files are this person | 1.5 to 1.9 s | 0.09 s | the person looked up once, all saved together |
+| Ignoring 100 faces | 1.1 s | 0.03 s | one request and one save instead of 100 |
+| Tagging 50 files a scan could not read | 1.8 s | 0.04 s | one request and one save instead of 50 |
+| People page after a pin or a hidden person (20,000 files) | 0.3 to 0.5 s | 0.15 to 0.25 s | who is who is kept until the index changes |
+
+Fewer saves without a number worth a row on this machine's fast disk: moving everyone's files, marking duplicates,
+keeping files with no face, the first opening of People. Each save waits for the disk, so a slow one gains more.
+
+Already quick, and left alone (6,000 files, under 0.35 s for 200 to 300 files): moving, copying, deleting and undoing
+in the folder view, renaming and merging people, ignoring files and bringing them back, folder choices, pins, hiding,
+tags, export, group rules and folders, watching a folder.
+
 ## Tried or looked at, and left alone
 
 - **More indexes.** `EXPLAIN QUERY PLAN` over every read of Who's who, the People page and a sort shows no search
@@ -52,5 +78,7 @@ The table at the top did not move: none of these changes touch it.
   little quicker and can lose the last answers in a power cut.
 - **Saving a duplicate check's files 50 at a time.** 3.3 s to 3.0 s for 1,000 tiny pictures; decoding real ones takes
   far longer than saving them.
+- **"Not duplicates" for many sets.** 12 ms per set, the cards leave the screen at once, and a set that fails comes
+  back alone.
 - **WebP thumbnails.** 40% smaller, but 4 to 14 times slower to make and 1.5 times slower to open than JPEG. A kept
   thumbnail takes the engine 0.6 ms.
