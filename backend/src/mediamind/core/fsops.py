@@ -228,6 +228,8 @@ def _delete_one(path: Path, permanent: bool, dry_run: bool) -> ManifestEntry:
         return ManifestEntry(str(path), action, "", "")
     except Exception as exc:  # a bad item never aborts the rest of the batch
         logger.warning("could not delete a file: %s", exc)
+        if getattr(exc, "winerror", None) == _IN_USE:
+            return ManifestEntry(str(path), "error", "", "another program is using it. Close it there and try again.")
         return ManifestEntry(str(path), "error", "", getattr(exc, "strerror", None) or str(exc))
 
 

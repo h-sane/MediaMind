@@ -27,6 +27,9 @@ namespace Files.App.ViewModels.People
 			var gone = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
 			leaving.UnionWith(gone);
 			deletes++;
+			// What it says about an earlier delete that failed is over once the next one is on its way.
+			if (MessageSeverity == InfoBarSeverity.Error)
+				IsMessageOpen = false;
 			var putBack = Viewer.TakeOut(i => i.Path is string path && gone.Contains(path));
 			TakeOut(gone);
 
