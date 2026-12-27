@@ -166,3 +166,57 @@ def test_the_route_says_where_it_is(tmp_path):
         app.state.watcher.downloading = lambda: [(lib_id, str(root / "coming.mp4"), 7)]
         (got,) = c.get("/v1/downloading").json()
     assert (got["size"], got["library_ids"], got["watched"]) == (7, [lib_id], False)
+
+
+def _pictures(folder, count: int = 1, fmt: str = "JPEG") -> list:
+    from test_unfinished_files import _picture
+
+    out = [folder / f"p{i:03d}.{'jpg' if fmt == 'JPEG' else fmt.lower()}" for i in range(count)]
+    for p in out:
+        p.write_bytes(_picture(fmt))
+    return out
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP"])
+def test_a_whole_fresh_picture_is_not_decoded_to_know_it_is_whole(tmp_path, monkeypatch, fmt):
+    """2026-12-27: every fresh picture was decoded whole before a scan, which then read it again."""
+    whole, half = _pictures(tmp_path, 2, fmt)
+    half.write_bytes(half.read_bytes()[:-30])
+    asked = []
+    real = downloading.unfinished
+    monkeypatch.setattr(downloading, "unfinished", lambda p: asked.append(p.name) or real(p))
+    assert _apart(tmp_path)[1] == {half.name}
+    assert asked == [half.name]
+
+
+def test_many_fresh_files_do_not_take_a_thread_each(tmp_path, monkeypatch):
+    _pictures(tmp_path, 100)
+    helpers = []
+    real = downloading.run_with_timeout
+    monkeypatch.setattr(downloading, "run_with_timeout", lambda *a, **k: helpers.append(1) or real(*a, **k))
+    assert len(_apart(tmp_path)[0]) == 100
+    assert len(helpers) <= 5
+
+
+def test_a_file_that_stands_still_holds_up_no_other(tmp_path, monkeypatch):
+    names = [p.name for p in _pictures(tmp_path, 5)]
+    (tmp_path / names[4]).write_bytes(b"\xff\xd8\xff")
+    go_on = __import__("threading").Event()
+    real = downloading.is_arriving
+    monkeypatch.setattr(downloading, "is_arriving", lambda f, known=False: go_on.wait(20) if f.path.name == names[1] else real(f, known))
+    monkeypatch.setattr(downloading, "_PROBE_SECONDS", 0.3)
+    try:
+        whole, arriving = _apart(tmp_path)
+    finally:
+        go_on.set()
+    assert arriving == {names[4]} and whole == set(names[:4])
+
+
+def test_the_check_says_how_far_it_is_and_stops_when_asked(tmp_path):
+    _pictures(tmp_path, 70)
+    said, asked = [], []
+    with closing(open_library_db(tmp_path)) as conn:
+        files = list(scan_folder(tmp_path))
+        downloading.set_apart(tmp_path, files, conn, lambda *a: said.append(a))
+        assert downloading.set_apart(tmp_path, files, conn, lambda *a: asked.append(a), lambda: True) == (files, [])
+    assert said == [(32, 70), (64, 70), (70, 70)] and not asked

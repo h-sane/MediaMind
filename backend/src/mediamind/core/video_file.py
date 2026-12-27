@@ -86,6 +86,28 @@ def unfinished(path: Path | str) -> str | None:
     return None
 
 
+def ends_whole(path: Path | str) -> bool:
+    """True when a picture's last bytes are the ones its format ends with, so it is all there: no
+    need to decode it. False only means that this does not settle it (`unfinished` does)."""
+    if os.path.splitext(str(path))[1].lower() not in _PICTURES:
+        return False
+    try:
+        with open_shared(path, buffering=0) as f:
+            head = f.read(12)
+            size = f.seek(0, os.SEEK_END)
+            f.seek(max(0, size - 12))
+            tail = f.read(12)
+    except OSError:
+        return False
+    if head[:3] == b"\xff\xd8\xff":
+        return tail[-2:] == b"\xff\xd9"
+    if head[:8] == b"\x89PNG\r\n\x1a\n":
+        return tail == b"\x00\x00\x00\x00IEND\xaeB`\x82"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return int.from_bytes(head[4:8], "little") + 8 <= size and any(tail)
+    return False
+
+
 def why_not(path: Path | str) -> str:
     """The reason to show (store/unprocessed.REASONS) for a file that was read but could not be decoded."""
     why = unfinished(path)

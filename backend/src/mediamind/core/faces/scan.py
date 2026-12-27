@@ -167,7 +167,10 @@ def make_face_scan_runner(
         if only is not None:
             scanned_files = only(library_root, scanned_files)
         with closing(open_library_db(library_root)) as known:
-            scanned_files, arriving = downloading.set_apart(library_root, scanned_files, known)
+            scanned_files, arriving = downloading.set_apart(
+                library_root, scanned_files, known, downloading.shown(ctx), ctx.cancelled)
+        if ctx.cancelled():
+            return {}
         total = len(scanned_files)
         logger.info("Face scan: %d files found — detecting faces", total)
 

@@ -105,7 +105,10 @@ def _make_dedupe_runner(library_root: Path, threshold: int, elsewhere=None, only
             files = only(library_root, files)
 
         with closing(open_library_db(library_root)) as known:
-            files, arriving = downloading.set_apart(library_root, files, known)
+            files, arriving = downloading.set_apart(
+                library_root, files, known, downloading.shown(ctx), ctx.cancelled)
+        if ctx.cancelled():
+            return {}
 
         media_count = sum(1 for f in files if f.is_media)
         logger.info(
