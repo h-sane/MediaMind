@@ -34,7 +34,7 @@ from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.reachability import is_root_reachable, same_drive_name
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
-from mediamind.store.unprocessed import tag_file
+from mediamind.store.unprocessed import tag_files
 
 router = APIRouter(tags=["people-folders"])
 
@@ -188,11 +188,10 @@ def answer_no_face(library_id: str, body: NoFaceAnswerIn, request: Request):
             person = _local_names(conn).get(placement.name_key(body.person))
             if person is None:
                 raise HTTPException(status_code=404, detail=f"Nobody here is named {body.person}.")
-        for path in body.paths:
-            if person is None:
-                placement.keep_no_face(conn, path)
-            else:
-                tag_file(conn, path, person[0])
+        if person is None:
+            placement.keep_no_face(conn, body.paths)
+        else:
+            tag_files(conn, body.paths, person[0])
     finally:
         conn.close()
     if person is not None:
@@ -229,7 +228,8 @@ def no_faces_moved(library_id: str, body: NoFaceMovedIn, request: Request):
     try:
         local = _local_names(conn)
         folders = _folders_here(root, local)
-        added = False
+        kept: list[str] = []
+        theirs: dict[int, list[str]] = {}
         for dest in body.destinations:
             target = same_drive_name(Path(dest))
             try:
@@ -238,13 +238,15 @@ def no_faces_moved(library_id: str, body: NoFaceMovedIn, request: Request):
                 continue  # another library: its own list asks, if anyone's
             owner = placement.folder_owner(folders, target)
             if owner:
-                tag_file(conn, rel, local[owner][0])
-                added = True
+                theirs.setdefault(local[owner][0], []).append(rel)
             else:
-                placement.keep_no_face(conn, rel)
+                kept.append(rel)
+        placement.keep_no_face(conn, kept)
+        for person_id, rels in theirs.items():
+            tag_files(conn, rels, person_id)
     finally:
         conn.close()
-    if added:
+    if theirs:
         _invalidate_people_cache()
     return {"ok": True}
 

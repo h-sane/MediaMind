@@ -53,7 +53,7 @@ from mediamind.store.duplicates import (
     mark_groups_ignored,
     mark_members_trashed,
     unignore_all_groups,
-    upsert_resolution,
+    upsert_resolutions,
 )
 
 router = APIRouter(tags=["duplicates"])
@@ -246,10 +246,7 @@ def set_resolutions(library_id: str, body: ResolutionsIn, request: Request):
 
     conn = _open_library_db(library_root)
     try:
-        updated = 0
-        for item in body.resolutions:
-            if upsert_resolution(conn, item.file_id, item.action):
-                updated += 1
+        updated = upsert_resolutions(conn, [(item.file_id, item.action) for item in body.resolutions])
     finally:
         conn.close()
 

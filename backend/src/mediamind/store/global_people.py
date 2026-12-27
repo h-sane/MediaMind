@@ -278,12 +278,14 @@ class PersonLink:
 # ---------------------------------------------------------------------------
 
 def create_global_person(conn: sqlite3.Connection, name: str) -> int:
-    cur = conn.execute(
-        "INSERT INTO main.global_persons (name, primary_location, created_at) VALUES (?, NULL, ?)",
-        (name, time.time()),
-    )
+    person_id = _create(conn, name)
     conn.commit()
-    return cur.lastrowid
+    return person_id
+
+
+def _create(conn: sqlite3.Connection, name: str) -> int:
+    return conn.execute("INSERT INTO main.global_persons (name, primary_location, created_at) VALUES (?, NULL, ?)",
+                        (name, time.time())).lastrowid
 
 
 def rename_global_person(conn: sqlite3.Connection, global_person_id: int, name: str) -> bool:
@@ -348,6 +350,26 @@ def link(
     re-linking the same (library_id, local_person_id) just repoints it, since
     that pair is unique per local person (one local person belongs to at
     most one global identity)."""
+    _link(conn, global_person_id, library_id, local_person_id, provider_id)
+    conn.commit()
+
+
+def link_new(conn: sqlite3.Connection, people: list[tuple[int | str, str, int, str]]) -> None:
+    """Link many people nobody linked yet, saved together: (global person, or the name to make one
+    under, library_id, local_person_id, provider_id). In the one index the same number in two
+    folders is one person, so the second joins the identity made for the first."""
+    made: dict[int, int] = {}
+    for who, library_id, local_person_id, provider_id in people:
+        if isinstance(who, str):
+            who = made.get(local_person_id) or _create(conn, who)
+            if store_db.reads_unified():
+                made[local_person_id] = who
+        _link(conn, who, library_id, local_person_id, provider_id)
+    if people:
+        conn.commit()
+
+
+def _link(conn: sqlite3.Connection, global_person_id: int, library_id: str, local_person_id: int, provider_id: str) -> None:
     conn.execute(
         "DELETE FROM main.global_person_links WHERE library_id = ? AND local_person_id = ?",
         (library_id, local_person_id),
@@ -357,7 +379,6 @@ def link(
         "VALUES (?, ?, ?, ?)",
         (global_person_id, library_id, local_person_id, provider_id),
     )
-    conn.commit()
 
 
 def unlink(conn: sqlite3.Connection, library_id: str, local_person_id: int) -> bool:

@@ -101,11 +101,18 @@ def list_unprocessed(conn: sqlite3.Connection, under: str | None = None) -> list
 
 def tag_file(conn: sqlite3.Connection, path: str, person_id: int) -> bool:
     """Label a file with a person by hand. False if the person does not exist."""
+    return tag_files(conn, [path], person_id)
+
+
+def tag_files(conn: sqlite3.Connection, paths: list[str], person_id: int) -> bool:
+    """`tag_file` for many files: the person is looked up once (that reads the whole folder's
+    people) and all are saved together."""
     if conn.execute("SELECT 1 FROM persons WHERE id = ?", (person_id,)).fetchone() is None:
         return False
-    row = scoped.place(conn, path) | {"person_id": person_id, "tagged_at": time.time()}
-    conn.execute(f"INSERT OR REPLACE INTO main.manual_tags ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
-                 tuple(row.values()))
+    for path in paths:
+        row = scoped.place(conn, path) | {"person_id": person_id, "tagged_at": time.time()}
+        conn.execute(f"INSERT OR REPLACE INTO main.manual_tags ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                     tuple(row.values()))
     conn.commit()
     return True
 

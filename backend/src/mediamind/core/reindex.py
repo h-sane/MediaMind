@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -120,7 +121,33 @@ def _receive(conn: sqlite3.Connection, root: Path, rel: str, k: dict) -> int:
     return len(k["assignments"])
 
 
-def _relocated(libs, conn_of, src: str, dest: str, stats: dict, touched: set[str]) -> bool:
+class _Writes:
+    """Saves the index changes of many files together. In the app-wide index every folder's
+    connection writes under one lock, so what one wrote is saved before another writes, and at
+    least every quarter of a second so that nobody waits. One save per change made moving 1,300
+    files wait for the disk 2,500 times."""
+
+    EVERY_S = 0.25
+
+    def __init__(self) -> None:
+        self._conn: sqlite3.Connection | None = None
+        self._since = 0.0
+
+    def by(self, conn: sqlite3.Connection) -> sqlite3.Connection:
+        """`conn`, about to write."""
+        if self._conn is not None and (self._conn is not conn or time.monotonic() - self._since > self.EVERY_S):
+            self.save()
+        if self._conn is None:
+            self._conn, self._since = conn, time.monotonic()
+        return conn
+
+    def save(self) -> None:
+        if self._conn is not None:
+            self._conn.commit()
+            self._conn = None
+
+
+def _relocated(libs, conn_of, src: str, dest: str, stats: dict, touched: set[str], writes: _Writes) -> bool:
     """On the app-wide index, a move between registered folders changes where the file is and
     nothing else. False: not that case, so the folders are brought up to date one by one."""
     def holding(path: str):
@@ -137,14 +164,13 @@ def _relocated(libs, conn_of, src: str, dest: str, stats: dict, touched: set[str
     lib, c, old, row = source
     h = row["content_hash"]
     found = _embeddings(c, h) if h else []
-    face_writes.relocate_file(c, old, arrivals[0][1], arrivals[0][2])
-    c.commit()
+    face_writes.relocate_file(writes.by(c), old, arrivals[0][1], arrivals[0][2])
     touched.add(lib.id)
     for there, to, _ in arrivals:
         if found:  # the folder's own copy of the embeddings, so its next scan decodes nothing
             have = {r["provider_id"] for r in to.execute("SELECT DISTINCT provider_id FROM embeddings WHERE content_hash = ?", (h,))}
-            face_writes.add_embeddings(to, h, [e for e in found if e[0] not in have])
-            to.commit()
+            if missing := [e for e in found if e[0] not in have]:
+                face_writes.add_embeddings(writes.by(to), h, missing)
         touched.add(there.id)
     stats["renamed"] += 1
     return True
@@ -174,7 +200,7 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
         return conns[lib.id]
 
     touched: set[str] = set()
-    # Each write is committed at once: in the app-wide index all these connections share one lock.
+    writes = _Writes()
     try:
         for src, dest in pairs:
             known = None
@@ -184,17 +210,15 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
             for lib in libs:
                 old, new = _relpath(src, lib.root), _relpath(dest, lib.root)
                 if old is not None and new is not None and (c := conn_of(lib)) is not None:
-                    move_members(c, old, new)
-                    c.commit()
-            if _relocated(libs, conn_of, src, dest, stats, touched):
+                    move_members(writes.by(c), old, new)
+            if _relocated(libs, conn_of, src, dest, stats, touched, writes):
                 continue
             for lib in libs:
                 old, new = _relpath(src, lib.root), _relpath(dest, lib.root)
                 if old is None or (c := conn_of(lib)) is None:
                     continue
                 if new is not None:
-                    renamed = face_writes.move_file_path(c, old, new)
-                    c.commit()
+                    renamed = face_writes.move_file_path(writes.by(c), old, new)
                     if renamed:
                         stats["renamed"] += 1
                         touched.add(lib.id)
@@ -208,6 +232,7 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
                 c = conn_of(lib)
                 if c is None:
                     continue
+                writes.save()  # _receive saves, or takes back, what is its own
                 try:
                     stats["names"] += _receive(c, lib.root, new, known)
                     stats["received"] += 1
@@ -216,11 +241,11 @@ def reindex_moved(registry, pairs: list[tuple[str, str]]) -> dict:
                     c.rollback()
                     logger.warning("reindex: %s couldn't take in %s", lib.name, Path(dest).name, exc_info=True)
             for lib, c, old in leaving:
-                dropped = face_writes.forget_file(c, old)
-                c.commit()
+                dropped = face_writes.forget_file(writes.by(c), old)
                 if dropped:
                     stats["dropped"] += 1
                     touched.add(lib.id)
+        writes.save()
     finally:
         for c in conns.values():
             if c is not None:

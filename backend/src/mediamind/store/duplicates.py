@@ -183,12 +183,15 @@ def set_match(conn: sqlite3.Connection, group_ids: list[int], match: str) -> Non
 
 def upsert_resolution(conn: sqlite3.Connection, file_id: int, action: str) -> bool:
     """Set resolution for a duplicate_members row. Returns False if row not found."""
-    cur = conn.execute(
-        "UPDATE main.duplicate_members SET resolution = ? WHERE id = ?",
-        (action, file_id),
-    )
+    return upsert_resolutions(conn, [(file_id, action)]) > 0
+
+
+def upsert_resolutions(conn: sqlite3.Connection, marks: list[tuple[int, str]]) -> int:
+    """Set the resolution of many duplicate_members rows, saved together. Returns how many were found."""
+    updated = sum(conn.execute("UPDATE main.duplicate_members SET resolution = ? WHERE id = ?", (action, file_id)).rowcount
+                  for file_id, action in marks)
     conn.commit()
-    return cur.rowcount > 0
+    return updated
 
 
 def move_members(conn: sqlite3.Connection, old: str, new: str) -> int:

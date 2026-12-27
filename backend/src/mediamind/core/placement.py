@@ -146,8 +146,9 @@ def folder_owner(primaries: dict[str, str], abs_path: Path) -> str | None:
     return best
 
 
-def keep_no_face(conn: sqlite3.Connection, path: str) -> None:
-    face_writes.keep_no_face(conn, path, time.time())
+def keep_no_face(conn: sqlite3.Connection, paths: list[str]) -> None:
+    for path in paths:
+        face_writes.keep_no_face(conn, path, time.time())
     conn.commit()
 
 

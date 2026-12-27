@@ -134,14 +134,9 @@ def sync_named_persons(
     links = {(link.library_id, link.local_person_id): gid for gid, link in gp_store.all_links(gp_conn)}
     # In the one index the same number in another folder is the same person: it joins their identity.
     of_person = {pid: gid for (_, pid), gid in links.items()} if reads_unified() else {}
-    for lib_id, data in lib_data.items():
-        for pid, name in data.named:
-            if (lib_id, pid) in links:
-                continue
-            gid = of_person.get(pid) or gp_store.create_global_person(gp_conn, name)
-            if reads_unified():
-                of_person[pid] = gid
-            gp_store.link(gp_conn, gid, lib_id, pid, data.provider_id)
+    gp_store.link_new(gp_conn, [(of_person.get(pid) or name, lib_id, pid, data.provider_id)
+                                for lib_id, data in lib_data.items() for pid, name in data.named
+                                if (lib_id, pid) not in links])
 
 
 def list_aggregated(gp_conn: sqlite3.Connection, registry: LibraryRegistry) -> list[dict]:

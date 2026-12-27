@@ -272,13 +272,17 @@ def build_organize_plan_with_stats(
         if row["person_id"] is not None:
             file_data[fid]["person_ids"].add(int(row["person_id"]))
 
+    frozen_at: dict[str, set[int] | None] = {}
+
     def _frozen_accepted_outliers(source_rel: str) -> set[int] | None:
         """None if source_rel isn't inside any bound folder's subtree;
         otherwise that binding's accepted_outlier_file_ids."""
-        for folder_rel, accepted in frozen_folders.items():
-            if is_in_folder_subtree(source_rel, folder_rel):
-                return accepted
-        return None
+        # The same for every file of one folder: compared with each binding once per folder.
+        folder = source_rel.rpartition("/")[0]
+        if folder not in frozen_at:
+            frozen_at[folder] = next((accepted for folder_rel, accepted in frozen_folders.items()
+                                      if is_in_folder_subtree(source_rel, folder_rel)), None)
+        return frozen_at[folder]
 
     plans: list[PlannedMove] = []
     stayed_unrecognized = 0

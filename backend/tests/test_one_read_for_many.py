@@ -10,7 +10,8 @@ import numpy as np
 import pytest
 
 from conftest import insert
-from mediamind.store import duplicates, face_assignments, face_writes, persons
+from mediamind.core import placement, reindex
+from mediamind.store import duplicates, face_assignments, face_writes, persons, unprocessed
 from mediamind.store.db import open_library_db
 
 P = "fake"
@@ -205,3 +206,60 @@ def test_a_renamed_file_replaces_only_the_record_at_its_new_place(tmp_path):
     assert [r["path"] for r in there.execute("SELECT path FROM files ORDER BY path")] == ["a.jpg", "b.jpg", "c.jpg"]
     here.close()
     there.close()
+
+
+@pytest.mark.parametrize("what", ["tag", "keep", "mark"])
+def test_an_answer_about_many_files_is_saved_once(tmp_path, what):
+    conn = _open(tmp_path, "folder")
+    who = _person(conn, "Person_001")
+    paths = [f"{i}.jpg" for i in range(30)]
+    insert(conn, "INSERT INTO scans (id, type, state, started_at, params, summary) VALUES ('s', 'dedupe', 'done', 1, '{}', '{}')", ())
+    group = insert(conn, "INSERT INTO duplicate_groups (scan_id, match) VALUES ('s', 'exact')", ()).lastrowid
+    members = [insert(conn, "INSERT INTO duplicate_members (group_id, path, size, mtime, kind, suggested_keep, content_hash)"
+                            " VALUES (?, ?, 1, 0, 'image', 0, 'h')", (group, p)).lastrowid for p in paths]
+    conn.commit()
+    with _Questions(conn) as questions:
+        if what == "tag":
+            assert unprocessed.tag_files(conn, paths, who)
+        elif what == "keep":
+            placement.keep_no_face(conn, paths)
+        else:
+            assert duplicates.upsert_resolutions(conn, [(m, "trash") for m in members] + [(10**9, "trash")]) == 30
+    assert questions.asked.count("COMMIT") == 1
+    assert sum("persons" in q and q.lstrip().startswith("SELECT") for q in questions.asked) <= 1
+    table = {"tag": "manual_tags", "keep": "no_face_kept", "mark": "duplicate_members WHERE resolution = 'trash'"}[what]
+    assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 30
+    conn.close()
+
+
+def test_nobody_is_tagged_when_the_person_is_gone(tmp_path):
+    conn = _open(tmp_path, "folder")
+    assert not unprocessed.tag_files(conn, ["a.jpg", "b.jpg"], 12345)
+    assert conn.execute("SELECT COUNT(*) FROM manual_tags").fetchone()[0] == 0
+    conn.close()
+
+
+def test_index_changes_are_saved_before_another_folder_writes(tmp_path, monkeypatch):
+    """In the one index every folder's connection waits for the same lock: two of them with unsaved
+    changes would wait for each other for ever."""
+    a, b = _open(tmp_path, "a"), _open(tmp_path, "b")
+    writes = reindex._Writes()
+
+    def write(conn, path):
+        placement.face_writes.keep_no_face(writes.by(conn), path, 1.0)
+
+    write(a, "1.jpg")
+    write(a, "2.jpg")
+    assert a.in_transaction  # saved together
+    write(b, "3.jpg")
+    assert not a.in_transaction and b.in_transaction
+    monkeypatch.setattr(writes, "EVERY_S", 0.0)  # held long enough: saved before the next change
+    with _Questions(b) as questions:
+        write(b, "4.jpg")
+    assert questions.asked.count("COMMIT") == 1
+    writes.save()
+    assert not b.in_transaction
+    assert (a.execute("SELECT COUNT(*) FROM no_face_kept").fetchone()[0],
+            b.execute("SELECT COUNT(*) FROM no_face_kept").fetchone()[0]) == (2, 2)
+    a.close()
+    b.close()

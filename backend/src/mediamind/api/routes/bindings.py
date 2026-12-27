@@ -35,6 +35,7 @@ from mediamind.api.models import (
     SuggestionMergePreviewOut,
 )
 from mediamind.config import library_data_dir
+from mediamind.core.faces.folder_patterns import load_folder_files
 from mediamind.core.jobs import JobManager
 from mediamind.core.libraries import LibraryRegistry
 from mediamind.core.organize_plan import safe_dest_folder_rel
@@ -114,14 +115,13 @@ def _resolve_outliers(conn, file_ids: list[int]) -> list[OutlierFileOut]:
     )
 
 
-def _person_names(conn, person_ids: list[int]) -> list[str]:
-    names: list[str] = []
-    for pid in person_ids:
-        row = conn.execute(
-            "SELECT auto_label, name FROM persons WHERE id = ?", (pid,)
-        ).fetchone()
-        names.append((row["name"] or row["auto_label"]) if row else f"#{pid}")
-    return names
+def _shown_names(conn) -> dict[int, str]:
+    """Everyone's name, read once for a whole list: one person at a time costs as much as all."""
+    return {r["id"]: r["name"] or r["auto_label"] for r in conn.execute("SELECT id, auto_label, name FROM persons")}
+
+
+def _person_names(names: dict[int, str], person_ids: list[int]) -> list[str]:
+    return [names.get(pid, f"#{pid}") for pid in person_ids]
 
 
 @router.post("/libraries/{library_id}/bindings/refresh", response_model=RefreshSuggestionsOut)
@@ -144,16 +144,18 @@ def list_binding_suggestions(library_id: str, request: Request, status: str = "p
     try:
         provider_id = _require_provider_id(conn, library_root)
         records = bindings_store.list_suggestions(conn, provider_id, status=status)
+        names = _shown_names(conn)
+        files = load_folder_files(conn, provider_id) if any(r.kind == "person" for r in records) else []
         out = [
             BindingSuggestionOut(
                 id=r.id, folder_rel=r.folder_rel, kind=r.kind, file_count=r.file_count,
                 coverage=r.coverage, person_ids=r.person_ids,
-                person_names=_person_names(conn, r.person_ids),
+                person_names=_person_names(names, r.person_ids),
                 outlier_file_ids=r.outlier_file_ids,
                 # Group suggestions have no single owning person, so a merge
                 # plans no reverse moves for them — 0 without the extra query.
                 move_count=(
-                    len(bindings_store.build_suggestion_merge_moves(conn, r.id).moves)
+                    len(bindings_store.build_suggestion_merge_moves(conn, r.id, folder_files=files).moves)
                     if r.kind == "person" and r.status == "pending"
                     else 0
                 ),
@@ -182,7 +184,7 @@ def accept_binding_suggestion(library_id: str, suggestion_id: int, request: Requ
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return BindingOut(
             id=record.id, folder_rel=record.folder_rel, kind=record.kind,
-            person_ids=record.person_ids, person_names=_person_names(conn, record.person_ids),
+            person_ids=record.person_ids, person_names=_person_names(_shown_names(conn), record.person_ids),
             accepted_outlier_file_ids=record.accepted_outlier_file_ids,
             outliers=_outliers_out(record),
             created_at=record.created_at,
@@ -216,7 +218,7 @@ def preview_suggestion_merge(library_id: str, suggestion_id: int, request: Reque
         return SuggestionMergePreviewOut(
             suggestion_id=suggestion_id,
             folder_rel=plan.folder_rel,
-            person_names=_person_names(conn, person_ids),
+            person_names=_person_names(_shown_names(conn), person_ids),
             leaf_name=plan.leaf_name,
             move_count=len(plan.moves),
             moves=[
@@ -418,10 +420,11 @@ def list_bindings(library_id: str, request: Request):
     try:
         provider_id = _require_provider_id(conn, library_root)
         records = bindings_store.list_bindings(conn, provider_id)
+        names = _shown_names(conn)
         out = [
             BindingOut(
                 id=r.id, folder_rel=r.folder_rel, kind=r.kind, person_ids=r.person_ids,
-                person_names=_person_names(conn, r.person_ids),
+                person_names=_person_names(names, r.person_ids),
                 accepted_outlier_file_ids=r.accepted_outlier_file_ids,
                 outliers=_outliers_out(r), created_at=r.created_at,
             )
@@ -455,7 +458,7 @@ def set_binding_outliers(library_id: str, binding_id: int, body: AcceptOutliersI
             raise HTTPException(status_code=404, detail="Binding not found")
         return BindingOut(
             id=record.id, folder_rel=record.folder_rel, kind=record.kind,
-            person_ids=record.person_ids, person_names=_person_names(conn, record.person_ids),
+            person_ids=record.person_ids, person_names=_person_names(_shown_names(conn), record.person_ids),
             accepted_outlier_file_ids=record.accepted_outlier_file_ids,
             outliers=_outliers_out(record),
             created_at=record.created_at,

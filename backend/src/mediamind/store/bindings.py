@@ -16,6 +16,7 @@ from pathlib import PurePosixPath
 
 from mediamind.store import scoped
 from mediamind.core.faces.folder_patterns import (
+    FolderFileInfo,
     detect_bindings_for_library,
     group_by_folder,
     load_folder_files,
@@ -267,6 +268,7 @@ def build_suggestion_merge_moves(
     suggestion_id: int,
     *,
     extra_reassignments: dict[int, str] | None = None,
+    folder_files: list[FolderFileInfo] | None = None,
 ) -> SuggestionMovePlan:
     """Read-only: compute the file moves a merge-into-folder would perform.
 
@@ -281,6 +283,9 @@ def build_suggestion_merge_moves(
     `extra_reassignments` (file_id -> dest_folder_rel) layers in ad hoc
     corrections from the review modal — e.g. sending a misclassified folder
     outlier to a different folder entirely — on top of the computed set.
+
+    `folder_files` is `load_folder_files` of the suggestion's provider, for a caller that plans
+    many: it reads every face of the library.
     """
     row = conn.execute(
         "SELECT * FROM binding_suggestions WHERE id = ?", (suggestion_id,)
@@ -298,7 +303,7 @@ def build_suggestion_merge_moves(
     person_id: int | None = None
     if row["kind"] == "person" and len(person_ids) == 1:
         person_id = person_ids[0]
-        for f in load_folder_files(conn, row["provider_id"]):
+        for f in load_folder_files(conn, row["provider_id"]) if folder_files is None else folder_files:
             if person_id in f.person_ids and not is_in_folder_subtree(f.path, folder_rel):
                 moves[f.file_id] = (f.path, folder_rel)
 
