@@ -193,6 +193,11 @@ def test_new_files_are_not_read_while_a_user_waits(tmp_path: Path) -> None:
         w.stop()
 
 
+# What these are about is the order of things. Making the index on a disk that stands still for a
+# second at every forced write (met on GitHub's Windows computers) alone takes over 5 s.
+SLOW_DISK_S = 60
+
+
 def test_a_picture_never_waits_behind_a_video(tmp_path: Path) -> None:
     reg, lib_id = _registry(tmp_path)
     reading, release, seen = threading.Event(), threading.Event(), threading.Event()
@@ -200,7 +205,7 @@ def test_a_picture_never_waits_behind_a_video(tmp_path: Path) -> None:
     def fake_ingest(conn, root, path, **kwargs):
         if path.suffix == ".mp4":
             reading.set()
-            release.wait(10)
+            release.wait(3 * SLOW_DISK_S)
         else:
             seen.set()
 
@@ -208,9 +213,9 @@ def test_a_picture_never_waits_behind_a_video(tmp_path: Path) -> None:
     w.start()
     try:
         w.enqueue(lib_id, ["long.mp4"])
-        assert reading.wait(5)
+        assert reading.wait(SLOW_DISK_S)
         w.enqueue(lib_id, ["new.jpg"])
-        assert seen.wait(5), "the picture waited for the video"
+        assert seen.wait(SLOW_DISK_S), "the picture waited for the video"  # still being read: not released
     finally:
         release.set()
         w.stop()
@@ -233,7 +238,7 @@ def test_a_picture_is_indexed_while_a_video_in_the_same_folder_has_its_faces_rea
     def slow_faces(scanned, provider):
         if scanned.path.suffix == ".mp4":
             reading.set()
-            release.wait(20)
+            release.wait(3 * SLOW_DISK_S)
         return SimpleNamespace(decoded_ok=True, faces=[])
 
     class Provider:
@@ -253,12 +258,12 @@ def test_a_picture_is_indexed_while_a_video_in_the_same_folder_has_its_faces_rea
     w.start()
     try:
         w.enqueue(lib_id, [str(root / "long.mp4")])
-        assert reading.wait(5)
+        assert reading.wait(SLOW_DISK_S)
         started = time.monotonic()
         w.enqueue(lib_id, [str(root / "new.jpg")])
-        while not indexed("new.jpg") and time.monotonic() - started < 5:
+        while not indexed("new.jpg") and time.monotonic() - started < SLOW_DISK_S:
             time.sleep(0.05)
-        assert indexed("new.jpg") and time.monotonic() - started < 3
+        assert indexed("new.jpg"), "the picture waited for the video"  # still being read: not released
     finally:
         release.set()
         w.stop()
