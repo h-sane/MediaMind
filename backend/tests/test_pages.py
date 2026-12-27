@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -30,10 +31,13 @@ def data(tmp_path, monkeypatch):
 
 def test_only_questions_are_answered():
     for path in ("/v1/libraries/a/teach/faces/12/frame", "/v1/libraries/a/faces/3/thumbnail", "/v1/libraries/a/pending",
-                 "/v1/libraries/a/teach/people", "/v1/fs/thumbnail", "/v1/health"):
+                 "/v1/libraries/a/teach/people", "/v1/fs/thumbnail", "/v1/health", "/v1/libraries", "/v1/libraries/watch",
+                 "/v1/people-trees", "/v1/libraries/a/files/thumbnail", "/v1/people-view/persons/a/7/thumbnail",
+                 "/v1/people-view/group-folders", "/v1/inbox/copies/3/thumbnail", "/v1/libraries/a/persons/7/media"):
         assert pages.PAGES.fullmatch(path), path
-    for path in ("/v1/libraries/a/teach/examples", "/v1/libraries/a/files/forget-missing", "/v1/libraries",
-                 "/v1/notices", "/v1/libraries/a/teach/people/4/membership"):
+    for path in ("/v1/libraries/a/teach/examples", "/v1/libraries/a/files/forget-missing",
+                 "/v1/libraries/a/persons/7/materialize/preview", "/v1/libraries/a/scans/running",
+                 "/v1/notices", "/v1/downloading", "/v1/jobs/a", "/v1/libraries/a/teach/people/4/membership"):
         assert not pages.PAGES.fullmatch(path), path
 
 
@@ -120,7 +124,7 @@ def test_it_starts_with_the_engine_answers_and_ends_with_it(data):
         ports = dict(line.strip().split("=") for line in (engine.stdout.readline(), engine.stdout.readline()))
         screen = int(ports["MEDIAMIND_PAGES_PORT"])
         assert _ask(screen, "/v1/health") == 200
-        assert _ask(screen, "/v1/libraries") == 421
+        assert _ask(screen, "/v1/notices") == 421
         assert _ask(screen, "/v1/libraries/nope/teach/people") == 404
         assert _ask(int(ports["MEDIAMIND_PORT"]), "/v1/health") == 200
         assert _ask(screen, "/v1/libraries/nope/teach/examples", "POST") in (404, 422)
@@ -135,6 +139,37 @@ def test_it_starts_with_the_engine_answers_and_ends_with_it(data):
             return
         time.sleep(0.1)
     pytest.fail("it outlived the engine")
+
+
+def test_what_the_engine_changed_is_on_screen_at_once(data, tmp_path):
+    """The folder list and whether a folder is watched are answered by the screen process
+    (2026-12-27), while the engine is the one that changes them."""
+    folder = tmp_path / "ALBUM"
+    folder.mkdir()
+    env = dict(os.environ, MEDIAMIND_TOKEN="t" * 64, MEDIAMIND_INDEX="unified", PYTHONPATH=str(REPO / "backend/src"))
+    engine = subprocess.Popen([sys.executable, "-m", "mediamind"], env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True)
+    try:
+        ports = dict(line.strip().split("=") for line in (engine.stdout.readline(), engine.stdout.readline()))
+        there, here = int(ports["MEDIAMIND_PORT"]), int(ports["MEDIAMIND_PAGES_PORT"])
+
+        def ask(port: int, method: str, path: str, body: dict | None = None):
+            request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method,
+                                             data=None if body is None else json.dumps(body).encode(),
+                                             headers={"X-MediaMind-Token": "t" * 64, "Content-Type": "application/json"})
+            with urllib.request.urlopen(request, timeout=30) as answer:
+                return json.load(answer)
+
+        assert ask(here, "GET", "/v1/libraries") == []
+        added = ask(there, "POST", "/v1/libraries", {"path": str(folder)})
+        assert [lib["id"] for lib in ask(here, "GET", "/v1/libraries")] == [added["id"]]
+        where = "/v1/libraries/watch?library_id=" + added["id"]
+        for watched in (True, False, True):
+            ask(there, "PUT", "/v1/libraries/watch", {"path": str(folder), "watched": watched})
+            assert ask(here, "GET", where)["watched"] is watched
+    finally:
+        engine.kill()
+        engine.wait(10)
 
 
 def test_every_task_has_a_name_on_screen():

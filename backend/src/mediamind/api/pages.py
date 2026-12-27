@@ -31,9 +31,11 @@ import time
 logger = logging.getLogger("mediamind.pages")
 
 PAGES = re.compile(
-    r"/v1/(health|faces/in-file|fs/thumbnail|fs/preview"
-    r"|people-view/(overview|insights|person|person/places|person/faces|folders|folder-files)"
+    r"/v1/(health|faces/in-file|fs/thumbnail|fs/preview|libraries|libraries/watch|people-trees|inbox/copies/\d+/thumbnail"
+    r"|people-view/(overview|insights|person|person/places|person/faces|folders|folder-files|group-folders"
+    r"|persons/[^/]+/\d+/thumbnail)"
     r"|libraries/[^/]+/(pending|role|inbox/ready|duplicates|faces/\d+/thumbnail|duplicates/files/\d+/thumbnail"
+    r"|files/thumbnail|people-tree|persons|persons/\d+/media"
     r"|teach/(faces|people|names|closest|examples-elsewhere|stats|no-faces|no-faces/folders|groups|ignored"
     r"|faces/\d+/(frame|in-file))))")
 

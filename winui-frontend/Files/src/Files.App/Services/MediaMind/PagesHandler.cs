@@ -14,9 +14,11 @@ namespace Files.App.Services.MediaMind
 	/// </summary>
 	internal sealed partial class PagesHandler : DelegatingHandler
 	{
-		[GeneratedRegex(@"^/v1/(health|faces/in-file|fs/thumbnail|fs/preview"
-			+ @"|people-view/(overview|insights|person|person/places|person/faces|folders|folder-files)"
+		[GeneratedRegex(@"^/v1/(health|faces/in-file|fs/thumbnail|fs/preview|libraries|libraries/watch|people-trees|inbox/copies/\d+/thumbnail"
+			+ @"|people-view/(overview|insights|person|person/places|person/faces|folders|folder-files|group-folders"
+			+ @"|persons/[^/]+/\d+/thumbnail)"
 			+ @"|libraries/[^/]+/(pending|role|inbox/ready|duplicates|faces/\d+/thumbnail|duplicates/files/\d+/thumbnail"
+			+ @"|files/thumbnail|people-tree|persons|persons/\d+/media"
 			+ @"|teach/(faces|people|names|closest|examples-elsewhere|stats|no-faces|no-faces/folders|groups|ignored"
 			+ @"|faces/\d+/(frame|in-file))))$")]
 		private static partial Regex Pages();
