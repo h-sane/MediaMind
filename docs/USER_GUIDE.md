@@ -86,7 +86,9 @@ each: **Faces and duplicates** (already chosen), **Duplicates only**, or
 beside **All folders** sets every folder at once, or only the ones you searched
 for. With several folders selected, they are scanned without asking.
 
-Your choice is remembered; see *Choose what to find in each folder* below.
+Your choice is remembered; see *Choose what to find in each folder* below. You can
+change it at any time, also while MediaMind is working in that folder: it is saved at
+once, and what is already known there is put right as soon as that work is done.
 
 The first scan downloads the face-recognition model (about 300 MB). Its
 license is shown before the download starts.
@@ -607,8 +609,11 @@ seen with, and where their files are.
 
 **Files** shows every photo and video they are in, one folder after the other.
 Their own folder comes first, then the others, each with its place on your
-drive. The buttons above show only a part, for example **Can move** or **Group
-pictures to decide**. You can find a file by its name, sort them, and open a
+drive. The buttons above show only a part, for example **Can move** or **In someone
+else's folder**, and right under them is what you can do with that part: **Select
+all** or pick some, choose where they go (their own folder unless you say another),
+and **Move**. **Needs a check** has **Look at them**, **Copies** opens Duplicates, and
+**Group pictures to move** opens the Group pictures tab. You can find a file by its name, sort them, and open a
 folder with the button beside its name. Click a file to pick it; **View** or a
 double-click shows it large, with everyone in it on the right.
 

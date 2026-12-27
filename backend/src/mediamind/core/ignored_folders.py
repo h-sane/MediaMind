@@ -10,13 +10,16 @@ A folder kept for duplicates only loses its faces and people that way and keeps 
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sqlite3
+import threading
 import time
 from contextlib import closing
 from pathlib import Path
 
+from mediamind.config import app_data_dir, replace_file
 from mediamind.core import folder_choices, unknown_faces
 from mediamind.core.concurrency import TIMED_OUT, run_with_timeout
 from mediamind.core.safety import is_junction
@@ -26,6 +29,9 @@ from mediamind.store import global_people as gp_store
 from mediamind.store.db import LibraryOffline, library_index_exists, open_library_db
 
 logger = logging.getLogger("mediamind.ignored")
+
+PENDING = "folder_choices_pending.json"  # folders chosen for while a job worked there
+_pending_lock = threading.Lock()
 
 
 def _relative(path: str, root: str) -> str | None:
@@ -133,9 +139,61 @@ def folders_in(root: Path, rels: list[str]) -> list[str]:
 def unwatch(registry, folders: list[str]) -> None:
     """Leave these folders out of the watch on the folder holding them, and end any watch inside."""
     folder_choices.change(unwatch=folders)
+    _end_watches(registry, folders)
+
+
+def _end_watches(registry, folders: list[str]) -> None:
     for lib in registry.list():
         if lib.watched and any(_relative(f, str(lib.root)) == "" for f in folders):
             registry.set_watched(lib.id, False)
+
+
+def choose_now(registry, *, ignore: list[str], duplicates_only: list[str], restore: list[str]) -> None:
+    """Save a choice while a job works in the folder: scans, the watcher and moves follow it from here
+    on. What the indexes hold is put right by `settle`, once that job is done: it may still save
+    what it found there. Remembered on disk, for when MediaMind is closed before."""
+    with _pending_lock:
+        _write_pending([*pending(), *ignore, *duplicates_only, *restore])
+    folder_choices.change(ignore=ignore, duplicates_only=duplicates_only, restore=restore)
+    _end_watches(registry, ignore)
+
+
+def pending() -> list[str]:
+    """Folders whose records don't follow their choice yet."""
+    try:
+        return json.loads((app_data_dir() / PENDING).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+
+
+def _write_pending(folders: list[str]) -> None:
+    file = app_data_dir() / PENDING
+    if not folders:
+        file.unlink(missing_ok=True)
+        return
+    file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = file.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(list(dict.fromkeys(folders)), indent=2), encoding="utf-8")
+    replace_file(tmp, file)
+
+
+def settle(registry) -> dict:
+    """Make the indexes follow the choices saved by `choose_now`, as they are now: the last one
+    counts, however often a folder was changed meanwhile."""
+    folders = pending()
+    by_choice: dict[str, list[str]] = {"ignore": [], "duplicates_only": [], "full": []}
+    for f in folders:
+        by_choice["ignore" if folder_choices.ignored_at(f) else "duplicates_only" if folder_choices.duplicates_only_at(f)
+                  else "full"].append(f)
+    known = [*by_choice["duplicates_only"], *by_choice["full"]]
+    back = _bring_back(registry, known) if known else 0
+    faces = take_faces_out(registry, by_choice["duplicates_only"]) if by_choice["duplicates_only"] else 0
+    out = take_out(registry, by_choice["ignore"]) if by_choice["ignore"] else 0
+    with _pending_lock:
+        _write_pending([f for f in pending() if f not in folders])
+    logger.info("folder choices settled for %d folder(s): %d files out of the index, faces of %d out, %d files known again",
+                len(folders), out, faces, back)
+    return {"removed": out, "returned": back, "faces_removed": faces}
 
 
 def ignore(registry, folders: list[str]) -> int:
@@ -143,10 +201,7 @@ def ignore(registry, folders: list[str]) -> int:
     started = time.monotonic()
     # First, so nothing takes a file in again meanwhile.
     folder_choices.change(ignore=folders)
-    for folder in folders:
-        for lib in registry.list():
-            if lib.watched and _relative(folder, str(lib.root)) == "":
-                registry.set_watched(lib.id, False)
+    _end_watches(registry, folders)
     parked = take_out(registry, folders)
     logger.info("ignored %d folder(s): %d files out of the index in %.1f s", len(folders), parked, time.monotonic() - started)
     return parked

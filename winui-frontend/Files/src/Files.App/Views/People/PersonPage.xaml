@@ -628,7 +628,7 @@
 							<RowDefinition Height="Auto" />
 							<RowDefinition Height="*" />
 						</Grid.RowDefinitions>
-						<Grid Margin="24,0,24,4">
+						<StackPanel Margin="24,0,24,4" Spacing="8">
 							<ScrollViewer
 						HorizontalScrollBarVisibility="Auto"
 						HorizontalScrollMode="Enabled"
@@ -652,7 +652,43 @@
 							</ItemsControl.ItemTemplate>
 						</ItemsControl>
 					</ScrollViewer>
-						</Grid>
+							<!--  What to do with the part shown  -->
+							<toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+								<Button
+									x:Name="FileNextButton"
+									Click="FileNext_Click"
+									Content="{x:Bind ViewModel.FileNextText, Mode=OneWay}"
+									Style="{StaticResource AccentButtonStyle}"
+									Visibility="{x:Bind ViewModel.FileNextVisibility, Mode=OneWay}" />
+								<Button
+									x:Name="FileSelectAllButton"
+									MinWidth="104"
+									Click="FileSelectAll_Click"
+									Visibility="{x:Bind ViewModel.FileMoveVisibility, Mode=OneWay}" />
+								<DropDownButton
+									x:Name="FileDestButton"
+									Click="FileDest_Click"
+									ToolTipService.ToolTip="{x:Bind ViewModel.FileDestTip, Mode=OneWay}"
+									Visibility="{x:Bind ViewModel.FileMoveVisibility, Mode=OneWay}">
+									<StackPanel Orientation="Horizontal" Spacing="6">
+										<TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{helpers:ResourceString Name=MediaMind_PP_GroupMoveTo}" />
+										<TextBlock
+											MaxWidth="180"
+											Text="{x:Bind ViewModel.FileDestText, Mode=OneWay}"
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="NoWrap" />
+									</StackPanel>
+								</DropDownButton>
+								<Button
+									x:Name="FileMoveButton"
+									MinWidth="88"
+									Click="FileMove_Click"
+									IsEnabled="False"
+									Style="{StaticResource AccentButtonStyle}"
+									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_PP_MoveTip}"
+									Visibility="{x:Bind ViewModel.FileMoveVisibility, Mode=OneWay}" />
+							</toolkit:WrapPanel>
+						</StackPanel>
 						<GridView
 							x:Name="FilesGrid"
 							Grid.Row="1"

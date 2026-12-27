@@ -84,13 +84,15 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("ignored")] int Ignored = 0,
 		[property: JsonPropertyName("restored")] int Restored = 0,
 		[property: JsonPropertyName("duplicates_only")] int DuplicatesOnly = 0,
-		[property: JsonPropertyName("faces_removed")] int FacesRemoved = 0)
+		[property: JsonPropertyName("faces_removed")] int FacesRemoved = 0,
+		// Saved, and counting; what is known follows by itself when the work running there is done.
+		[property: JsonPropertyName("waiting")] bool Waiting = false)
 	{
 		public bool ChangedWhatIsKnown => Ignored + Restored + DuplicatesOnly > 0;
 
 		public static FolderChoicesResult operator +(FolderChoicesResult a, FolderChoicesResult b)
 			=> new(a.Removed + b.Removed, a.Returned + b.Returned, a.Ignored + b.Ignored, a.Restored + b.Restored,
-				a.DuplicatesOnly + b.DuplicatesOnly, a.FacesRemoved + b.FacesRemoved);
+				a.DuplicatesOnly + b.DuplicatesOnly, a.FacesRemoved + b.FacesRemoved, a.Waiting || b.Waiting);
 	}
 
 	// Faces null keeps the folder's faces setting (off for a folder never watched).

@@ -79,7 +79,7 @@ def test_an_ignored_folder_is_gone_until_it_is_brought_back(album):
     assert len(client.get(f"/v1/libraries/{lib_id}/duplicates").json()["groups"]) == 1
     before = {p: p.stat().st_mtime_ns for p in root.rglob("*.*")}
 
-    assert {k: v for k, v in _change(client, root, ignore=["Tansy"]).items() if k not in ("duplicates_only", "faces_removed")} == {"removed": 2, "returned": 0, "ignored": 1, "restored": 0}
+    assert {k: v for k, v in _change(client, root, ignore=["Tansy"]).items() if k not in ("duplicates_only", "faces_removed", "waiting")} == {"removed": 2, "returned": 0, "ignored": 1, "restored": 0}
     outside = {"Yarrow/y1.jpg", "Yarrow trips/y2.png", "Fern/f1.png", "loose.png"}
     assert _files(root) == outside
     # The same picture outside the folder keeps its face and its name.
@@ -170,19 +170,47 @@ def test_a_registered_folder_inside_goes_too_and_is_no_longer_watched(album):
     assert _files(root / "Tansy") == {"t1.png", "deep/t2.png"}
 
 
-def test_ignoring_waits_for_a_running_scan_to_end(album):
+def _settled(jm) -> None:
+    for job in [j for j in jm._jobs.values() if j.type == "folder-choices"]:
+        assert jm._done_events[job.id].wait(20) and job.state == "succeeded", job.error
+
+
+@pytest.mark.parametrize("work", ["faces", "people-move"])
+def test_a_choice_made_during_a_job_counts_at_once_and_the_index_follows(album, work):
+    """The maintainer, 2026-12-28: "Wait until it is done, then try again" is never an answer."""
     client, root, lib_id = album  # noqa: F811
     go = threading.Event()
     jm = client.app.state.job_manager
-    job = jm.start(lib_id, "faces", lambda ctx: go.wait(20) and {})
+    faced = _faced(root)
+    job = jm.start(lib_id, work, lambda ctx: go.wait(20) and {})
     try:
         while jm.get(job.id).state == "queued":
             time.sleep(0.01)
-        res = client.put("/v1/folder-choices", json={"path": str(root), "ignore": ["Tansy"]})
-        assert res.status_code == 409 and "still working" in res.json()["detail"]
-        assert folder_choices.ignored_at(root / "Tansy") is None and "Tansy/t1.png" in _files(root)
+        res = _change(client, root, ignore=["Tansy"], duplicates_only=["Yarrow"])
+        assert (res["waiting"], res["ignored"], res["duplicates_only"]) == (True, 1, 1)
+        assert folder_choices.ignored_at(root / "Tansy") and folder_choices.duplicates_only_at(root / "Yarrow")
+        assert "Tansy/t1.png" in _files(root)  # the job may still write it
+        # Changed again before its turn came: the last one counts.
+        assert _change(client, root, restore=["Yarrow"], ignore=["Fern"])["waiting"]
+        assert ignored_folders.pending()  # what a start after a close goes on from
     finally:
         go.set()
+    _settled(jm)
+    assert not {f for f in _files(root) if f.startswith(("Tansy/", "Fern/"))}
+    assert "Yarrow/y1.jpg" in _faced(root) and "Yarrow/y1.jpg" in faced
+    assert ignored_folders.pending() == []
+    _change(client, root, restore=["Tansy"])
+    assert "Tansy/t1.png" in _files(root)
+
+
+def test_a_choice_not_settled_before_a_close_is_settled_at_the_next_start(album):
+    client, root, _ = album  # noqa: F811
+    from mediamind.api.routes.folder_choices import settle
+    ignored_folders.choose_now(client.app.state.registry, ignore=[str(root / "Tansy")], duplicates_only=[], restore=[])
+    assert "Tansy/t1.png" in _files(root)
+    settle(client.app.state)
+    _settled(client.app.state.job_manager)
+    assert "Tansy/t1.png" not in _files(root) and settle(client.app.state) is None
 
 
 @pytest.mark.parametrize("bad", [

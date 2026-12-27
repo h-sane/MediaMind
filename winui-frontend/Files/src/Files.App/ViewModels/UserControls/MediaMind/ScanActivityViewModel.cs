@@ -417,6 +417,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			"video-fingerprints" => "MediaMind_JobRunning_VideoFingerprints".GetLocalizedResource(),
 			"misplaced-move" => "MediaMind_JobRunning_MisplacedMove".GetLocalizedResource(),
 			"auto-file-undo" => "MediaMind_JobRunning_AutoFileUndo".GetLocalizedResource(),
+			"folder-choices" => "MediaMind_JobRunning_FolderChoices".GetLocalizedResource(),
 			"provider-download" => "MediaMind_JobRunning_ModelDownload".GetLocalizedResource(),
 			"global-move-execute" or "people-move-everywhere" or "faces-merge-execute" or "faces-materialize-execute" => "MediaMind_JobRunning_PeopleMove".GetLocalizedResource(),
 			"people-export" => "MediaMind_JobRunning_PeopleExport".GetLocalizedResource(),

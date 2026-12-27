@@ -17,10 +17,11 @@ namespace Files.App.ViewModels.People
 		private static readonly (string Key, string Label, string[] Whys)[] FileFilters =
 		[
 			("home", "MediaMind_PP_FilterHome", ["home", "group_home"]),
-			("ready", "MediaMind_PP_FilterReady", ["ready", "ready_group"]),
+			("ready", "MediaMind_PP_FilterReady", ["ready"]),
 			("no_folder", "MediaMind_PP_FilterNoFolder", ["no_folder"]),
-			("group", "MediaMind_PP_FilterGroup", ["group"]),
-			("check", "MediaMind_PP_FilterCheck", ["check", "others"]),
+			("others", "MediaMind_PP_WhyOthers", ["others"]),
+			("group", "MediaMind_PP_FilterGroup", ["group", "ready_group"]),
+			("check", "MediaMind_PP_FilterCheck", ["check"]),
 			("copy", "MediaMind_PP_FilterCopy", ["copy"]),
 			("kept", "MediaMind_PP_FilterKept", ["kept"]),
 		];
@@ -77,6 +78,7 @@ namespace Files.App.ViewModels.People
 			{
 				if (!SetProperty(ref fileFilter, value))
 					return;
+				chosenFolder = null;
 				foreach (var chip in FileChips)
 					chip.IsOn = chip.Key == value;
 				BuildFiles(false);
@@ -262,6 +264,7 @@ namespace Files.App.ViewModels.People
 			if (inPlace && FileFilter != All && files.Count > 0 && !files.Any(f => FileFilters.First(x => x.Key == FileFilter).Whys.Contains(f.Why)))
 			{
 				fileFilter = All;
+				chosenFolder = null;
 				OnPropertyChanged(nameof(FileFilter));
 			}
 
@@ -304,6 +307,44 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(MoveReadyText));
 			OnPropertyChanged(nameof(MoveReadyVisibility));
 			OnPropertyChanged(nameof(NoFilesVisibility));
+			OnPropertyChanged(nameof(FileNextText));
+			OnPropertyChanged(nameof(FileNextVisibility));
+			OnPropertyChanged(nameof(FileDestText));
+			OnPropertyChanged(nameof(FileDestTip));
+			OnPropertyChanged(nameof(FileMoveVisibility));
+		}
+
+		// ---- what can be done with the part on screen --------------------------------------------
+
+		// Files in the wrong place, or that could be in a better one: all but copies and group pictures,
+		// which have a page and a tab of their own.
+		public Visibility FileMoveVisibility
+			=> IsNamed && FileFilter is "ready" or "no_folder" or "others" or "check" or "kept" ? Visibility.Visible : Visibility.Collapsed;
+
+		public string FileNextText
+			=> FileFilter switch
+			{
+				"check" => "MediaMind_PP_NextCheck".GetLocalizedResource(),
+				"copy" => "MediaMind_PP_NextCopy".GetLocalizedResource(),
+				"group" => "MediaMind_PP_NextGroup".GetLocalizedResource(),
+				_ => string.Empty,
+			};
+
+		public Visibility FileNextVisibility => FileNextText.Length > 0 && FileGroups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		// Another folder than their own, for the part on screen only.
+		private string? chosenFolder;
+
+		public string? FileDest => chosenFolder ?? Home;
+
+		public string FileDestText => FileDest is string folder ? PersonGroupViewModel.FolderName(folder) : "MediaMind_PP_WhereNone".GetLocalizedResource();
+
+		public string FileDestTip => FileDest is string folder ? MediaMindPaths.OnMappedDrive(folder) : FileDestText;
+
+		public void ChooseFileDest(string? folder)
+		{
+			chosenFolder = folder;
+			FilesChanged();
 		}
 
 		// The group of a folder, bringing it into view when a filter hides it.

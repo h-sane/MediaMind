@@ -66,7 +66,8 @@ PER_FILE_JOB_TYPES = {"inbox-remove-copies"}
 
 # Jobs that need their folder to themselves. `start` queues them behind whatever works there. Looking
 # and taking are one step, there and in `mark_busy`: a route that looks first would let two in.
-FOLDER_JOB_TYPES = FILE_JOB_TYPES - PER_FILE_JOB_TYPES - {"auto-file"}
+# "folder-choices" moves no file: it puts the index right after a choice made while other work ran.
+FOLDER_JOB_TYPES = FILE_JOB_TYPES - PER_FILE_JOB_TYPES - {"auto-file"} | {"folder-choices"}
 
 # Long scans that read a whole folder and, for faces, run the model. They queue
 # (see _blocker); round-robin between two scans of one drive would interleave
@@ -542,7 +543,7 @@ class JobManager:
         for other in self._jobs.values():
             if other is job or other.state not in ("queued", "running"):
                 continue
-            if job.library_id in (other.library_id, *other.takes) and other.type in EXCLUSIVE_JOB_TYPES:
+            if job.library_id in (other.library_id, *other.takes) and other.type in EXCLUSIVE_JOB_TYPES | {"folder-choices"}:
                 return other
             if other.type not in HEAVY_JOB_TYPES or not other.device:
                 continue

@@ -103,7 +103,12 @@ namespace Files.App.Views.People
 				case nameof(PersonPageViewModel.PickedGroup):
 					GroupsList.SelectedItem = ViewModel.PickedGroup;
 					break;
+				// In a part shown for something to be done, a click adds to what is picked.
+				case nameof(PersonPageViewModel.FileFilter):
+					FilesGrid.SelectionMode = ViewModel.FileMoveVisibility == Visibility.Visible ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Extended;
+					break;
 				// Last of what a new list tells: how many can be picked now.
+				case nameof(PersonPageViewModel.FileMoveVisibility):
 				case nameof(PersonPageViewModel.GroupEveryVisibility):
 					ShowPicked();
 					break;
@@ -179,6 +184,12 @@ namespace Files.App.Views.People
 
 		private static Task OpenFolderAsync(string path)
 			=> NavigationHelpers.OpenPathInNewTab(MediaMindPaths.OnMappedDrive(path), true);
+
+		private static async Task OpenDuplicatesAsync(string folder)
+		{
+			var (libraryId, under) = await MediaMindLibraryLookup.FindAsync(Ioc.Default.GetRequiredService<IMediaMindEngineService>(), folder);
+			await NavigationHelpers.OpenPathInNewTab(libraryId.Length > 0 ? $"duplicates:{libraryId}::{under}" : $"duplicates:::{folder}", true);
+		}
 
 		// ---- tabs, filters, sorting --------------------------------------------------------
 
