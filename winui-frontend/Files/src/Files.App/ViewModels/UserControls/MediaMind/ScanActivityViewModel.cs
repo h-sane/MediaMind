@@ -351,21 +351,15 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			if (await Utils.MediaMind.FolderChoicesDialog.ShowAsync(prompt.Path, Utils.MediaMind.FolderChoicesFor.Watch) is not { } chosen)
 				return;
 			prompt.ShowBusy();
-			// Just scanned for people: its new pictures are sorted against them too.
-			await SetWatchAsync(prompt.Path, true, prompt, faces: true);
+			// What is in the folder has just been scanned.
+			await SetWatchAsync(prompt.Path, true, prompt, chosen.Faces);
 			if (chosen.Restored > 0)
 				await Utils.MediaMind.FolderChoicesDialog.ScanAgainAsync(prompt.Path, watching: true);
 		}
 
-		// "Look for faces too" on a copies-only line.
-		public async Task AddFacesAsync(WatchPromptViewModel prompt)
-		{
-			prompt.ShowBusy();
-			await SetWatchAsync(prompt.Path, true, prompt, faces: true);
-		}
-
 		// The toolbar button: the result shows on the strip, where the scan prompts appear too.
-		public async Task SetWatchAsync(string path, bool watch, WatchPromptViewModel? prompt = null, bool? faces = null)
+		// `check`: what is in the folder is looked at now as well.
+		public async Task SetWatchAsync(string path, bool watch, WatchPromptViewModel? prompt = null, bool? faces = null, bool check = false)
 		{
 			if (prompt is null)
 			{
@@ -376,10 +370,8 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			}
 			try
 			{
-				// From the prompt after a scan (faces is set) the folder has just been checked.
-				var check = watch && faces is null;
 				var status = check
-					? await Utils.MediaMind.WatchedFolders.StartAsync(path)
+					? await Utils.MediaMind.WatchedFolders.StartAsync(path, faces is true)
 					: await Utils.MediaMind.WatchedFolders.SetAsync(path, watch, faces);
 				prompt.ShowDone(status, watch, check);
 			}
@@ -893,7 +885,6 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 	public sealed partial class WatchPromptViewModel : ObservableObject
 	{
 		private static readonly TimeSpan DoneLinger = ArrivalsLineViewModel.Shown;
-		private static readonly TimeSpan OfferLinger = TimeSpan.FromSeconds(20);
 
 		public string Path { get; }
 
@@ -997,24 +988,9 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		public Visibility CloseVisibility => !IsAsking && !IsBusy ? Visibility.Visible : Visibility.Collapsed;
 
-		// Watching started copies only: "Look for faces too" sits on the line.
-		private bool canAddFaces;
-		public bool CanAddFaces
-		{
-			get => canAddFaces;
-			private set
-			{
-				if (SetProperty(ref canAddFaces, value))
-					OnPropertyChanged(nameof(AddFacesVisibility));
-			}
-		}
-
-		public Visibility AddFacesVisibility => CanAddFaces ? Visibility.Visible : Visibility.Collapsed;
-
 		public void ShowBusy()
 		{
 			IsAsking = false;
-			CanAddFaces = false;
 			CloseAt = DateTimeOffset.MaxValue;
 			IsBusy = true;
 			Text = F("MediaMind_WatchWorking", Utils.MediaMind.WatchedFolders.FolderName(Path));
@@ -1024,12 +1000,11 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		{
 			IsBusy = false;
 			Text = checking
-				? F("MediaMind_WatchStartedChecking", Utils.MediaMind.WatchedFolders.FolderName(status.Path))
+				? F(status.Faces ? "MediaMind_WatchStartedChecking" : "MediaMind_WatchStartedCheckingCopies", Utils.MediaMind.WatchedFolders.FolderName(status.Path))
 				: watched
 				? Utils.MediaMind.WatchedFolders.StartedText(status)
 				: F("MediaMind_WatchStopped", Utils.MediaMind.WatchedFolders.FolderName(status.Path));
-			CanAddFaces = watched && status.Watched && !status.Faces && status.DuplicatesOnlyBy is null;
-			CloseAt = DateTimeOffset.UtcNow + (CanAddFaces ? OfferLinger : DoneLinger);
+			CloseAt = DateTimeOffset.UtcNow + DoneLinger;
 		}
 
 		public void ShowError(string message)

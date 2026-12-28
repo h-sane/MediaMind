@@ -323,6 +323,18 @@ def test_the_folder_itself_for_duplicates_only(album):
 
 # --- watching ---
 
+def test_a_watch_for_copies_never_starts_a_face_scan(album):
+    client, root, lib_id = album  # noqa: F811
+    scan = {"type": "faces", "with_duplicates": True, "watching": True}
+    for faces, runs in ((False, "dedupe"), (True, "faces")):
+        client.put("/v1/libraries/watch", json={"path": str(root), "watched": True, "faces": faces})
+        assert client.post(f"/v1/libraries/{lib_id}/scans", json=scan).json()["type"] == runs
+        assert _scan(client, lib_id, scan)["state"] == "succeeded"
+    # Scan for People, asked for by itself, still looks for faces.
+    client.put("/v1/libraries/watch", json={"path": str(root), "watched": True, "faces": False})
+    assert client.post(f"/v1/libraries/{lib_id}/scans", json={**scan, "watching": False}).json()["type"] == "faces"
+
+
 def test_a_folder_left_out_of_the_watch_keeps_what_is_known(album):
     client, root, lib_id = album  # noqa: F811
     registry = client.app.state.registry

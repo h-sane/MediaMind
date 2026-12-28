@@ -13,7 +13,9 @@ namespace Files.App.Views.MediaMind
 		private const double RowHeight = 48;
 
 		private readonly bool watching;
+		private readonly bool asksWhole;
 		private readonly double maxListHeight;
+		private FolderChoices? choices;
 		private string folderName = string.Empty;
 		private List<FolderChoiceItem> all = [];
 		private IReadOnlyList<FolderLevel> levels = [];
@@ -22,11 +24,13 @@ namespace Files.App.Views.MediaMind
 		private bool isShowingAll;
 
 		// `watching`: a folder can also be left out of the watch, and nothing else about it change.
-		public FolderChoicesView(bool watching, double windowHeight)
+		// `asksWhole`: a watch is about to start, and what it looks for is asked first.
+		public FolderChoicesView(bool watching, double windowHeight, bool asksWhole = false)
 		{
 			InitializeComponent();
 			this.watching = watching;
-			maxListHeight = Math.Clamp(windowHeight - 520, 3 * RowHeight, 8 * RowHeight) + 8;
+			this.asksWhole = asksWhole;
+			maxListHeight = Math.Clamp(windowHeight - (asksWhole ? 650 : 520), 3 * RowHeight, 8 * RowHeight) + 8;
 		}
 
 		public void ShowWaiting(string text)
@@ -46,12 +50,12 @@ namespace Files.App.Views.MediaMind
 		}
 
 		private void EnableChoices(bool on)
-			=> SearchBox.IsEnabled = AllBox.IsEnabled = FolderList.IsEnabled = OnePanel.IsEnabled = on;
+			=> SearchBox.IsEnabled = AllBox.IsEnabled = FolderList.IsEnabled = OnePanel.IsEnabled = WholePanel.IsEnabled = on;
 
 		// A single question or result, without a list.
 		public void ShowText(string text)
 		{
-			WaitingPanel.Visibility = ChoicesPanel.Visibility = OnePanel.Visibility = Visibility.Collapsed;
+			WaitingPanel.Visibility = ChoicesPanel.Visibility = OnePanel.Visibility = WholePanel.Visibility = Visibility.Collapsed;
 			ErrorBar.IsOpen = false;
 			IntroText.Text = text;
 			IntroText.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -82,23 +86,69 @@ namespace Files.App.Views.MediaMind
 				: OnePanel.SelectedItem == OneDuplicates ? FolderLevel.DuplicatesOnly
 				: FolderLevel.Ignored;
 
+		// The watch as a whole looks for copies only: no folder inside has faces to choose, and what
+		// is known of their people stays.
+		public bool CopiesOnly
+			=> asksWhole && WholePanel.SelectedItem == WholeDuplicates;
+
 		public void Fill(FolderChoices choices)
 		{
 			folderName = choices.Name;
-			var intro = (watching ? Strings.MediaMind_FolderChoicesWatchIntro : Strings.MediaMind_FolderChoicesScanIntro).GetLocalizedResource();
-			if (choices.DuplicatesOnlyBy is { } above)
+			if (asksWhole)
+			{
+				if (choices.DuplicatesOnlyBy is { } holder)
+				{
+					WholeFull.IsEnabled = false;
+					WholeFullText.Text = string.Format(Strings.MediaMind_FolderIsDuplicatesOnlyNote.GetLocalizedResource(), WatchedFolders.FolderName(holder));
+				}
+				WholePanel.SelectedItem = choices.DuplicatesOnlyBy is not null || choices.Watched && !choices.WatchedForFaces ? WholeDuplicates : WholeFull;
+			}
+			this.choices = choices;
+			ShowFolders();
+		}
+
+		private void WholePanel_SelectionChanged(object sender, SelectionChangedEventArgs e)
+		{
+			if (choices is not null && WholePanel.SelectedItem is not null)
+				ShowFolders();
+		}
+
+		// The folders inside, with the choices the whole leaves them. What was picked already stays picked.
+		private void ShowFolders()
+		{
+			if (choices is null)
+				return;
+			if (choices.Folders.Count == 0)
+			{
+				ShowText(string.Empty);
+				WholePanel.Visibility = Visibility.Visible;
+				EnableChoices(true);
+				return;
+			}
+			var intro = (CopiesOnly ? Strings.MediaMind_FolderChoicesWatchCopiesIntro
+				: watching ? Strings.MediaMind_FolderChoicesWatchIntro
+				: Strings.MediaMind_FolderChoicesScanIntro).GetLocalizedResource();
+			// Before a watch the choice above says it.
+			if (!asksWhole && choices.DuplicatesOnlyBy is { } above)
 				intro += " " + string.Format(Strings.MediaMind_FolderIsDuplicatesOnlyNote.GetLocalizedResource(), WatchedFolders.FolderName(above));
-			else if (choices.Watched && !choices.WatchedForFaces && watching)
+			else if (!asksWhole && choices.Watched && !choices.WatchedForFaces && watching)
 				intro += " " + string.Format(Strings.MediaMind_FolderChoicesFacesOff.GetLocalizedResource(), folderName);
 			ShowText(intro);
+			WholePanel.Visibility = asksWhole ? Visibility.Visible : Visibility.Collapsed;
 
+			var noFaces = CopiesOnly || choices.DuplicatesOnlyBy is not null;
+			var picked = all.Where(i => i.Level != i.Was).ToDictionary(i => i.Path, i => i.Level);
 			levels = new[] { FolderLevel.Full, FolderLevel.DuplicatesOnly, FolderLevel.NotWatched, FolderLevel.Ignored }
-				.Where(l => (l != FolderLevel.Full || choices.DuplicatesOnlyBy is null) && (l != FolderLevel.NotWatched || watching)).ToList();
+				.Where(l => (l != FolderLevel.Full || !noFaces) && (l != FolderLevel.NotWatched || watching)).ToList();
 			var options = levels.Select(LevelText).ToList();
 			AllBox.ItemsSource = options;
 			all = choices.Folders.Select(f => new FolderChoiceItem(f, levels, options)).ToList();
 			foreach (var item in all)
+			{
+				if (picked.TryGetValue(item.Path, out var level))
+					item.Selected = levels.ToList().IndexOf(level == FolderLevel.Full && noFaces ? FolderLevel.DuplicatesOnly : level);
 				item.PropertyChanged += (_, _) => UpdateTotals();
+			}
 			SearchBox.Visibility = all.Count > 8 ? Visibility.Visible : Visibility.Collapsed;
 			// Fixed, so searching doesn't make the window jump.
 			FolderList.Height = Math.Min(all.Count * RowHeight + 8, maxListHeight);
@@ -141,6 +191,10 @@ namespace Files.App.Views.MediaMind
 			foreach (var item in Matching())
 				item.Selected = picked;
 			UpdateTotals();
+			// Duplicates only for every folder means the files beside them too. Queued: the box can't be
+			// given its new choices from its own event.
+			if (asksWhole && !CopiesOnly && levels[picked] == FolderLevel.DuplicatesOnly && Matching().Count == all.Count)
+				DispatcherQueue.TryEnqueue(() => WholePanel.SelectedItem = WholeDuplicates);
 		}
 
 		private void UpdateTotals()
@@ -160,18 +214,22 @@ namespace Files.App.Views.MediaMind
 			})
 				if (all.Count(i => i.Level == level && i.Level != i.Was) is var n && n > 0)
 					effects.Add(Counts.Format(text.GetLocalizedResource(), n));
-			effects.Add(string.Format(Strings.MediaMind_FolderChoicesLoose.GetLocalizedResource(), folderName));
+			effects.Add(string.Format((CopiesOnly ? Strings.MediaMind_FolderChoicesAllCopies
+				: asksWhole ? Strings.MediaMind_FolderChoicesLooseFull
+				: Strings.MediaMind_FolderChoicesLoose).GetLocalizedResource(), folderName));
 			EffectText.Text = string.Join(" ", effects);
 		}
 
 		public FolderChoicesBody Changes(string path)
 		{
 			var changed = all.Where(i => i.Level != i.Was).ToList();
+			// Under a watch for copies the folders are not set to duplicates only: their known faces stay.
+			var copies = CopiesOnly && choices?.DuplicatesOnlyBy is null;
 			List<string> To(FolderLevel level) => changed.Where(i => i.Level == level).Select(i => i.Path).ToList();
 			return new(path,
 				Ignore: To(FolderLevel.Ignored),
-				DuplicatesOnly: changed.Where(i => i.Level == FolderLevel.DuplicatesOnly && !i.Folder.DuplicatesOnly).Select(i => i.Path).ToList(),
-				Restore: changed.Where(i => i.Level == FolderLevel.Full && i.Folder.DuplicatesOnly || i.Level is FolderLevel.Full or FolderLevel.NotWatched && i.Folder.Ignored).Select(i => i.Path).ToList(),
+				DuplicatesOnly: copies ? [] : changed.Where(i => i.Level == FolderLevel.DuplicatesOnly && !i.Folder.DuplicatesOnly).Select(i => i.Path).ToList(),
+				Restore: changed.Where(i => i.Level == FolderLevel.Full && i.Folder.DuplicatesOnly || (i.Level is FolderLevel.Full or FolderLevel.NotWatched || copies && i.Level == FolderLevel.DuplicatesOnly) && i.Folder.Ignored).Select(i => i.Path).ToList(),
 				Unwatch: To(FolderLevel.NotWatched),
 				Watch: watching ? changed.Where(i => i.Level is FolderLevel.Full or FolderLevel.DuplicatesOnly).Select(i => i.Path).ToList() : []);
 		}

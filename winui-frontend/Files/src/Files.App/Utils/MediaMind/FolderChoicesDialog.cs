@@ -40,7 +40,8 @@ namespace Files.App.Utils.MediaMind
 		public static event EventHandler? FoldersChanged;
 
 		// Null: cancelled, nothing changed and nothing should start. Otherwise what was changed;
-		// a folder without folders inside has nothing to ask and answers at once.
+		// a scan of a folder without folders inside has nothing to ask and answers at once. Before a
+		// watch it always asks what to look for (`Faces` of the result).
 		public static async Task<FolderChoicesResult?> ShowAsync(string path, FolderChoicesFor purpose)
 		{
 			path = MediaMindPaths.Canonical(path);
@@ -51,18 +52,18 @@ namespace Files.App.Utils.MediaMind
 			// Read here too, for when the window can't be shown and nothing else awaits it.
 			_ = loading.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 			await Task.WhenAny(loading, Task.Delay(300));
-			if (starting && loading.IsCompletedSuccessfully && NothingToAsk(loading.Result, watching))
-				return new(0, 0);
+			if (starting && loading.IsCompletedSuccessfully && NothingToAsk(loading.Result, purpose))
+				return new(0, 0) { Faces = loading.Result.DuplicatesOnlyBy is null };
 
 			var root = MainWindow.Instance.Content.XamlRoot;
-			var view = new FolderChoicesView(watching, root.Size.Height);
+			var view = new FolderChoicesView(watching, root.Size.Height, asksWhole: purpose == FolderChoicesFor.Watch);
 			view.ShowWaiting(Strings.MediaMind_FolderChoicesReading.GetLocalizedResource());
 			FolderChoices? choices = null;
 			var askedAbout = string.Empty; // the folder to bring back, when that is the question
 			var result = await RunAsync(
 				string.Format(purpose switch
 				{
-					FolderChoicesFor.Scan => Strings.MediaMind_FolderChoicesScanTitle.GetLocalizedResource(),
+					FolderChoicesFor.Scan or FolderChoicesFor.Watch => Strings.MediaMind_FolderChoicesScanTitle.GetLocalizedResource(),
 					FolderChoicesFor.Ignore => Strings.MediaMind_FolderChoicesIgnoreTitle.GetLocalizedResource(),
 					_ => Strings.MediaMind_FolderChoicesWatchTitle.GetLocalizedResource(),
 				}, name),
@@ -89,7 +90,7 @@ namespace Files.App.Utils.MediaMind
 						AskForFaces(dialog, view, noFaces, purpose);
 						return null;
 					}
-					if (choices.Folders.Count == 0)
+					if (choices.Folders.Count == 0 && (purpose != FolderChoicesFor.Watch || NothingToAsk(choices, purpose)))
 					{
 						if (starting)
 							return new(0, 0);
@@ -105,7 +106,12 @@ namespace Files.App.Utils.MediaMind
 			// Before a scan or a watch, that one looks for what is missing.
 			if (purpose == FolderChoicesFor.WatchSettings && result?.Restored > 0)
 				await ScanAgainAsync(path, watching: true);
-			return result;
+			if (result is null || purpose != FolderChoicesFor.Watch)
+				return result;
+			// No longer ignored: now what to look for in it.
+			if (askedAbout.Length > 0)
+				return await ShowAsync(path, purpose) is { } then ? then with { Restored = then.Restored + result.Restored } : null;
+			return result with { Faces = choices?.DuplicatesOnlyBy is null && !view.CopiesOnly };
 		}
 
 		// Right-click on folders: what MediaMind looks for in them, all alike. Returns null when cancelled.
@@ -194,8 +200,8 @@ namespace Files.App.Utils.MediaMind
 			}
 		}
 
-		private static bool NothingToAsk(FolderChoices choices, bool watching)
-			=> choices.IgnoredBy is null && (watching || choices.DuplicatesOnlyBy is null) && choices.Folders.Count == 0;
+		private static bool NothingToAsk(FolderChoices choices, FolderChoicesFor purpose)
+			=> choices.IgnoredBy is null && choices.Folders.Count == 0 && choices.DuplicatesOnlyBy is null == (purpose == FolderChoicesFor.Scan);
 
 		private static FolderChoicesBody Restore(string folder)
 			=> new(folder, [], [], [string.Empty], [], []);

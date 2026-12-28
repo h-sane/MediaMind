@@ -29,17 +29,17 @@ namespace Files.App.Utils.MediaMind
 			return status;
 		}
 
-		// The user pressed Watch: what is in the folder is checked now for copies and faces, and every
-		// new file from here on (D18). A folder checked before only has its new files read.
-		public static async Task<WatchStatus> StartAsync(string path)
+		// The user pressed Watch: what is in the folder is checked now, for copies and, when chosen,
+		// faces, and so is every new file from here on (D18). A folder checked before only has its new files read.
+		public static async Task<WatchStatus> StartAsync(string path, bool faces)
 		{
-			var status = await SetAsync(path, true, faces: true);
+			var status = await SetAsync(path, true, faces);
 			var api = Ioc.Default.GetRequiredService<IMediaMindEngineService>().Api;
 			if (api is null || status.LibraryId is null)
 				return status;
 			try
 			{
-				await api.Scans.StartAsync(status.LibraryId, "faces", withDuplicates: true, watching: true);
+				await api.Scans.StartAsync(status.LibraryId, faces ? "faces" : "dedupe", withDuplicates: faces, watching: true);
 			}
 			// Being checked already.
 			catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)

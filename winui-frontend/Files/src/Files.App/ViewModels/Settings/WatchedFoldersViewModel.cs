@@ -106,12 +106,12 @@ namespace Files.App.ViewModels.Settings
 		public async Task AddFolderAsync()
 		{
 			if (!Utils.MediaMind.FolderPicker.Pick(out var folderPath)
-				|| await Utils.MediaMind.FolderChoicesDialog.ShowAsync(folderPath, Utils.MediaMind.FolderChoicesFor.Watch) is null)
+				|| await Utils.MediaMind.FolderChoicesDialog.ShowAsync(folderPath, Utils.MediaMind.FolderChoicesFor.Watch) is not { } chosen)
 				return;
 
 			try
 			{
-				await Utils.MediaMind.WatchedFolders.StartAsync(Utils.MediaMind.MediaMindPaths.Canonical(folderPath));
+				await Utils.MediaMind.WatchedFolders.StartAsync(Utils.MediaMind.MediaMindPaths.Canonical(folderPath), chosen.Faces);
 				await LoadAsync();
 			}
 			catch (Exception ex)
@@ -139,13 +139,13 @@ namespace Files.App.ViewModels.Settings
 		public async Task WatchSuggestionAsync(DiscoverySuggestionItem item)
 		{
 			var api = await GetApiAsync();
-			if (api is null || await Utils.MediaMind.FolderChoicesDialog.ShowAsync(item.Folder, Utils.MediaMind.FolderChoicesFor.Watch) is null)
+			if (api is null || await Utils.MediaMind.FolderChoicesDialog.ShowAsync(item.Folder, Utils.MediaMind.FolderChoicesFor.Watch) is not { } chosen)
 				return;
 
 			try
 			{
 				await api.Fs.Discovery.RegisterAsync(item.Folder);
-				await Utils.MediaMind.WatchedFolders.StartAsync(item.Folder);
+				await Utils.MediaMind.WatchedFolders.StartAsync(item.Folder, chosen.Faces);
 				Suggestions.Remove(item);
 				_ = LoadAsync();
 			}

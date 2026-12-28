@@ -547,7 +547,7 @@ namespace Files.App.ViewModels.People
 					IsLoading = false;
 					if (!IsScanning)
 					{
-						if (await RunningCheckAsync(api) is { } running)
+						if (await RunningCheckAsync(api, LibraryId) is { } running)
 							_ = FollowAsync(api, LibraryId, running);
 						else if (under.Length > 0)
 							BlockingText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupNotCheckedParent.GetLocalizedResource(), library?.Name ?? string.Empty);
@@ -605,13 +605,13 @@ namespace Files.App.ViewModels.People
 		private bool InScope(DuplicateGroup g)
 			=> under.Length == 0 || g.Files.Any(f => f.Path.StartsWith(under + "/", StringComparison.OrdinalIgnoreCase));
 
-		private async Task<JobSnapshot?> RunningCheckAsync(MediaMindApiClient api)
+		private async Task<JobSnapshot?> RunningCheckAsync(MediaMindApiClient api, string libraryId)
 		{
 			foreach (var type in new[] { "dedupe", "faces" })
 			{
 				try
 				{
-					var job = await api.Scans.RunningAsync(LibraryId, type);
+					var job = await api.Scans.RunningAsync(libraryId, type);
 					// A people scan past its first stage has saved its duplicates already.
 					if (type == "dedupe" || job.State == "queued" || job.Phase is "duplicates" or "")
 						return job;
@@ -639,7 +639,10 @@ namespace Files.App.ViewModels.People
 				JobSnapshot started;
 				try
 				{
-					started = await api.Scans.StartAsync(libraryId, "dedupe");
+					// A people scan finding duplicates right now is this check already.
+					started = await RunningCheckAsync(api, libraryId) is { } running && (running.Type == "dedupe" || running.Phase == "duplicates")
+						? running
+						: await api.Scans.StartAsync(libraryId, "dedupe");
 				}
 				// Already running (started from another tab): follow that one.
 				catch (MediaMindApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)

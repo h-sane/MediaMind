@@ -335,6 +335,9 @@ def start_scan(library_id: str, body: ScanIn, request: Request):
         raise HTTPException(status_code=404, detail="Unknown library")
 
     refuse_ignored(lib.path)
+    if body.watching and body.type == "faces" and lib.watched and not lib.watch_faces:
+        logger.info("scan: %s is watched for copies only, so no faces are looked for", lib.name)
+        body.type = "dedupe"
     jm = _job_manager(request)
     # Asked for twice, it is the same scan. Behind anything else it waits for its turn (core/jobs.py).
     # A choice about its folders came after that one read them: then it takes another.

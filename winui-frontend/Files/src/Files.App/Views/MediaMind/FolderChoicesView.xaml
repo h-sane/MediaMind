@@ -11,6 +11,34 @@
 
 	<!--  What MediaMind looks for in each folder inside a folder, or in the folders right-clicked (Utils/MediaMind/FolderChoicesDialog.cs)  -->
 	<StackPanel Width="512" Spacing="12">
+		<!--  Before a watch: what to look for in the folder as a whole  -->
+		<RadioButtons
+			x:Name="WholePanel"
+			SelectionChanged="WholePanel_SelectionChanged"
+			Visibility="Collapsed">
+			<RadioButton x:Name="WholeFull" AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_FolderLevelFull}">
+				<StackPanel>
+					<TextBlock Text="{helpers:ResourceString Name=MediaMind_FolderLevelFull}" />
+					<TextBlock
+						x:Name="WholeFullText"
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{helpers:ResourceString Name=MediaMind_FolderLevelFullText}"
+						TextWrapping="Wrap" />
+				</StackPanel>
+			</RadioButton>
+			<RadioButton x:Name="WholeDuplicates" AutomationProperties.Name="{helpers:ResourceString Name=MediaMind_FolderLevelDuplicates}">
+				<StackPanel>
+					<TextBlock Text="{helpers:ResourceString Name=MediaMind_FolderLevelDuplicates}" />
+					<TextBlock
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{helpers:ResourceString Name=MediaMind_WatchDuplicatesText}"
+						TextWrapping="Wrap" />
+				</StackPanel>
+			</RadioButton>
+		</RadioButtons>
+
 		<TextBlock
 			x:Name="IntroText"
 			Foreground="{ThemeResource TextFillColorSecondaryBrush}"

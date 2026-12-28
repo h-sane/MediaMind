@@ -63,9 +63,11 @@ namespace Files.App.Actions
 				OnPropertyChanged(nameof(IsOn));
 				return;
 			}
-			// Turning it on asks which folders inside to watch; Cancel leaves the button as it was.
-			if (status.Watched || await Utils.MediaMind.FolderChoicesDialog.ShowAsync(status.Path, Utils.MediaMind.FolderChoicesFor.Watch) is not null)
-				await strip.SetWatchAsync(status.Path, !status.Watched);
+			// Turning it on asks what to look for and which folders inside to watch; Cancel leaves the button as it was.
+			if (status.Watched)
+				await strip.SetWatchAsync(status.Path, false);
+			else if (await Utils.MediaMind.FolderChoicesDialog.ShowAsync(status.Path, Utils.MediaMind.FolderChoicesFor.Watch) is { } chosen)
+				await strip.SetWatchAsync(status.Path, true, faces: chosen.Faces, check: true);
 			OnPropertyChanged(nameof(IsOn));
 		}
 

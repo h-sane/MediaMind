@@ -90,6 +90,10 @@ namespace Files.App.Services.MediaMind
 	{
 		public bool ChangedWhatIsKnown => Ignored + Restored + DuplicatesOnly > 0;
 
+		// What the window before a watch was answered: look for faces too, or copies only.
+		[JsonIgnore]
+		public bool Faces { get; init; } = true;
+
 		public static FolderChoicesResult operator +(FolderChoicesResult a, FolderChoicesResult b)
 			=> new(a.Removed + b.Removed, a.Returned + b.Returned, a.Ignored + b.Ignored, a.Restored + b.Restored,
 				a.DuplicatesOnly + b.DuplicatesOnly, a.FacesRemoved + b.FacesRemoved, a.Waiting || b.Waiting);

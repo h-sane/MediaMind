@@ -914,24 +914,30 @@ next scan.
 
 Scanning a folder does not watch it; you choose which folders to watch.
 
-When you press **Watch**, what is already in the folder and its subfolders is
-checked once, for copies and then for faces (you can follow or cancel it in the
-bar at the bottom). From then on every new file goes through the same two checks:
+When you press **Watch**, a window first asks what to look for in the folder:
+
+- **Faces and duplicates**: both checks below.
+- **Duplicates only**: only the copy check. No faces are looked for, neither now
+  nor in new files. People already known there stay.
+
+What is already in the folder and its subfolders is then checked once (you can
+follow or cancel it in the bar at the bottom). From then on every new file goes
+through the same checks:
 
 - **Copies**: compared with every picture and video you already have.
-- **Faces**: sorted by the people you have named. Faces you haven't named wait
+- **Faces**, unless you chose Duplicates only: sorted by the people you have named. Faces you haven't named wait
   in Who's who under No one named yet, and filing works if you turn it on.
 
-**Choosing what to watch inside a folder.** Pressing **Watch** on a folder with
-folders inside first asks about each of them. Besides the three choices a scan
-has, there is **Don't watch**: new files there are left alone, what MediaMind
-already knows stays, and you can still scan the folder yourself. **Duplicates
-only** and **Ignore** mean the same here as everywhere else, so faces found there
-before leave too. To change the choice later, press **Choose folders…** beside
+**Choosing what to watch inside a folder.** The same window lists the folders
+inside. Besides the three choices a scan has, there is **Don't watch**: new files
+there are left alone, what MediaMind already knows stays, and you can still scan
+the folder yourself. **Duplicates only** for one of them and **Ignore** mean the
+same here as everywhere else, so faces found there before leave too. Setting
+**All folders** to Duplicates only makes the whole watch duplicates only. To change the choice later, press **Choose folders…** beside
 the folder in **Settings → Watched folders**.
 
-To watch a whole folder for copies only, untick **Look for faces** for it in
-**Settings → Watched folders**.
+To change later whether a whole folder is checked for faces, use **Look for
+faces** for it in **Settings → Watched folders**.
 
 Each watched folder in **Settings → Watched folders** has a **Kind of folder**:
 
