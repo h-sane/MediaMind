@@ -84,7 +84,8 @@ namespace Files.App.ViewModels.People
 				m.IsKeeper = kept.Contains(m.AbsPath);
 		}
 
-		public void EnsureThumbnail() => Members[0].EnsureThumbnail(128);
+		// 256: the size the engine makes ahead for every grid (core/thumbnail_filler.py).
+		public void EnsureThumbnail() => Members[0].EnsureThumbnail(256);
 	}
 
 	// One copy: its preview and the facts that decide which copy to keep.
@@ -200,6 +201,8 @@ namespace Files.App.ViewModels.People
 		}
 
 		private int requestedSize;
+		private int shownSize;
+		private Task loading = Task.CompletedTask;
 
 		public DuplicateMemberViewModel(string libraryId, string libraryRoot, DuplicateFile file, int number)
 		{
@@ -212,12 +215,13 @@ namespace Files.App.ViewModels.People
 		}
 
 		// Asks once per size; a bigger request replaces a smaller preview.
-		public void EnsureThumbnail(int size)
+		// The task ends when the picture is there or could not be had.
+		public Task EnsureThumbnail(int size)
 		{
 			if (requestedSize >= size)
-				return;
+				return loading;
 			requestedSize = size;
-			_ = LoadAsync(size);
+			return loading = LoadAsync(size);
 		}
 
 		// A copy in no set of this folder's check comes by its pair, one in a set by its record, and one with
@@ -251,6 +255,10 @@ namespace Files.App.ViewModels.People
 				if (bitmap is not null)
 					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
 					{
+						// A small one asked for earlier can arrive last.
+						if (size < shownSize)
+							return;
+						shownSize = size;
 						Thumbnail = bitmap;
 						if (!IsOffline)
 							Problem = string.Empty;
@@ -258,7 +266,10 @@ namespace Files.App.ViewModels.People
 			}
 			catch (Exception ex)
 			{
-				requestedSize = 0;
+				// A larger one is on its way or shown: that one has the word.
+				if (size < requestedSize)
+					return;
+				requestedSize = shownSize;
 				// 422: the file is there and can't be read as a picture; asking again changes nothing.
 				var unreadable = ex is System.Net.Http.HttpRequestException { StatusCode: System.Net.HttpStatusCode.UnprocessableEntity };
 				var text = (ex as System.Net.Http.HttpRequestException)?.StatusCode switch

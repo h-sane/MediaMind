@@ -92,7 +92,8 @@ namespace Files.App.Views.People
 			StopViewerVideo();
 			CopyMedia.ResetZoom(true);
 			CopyMedia.ImageName = member.FileName;
-			CopyMedia.ImageSource = null;
+			// The page's preview until the whole picture is read
+			CopyMedia.ImageSource = member.Thumbnail;
 			var load = ++viewerLoad;
 			if (member.IsVideo && PlayViewerVideo(member, load))
 				return;

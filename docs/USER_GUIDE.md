@@ -426,7 +426,8 @@ not duplicates.
 **The page keeps itself up to date.** New files in a watched folder are
 checked as they arrive and their copies show here by themselves. A file that
 was moved or deleted leaves its set, and a set you answered does not come back.
-Nothing needs **Check again** or a reload.
+Nothing needs **Check again** or a reload. While you look at one set, the pictures
+of the next ten are fetched, so they are there when you move on.
 
 **A copy on a drive that isn't connected** is listed too, because MediaMind
 remembers every file it has read. Its card says "Its drive isn't connected",
