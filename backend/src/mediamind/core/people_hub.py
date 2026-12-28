@@ -183,6 +183,14 @@ def snapshot(registry: LibraryRegistry, layout: PeopleLayoutStore, kept_ok: bool
         return snap
 
 
+def at_hand() -> Snapshot | None:
+    """The snapshot there is, however old, without starting a new one: for a read that takes from it
+    only which files are someone's."""
+    with _lock:
+        snap = _snapshot
+    return snap if snap is not None and snap.stamp[0] == str(app_data_dir()) else None
+
+
 def _refresh_aside(registry: LibraryRegistry, layout: PeopleLayoutStore, at_once: bool = False) -> None:
     """Start one background rebuild, at most every REBUILD_AFTER_S seconds (a scan writes all the
     time) unless `at_once`. Called with _lock held."""

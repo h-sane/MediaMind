@@ -179,12 +179,6 @@
 										Tag="{x:Bind}" />
 								</StackPanel>
 								<Button
-									Click="AddFaces_Click"
-									Content="{helpers:ResourceString Name=MediaMind_WatchAddFaces}"
-									Tag="{x:Bind}"
-									ToolTipService.ToolTip="{helpers:ResourceString Name=MediaMind_WatchAddFacesTip}"
-									Visibility="{x:Bind AddFacesVisibility, Mode=OneWay}" />
-								<Button
 									Click="DismissPrompt_Click"
 									Style="{StaticResource TaskDismissButtonStyle}"
 									Tag="{x:Bind}"

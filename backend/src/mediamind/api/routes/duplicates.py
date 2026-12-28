@@ -263,12 +263,7 @@ def confirm_duplicates(library_id: str, request: Request):
     rescan of this library won't surface it again, unless its membership
     changes (see core.dedupe.group_signature and routes/scans.py's dedupe
     runner, which filters against these signatures)."""
-    running = _job_manager(request).blocking_for(library_id)
-    if running:
-        raise HTTPException(
-            status_code=409,
-            detail=f"A {running.type} scan is still running — wait for it to finish",
-        )
+    _job_manager(request).wait_until_free(library_id)
 
     _, library_root = _get_library_and_root(request, library_id)
     conn = _open_library_db(library_root)
@@ -396,12 +391,7 @@ def reset_dismissals(library_id: str, request: Request):
     un-hide the groups they were hiding, so a user who saved the wrong
     configuration (or just wants a clean slate) can start review over —
     takes effect immediately, no rescan required."""
-    running = _job_manager(request).blocking_for(library_id)
-    if running:
-        raise HTTPException(
-            status_code=409,
-            detail=f"A {running.type} scan is still running — wait for it to finish",
-        )
+    _job_manager(request).wait_until_free(library_id)
 
     _, library_root = _get_library_and_root(request, library_id)
     conn = _open_library_db(library_root)
@@ -534,12 +524,7 @@ def _trashed_ids(report: ExecutionReport, attempted: list[tuple[int, Path]]) -> 
 
 @router.post("/libraries/{library_id}/duplicates/execute", response_model=ExecutionReportOut)
 def execute_duplicates(library_id: str, body: ExecuteIn, request: Request):
-    running = _job_manager(request).blocking_for(library_id)
-    if running:
-        raise HTTPException(
-            status_code=409,
-            detail=f"A {running.type} scan is still running — wait for it to finish",
-        )
+    _job_manager(request).wait_until_free(library_id)
 
     _, library_root = _get_library_and_root(request, library_id)
     conn = _open_library_db(library_root)
@@ -654,12 +639,7 @@ def start_execute_job(library_id: str, body: ExecuteJobIn, request: Request):
         runner = _make_execute_runner(library_root, [mid for mid, _ in chosen], [rel for _, rel in chosen], body.permanent)
         return _snapshot(jm.start(library_id, "inbox-remove-copies", runner))
 
-    running = jm.blocking_for(library_id)
-    if running:
-        raise HTTPException(
-            status_code=409,
-            detail=f"A {running.type} job is still running — wait for it to finish",
-        )
+    jm.wait_until_free(library_id)
 
     _, library_root = _get_library_and_root(request, library_id)
     conn = _open_library_db(library_root)

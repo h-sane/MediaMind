@@ -249,12 +249,7 @@ def merge_suggestion(library_id: str, suggestion_id: int, body: SuggestionMergeI
     the DB from disk — it just leaves some files unmoved and reports them.
     """
     jm = _job_manager(request)
-    running = jm.blocking_for(library_id)
-    if running:
-        raise HTTPException(
-            status_code=409,
-            detail=f"A {running.type} scan is still running — wait for it to finish",
-        )
+    jm.wait_until_free(library_id)
 
     library_root = _get_library_root(request, library_id)
     # Registered as a bare JobManager entry for the duration (not a full

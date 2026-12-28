@@ -5,8 +5,9 @@
   GET  /v1/libraries/{id}/teach/examples-elsewhere?name=   a person's example faces in other libraries
   PUT  /v1/libraries/{id}/teach/people/{person_id}/membership   {membership: member | guest | null}
   POST /v1/libraries/{id}/teach/examples    {face_ids, person_id | name}
-  POST /v1/libraries/{id}/teach/examples/remove   {face_ids, not_them}   (not_them: "that is not
-                                            them", remembered so no sort names them so again)
+  POST /v1/libraries/{id}/teach/examples/remove   {face_ids, not_them, person_id}   (not_them: "that is
+                                            not them", remembered so no sort names them so again;
+                                            with person_id: No to an open "is this X?")
   POST /v1/libraries/{id}/teach/apply       re-sort against every library's examples
   POST /v1/libraries/{id}/teach/apply-job   the same, as a job with progress
   POST /v1/libraries/{id}/files/forget-missing   drop index rows of files gone from disk
@@ -43,6 +44,7 @@ from mediamind.core.faces import corrections, teach
 from mediamind.core.faces.in_file import is_background
 from mediamind.store import face_writes
 from mediamind.store.db import open_library_db, reads_unified
+from mediamind.store.strangers import strangers
 from mediamind.store.persons import files_per_person, latest_faces_scan
 
 router = APIRouter(tags=["teach"])
@@ -151,6 +153,10 @@ def _faces(library_id: str, root: Path, under, person_id, unnamed, include_backg
             (provider_id,),
         ).fetchall()
         example_ids = {e.face_id for e in ww.examples(conn, library_id, provider_id)}
+        # A stranger beside someone who is named is a background face of any size. In a file where
+        # nobody is named every face stays: it may be the first picture of someone new.
+        sorted_files = {r["file_id"] for r in rows if r["name"]}
+        passing = strangers(conn, [r["id"] for r in rows if not r["name"] and r["file_id"] in sorted_files])
     finally:
         conn.close()
 
@@ -164,7 +170,7 @@ def _faces(library_id: str, root: Path, under, person_id, unnamed, include_backg
     picked = []  # (not an example, -width, order read, row, background)
     for r in rows:
         ws = frames[(r["file_id"], r["frame_no"])]
-        background = is_background(r["w"], ws)
+        background = is_background(r["w"], ws) or r["id"] in passing
         if prefix and not r["path"].replace("\\", "/").startswith(prefix):
             continue
         if person_id is not None and r["person_id"] != person_id:
@@ -354,7 +360,9 @@ def add_examples(library_id: str, body: TeachExamplesIn, request: Request):
 def remove_examples(library_id: str, body: TeachExamplesRemoveIn, request: Request):
     conn = open_library_db(_library_root(request, library_id))
     try:
-        if body.not_them:
+        if body.not_them and body.person_id is not None:
+            changed = teach.not_this_person(conn, body.face_ids, body.person_id)
+        elif body.not_them:
             changed = corrections.not_them(request.app.state.registry, library_id, conn, body.face_ids)
         else:
             teach.remove_examples(conn, body.face_ids)

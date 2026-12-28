@@ -49,6 +49,12 @@ namespace Files.App.Views.People
 				|| HotKeyHelpers.GetCurrentKeyModifiers() is not KeyModifiers.None
 				|| e.OriginalSource is DependencyObject source && (source.FindAscendantOrSelf<TextBox>() is not null || source.FindAscendantOrSelf<AutoSuggestBox>() is not null))
 				return;
+			// Held down, it would go through the files one after another.
+			if (e.KeyStatus.WasKeyDown && e.Key is (VirtualKey.Delete or VirtualKey.D))
+			{
+				e.Handled = true;
+				return;
+			}
 			if (ViewModel.Viewer.IsOpen)
 			{
 				e.Handled = ViewerKey(e.Key);
@@ -257,7 +263,7 @@ namespace Files.App.Views.People
 		}
 
 		private Task DeleteAsync()
-			=> ViewModel.Review.DeleteSelectedFilesAsync(ConfirmDeleteAsync, DeleteFilesAsync);
+			=> ViewModel.Review.DeleteSelectedFilesAsync(AskDeleteAsync);
 
 		private const string DeleteWithoutAskingKey = "MediaMind.Review.DeleteWithoutAsking";
 
@@ -270,30 +276,16 @@ namespace Files.App.Views.People
 			UpdateAskAgainLink();
 		}
 
-		private async Task<bool> ConfirmDeleteAsync(IReadOnlyList<string> paths)
+		// The delete to run once the files are off the screen: to the Recycle Bin where the drive has one
+		// (and into undo history), otherwise for good. Null: cancelled.
+		private async Task<Func<Task>?> AskDeleteAsync(IReadOnlyList<string> paths)
 		{
-			var toBin = Utils.MediaMind.DeleteConfirmation.IsSkipped(DeleteWithoutAskingKey)
-				|| await Ioc.Default.GetRequiredService<IStorageTrashBinService>().CanGoTrashBin(paths[0]);
-			var ok = await Utils.MediaMind.DeleteConfirmation.ConfirmAsync(XamlRoot, paths, toBin, DeleteWithoutAskingKey);
+			if (appInstance is not { } shell)
+				return null;
+			// A "don't ask" for the Recycle Bin never covers a file that would be deleted for good.
+			var agreed = await Utils.MediaMind.DeleteConfirmation.ConfirmRemoveManyAsync(XamlRoot, paths, DeleteWithoutAskingKey);
 			UpdateAskAgainLink();
-			return ok;
-		}
-
-		// The app's own delete, run after the card is already gone: files go to the Recycle Bin
-		// where the drive has one (and land in undo history), otherwise they are deleted permanently.
-		private async Task<bool> DeleteFilesAsync(IReadOnlyList<string> paths)
-		{
-			// A file that is playing cannot be deleted.
-			if (ViewModel.Review.Current is { } current && paths.Contains(current.Match.AbsPath, StringComparer.OrdinalIgnoreCase))
-				StopVideo();
-			var items = paths.Select(p => StorageHelpers.FromPathAndType(p, FilesystemItemType.File));
-			var result = await AppInstance.FilesystemHelpers.DeleteItemsAsync(items, DeleteConfirmationPolicies.Never, false, true);
-			// The disk is the truth: a permanent delete on a network drive can report InProgress,
-			// and a mounted vault can show the file for a moment after it is gone.
-			var deleted = false;
-			for (var i = 0; result != ReturnResult.Cancelled && i < 15 && !(deleted = paths.All(p => !SystemIO.File.Exists(p))); i++)
-				await Task.Delay(200);
-			return deleted;
+			return agreed is bool forGood ? () => Utils.MediaMind.ViewerDelete.RunOrThrowAsync(shell, paths, forGood) : null;
 		}
 
 		private static void Label(FrameworkElement element, string resource)

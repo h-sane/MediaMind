@@ -1,4 +1,4 @@
-"""`mediamind faces names|closest|in-file|rename|not-them|same-names|merge-names`: Who's who's face choices
+"""`mediamind faces names|closest|in-file|strangers|rename|not-them|same-names|merge-names`: Who's who's face choices
 on the command line (api/routes/teach_pick.py; the same code the app runs)."""
 
 from __future__ import annotations
@@ -64,16 +64,39 @@ def cmd_in_file(args) -> int:
         logger.error("no face %s in %s", args.face_id, lib.name)
         return 2
     _emit({"folder": lib.name, "kind": out["kind"], "faces": len(out["faces"]),
-           **{str(f["face_id"]): f"{f['name'] or 'no name'}"
+           **{str(f["face_id"]): f"{f['name'] or ('no name, maybe ' + f['maybe']['name'] if f['maybe'] else 'no name')}"
               + ("" if f["at"] is None else f" at {f['at']:.0%}") + f", {len(f['face_ids'])} frame(s)"
               for f in out["faces"]}}, args.json)
+    return 0
+
+
+def cmd_strangers(args) -> int:
+    """What the stranger rule leaves out in a folder (store/strangers.py). Changes nothing."""
+    from mediamind.cli import _emit
+    from mediamind.store.db import open_library_db
+    from mediamind.store.strangers import strangers
+
+    lib = _lib(LibraryRegistry(), args.folder)
+    if lib is None:
+        return 2
+    conn = open_library_db(lib.root)
+    try:
+        unnamed = [r[0] for r in conn.execute(
+            "SELECT f.id FROM files fi JOIN main.faces f ON f.file_id = fi.id"
+            " LEFT JOIN main.persons p ON p.id = f.person_id WHERE p.name IS NULL")]
+        passing = strangers(conn, unnamed)
+    finally:
+        conn.close()
+    _emit({"folder": lib.name, "faces without a name": len(unnamed), "strangers": len(passing),
+           "worth a look": len(unnamed) - len(passing)}, args.json)
     return 0
 
 
 def cmd_correct(args) -> int:
     """`rename` and `not-them`: the same corrections the app's screens make."""
     from mediamind.cli import _emit
-    from mediamind.core.faces import corrections
+    from mediamind.core.faces import corrections, teach
+    from mediamind.core.faces.in_file import faces_in_file
     from mediamind.store.db import open_library_db
 
     registry = LibraryRegistry()
@@ -84,6 +107,10 @@ def cmd_correct(args) -> int:
     try:
         if args.name is None:
             changed = corrections.not_them(registry, lib.id, conn, args.face_ids)
+            for fid in sorted(set(args.face_ids) - set(changed)):  # no name to take off: No to its open question
+                found = faces_in_file(conn, fid)
+                if found and found["faces"][0]["maybe"]:
+                    changed += teach.not_this_person(conn, [fid], found["faces"][0]["maybe"]["person_id"])
             result = {"folder": lib.name, "faces cleared": len(changed)}
         else:
             corrections.name_faces(registry, lib.id, conn, args.face_ids, name=args.name)
@@ -136,12 +163,15 @@ def add_parsers(faces) -> list:
     i.add_argument("folder")
     i.add_argument("face_id", help="a face id, or a file's path inside the folder")
     i.set_defaults(func=cmd_in_file)
+    t = faces.add_parser("strangers", help="how many faces without a name are people seen only in passing")
+    t.add_argument("folder")
+    t.set_defaults(func=cmd_strangers)
     r = faces.add_parser("rename", help="say who a face really is, also when it already has a name")
     r.add_argument("folder")
     r.add_argument("name")
     r.add_argument("face_ids", type=int, nargs="+")
     r.set_defaults(func=cmd_correct)
-    x = faces.add_parser("not-them", help="take a wrong name off a face and keep it off")
+    x = faces.add_parser("not-them", help="take a wrong name off a face and keep it off, or say No to the name it might have")
     x.add_argument("folder")
     x.add_argument("face_ids", type=int, nargs="+")
     x.set_defaults(func=cmd_correct, name=None)
@@ -152,4 +182,4 @@ def add_parsers(faces) -> list:
     m.add_argument("drop")
     m.add_argument("--yes", action="store_true")
     m.set_defaults(func=cmd_merge_names)
-    return [n, c, i, r, x, s, m]
+    return [n, c, i, t, r, x, s, m]

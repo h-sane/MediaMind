@@ -35,7 +35,7 @@ from mediamind.core.oplog import append_op_log
 from mediamind.core.organize_plan import safe_folder_name
 from mediamind.core.safety import FileOp, is_junction, execute as safety_execute
 from mediamind.core.scanner import MEDIA_KINDS
-from mediamind.store import face_writes, fingerprints, inbox_writes, missing_files, rejected_matches
+from mediamind.store import face_writes, fingerprints, inbox_writes, missing_files, rejected_matches, strangers
 from mediamind.store import global_people as gp_store
 from mediamind.store.db import open_library_db
 from mediamind.store.file_lookup import file_rows_for
@@ -229,16 +229,18 @@ def settle_groups(gp_conn: sqlite3.Connection, files: list[NamedFile]) -> None:
 
 class Rules(dict):
     """The group rules by group key, with the folders each group keeps pictures of several of its
-    people in (`shared`: resolved group folder -> folders)."""
+    people in (`shared`: resolved group folder -> folders) and the folder picked for a set of
+    people who are still asked about each time (`picks`: group key -> folder)."""
 
-    def __init__(self, rules=(), shared: dict[str, list[str]] | None = None) -> None:
+    def __init__(self, rules=(), shared: dict[str, list[str]] | None = None, picks: dict[str, str] | None = None) -> None:
         super().__init__(rules)
         self.shared = shared or {}
+        self.picks = picks or {}
 
 
 def group_rules(gp_conn: sqlite3.Connection) -> Rules:
     return Rules({r["key"]: GroupRule(r["dest"]) for r in gp_conn.execute("SELECT key, dest FROM group_rules")},
-                 group_folders(gp_conn))
+                 group_folders(gp_conn), group_picks(gp_conn))
 
 
 def group_picks(gp_conn: sqlite3.Connection) -> dict[str, str]:
@@ -273,7 +275,10 @@ def shared_for(homes: list[str], shared: dict[str, list[str]]) -> list[tuple[str
 
 
 def _in_shared(f: "NamedFile", homes: list[str], rules: dict) -> bool:
-    """The picture already lies in a folder its people's groups keep such pictures in."""
+    """The picture already lies in the folder picked for exactly these people, or in one their
+    groups keep such pictures in."""
+    if _under(f, getattr(rules, "picks", {}).get(group_key(set(f.names)))):
+        return True
     return any(_under(f, path) for path, _ in shared_for(homes, getattr(rules, "shared", {})))
 
 
@@ -368,7 +373,7 @@ class NamedFile:
 @dataclass(frozen=True)
 class HeldFace:
     """A face nobody named in a file where someone is named, that is big enough to be a person
-    in the shot (not a background face). `suggestion` is who the sort doubts it is: None when it
+    in the shot (not a background face) and not a stranger (store/strangers.py). `suggestion` is who the sort doubts it is: None when it
     has no open question, "" when the question is about someone with no name yet."""
     face_id: int
     width: float
@@ -436,7 +441,9 @@ def _held_faces(conn: sqlite3.Connection, file_ids: list[int]) -> dict[int, tupl
             if doubt and any(name_key(names[person[f]]) == name_key(doubt) for f in named.get(r["file_id"], ())):
                 continue
             held.setdefault(r["file_id"], []).append(HeldFace(r["id"], r["w"], doubt))
-    return {k: tuple(v) for k, v in held.items()}
+    passing = strangers.strangers(conn, [h.face_id for faces in held.values() for h in faces])
+    kept = {k: tuple(h for h in v if h.face_id not in passing) for k, v in held.items()}
+    return {k: v for k, v in kept.items() if v}
 
 
 _NAMED_TTL_SECONDS = 2.0
@@ -693,7 +700,7 @@ GROUP_STATES = ("waiting", "answered", "rule", "no_folder")  # no_folder: always
 
 def group_state(f: NamedFile, primaries: dict[str, str], rules: dict[str, GroupRule], settled: set[str]) -> str | None:
     """Where a picture of two or more named people stands, as `classify` sees it; None when it
-    is already in one of their own folders (or in the folder their group's rule names):
+    is already in one of their own folders (or in the folder picked for them or their group):
       waiting    a question in Group pictures
       answered   the user answered it, or a rule they saved answered it: it stays where it is
       rule       a saved rule moves it, with the next Move"""

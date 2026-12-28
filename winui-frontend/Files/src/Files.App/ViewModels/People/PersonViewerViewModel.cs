@@ -103,6 +103,7 @@ namespace Files.App.ViewModels.People
 
 		public void Open(IReadOnlyList<PersonViewerItem> all, int at)
 		{
+			opened++;
 			items = all;
 			GoTo(at);
 		}
@@ -152,11 +153,45 @@ namespace Files.App.ViewModels.People
 			_ = ShowImageAsync();
 		}
 
-		// The file at `path` is gone: the next takes its place, and after the last it closes.
-		public void TakeOutFile(string path)
+		private int opened;
+
+		// Everything that is gone or settled leaves; when that is the one on screen the next takes its
+		// place, and after the last it closes. Returns what puts some of it back, without leaving the
+		// one on screen by then.
+		public Action<Func<PersonViewerItem, bool>> TakeOut(Func<PersonViewerItem, bool> gone)
 		{
-			items = items.Where(i => i.Path != path).ToList();
-			GoTo(items.Count == 0 ? -1 : Math.Clamp(index, 0, items.Count - 1));
+			var taken = items.Select((item, at) => (item, at)).Where(x => gone(x.item)).ToList();
+			var mine = opened;
+			if (taken.Count > 0)
+			{
+				var left = index >= 0 && taken.Any(x => x.at == index);
+				var at = index - taken.Count(x => x.at < index);
+				items = items.Where((_, i) => taken.All(x => x.at != i)).ToList();
+				if (left)
+					GoTo(items.Count == 0 ? -1 : Math.Min(at, items.Count - 1));
+				else
+					MovedTo(at);
+			}
+			return back =>
+			{
+				if (mine != opened || !IsOpen)
+					return;
+				var shown = Current;
+				var all = items.ToList();
+				foreach (var (item, at) in taken.Where(x => back(x.item)))
+					all.Insert(Math.Min(at, all.Count), item);
+				items = all;
+				MovedTo(all.FindIndex(i => ReferenceEquals(i, shown)));
+			};
+		}
+
+		// The one on screen stays; its place in the list changed.
+		private void MovedTo(int at)
+		{
+			index = at;
+			OnPropertyChanged(nameof(PositionText));
+			OnPropertyChanged(nameof(CanGoBack));
+			OnPropertyChanged(nameof(CanGoForward));
 		}
 
 		private void PlayingChanged()
@@ -187,6 +222,8 @@ namespace Files.App.ViewModels.People
 				FileFaces.Clear();
 				return;
 			}
+			FileFaces.AskedAbove = item.Face?.Section == PersonFaceViewModel.Question;
+			FileFaces.AnswerKeys = item.Face is null;
 			_ = item.Face is PersonFaceViewModel face ? FileFaces.LoadAsync(face.LibraryId, face.Face.FaceId) : FileFaces.LoadByPathAsync(item.Path!);
 			if (!IsPlaying)
 				_ = ShowImageAsync();

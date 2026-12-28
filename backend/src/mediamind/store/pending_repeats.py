@@ -17,6 +17,7 @@ Every open pending match is checked against the user's durable answers first. It
   - the face is the same frame (cosine >= SAME_FRAME_SIM) as a face of a file already
     settled for that person (above): a re-saved copy of the clip, a few bytes apart and so
     with another content hash, inherits the answer.
+  - it is a weak guess about someone the user keeps removing (store/strangers.py).
 Answers are keyed by content hash (+ bbox), so all of this survives rescans and rebuilds.
 
 The rest are bucketed by file content and suggested person, and one question per bucket is
@@ -40,6 +41,7 @@ import numpy as np
 from mediamind.store.face_assignments import ASSIGNMENT_IOU_THRESHOLD, same_frame
 from mediamind.store.scoped import folder_of
 from mediamind.store.rejected_faces import _iou
+from mediamind.store.strangers import strangers
 
 SAME_FACE_SIM = 0.45
 
@@ -48,7 +50,7 @@ SAME_FACE_SIM = 0.45
 SAME_FRAME_SIM = 0.95
 
 _ROWS = """
-    SELECT pm.id, pm.person_id, pm.confidence, f.embedding, f.provider_id,
+    SELECT pm.id, pm.face_id, pm.person_id, pm.confidence, f.embedding, f.provider_id,
            f.bbox_x1, f.bbox_y1, f.bbox_x2, f.bbox_y2, f.frame_no, fi.content_hash,
            COALESCE(fi.content_hash, 'file:' || fi.id) AS file_key
     FROM pending_matches pm
@@ -210,4 +212,6 @@ def open_folded(conn: sqlite3.Connection, people: set[int] | None = None) -> dic
         rows = conn.execute(_ROWS + " AND pm.person_id IN (SELECT value FROM json_each(?))",
                             (json.dumps(sorted(people)),)).fetchall()
     done = _answered(conn, rows)
-    return fold([r for r in rows if r["id"] not in done])
+    rows = [r for r in rows if r["id"] not in done]
+    passing = strangers(conn, [r["face_id"] for r in rows])
+    return fold([r for r in rows if r["face_id"] not in passing])

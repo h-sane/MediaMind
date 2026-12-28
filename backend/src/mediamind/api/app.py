@@ -23,7 +23,7 @@ from mediamind.core.folder_stats import FolderStatsIndex
 from mediamind.api import pages
 from mediamind.api.routes import downloading as downloading_routes
 from mediamind.api.routes import notices, ready_everywhere, suggestions
-from mediamind.core.jobs import FolderBusy, FolderTaken, JobManager
+from mediamind.core.jobs import FolderBusy, JobManager
 from mediamind.core.libraries import LibraryRegistry, ScratchFolderError
 from mediamind.core import foreground, marks, people_hub, placement, whos_who_cache
 from mediamind.core.media_index import MediaIndex
@@ -45,7 +45,8 @@ FACE_LIBRARY_AFTER_S = 5.0  # the app has its first page by then
 # Finished, one of these may have made a copy of a watched folder's file in another folder, or left
 # one behind: the watched folder is compared again (core/copies.py). A duplicate check does it itself.
 _CHANGES_FILES = {"faces", "people-move", "organize-execute", "global-move-execute", "misplaced-move",
-                  "auto-file-undo", "faces-merge-execute", "faces-materialize-execute", ready_everywhere.JOB_TYPE}
+                  "auto-file-undo", "faces-merge-execute", "faces-materialize-execute", ready_everywhere.JOB_TYPE,
+                  "folder-choices"}
 
 
 # What these find is only shown once another job or a later read has taken it up, so their end
@@ -306,6 +307,9 @@ async def _lifespan(app: FastAPI):
     )
     downloading.hand_over = app.state.watcher.wait_for
     app.state.watcher.start()
+    from mediamind.api.routes import folder_choices
+
+    folder_choices.settle(app.state)  # saved while other work ran, and MediaMind was closed before its turn
     from mediamind.store import missing_files
 
     # A file moved in Explorer is gone from one folder before it is seen in the other: its record
@@ -378,6 +382,11 @@ _PEOPLE_READS = frozenset({"/v1/people-view/files", "/v1/people-view/export", "/
                            "/v1/people-view/people-tags"})
 
 
+# A delete names the folders its files were in (api/deleted_files.py), so Suggestions reads those
+# again and not every folder there is.
+_NAMES_ITS_FOLDERS = frozenset({"/v1/fs/delete", "/v1/fs/deleted"})
+
+
 async def _follow_notices(every: float = 0.5) -> None:
     """What the user answered in the screen's process, for the Suggestions this one reads."""
     seen = {name: marks.at(name) for name in marks.names(marks.NOTICES)}
@@ -421,7 +430,7 @@ class _ExampleCacheMarker:
                     whos_who_cache.forget()
                 if library_id:
                     placement.forget_named_files(library_id)
-                _forget_notices(library_id, writes)
+                _forget_notices(library_id, everywhere)
                 if library_id and getattr(scope["app"].state, "pages_only", False):
                     marks.bump(marks.NOTICES + library_id)
             await send(message)
@@ -432,7 +441,8 @@ class _ExampleCacheMarker:
             suggestions.forget(library_id)
             placement.forget_named_files(library_id)
         writes = scope["path"] not in _PEOPLE_READS
-        _forget_notices(library_id, writes)
+        everywhere = writes and scope["path"] not in _NAMES_ITS_FOLDERS
+        _forget_notices(library_id, everywhere)
         # Who's who's kept answers go with any write but the check Who's who makes as it opens,
         # which changes the index only when a file is gone, and the index's number says so.
         whos_who = writes and not scope["path"].endswith("/files/forget-missing")
@@ -539,14 +549,10 @@ def create_app(
         # connect the drive. 409 (conflict with current state), not 500.
         return JSONResponse(status_code=409, content={"detail": "library_offline", "root": exc.root})
 
-    @app.exception_handler(FolderTaken)
-    async def folder_taken_handler(request: Request, exc: FolderTaken) -> JSONResponse:
-        return JSONResponse(status_code=409, content={"detail": str(exc)})
-
     @app.exception_handler(FolderBusy)
     async def folder_busy_handler(request: Request, exc: FolderBusy) -> JSONResponse:
         # The header tells the app to send the same request again (MediaMindApiClient.SendRequestAsync).
-        logger.info("%s %s waits for background work (%s)", request.method, request.url.path, exc.job.type)
+        logger.info("%s %s waits for other work there (%s)", request.method, request.url.path, exc.job.type)
         return JSONResponse(status_code=409, content={"detail": str(exc)}, headers={"X-MediaMind-Busy": "background"})
 
     @app.exception_handler(IndexMissing)

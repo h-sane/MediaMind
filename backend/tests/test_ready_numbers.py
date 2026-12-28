@@ -23,6 +23,12 @@ def _ask(conn, face, person):
     insert(conn, "INSERT INTO pending_matches (face_id, person_id, confidence) VALUES (?, ?, 0.4)", (face, person))
 
 
+def _elsewhere(conn, inbox, name, *looks):
+    """Pictures of someone with nobody named in them: a face seen in three is no passer-by (store/strangers.py)."""
+    for i, look in enumerate(looks):
+        _face(conn, _file(conn, inbox, f"{name}{i}.jpg"), 0, look)
+
+
 def _setup(tmp_path, monkeypatch, client):
     monkeypatch.setenv("MEDIAMIND_DATA_DIR", str(tmp_path / "appdata"))
     inbox = tmp_path / "Inbox"
@@ -40,6 +46,7 @@ def _setup(tmp_path, monkeypatch, client):
         conn.execute("UPDATE main.faces SET person_id = ? WHERE id = ?", (ids["ana"], _face(conn, f[n], 0, ANA)))
     ids["stranger"] = _face(conn, f["asked"], 200, STRANGER)
     ids["nobody"] = _face(conn, f["other"], 200, STRANGER)
+    _elsewhere(conn, inbox, "nobody", [0, 0, 0.6, 0.8], [0, 0, -0.6, 0.8])
     _ask(conn, ids["stranger"], ids["ana"])
     conn.commit()
     conn.close()
@@ -104,6 +111,7 @@ def test_a_face_like_theirs_that_is_not_them_keeps_the_file_waiting(tmp_path, mo
         fid = _file(conn, inbox, "double.jpg")
         conn.execute("UPDATE main.faces SET person_id = ? WHERE id = ?", (ids["ana"], _face(conn, fid, 0, ANA)))
         _face(conn, fid, 200, np.asarray([0.9, 0.1, 0, 0]))
+        _elsewhere(conn, inbox, "twin", [0.8, 0, 0.6, 0], [0.8, 0, -0.6, 0])
         conn.commit()
         assert "double.jpg" in _ready(client, lib)[1]["Ana"]["files"]  # the same person twice
         rejected_matches.record(conn, "hdouble.jpg", P, (200, 0, 300, 100), ids["ana"], 0)

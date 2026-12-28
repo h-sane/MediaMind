@@ -225,7 +225,7 @@ namespace Files.App.Views.People
 		private async void CopyViewerDelete_Click(object sender, RoutedEventArgs e)
 		{
 			var copies = ViewerCopies;
-			if (viewerIndex < 0 || viewerIndex >= copies.Count)
+			if (viewerIndex < 0 || viewerIndex >= copies.Count || appInstance is not { } shell)
 				return;
 			var path = copies[viewerIndex].AbsPath;
 			if (await Utils.MediaMind.DeleteConfirmation.ConfirmRemoveAsync(XamlRoot, path, "MediaMind.Duplicates.DeleteCopy") is not { } permanent)
@@ -234,7 +234,7 @@ namespace Files.App.Views.People
 			CloseCopyViewer();
 			foreach (var entry in players.Values)
 				entry.Player.Pause();
-			await ViewModel.DeleteOneAsync(path, permanent);
+			await ViewModel.DeleteOneAsync(path, () => Utils.MediaMind.ViewerDelete.RunAsync(shell, [path], permanent));
 		}
 
 		// Left/Right = the other copies, 1-9 = keep that copy, 0 = fit, F or Esc = close.

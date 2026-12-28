@@ -303,6 +303,21 @@ def not_person(conn: sqlite3.Connection, face_ids: list[int]) -> list[int]:
     return changed
 
 
+def not_this_person(conn: sqlite3.Connection, face_ids: list[int], person_id: int) -> list[int]:
+    """No to "is this X?": the faces keep whoever they have, and no sort asks about X again."""
+    changed = []
+    for fid in face_ids:
+        f = _face_row(conn, fid)
+        if f is None:
+            continue
+        if f["content_hash"]:
+            _say_no(conn, f, person_id)
+        face_writes.drop_open_questions_on_face(conn, fid, person_id)
+        changed.append(fid)
+    conn.commit()
+    return changed
+
+
 def remove_examples(conn: sqlite3.Connection, face_ids: list[int]) -> None:
     """Un-teach: drop the user assignment and detach the face (the next sort decides again)."""
     for fid in face_ids:

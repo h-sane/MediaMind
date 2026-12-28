@@ -115,7 +115,7 @@ namespace Files.App.ViewModels.People
 			var shown = allGroups.ToDictionary(g => g.Group.Id);
 			var replaced = new Dictionary<DuplicateGroupViewModel, DuplicateGroupViewModel>();
 			var fresh = new List<DuplicateGroupViewModel>();
-			foreach (var group in found.Where(g => InScope(g) && !answering.Contains(g.Id)))
+			foreach (var group in WithoutDeleted(found).Where(g => InScope(g) && !answering.Contains(g.Id)))
 			{
 				shown.TryGetValue(group.Id, out var was);
 				if (was is not null && was.Shows(group))
@@ -547,7 +547,7 @@ namespace Files.App.ViewModels.People
 					IsLoading = false;
 					if (!IsScanning)
 					{
-						if (await RunningCheckAsync(api) is { } running)
+						if (await RunningCheckAsync(api, LibraryId) is { } running)
 							_ = FollowAsync(api, LibraryId, running);
 						else if (under.Length > 0)
 							BlockingText = Utils.MediaMind.Counts.Format(Strings.MediaMind_DupNotCheckedParent.GetLocalizedResource(), library?.Name ?? string.Empty);
@@ -576,7 +576,7 @@ namespace Files.App.ViewModels.People
 				BlockingText = string.Empty;
 				FirstCheck = false;
 				version = found.Version;
-				allGroups = Sorted(found.Groups
+				allGroups = Sorted(WithoutDeleted(found.Groups)
 					.Where(g => InScope(g) && !answering.Contains(g.Id))
 					.Select(g => new DuplicateGroupViewModel(LibraryId, libraryRoot, g)));
 				var focus = allGroups.FirstOrDefault(g => g.Group.Id == focusGroupId);
@@ -605,13 +605,13 @@ namespace Files.App.ViewModels.People
 		private bool InScope(DuplicateGroup g)
 			=> under.Length == 0 || g.Files.Any(f => f.Path.StartsWith(under + "/", StringComparison.OrdinalIgnoreCase));
 
-		private async Task<JobSnapshot?> RunningCheckAsync(MediaMindApiClient api)
+		private async Task<JobSnapshot?> RunningCheckAsync(MediaMindApiClient api, string libraryId)
 		{
 			foreach (var type in new[] { "dedupe", "faces" })
 			{
 				try
 				{
-					var job = await api.Scans.RunningAsync(LibraryId, type);
+					var job = await api.Scans.RunningAsync(libraryId, type);
 					// A people scan past its first stage has saved its duplicates already.
 					if (type == "dedupe" || job.State == "queued" || job.Phase is "duplicates" or "")
 						return job;
@@ -639,7 +639,10 @@ namespace Files.App.ViewModels.People
 				JobSnapshot started;
 				try
 				{
-					started = await api.Scans.StartAsync(libraryId, "dedupe");
+					// A people scan finding duplicates right now is this check already.
+					started = await RunningCheckAsync(api, libraryId) is { } running && (running.Type == "dedupe" || running.Phase == "duplicates")
+						? running
+						: await api.Scans.StartAsync(libraryId, "dedupe");
 				}
 				// Already running (started from another tab): follow that one.
 				catch (MediaMindApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
@@ -1006,24 +1009,33 @@ namespace Files.App.ViewModels.People
 			}
 		}
 
-		// One copy removed from the full-screen view (the page asked first): the sets are read again.
-		public async Task DeleteOneAsync(string path, bool permanent)
+		// Copies removed one by one: what is read meanwhile still has them.
+		private readonly HashSet<string> removedCopies = new(StringComparer.OrdinalIgnoreCase);
+
+		// The sets without those copies; one copy left is no set.
+		private IEnumerable<DuplicateGroup> WithoutDeleted(IEnumerable<DuplicateGroup> sets)
+			=> removedCopies.Count == 0 ? sets : sets
+				.Select(g => g.Files.Any(IsRemoved) ? g with { Files = g.Files.Where(f => !IsRemoved(f)).ToList() } : g)
+				.Where(g => g.Files.Count > 1);
+
+		private bool IsRemoved(DuplicateFile file)
+			=> removedCopies.Contains(SystemIO.Path.Combine(libraryRoot, file.Path.Replace('/', '\\')));
+
+		// One copy removed from the full-screen view (the page asked first). It leaves its set at once;
+		// if it could not be deleted the set is back as it was, with the reason.
+		internal async Task DeleteOneAsync(string path, Func<Task<Utils.MediaMind.DeleteOutcome>> delete)
 		{
-			var engine = Ioc.Default.GetRequiredService<IMediaMindEngineService>();
-			if (engine.Api is null)
-				return;
 			ErrorText = string.Empty;
-			try
-			{
-				var report = await engine.Api.FsOps.DeleteAsync([path], permanent);
-				if (!report.Ok)
-					ErrorText = report.Entries.FirstOrDefault(e => e.Action == "error")?.Error ?? string.Empty;
-				await LoadAsync();
-			}
-			catch (Exception ex)
-			{
-				ErrorText = ex.Message;
-			}
+			var before = allGroups.FirstOrDefault(g => g.Members.Any(m => string.Equals(m.AbsPath, path, StringComparison.OrdinalIgnoreCase)))?.Group;
+			removedCopies.Add(path);
+			Merge(allGroups.Select(g => g.Group).ToList());
+			var outcome = await delete();
+			if (outcome.Left.Count == 0)
+				return;
+			removedCopies.Remove(path);
+			if (before is not null)
+				Merge(allGroups.Select(g => g.Group).Where(g => g.Id != before.Id).Append(before).ToList());
+			ErrorText = Utils.MediaMind.ViewerDelete.Describe(outcome, [path]);
 		}
 
 		private Dictionary<DuplicateGroupViewModel, int> TakeOut(IReadOnlyList<DuplicateGroupViewModel> groups)

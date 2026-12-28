@@ -148,11 +148,10 @@ namespace Files.App.Views.People
 			if (ViewModel.CurrentGroup is not { } item)
 				return;
 			string[] paths = [item.Question.AbsPath];
-			if (!await ConfirmDeleteAsync(paths))
+			if (await AskDeleteAsync(paths) is not { } delete)
 				return;
 			StopGroupVideo();
-			if (await DeleteFilesAsync(paths))
-				await ViewModel.AfterGroupDeletedAsync(item);
+			await ViewModel.DeleteGroupAsync(item, delete);
 		}
 
 		private void GroupFullScreen_Click(object sender, RoutedEventArgs e)

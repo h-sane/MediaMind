@@ -86,7 +86,9 @@ each: **Faces and duplicates** (already chosen), **Duplicates only**, or
 beside **All folders** sets every folder at once, or only the ones you searched
 for. With several folders selected, they are scanned without asking.
 
-Your choice is remembered; see *Choose what to find in each folder* below.
+Your choice is remembered; see *Choose what to find in each folder* below. You can
+change it at any time, also while MediaMind is working in that folder: it is saved at
+once, and what is already known there is put right as soon as that work is done.
 
 The first scan downloads the face-recognition model (about 300 MB). Its
 license is shown before the download starts.
@@ -169,7 +171,9 @@ After MediaMind was closed, Who's who opens with the lists as you left them and
 brings them up to date a moment later. Anything you answered or moved never
 comes back.
 
-You never have to wait for the page. A name or an answer shows at once and is
+You never have to wait for the page, and nothing you ask for is refused because
+something else is running: a move asked for during another move or a scan gets in
+line, shows in the bar at the bottom, and starts by itself. A name or an answer shows at once and is
 saved behind. Moves and sorts of one folder take turns: ask for the next one
 while one runs and it says **Next in line**, then runs by itself, also if you
 go to another page. If one fails, the page shows why and puts things back.
@@ -213,6 +217,16 @@ Things to know:
 - **Two faces in one picture are two people.** If two faces in the same
   picture both look like the same person, only the closer match is sorted to
   them; the other waits in Needs your check.
+- **Strangers are left out by themselves.** Someone caught in the background of
+  one or two pictures asks you nothing and holds no file back. MediaMind brings
+  a face without a name up only once it is in **three different pictures** (a
+  video, or one picture saved several times, counts once). Removing a face takes
+  it out of that count at once, and other faces like it are not brought up again.
+  When a face looks like someone you named ("Is this Ana?") you are still asked
+  the first time, because people you know turn up once too; a weak guess stops
+  after you have removed two faces like it. Nothing is deleted: the face is still
+  in **People in this picture**, where you can name it. In a picture with nobody
+  named, every face still shows under No one named yet.
 - **Ignore faces you don't care about.** Select strangers, people in the
   background or faces on a poster and choose **Ignore** in the bar at the
   bottom. They leave the page and are not asked about again, also after a
@@ -595,8 +609,11 @@ seen with, and where their files are.
 
 **Files** shows every photo and video they are in, one folder after the other.
 Their own folder comes first, then the others, each with its place on your
-drive. The buttons above show only a part, for example **Can move** or **Group
-pictures to decide**. You can find a file by its name, sort them, and open a
+drive. The buttons above show only a part, for example **Can move** or **In someone
+else's folder**, and right under them is what you can do with that part: **Select
+all** or pick some, choose where they go (their own folder unless you say another),
+and **Move**. **Needs a check** has **Look at them**, **Copies** opens Duplicates, and
+**Group pictures to move** opens the Group pictures tab. You can find a file by its name, sort them, and open a
 folder with the button beside its name. Click a file to pick it; **View** or a
 double-click shows it large, with everyone in it on the right.
 
@@ -605,8 +622,11 @@ right of the picture, or F) gives the picture the whole screen, with the answers
 still beside it; Esc brings the page back. **Delete file** is next to it and asks
 first, unless you have ticked "don't ask again". When a face is compared with one
 of the examples, **Stop using** and **Not them** sit beside that example, so a
-blurry or wrong one can go while you answer. A face with no name is picked for you, with
-the people it looks most like under it: click one, or press 1 to 5, to name it.
+blurry or wrong one can go while you answer. A face with no name is picked for you.
+When MediaMind thinks it knows who it is, it asks first: **Is this …?** with a face
+of theirs, **Yes** (Y) and **No** (N). Under it are the other people the face looks
+like: click one, or press 1 to 5, to name it. After a No the same face stays picked,
+so you can choose who it is.
 Pictures that have been shown once appear at once; the others are made in the
 background, files of named people first.
 
@@ -626,6 +646,9 @@ background, files of named people first.
 - **Export as zip** saves what is shown (or picked) in one zip file in a folder
   you pick. It never writes over a file that is already there. Files that can't
   be read (a drive that's away) are left out, and the line says how many.
+
+Naming the face you are asked about, or removing it with its minus, answers the
+question as well as **Yes** or **No** does, and it leaves the list at once.
 
 **Faces** shows why MediaMind thinks a face is this person:
 
@@ -647,18 +670,28 @@ Someone you confirmed only once is easy to mix up with others, so MediaMind is
 stricter with them: it files only very close faces and asks you about the rest.
 A few clear faces from different days help the most.
 
-**With others** has one row for each set of people they appear with. There are
-two separate choices:
+**Group pictures** is for the pictures and videos that show them with somebody
+else. On the left is everyone they are pictured with, one row for each set of
+people, and **Everyone** for all of them. Beside it are those files, under the
+folder each lies in now. To file them:
 
-- **Where** (the drop-down): a group folder, the folder of one of them,
-  directly in the folder that holds all of theirs, any other folder, or
-  **Leave them where they are**.
-- **When** (beside it): **Ask every time**, where you press **Move** yourself
-  and are asked again about new pictures, or **Every time they are together**.
-  Switching between the two keeps the folder you picked.
+1. Click a row, for example "Ana, 15 files".
+2. Choose the folder under **Move to**: a group folder, the folder of one of
+   them, directly in the folder that holds all of theirs, or **Another folder…**.
+   Choosing moves nothing.
+3. Press **Select all**, then click the pictures that should stay out of it. Or
+   click only the ones you want; Shift+click takes a whole stretch, and the
+   button beside a folder's name takes that folder.
+4. Press **Move**. You see what will move before it does, and can undo it.
 
-**Move** beside it sends the waiting pictures to that folder, after showing you
-what will move.
+What has moved leaves the list, so **Not there yet** always shows what is left.
+Choose another folder and **Select all** takes the rest. **In …** shows what is
+in the chosen folder already, and **All** shows both. Pictures that already lie
+in one person's folder are listed too: they can go to any other.
+
+Tick **Send new pictures of exactly these people there too** to have it done
+without being asked from now on. **Leave them where they are**, in the same
+drop-down, stops the questions about them.
 
 #### Group folders
 
@@ -739,12 +772,12 @@ to each person's own folder. Other folders are where people's pictures **live**
   the counts as files move. There are no Guests and no Belongs to this folder switch, and
   everyone in the inbox is sorted alike.
 - A person's page shows **one tile per file** and counts files, not faces. Three
-  tabs sort those files so the safe ones can be skimmed first: **Ready** (only
-  this person is in the file; this is what Move takes), **Check** (another face
+  tabs sort those files so the safe ones can be skimmed first: **Ready** (nobody
+  else in the file needs you; this is what Move takes), **Check** (another face
   the sort is unsure about, shown under "Maybe …": name it, or remove it with the
-  minus on the tile) and **Other faces** (another face of a real size that nobody
-  has named or been asked about: mostly bystanders, so remove them with the minus
-  one by one, or name them). A tiny background face never holds a file back. A
+  minus on the tile) and **Other faces** (another face that nobody has named and
+  that keeps coming back: name it, or remove it with the minus). A tiny background
+  face never holds a file back, and neither does a stranger (see below). A
   file with two named people is not here: it waits in **Groups**. When you
   answer the other face (name it, or remove it), the file goes to Ready and the
   number on **Move everyone ready** goes up with it. For someone with no folder
@@ -881,24 +914,30 @@ next scan.
 
 Scanning a folder does not watch it; you choose which folders to watch.
 
-When you press **Watch**, what is already in the folder and its subfolders is
-checked once, for copies and then for faces (you can follow or cancel it in the
-bar at the bottom). From then on every new file goes through the same two checks:
+When you press **Watch**, a window first asks what to look for in the folder:
+
+- **Faces and duplicates**: both checks below.
+- **Duplicates only**: only the copy check. No faces are looked for, neither now
+  nor in new files. People already known there stay.
+
+What is already in the folder and its subfolders is then checked once (you can
+follow or cancel it in the bar at the bottom). From then on every new file goes
+through the same checks:
 
 - **Copies**: compared with every picture and video you already have.
-- **Faces**: sorted by the people you have named. Faces you haven't named wait
+- **Faces**, unless you chose Duplicates only: sorted by the people you have named. Faces you haven't named wait
   in Who's who under No one named yet, and filing works if you turn it on.
 
-**Choosing what to watch inside a folder.** Pressing **Watch** on a folder with
-folders inside first asks about each of them. Besides the three choices a scan
-has, there is **Don't watch**: new files there are left alone, what MediaMind
-already knows stays, and you can still scan the folder yourself. **Duplicates
-only** and **Ignore** mean the same here as everywhere else, so faces found there
-before leave too. To change the choice later, press **Choose folders…** beside
+**Choosing what to watch inside a folder.** The same window lists the folders
+inside. Besides the three choices a scan has, there is **Don't watch**: new files
+there are left alone, what MediaMind already knows stays, and you can still scan
+the folder yourself. **Duplicates only** for one of them and **Ignore** mean the
+same here as everywhere else, so faces found there before leave too. Setting
+**All folders** to Duplicates only makes the whole watch duplicates only. To change the choice later, press **Choose folders…** beside
 the folder in **Settings → Watched folders**.
 
-To watch a whole folder for copies only, untick **Look for faces** for it in
-**Settings → Watched folders**.
+To change later whether a whole folder is checked for faces, use **Look for
+faces** for it in **Settings → Watched folders**.
 
 Each watched folder in **Settings → Watched folders** has a **Kind of folder**:
 
@@ -1096,7 +1135,7 @@ page does the same with pictures in front of you):
 `mediamind faces in-file "D:\Photos" "Tripeach.mp4"` lists the faces in a
 file with their numbers. `mediamind faces rename "D:\Photos" "Alex" 41` says
 face 41 is Alex; `mediamind faces not-them "D:\Photos" 41` only takes the
-wrong name off.
+wrong name off; for a face listed as "no name, maybe Alex" it says it is not Alex.
 
 **Deleting a whole set from the terminal**, like **Delete all** in the app:
 `mediamind dupes groups "D:\Photos"` lists the sets of the last scan with
@@ -1220,7 +1259,10 @@ rename, delete, refresh). The MediaMind ones:
 1. **Nothing is deleted without you confirming it.** Deletes go to the
    Recycle Bin wherever the drive has one. Where it has none, nothing is deleted
    unless the screen asked you to delete permanently. A file that changed after
-   you reviewed it is kept.
+   you reviewed it is kept. A deleted file leaves the screen at once and the delete
+   itself runs behind it, so you can go straight on. If it could not be deleted
+   (another program has it open, the drive went away), it comes back to its place
+   and a message says why. Holding the Delete key deletes one file, not several.
 2. **Moves copy first.** A file is removed from its old place only after the
    copy is complete, so a crash or a pulled cable mid-move loses nothing. A file
    that arrives in a folder while it is being moved stays where it landed. A folder

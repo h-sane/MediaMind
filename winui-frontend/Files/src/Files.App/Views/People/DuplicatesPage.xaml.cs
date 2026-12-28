@@ -210,6 +210,12 @@ namespace Files.App.Views.People
 				|| HotKeyHelpers.GetCurrentKeyModifiers() is not KeyModifiers.None
 				|| e.OriginalSource is DependencyObject source && source.FindAscendantOrSelf<TextBox>() is not null)
 				return;
+			// Held down, it would go through the copies one after another.
+			if (e.KeyStatus.WasKeyDown && e.Key is (VirtualKey.Delete or VirtualKey.D or VirtualKey.K))
+			{
+				e.Handled = true;
+				return;
+			}
 			if (IsCopyViewerOpen && CopyViewerKey(e.Key))
 			{
 				e.Handled = true;

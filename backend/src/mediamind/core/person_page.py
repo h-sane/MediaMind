@@ -151,7 +151,6 @@ def places(snap: Snapshot, p: Person, registry) -> dict:
     key = name_key(p.entry.name or "")
     with closing(gp_store.open_global_db()) as gp:
         primaries, rules = placement.primary_folders(gp), placement.group_rules(gp)
-        picks = placement.group_picks(gp)
         settled = placement.settled_groups(gp)
     named = named_files(registry, {f: library_id for f in p.seen if (library_id := snap.library_of(f)) is not None})
 
@@ -181,7 +180,7 @@ def places(snap: Snapshot, p: Person, registry) -> dict:
         if len(with_folder) > 1:
             g["suggested"] = str(placement.default_group_parent([path for _, path in with_folder], Path()))
         homes = [path for _, path in with_folder]
-        g["picked"] = picks.get(k)
+        g["picked"] = rules.picks.get(k)
         g["shared"] = [{"path": path, "group": Path(group).name}
                        for path, group in placement.shared_for(homes, rules.shared)]
         at = placement.common_group(homes)

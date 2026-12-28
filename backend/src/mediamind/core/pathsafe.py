@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -53,6 +54,24 @@ def within(root: Path, path: str | Path) -> bool:
     base = os.path.normcase(os.path.abspath(root))
     full = os.path.normcase(os.path.abspath(os.path.join(base, text)))
     return full == base or full.startswith(base.rstrip(os.sep) + os.sep)
+
+
+def on_a_share(raw: str) -> Path | None:
+    """The path of something on a network drive, judged by its name alone: None when it is local or
+    not a plain absolute path. Resolving one on a vault takes up to 2.6 s (2026-12-28)."""
+    from mediamind.core.volumes import _mapped_share
+
+    raw = _plain(raw) if raw else None
+    if raw is None or sys.platform != "win32":
+        return None
+    path = Path(raw)
+    if len(path.drive) == 2 and path.is_absolute() and (share := _mapped_share(path.drive)):
+        path = Path(share).joinpath(*path.parts[1:])
+    if not path.drive.startswith("\\\\") or ".." in path.parts or LIBRARY_DATA_DIRNAME in path.parts:
+        return None
+    if _resolved_app_data(os.environ.get("MEDIAMIND_DATA_DIR")) in (path, *path.parents):
+        return None
+    return path
 
 
 def resolve_os_path(raw: str) -> Path | None:

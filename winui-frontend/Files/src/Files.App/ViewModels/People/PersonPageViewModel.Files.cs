@@ -17,10 +17,11 @@ namespace Files.App.ViewModels.People
 		private static readonly (string Key, string Label, string[] Whys)[] FileFilters =
 		[
 			("home", "MediaMind_PP_FilterHome", ["home", "group_home"]),
-			("ready", "MediaMind_PP_FilterReady", ["ready", "ready_group"]),
+			("ready", "MediaMind_PP_FilterReady", ["ready"]),
 			("no_folder", "MediaMind_PP_FilterNoFolder", ["no_folder"]),
-			("group", "MediaMind_PP_FilterGroup", ["group"]),
-			("check", "MediaMind_PP_FilterCheck", ["check", "others"]),
+			("others", "MediaMind_PP_WhyOthers", ["others"]),
+			("group", "MediaMind_PP_FilterGroup", ["group", "ready_group"]),
+			("check", "MediaMind_PP_FilterCheck", ["check"]),
 			("copy", "MediaMind_PP_FilterCopy", ["copy"]),
 			("kept", "MediaMind_PP_FilterKept", ["kept"]),
 		];
@@ -77,6 +78,7 @@ namespace Files.App.ViewModels.People
 			{
 				if (!SetProperty(ref fileFilter, value))
 					return;
+				chosenFolder = null;
 				foreach (var chip in FileChips)
 					chip.IsOn = chip.Key == value;
 				BuildFiles(false);
@@ -90,7 +92,7 @@ namespace Files.App.ViewModels.People
 			set
 			{
 				if (SetProperty(ref fileSearch, value))
-					BuildFiles(false);
+					BuildLists();
 			}
 		}
 
@@ -104,7 +106,7 @@ namespace Files.App.ViewModels.People
 				if (!SetProperty(ref fileSort, value))
 					return;
 				Remember("FileSort", value);
-				BuildFiles(false);
+				BuildLists();
 			}
 		}
 
@@ -118,7 +120,7 @@ namespace Files.App.ViewModels.People
 				if (!SetProperty(ref folderSort, value))
 					return;
 				Remember("FolderSort", value);
-				BuildFiles(false);
+				BuildLists();
 			}
 		}
 
@@ -127,6 +129,8 @@ namespace Files.App.ViewModels.People
 		// Rows are [file id, folder index, name, kind, size, mtime, [index into People]].
 		private void TakeFiles(PersonPageResult fresh)
 		{
+			lastPage = fresh;
+			leavingIds.Clear();
 			var people = fresh.People ?? [];
 			var first = person is null || files.Count == 0;
 			var known = fileById;
@@ -145,20 +149,42 @@ namespace Files.App.ViewModels.People
 					: row[6].EnumerateArray().Select(i => i.GetInt32()).Where(i => i < people.Count).Select(i => people[i].Name).ToList();
 				var file = new PersonFileViewModel(row[0].GetInt64(), System.IO.Path.Combine(dirs[dir].Path, row[2].GetString() ?? string.Empty),
 					row[3].GetString() ?? string.Empty, row[4].GetInt64(), row[5].GetDouble(), others);
+				if (leaving.Contains(file.Path))
+				{
+					leavingIds.Add(file.Id);
+					continue;
+				}
 				if (known.TryGetValue(file.Id, out var old))
 				{
 					if (old.SameAs(file))
 						file = old; // keeps its picture
 					else
 						file.Why = old.Why;
-					file.IsBusy = false;
 				}
+				file.IsBusy = moving.Contains(file.Id);
 				files.Add(file);
 				fileById[file.Id] = file;
 				dirOf[file.Id] = dir;
 			}
 			BuildFiles(!first);
 			BuildPlaces();
+		}
+
+		// Gone from the page at once, before the engine has read anything again.
+		public void TakeOut(IEnumerable<string> paths)
+		{
+			var gone = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+			faces.RemoveAll(f => PathOf(f) is string path && gone.Contains(path));
+			foreach (var file in files.Where(f => gone.Contains(f.Path)).ToList())
+			{
+				files.Remove(file);
+				fileById.Remove(file.Id);
+				dirOf.Remove(file.Id);
+			}
+			BuildFiles(true);
+			BuildPlaces();
+			BuildGroupFiles(true);
+			BuildFaces(true);
 		}
 
 		private void BuildPlaces()
@@ -185,6 +211,11 @@ namespace Files.App.ViewModels.People
 		{
 			if (FileFilter != All && !FileFilters.First(f => f.Key == FileFilter).Whys.Contains(file.Why))
 				return false;
+			return IsTyped(file);
+		}
+
+		private bool IsTyped(PersonFileViewModel file)
+		{
 			var typed = FileSearch.Trim();
 			return typed.Length == 0
 				|| file.FileName.Contains(typed, StringComparison.CurrentCultureIgnoreCase)
@@ -201,38 +232,52 @@ namespace Files.App.ViewModels.People
 				_ => some.OrderByDescending(f => f.Modified),
 			};
 
+		private void BuildLists()
+		{
+			BuildFiles(false);
+			BuildGroupFiles(false);
+		}
+
+		// By the folder they lie in, their own first.
+		private List<PersonFolderGroup> Foldered(IEnumerable<PersonFileViewModel> some)
+		{
+			var ordered = some.GroupBy(f => dirOf[f.Id])
+				.Select(g => new PersonFolderGroup(dirs[g.Key], WhoseText(dirs[g.Key]), Sorted(g)))
+				.OrderBy(g => g.Dir.Own ? 0 : 1);
+			return (FolderSort switch
+			{
+				"name" => ordered.ThenBy(g => (object?)g.Name, NaturalStringComparer.GetForProcessor()),
+				"newest" => ordered.ThenByDescending(g => g.Max(f => f.Modified)),
+				_ => ordered.ThenByDescending(g => g.Count),
+			}).ToList();
+		}
+
+		private static void ShowInPlace(ObservableCollection<PersonFolderGroup> on, List<PersonFolderGroup> fresh)
+		{
+			var shown = on.ToDictionary(g => g.Path);
+			for (var i = 0; i < fresh.Count; i++)
+			{
+				if (!shown.TryGetValue(fresh[i].Path, out var old) || old.Whose != fresh[i].Whose)
+					continue;
+				old.SyncTo(fresh[i], f => f.Id);
+				fresh[i] = old;
+			}
+			on.SyncTo(fresh, g => g.Path);
+		}
+
 		private void BuildFiles(bool inPlace)
 		{
 			// What it showed has been dealt with: on to the rest, not to an empty page.
 			if (inPlace && FileFilter != All && files.Count > 0 && !files.Any(f => FileFilters.First(x => x.Key == FileFilter).Whys.Contains(f.Why)))
 			{
 				fileFilter = All;
+				chosenFolder = null;
 				OnPropertyChanged(nameof(FileFilter));
 			}
 
-			var fresh = files.Where(IsShown).GroupBy(f => dirOf[f.Id])
-				.Select(g => new PersonFolderGroup(dirs[g.Key], WhoseText(dirs[g.Key]), Sorted(g)))
-				.ToList();
-			var ordered = fresh.OrderBy(g => g.Dir.Own ? 0 : 1);
-			fresh = (FolderSort switch
-			{
-				"name" => ordered.ThenBy(g => (object?)g.Name, NaturalStringComparer.GetForProcessor()),
-				"newest" => ordered.ThenByDescending(g => g.Max(f => f.Modified)),
-				_ => ordered.ThenByDescending(g => g.Count),
-			}).ToList();
-
+			var fresh = Foldered(files.Where(IsShown));
 			if (inPlace)
-			{
-				var shown = FileGroups.ToDictionary(g => g.Path);
-				for (var i = 0; i < fresh.Count; i++)
-				{
-					if (!shown.TryGetValue(fresh[i].Path, out var old) || old.Whose != fresh[i].Whose)
-						continue;
-					old.SyncTo(fresh[i], f => f.Id);
-					fresh[i] = old;
-				}
-				FileGroups.SyncTo(fresh, g => g.Path);
-			}
+				ShowInPlace(FileGroups, fresh);
 			else
 				FileGroups = new ObservableCollection<PersonFolderGroup>(fresh);
 
@@ -269,6 +314,44 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(MoveReadyText));
 			OnPropertyChanged(nameof(MoveReadyVisibility));
 			OnPropertyChanged(nameof(NoFilesVisibility));
+			OnPropertyChanged(nameof(FileNextText));
+			OnPropertyChanged(nameof(FileNextVisibility));
+			OnPropertyChanged(nameof(FileDestText));
+			OnPropertyChanged(nameof(FileDestTip));
+			OnPropertyChanged(nameof(FileMoveVisibility));
+		}
+
+		// ---- what can be done with the part on screen --------------------------------------------
+
+		// Files in the wrong place, or that could be in a better one: all but copies and group pictures,
+		// which have a page and a tab of their own.
+		public Visibility FileMoveVisibility
+			=> IsNamed && FileFilter is "ready" or "no_folder" or "others" or "check" or "kept" ? Visibility.Visible : Visibility.Collapsed;
+
+		public string FileNextText
+			=> FileFilter switch
+			{
+				"check" => "MediaMind_PP_NextCheck".GetLocalizedResource(),
+				"copy" => "MediaMind_PP_NextCopy".GetLocalizedResource(),
+				"group" => "MediaMind_PP_NextGroup".GetLocalizedResource(),
+				_ => string.Empty,
+			};
+
+		public Visibility FileNextVisibility => FileNextText.Length > 0 && FileGroups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		// Another folder than their own, for the part on screen only.
+		private string? chosenFolder;
+
+		public string? FileDest => chosenFolder ?? Home;
+
+		public string FileDestText => FileDest is string folder ? PersonGroupViewModel.FolderName(folder) : "MediaMind_PP_WhereNone".GetLocalizedResource();
+
+		public string FileDestTip => FileDest is string folder ? MediaMindPaths.OnMappedDrive(folder) : FileDestText;
+
+		public void ChooseFileDest(string? folder)
+		{
+			chosenFolder = folder;
+			FilesChanged();
 		}
 
 		// The group of a folder, bringing it into view when a filter hides it.
@@ -307,22 +390,39 @@ namespace Files.App.ViewModels.People
 
 		public async Task MoveAsync(IReadOnlyList<PersonFileViewModel> some, string? to, PersonFilesMovePlan plan)
 		{
-			foreach (var file in some)
-				file.IsBusy = true;
-			FilesChanged();
+			SetMoving(some, true);
 			Say(Counts.Format("MediaMind_PP_Moving".GetLocalizedResource(), plan.Moves), InfoBarSeverity.Informational);
-			if (await RunAsync(async api => Await(
-				await api.PeopleView.MoveFilesAsync(new(Person, some.Select(f => f.Id).ToList(), to, false, plan.PlanHash)), job => Moved(job, some))))
+			if (await RunAsync(async api =>
+				{
+					var job = await api.PeopleView.MoveFilesAsync(new(Person, some.Select(f => f.Id).ToList(), to, false, plan.PlanHash));
+					if (job.State == "queued" && job.Phase == "waiting")
+						Say(Counts.Format("MediaMind_PP_MoveQueued".GetLocalizedResource(), plan.Moves), InfoBarSeverity.Informational);
+					Await(job, over => Moved(over, some));
+				}))
 				return;
-			foreach (var file in some)
-				file.IsBusy = false;
+			SetMoving(some, false);
+		}
+
+		// Being moved, or in line for it: a page read again meanwhile keeps them marked, and offers them no second time.
+		private readonly HashSet<long> moving = [];
+
+		private void SetMoving(IReadOnlyList<PersonFileViewModel> some, bool on)
+		{
+			foreach (var id in some.Select(f => f.Id))
+			{
+				if (on)
+					moving.Add(id);
+				else
+					moving.Remove(id);
+				if (fileById.TryGetValue(id, out var file))
+					file.IsBusy = on;
+			}
 			FilesChanged();
 		}
 
 		private void Moved(JobSnapshot job, IReadOnlyList<PersonFileViewModel> some)
 		{
-			foreach (var file in some)
-				file.IsBusy = false;
+			SetMoving(some, false);
 			var moved = ResultNumber(job, "moved");
 			var copies = ResultCount(job, "to_duplicates");
 			var failed = ResultCount(job, "errors");
@@ -352,19 +452,7 @@ namespace Files.App.ViewModels.People
 			var ids = some.Select(f => f.Id).ToList();
 			if (await RunAsync(async api => Answered(await api.PeopleView.AnswerAsync(new(Person, name is null ? "no" : "someone", [], ids, name)), some.Count, name)))
 			{
-				var gone = ids.ToHashSet();
-				foreach (var group in FileGroups.ToList())
-				{
-					foreach (var file in group.Where(f => gone.Contains(f.Id)).ToList())
-						group.Remove(file);
-					if (group.Count == 0)
-						FileGroups.Remove(group);
-					else
-						group.Describe();
-				}
-				files.RemoveAll(f => gone.Contains(f.Id));
-				BuildFileChips();
-				FilesChanged();
+				TakeOut(some.Select(f => f.Path));
 				return;
 			}
 			foreach (var file in some)

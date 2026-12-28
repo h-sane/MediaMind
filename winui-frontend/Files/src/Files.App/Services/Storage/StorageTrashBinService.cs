@@ -89,6 +89,10 @@ namespace Files.App.Services
 				path.StartsWith(@"\\?\", StringComparison.Ordinal))
 				return false;
 
+			// MediaMind: a network drive has none, and trying it out there takes seconds.
+			if (Utils.MediaMind.MediaMindPaths.OnNetwork(path))
+				return false;
+
 			var result = await FileOperationsHelpers.TestRecycleAsync(path.Split('|'));
 
 			return

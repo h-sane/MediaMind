@@ -161,13 +161,13 @@ def undo_filed(move_id: int, request: Request) -> dict:
         gp.close()
     if plan is None:
         raise HTTPException(status_code=409, detail="This batch can't be undone any more.")
-    for library_id in plan.involved_libraries:
-        if jm.blocking_for(library_id) is not None:
-            raise HTTPException(status_code=409, detail="A job is still running there. Try again when it's done.")
 
     def runner(ctx) -> dict:
         g = gp_store.open_global_db()
         try:
+            plan = plan_undo(g, registry, row["manifest_path"])  # it may have waited for its turn
+            if plan is None:
+                raise ValueError("This batch can't be undone any more.")
             inbox_writes.decline_filing_of(g, [str(op.source) for op in plan.ops])
             g.commit()
             res = execute_undo(g, plan, on_progress=lambda d, t: ctx.report_progress(d, t, "undoing"),
@@ -176,7 +176,7 @@ def undo_filed(move_id: int, request: Request) -> dict:
         finally:
             g.close()
 
-    job = jm.start(row["library_id"] or "", "auto-file-undo", runner,
+    job = jm.start(row["library_id"] or "", "auto-file-undo", runner, takes=plan.involved_libraries,
                    folder=plan.ops[0].dest_folder if plan.ops else "")
     return {"status": "started", "job_id": job.id}
 
@@ -452,8 +452,7 @@ def undo_filed_one(move_id: int, body: PathIn, request: Request) -> dict:
         if not ops:
             raise HTTPException(status_code=409, detail="That picture isn't where it was filed any more.")
         for library_id in plan.involved_libraries:
-            if jm.blocking_for(library_id) is not None:
-                raise HTTPException(status_code=409, detail="A job is still running there. Try again when it's done.")
+            jm.wait_until_free(library_id)
         inbox_writes.decline_filing_of(gp, [str(target)])
         gp.commit()
         last = len(plan.ops) == 1

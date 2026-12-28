@@ -408,3 +408,38 @@ def test_their_page_asks_only_what_is_still_open(band):
     assert [n["questions"] for n in band.get("insights")["people"].values() if n["questions"]] == [1]
     band.done(band.post("person/answer", person="n:nettle", faces=question["ids"], say="yes")["job"])
     assert band.get("person/faces", person="n:nettle")["questions"] == []
+
+
+def test_counts_follow_whatever_was_done_with_a_face_without_a_new_snapshot(band, monkeypatch):
+    """The page asks right after an answer: named, removed as no face, or left alone, the file's reason
+    is the one it has now, though the slow list of files is still the old one."""
+    with closing(open_library_db(band.root)) as conn:
+        for i in range(3):  # the same unnamed face in three pictures: someone to ask about
+            band.add(conn, f"inbox/stranger{i}.png", 40 + i, (_like(NETTLE, 0.7, 16 + i), "Nettle"), (_like(AXES[41], 0.8, 45 + i), None))
+        conn.commit()
+    people_hub.forget()
+    ids = [str(band.files[f"inbox/stranger{i}.png"]) for i in range(2)]
+    assert [band.get("person/places", person="n:nettle")["why"][i] for i in ids] == ["check", "check"]
+
+    monkeypatch.setattr(people_hub, "_build", lambda *a, **k: pytest.fail("the counts waited for a new snapshot"))
+    lib = f"/v1/libraries/{band.lib_id}"
+    assert band.client.post(f"{lib}/faces/reject", json={"face_ids": [band.faces["inbox/stranger0.png", 1]]}).status_code == 200
+    assert band.client.post(f"{lib}/teach/examples", json={"face_ids": [band.faces["inbox/stranger1.png", 1]], "name": "Jasper"}).status_code == 200
+    seen = band.get("person/places", person="n:nettle", kept=True)
+    assert [seen["why"][i] for i in ids] == ["ready", "group"]
+    # Pictures already in one of their folders can still go to another.
+    assert int(ids[1]) in next(g["files"] for g in seen["groups"] if g["names"] == ["Jasper", "Nettle"])
+
+
+def test_a_second_move_waits_in_line_and_looks_at_the_files_again(band):
+    """Asked for while the first is still moving: taken, not refused, and it finds the files where
+    the first one put them."""
+    jm = band.client.app.state.job_manager
+    ids = [band.files["inbox/alone.png"], band.files["inbox/both.png"]]
+    jasper = str(band.root / "orbit" / "Jasper")
+    with jm.mark_busy(band.lib_id, "people-move"):
+        home = band.post("person/move", 202, person="n:nettle", files=ids)
+        there = band.post("person/move", 202, person="n:nettle", files=ids[1:], to=jasper)
+        assert (home["phase"], there["phase"]) == ("waiting", "waiting")
+    assert band.done(home)["moved"] == 2 and band.done(there)["moved"] == 1
+    assert (band.root / "orbit/Nettle/alone.png").exists() and (band.root / "orbit/Jasper/both.png").exists()
