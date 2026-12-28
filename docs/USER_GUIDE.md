@@ -714,30 +714,29 @@ the People page brings them back.
 
 ### Suggestions
 
-**Suggestions** (the button with the count on the toolbar) opens a page in its
-own tab that lists what still waits for you in the folders you watch
-(each with its subfolders). It is a list of
-reminders, not a place to work: each entry says what waits and has one
-button that opens the page where you deal with it.
+**Suggestions** (the button with the count on the toolbar) opens in a new tab
+and shows what still waits for you in the folders you watch, each with its
+subfolders. Under each folder there is one line per kind of work. Click a line
+to open it; the button on it goes straight to the page for that work.
 
-- **Entries are grouped by folder**, with the folder's name and place above
-  them. In each folder:
-  - **Duplicates**: "3 sets of duplicates to review", with **Open Duplicates**,
-    which opens that folder's Duplicates page in a new tab.
-  - **Needs your check**: "4 pictures need your check", with **Open Who's
-    who**, which opens that folder's Who's who on Needs your check.
-  - **Group pictures**: "2 group pictures wait for your choice", opening Who's
-    who on Group pictures.
-  - **One entry per person** with files left: "Kestrel: 12 files ready to
-    move, 3 files to check". **Open Who's who** opens that folder's Who's who
-    on Kestrel, on the first tab that has something (Ready to move, Check,
-    Other faces or To confirm).
-  - **In someone else's folder**: "In Kestrel's folder: 2 pictures of other
-    people", for new pictures that arrived in one person's own folder but show
-    only other people. **Open folder** opens Kestrel's folder in a new tab. The
-    entry goes once those pictures are moved or deleted, or once they name
-    Kestrel too.
-- **Up to four small pictures** show what the entry is about.
+- **Ready to move**: "58 files of 21 people". Open it to see each person, how
+  many files and which folder they go to. Untick anyone who should stay, then
+  press **Move 58 files**. You are asked once more before anything moves, and
+  **Undo** puts the files back. People whose folder is somewhere outside this
+  one start unticked. **Open Who's who** does the same work picture by picture.
+- **Faces to check**: how many pictures have a face to look at, and who they
+  are about. Click a person to open Who's who on them.
+- **Group pictures**: pictures with more than one person that wait for you to
+  choose a folder.
+- **Duplicates**: split into **Exact copies** and **Look alike**. Click one to
+  open that list on the Duplicates page. Nothing is deleted from here.
+- **In someone else's folder**: new pictures that arrived in one person's own
+  folder but show only other people. Click one to open that folder. It goes once
+  those pictures are moved or deleted, or once they name that person too.
+
+The buttons at the top (**Ready to move**, **Duplicates** and so on) show one
+kind of work in all folders. **Open all** opens every line at once.
+
 - **An entry goes away by itself** once nothing of it is left: when you move,
   answer, delete or keep the files on their page, or delete or move them in
   Explorer. The page checks every folder again each time something changes,

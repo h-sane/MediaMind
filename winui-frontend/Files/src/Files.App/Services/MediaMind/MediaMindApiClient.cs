@@ -965,6 +965,10 @@ namespace Files.App.Services.MediaMind
 			public Task<JobSnapshot> InboxMoveAsync(string libraryId, string? person, string? under, bool guests = false, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move", new InboxMoveBody(person, under, guests), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
 
+			// The people picked on Suggestions: their ready files, as one move.
+			public Task<JobSnapshot> InboxMovePeopleAsync(string libraryId, IReadOnlyList<string> people, bool groups, CancellationToken ct = default)
+				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/move", new InboxMoveBody(null, null, false, people, groups), MediaMindJsonContext.Default.InboxMoveBody, MediaMindJsonContext.Default.JobSnapshot, ct);
+
 			// Marks a guest's files as checked, so they may move out to that person's own folder.
 			public Task<InboxConfirmResult> ConfirmMovesAsync(string libraryId, string person, IReadOnlyList<string> paths, CancellationToken ct = default)
 				=> c.PostAsync($"/v1/libraries/{Q(libraryId)}/inbox/confirm", new InboxConfirmBody(person, paths), MediaMindJsonContext.Default.InboxConfirmBody, MediaMindJsonContext.Default.InboxConfirmResult, ct);

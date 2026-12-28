@@ -121,3 +121,26 @@ def test_suggestions_count_only_what_may_move(tmp_path, monkeypatch):
         client.post(f"/v1/libraries/{lib}/inbox/confirm", json={"person": "Willow", "paths": ["willow1.jpg"]})
         placement.forget_named_files()
         assert everywhere().get("Willow") == 2
+
+
+def test_only_the_picked_people_move_and_undo_puts_them_all_back(tmp_path, monkeypatch):
+    """Suggestions: several people ticked, one move, one Undo."""
+    with TestClient(create_app()) as client:
+        lib, prism, orbit, _ = _setup(tmp_path, monkeypatch, client)
+
+        def move(**body):
+            return _wait(client, lib, client.post(f"/v1/libraries/{lib}/inbox/move", json=body).json()["id"])["result"]
+
+        assert move(people=[])["moved"] == 0
+        assert move(people=["kestrel"])["moved"] == 1
+        assert (prism / "KESTREL" / "kestrel.jpg").exists() and (prism / "willow3.jpg").exists()
+        client.post("/v1/global/moves/undo")
+        assert (prism / "kestrel.jpg").exists()
+
+        both = move(people=["Willow", "Kestrel"], groups=True)
+        assert both["moved"] == 2 and (orbit / "WILLOW" / "willow3.jpg").exists()
+        assert (prism / "willow1.jpg").exists()  # the sort's name, nobody confirmed it
+        assert client.post("/v1/global/moves/undo", params={"manifest": both["manifest_path"]}).json()["ok"]
+        assert (prism / "willow3.jpg").exists() and (prism / "kestrel.jpg").exists()
+        res = client.post(f"/v1/libraries/{lib}/inbox/move", json={"people": ["Willow"], "guests": True})
+        assert res.status_code == 422

@@ -6,6 +6,9 @@
                                                 homes: people's own folders inside this one
   POST /v1/libraries/{id}/inbox/move-plan       {person?, under?, guests?} -> job; result: what Move would do
   POST /v1/libraries/{id}/inbox/move            {person?, under?, guests?, expected_plan_hash} -> job
+                                                {people: [...], groups?} the people picked on Suggestions, as
+                                                one move (one Undo); groups: also the group pictures a saved
+                                                choice has a folder for
   POST /v1/libraries/{id}/inbox/confirm         {person, paths} the user looked at these files of a
                                                 guest: they may move out to the guest's own folder
   POST /v1/libraries/{id}/teach/groups/ask-again {paths} group pictures answered earlier: ask again
@@ -55,6 +58,8 @@ class InboxMoveIn(BaseModel):
     under: str | None = None  # the subfolder the page is narrowed to
     expected_plan_hash: str | None = None
     guests: bool = False  # with no person: the confirmed files of guests, to their own folders
+    people: list[str] | None = None  # these people's ready files, each to their own folder
+    groups: bool = False  # with `people`: the group pictures "Move everyone" would take, too
 
 
 class AskAgainIn(BaseModel):
@@ -146,8 +151,8 @@ def _split(lib, gp, conn, moves: list[placement.Placement]) -> tuple[list[placem
 
 
 def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None, guests: bool = False,
-          ) -> tuple[list[placement.Placement], list[placement.Placement], dict]:
-    """(moves, already there, summary) for this folder, or one person in it."""
+          people: list[str] | None = None, groups: bool = False) -> tuple[list[placement.Placement], list[placement.Placement], dict]:
+    """(moves, already there, summary) for this folder, or one person in it, or the people picked."""
     conn = open_library_db(lib.root)
     gp = gp_store.open_global_db()
     try:
@@ -161,6 +166,10 @@ def _plan(registry, lib, person: str | None, ctx=None, under: str | None = None,
     if person is not None:
         # What that person's page counts as ready. Group pictures with a folder go with everyone's.
         moves = [m for m in moves if len(m.file.names) == 1]
+    elif people is not None:
+        picked = {placement.name_key(p) for p in people}
+        moves = ([m for m in moves if len(m.file.names) == 1 and next(iter(m.file.names)) in picked]
+                 + ([m for m in _everyone(lib, moves, under) if len(m.file.names) > 1] if groups else []))
     else:
         moves = ([m for m in moves if placement.leaves(m, lib.root)] if guests and lib.role != folder_role.INBOX
                  else _everyone(lib, moves, under))
@@ -299,17 +308,20 @@ def move(library_id: str, body: InboxMoveIn, request: Request):
     from mediamind.api.routes.organize import _snapshot
 
     lib = _library(request, library_id)
+    if body.people is not None and (body.person is not None or body.guests):
+        raise HTTPException(status_code=422, detail="people goes without person and guests")
     registry, jm = request.app.state.registry, request.app.state.job_manager
 
     def runner(ctx) -> dict:
-        moves, there, summary = _plan(registry, lib, body.person, ctx, body.under, body.guests)
+        moves, there, summary = _plan(registry, lib, body.person, ctx, body.under, body.guests, body.people, body.groups)
         # No hash: the app asks from the ready counts and queues at once; the plan is worked out here.
         if body.expected_plan_hash is not None and summary["plan_hash"] != body.expected_plan_hash:
             raise ValueError("The files changed since you looked. Open Move again.")
         copies = {"already_there_files": summary["already_there_files"], "to_duplicates": move_copies.send(registry, there)}
         if not moves:
             return {"planned": 0, "moved": 0, "errors": []} | copies
-        label = "inbox-" + (placement.name_key(body.person) if body.person else "guests" if body.guests else "everyone")
+        label = "inbox-" + (placement.name_key(body.person) if body.person else "guests" if body.guests
+                             else "picked" if body.people is not None else "everyone")
         gp = gp_store.open_global_db()
         try:
             return placement.execute_moves(

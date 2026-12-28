@@ -8174,13 +8174,10 @@
     <value>Open Duplicates for {0} in a new tab</value>
   </data>
   <data name="MediaMindNotice_Intro" xml:space="preserve">
-    <value>What still waits in the folders you watch. Each entry opens the page where you deal with it, and goes away by itself once nothing is left there.</value>
+    <value>What still waits in the folders you watch. Each part goes away by itself once nothing is left in it.</value>
   </data>
   <data name="MediaMindNotice_Empty" xml:space="preserve">
     <value>Nothing waits in your folders. When a new file needs you, it shows up here until it's dealt with.</value>
-  </data>
-  <data name="MediaMindNotice_Ready" xml:space="preserve">
-    <value>{0} files ready to move</value>
   </data>
   <data name="MediaMindNotice_Check" xml:space="preserve">
     <value>{0} files to check</value>
@@ -8190,15 +8187,6 @@
   </data>
   <data name="MediaMindNotice_Confirm" xml:space="preserve">
     <value>{0} files to confirm</value>
-  </data>
-  <data name="MediaMindNotice_Review" xml:space="preserve">
-    <value>{0} pictures need your check</value>
-  </data>
-  <data name="MediaMindNotice_Groups" xml:space="preserve">
-    <value>{0} group pictures wait for your choice</value>
-  </data>
-  <data name="MediaMindNotice_Duplicates" xml:space="preserve">
-    <value>{0} duplicates to review</value>
   </data>
   <data name="MediaMindNotice_OpenTeach" xml:space="preserve">
     <value>Open Who's who</value>
@@ -8211,9 +8199,6 @@
   </data>
   <data name="MediaMindNotice_OpenDuplicatesHelp" xml:space="preserve">
     <value>Open Duplicates for {0} in a new tab</value>
-  </data>
-  <data name="MediaMindNotice_Misplaced" xml:space="preserve">
-    <value>In {0}'s folder: {1} pictures of other people</value>
   </data>
   <data name="MediaMindNotice_OpenFolder" xml:space="preserve">
     <value>Open folder</value>
@@ -9255,5 +9240,116 @@
   </data>
   <data name="MediaMind_FoldersSavedWaiting" xml:space="preserve">
     <value>Saved. MediaMind finishes what it is doing there first, then takes care of the files already known by itself.</value>
+  </data>
+  <data name="MediaMindSuggest_Ready" xml:space="preserve">
+    <value>Ready to move</value>
+  </data>
+  <data name="MediaMindSuggest_Faces" xml:space="preserve">
+    <value>Faces to check</value>
+  </data>
+  <data name="MediaMindSuggest_Groups" xml:space="preserve">
+    <value>Group pictures</value>
+  </data>
+  <data name="MediaMindSuggest_Duplicates" xml:space="preserve">
+    <value>Duplicates</value>
+  </data>
+  <data name="MediaMindSuggest_Misplaced" xml:space="preserve">
+    <value>In someone else's folder</value>
+  </data>
+  <data name="MediaMindSuggest_AllFolders" xml:space="preserve">
+    <value>All folders</value>
+  </data>
+  <data name="MediaMindSuggest_OpenAll" xml:space="preserve">
+    <value>Open all</value>
+  </data>
+  <data name="MediaMindSuggest_CloseAll" xml:space="preserve">
+    <value>Close all</value>
+  </data>
+  <data name="MediaMindSuggest_Loading" xml:space="preserve">
+    <value>Looking through your folders…</value>
+  </data>
+  <data name="MediaMindSuggest_SelectAll" xml:space="preserve">
+    <value>Select everyone</value>
+  </data>
+  <data name="MediaMindSuggest_OpenRow" xml:space="preserve">
+    <value>Open {0} in a new tab</value>
+  </data>
+  <data name="MediaMindSuggest_ReadySummary" xml:space="preserve">
+    <value>{0:N0} files of {1:N0} people</value>
+  </data>
+  <data name="MediaMindSuggest_ReadyDetail" xml:space="preserve">
+    <value>{0:N0} files to {1}</value>
+  </data>
+  <data name="MediaMindSuggest_ReadyLeaving" xml:space="preserve">
+    <value>{0:N0} files to {1}, outside this folder</value>
+  </data>
+  <data name="MediaMindSuggest_ReadyHint" xml:space="preserve">
+    <value>Each person's files go to their own folder. Untick anyone who should stay for now.</value>
+  </data>
+  <data name="MediaMindSuggest_GroupsReady" xml:space="preserve">
+    <value>Group pictures with a folder you chose</value>
+  </data>
+  <data name="MediaMindSuggest_Pictures" xml:space="preserve">
+    <value>{0:N0} pictures</value>
+  </data>
+  <data name="MediaMindSuggest_FacesSummary" xml:space="preserve">
+    <value>{0:N0} pictures with a face to look at</value>
+  </data>
+  <data name="MediaMindSuggest_ReviewDetail" xml:space="preserve">
+    <value>{0:N0} pictures to say yes or no to</value>
+  </data>
+  <data name="MediaMindSuggest_FacesHint" xml:space="preserve">
+    <value>Once you answer, these pictures become ready to move.</value>
+  </data>
+  <data name="MediaMindSuggest_GroupsSummary" xml:space="preserve">
+    <value>{0:N0} pictures wait for your choice</value>
+  </data>
+  <data name="MediaMindSuggest_GroupsHint" xml:space="preserve">
+    <value>More than one person is in these. Choose the folder they go to.</value>
+  </data>
+  <data name="MediaMindSuggest_DuplicatesSummary" xml:space="preserve">
+    <value>{0:N0} sets to go through</value>
+  </data>
+  <data name="MediaMindSuggest_Exact" xml:space="preserve">
+    <value>Exact copies</value>
+  </data>
+  <data name="MediaMindSuggest_LookAlike" xml:space="preserve">
+    <value>Look alike</value>
+  </data>
+  <data name="MediaMindSuggest_ExactDetail" xml:space="preserve">
+    <value>{0:N0} sets, {1} to free</value>
+  </data>
+  <data name="MediaMindSuggest_LookAlikeDetail" xml:space="preserve">
+    <value>{0:N0} sets to compare</value>
+  </data>
+  <data name="MediaMindSuggest_DuplicatesElsewhere" xml:space="preserve">
+    <value>Sets with a copy in another folder: {0:N0}.</value>
+  </data>
+  <data name="MediaMindSuggest_DuplicatesHint" xml:space="preserve">
+    <value>You choose what to keep. Nothing is deleted before that.</value>
+  </data>
+  <data name="MediaMindSuggest_MisplacedSummary" xml:space="preserve">
+    <value>{0:N0} pictures of other people</value>
+  </data>
+  <data name="MediaMindSuggest_MisplacedDetail" xml:space="preserve">
+    <value>{0:N0} pictures of other people in {1}</value>
+  </data>
+  <data name="MediaMindSuggest_MisplacedHint" xml:space="preserve">
+    <value>New pictures that arrived in one person's own folder but show only other people.</value>
+  </data>
+  <data name="MediaMindSuggest_MoveNobody" xml:space="preserve">
+    <value>Tick who to move</value>
+  </data>
+  <data name="MediaMindSuggest_MoveTitle" xml:space="preserve">
+    <value>Move files out of {0}?</value>
+  </data>
+  <data name="MediaMindSuggest_Moving" xml:space="preserve">
+    <value>Moving {0:N0} of {1:N0}</value>
+  </data>
+  <data name="MediaMindSuggest_MoveFailed" xml:space="preserve">
+    <value>The files could not be moved</value>
+  </data>
+  <data name="MediaMindSuggest_UndoFailed" xml:space="preserve">
+    <value>The move could not be undone</value>
   </data>
 </root>
