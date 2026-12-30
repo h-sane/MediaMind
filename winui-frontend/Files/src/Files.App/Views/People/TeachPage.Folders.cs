@@ -160,10 +160,15 @@ namespace Files.App.Views.People
 		// A group video plays by itself (looping, with the video bar), streamed from the file.
 		private void PlayGroupVideo()
 		{
-			StopGroupVideo();
 			var vm = ViewModel;
 			if (vm.CurrentGroup is not { IsVideo: true } item)
+			{
+				StopGroupVideo();
 				return;
+			}
+			if (GroupMedia.PlayingPath == item.Question.AbsPath)
+				return;
+			StopGroupVideo();
 			try
 			{
 				var player = new MediaPlayer { AutoPlay = true, IsLoopingEnabled = true };
@@ -171,18 +176,18 @@ namespace Files.App.Views.People
 				player.PlaybackSession.PlaybackStateChanged += (session, _) =>
 				{
 					var loading = session.PlaybackState is MediaPlaybackState.Opening or MediaPlaybackState.Buffering;
-					DispatcherQueue.TryEnqueue(() => { if (vm.CurrentGroup == item && GroupMedia.Player == player) vm.ReportGroupVideo(loading); });
+					DispatcherQueue.TryEnqueue(() => { if (GroupMedia.Player == player) vm.ReportGroupVideo(loading); });
 				};
 				player.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
 				{
 					// A replaced player reports a failure as it is disposed; only the live one counts.
-					if (vm.CurrentGroup != item || GroupMedia.Player != player)
+					if (GroupMedia.Player != player)
 						return;
 					StopGroupVideo();
 					vm.ReportGroupVideoFailed();
 				});
 				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(item.Question.AbsPath));
-				GroupMedia.SetPlayer(player);
+				GroupMedia.SetPlayer(player, item.Question.AbsPath);
 			}
 			catch (Exception)
 			{
@@ -203,14 +208,20 @@ namespace Files.App.Views.People
 		}
 
 		// The picture on screen changed (a click in the list, an answer, a reload).
+		private TeachGroupItem? zoomedGroup;
+
+		// Also runs on every refresh of the page, so only another item resets the view.
 		private void OnCurrentGroupChanged()
 		{
-			GroupMedia.ResetZoom(true);
+			var moved = zoomedGroup != ViewModel.CurrentGroup;
+			zoomedGroup = ViewModel.CurrentGroup;
+			if (moved)
+				GroupMedia.ResetZoom(true);
 			if (ViewModel.IsPlacingGroups)
 				PlayGroupVideo();
 			else
 				StopGroupVideo();
-			if (ViewModel.CurrentGroup is { } item)
+			if (moved && ViewModel.CurrentGroup is { } item)
 				Utils.MediaMind.ListSync.AfterSettled(GroupList, () => GroupList.ScrollIntoView(item));
 		}
 

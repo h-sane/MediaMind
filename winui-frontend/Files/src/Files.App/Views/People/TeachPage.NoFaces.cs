@@ -109,10 +109,15 @@ namespace Files.App.Views.People
 		// A video plays by itself (looping, with the video bar), streamed from the file.
 		private void PlayNoFaceVideo()
 		{
-			StopNoFaceVideo();
 			var vm = ViewModel;
 			if (vm.CurrentNoFace is not { IsVideo: true } item)
+			{
+				StopNoFaceVideo();
 				return;
+			}
+			if (NoFaceMedia.PlayingPath == item.File.AbsPath)
+				return;
+			StopNoFaceVideo();
 			try
 			{
 				var player = new MediaPlayer { AutoPlay = true, IsLoopingEnabled = true };
@@ -120,18 +125,18 @@ namespace Files.App.Views.People
 				player.PlaybackSession.PlaybackStateChanged += (session, _) =>
 				{
 					var loading = session.PlaybackState is MediaPlaybackState.Opening or MediaPlaybackState.Buffering;
-					DispatcherQueue.TryEnqueue(() => { if (vm.CurrentNoFace == item && NoFaceMedia.Player == player) vm.ReportNoFaceVideo(loading); });
+					DispatcherQueue.TryEnqueue(() => { if (NoFaceMedia.Player == player) vm.ReportNoFaceVideo(loading); });
 				};
 				player.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
 				{
 					// A replaced player reports a failure as it is disposed; only the live one counts.
-					if (vm.CurrentNoFace != item || NoFaceMedia.Player != player)
+					if (NoFaceMedia.Player != player)
 						return;
 					StopNoFaceVideo();
 					vm.ReportNoFaceVideoFailed();
 				});
 				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(item.File.AbsPath));
-				NoFaceMedia.SetPlayer(player);
+				NoFaceMedia.SetPlayer(player, item.File.AbsPath);
 			}
 			catch (Exception)
 			{
@@ -151,14 +156,20 @@ namespace Files.App.Views.People
 			old.Dispose();
 		}
 
+		private TeachNoFaceItem? zoomedNoFace;
+
+		// Also runs on every refresh of the page, so only another item resets the view.
 		private void OnCurrentNoFaceChanged()
 		{
-			NoFaceMedia.ResetZoom(true);
+			var moved = zoomedNoFace != ViewModel.CurrentNoFace;
+			zoomedNoFace = ViewModel.CurrentNoFace;
+			if (moved)
+				NoFaceMedia.ResetZoom(true);
 			if (ViewModel.IsShowingNoFaces)
 				PlayNoFaceVideo();
 			else
 				StopNoFaceVideo();
-			if (ViewModel.CurrentNoFace is { } item)
+			if (moved && ViewModel.CurrentNoFace is { } item)
 				Utils.MediaMind.ListSync.AfterSettled(NoFaceList, () => NoFaceList.ScrollIntoView(item));
 		}
 

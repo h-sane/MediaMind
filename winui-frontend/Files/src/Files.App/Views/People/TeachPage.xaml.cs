@@ -314,9 +314,14 @@ namespace Files.App.Views.People
 		// One player at a time; it is released before a delete, since a playing file can't be deleted.
 		private void PlayCurrentVideo()
 		{
-			StopVideo();
 			if (ViewModel.Review.IsChoosingMany || ViewModel.Review.Current is not { IsVideo: true } item)
+			{
+				StopVideo();
 				return;
+			}
+			if (PreviewMedia.PlayingPath == item.Match.AbsPath)
+				return;
+			StopVideo();
 			try
 			{
 				var player = new Windows.Media.Playback.MediaPlayer
@@ -329,19 +334,19 @@ namespace Files.App.Views.People
 				player.PlaybackSession.PlaybackStateChanged += (session, _) =>
 				{
 					var loading = session.PlaybackState is Windows.Media.Playback.MediaPlaybackState.Opening or Windows.Media.Playback.MediaPlaybackState.Buffering;
-					DispatcherQueue.TryEnqueue(() => { if (review.Current == item && PreviewMedia.Player == player) review.ReportVideo(loading); });
+					DispatcherQueue.TryEnqueue(() => { if (PreviewMedia.Player == player) review.ReportVideo(loading); });
 				};
 				player.MediaFailed += (_, _) =>
 					DispatcherQueue.TryEnqueue(() =>
 					{
 						// A replaced player reports a failure as it is disposed; only the live one counts.
-						if (review.Current != item || PreviewMedia.Player != player)
+						if (PreviewMedia.Player != player)
 							return;
 						StopVideo();
 						review.ReportVideoFailed();
 					});
 				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(item.Match.AbsPath));
-				PreviewMedia.SetPlayer(player);
+				PreviewMedia.SetPlayer(player, item.Match.AbsPath);
 			}
 			// A bad path: show the frame the face came from instead.
 			catch (Exception)

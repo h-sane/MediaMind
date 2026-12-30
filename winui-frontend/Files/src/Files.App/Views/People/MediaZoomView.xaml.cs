@@ -100,9 +100,13 @@ namespace Files.App.Views.People
 
 		private bool movingSeekFromPlayer;
 
+		// The file the player shows: a page asked to show it again leaves it playing.
+		public string? PlayingPath { get; private set; }
+
 		// Shows `player` (or nothing) and drives the controls from it.
-		public void SetPlayer(MediaPlayer? player)
+		public void SetPlayer(MediaPlayer? player, string? path = null)
 		{
+			PlayingPath = path;
 			PlayerElement.SetMediaPlayer(player);
 			if (player is null)
 				return;
