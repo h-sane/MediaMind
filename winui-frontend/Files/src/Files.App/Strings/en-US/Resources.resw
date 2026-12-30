@@ -6505,6 +6505,9 @@
   <data name="MediaMind_NoFaceScanning" xml:space="preserve">
     <value>Scanning…</value>
   </data>
+  <data name="MediaMind_NoFaceScanWaiting" xml:space="preserve">
+    <value>Waiting to scan…</value>
+  </data>
   <data name="MediaMind_NoFaceSelectAll" xml:space="preserve">
     <value>Select all</value>
   </data>

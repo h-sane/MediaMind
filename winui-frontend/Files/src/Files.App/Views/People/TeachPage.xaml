@@ -1259,7 +1259,7 @@
 							HorizontalAlignment="Stretch"
 							AutomationProperties.Name="{x:Bind ViewModel.ScanAllAgainLabel, Mode=OneWay}"
 							Click="NoFaceScanAll_Click"
-							IsEnabled="{x:Bind ViewModel.CanScanNoFaces, Mode=OneWay}"
+							IsEnabled="{x:Bind ViewModel.CanScanAllNoFaces, Mode=OneWay}"
 							ToolTipService.ToolTip="{x:Bind ViewModel.ScanAllAgainLabel, Mode=OneWay}">
 							<StackPanel Orientation="Horizontal" Spacing="8">
 								<FontIcon FontSize="14" Glyph="&#xE72C;" />
@@ -1316,6 +1316,11 @@
 											TextTrimming="CharacterEllipsis"
 											ToolTipService.ToolTip="{x:Bind Reason}"
 											Visibility="{x:Bind ReasonVisibility}" />
+										<TextBlock
+											Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+											Style="{StaticResource CaptionTextBlockStyle}"
+											Text="{x:Bind ScanState, Mode=OneWay}"
+											Visibility="{x:Bind ScanStateVisibility, Mode=OneWay}" />
 									</StackPanel>
 								</Grid>
 							</DataTemplate>
@@ -1402,7 +1407,7 @@
 								HorizontalContentAlignment="Left"
 								AutomationProperties.Name="{x:Bind ViewModel.ScanPickedLabel, Mode=OneWay}"
 								Click="NoFaceScan_Click"
-								IsEnabled="{x:Bind ViewModel.CanScanNoFaces, Mode=OneWay}">
+								IsEnabled="{x:Bind ViewModel.CanScanPickedNoFaces, Mode=OneWay}">
 								<StackPanel Orientation="Horizontal" Spacing="10">
 									<FontIcon FontSize="14" Glyph="&#xE72C;" />
 									<TextBlock Text="{x:Bind ViewModel.ScanPickedLabel, Mode=OneWay}" />

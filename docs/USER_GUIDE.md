@@ -381,6 +381,11 @@ Two lists, with the number of files in each:
 **Scan all files again** above the list looks for faces in the whole list, and
 **Scan again** on the right does it for the files you picked. Pick several with
 **Ctrl** or **Shift**, or with **Select all**. The page stays usable meanwhile.
+
+You can start a scan for one file, move to another and start that one too: they
+run one after another, and each file in the list says **Scanning…** or
+**Waiting to scan…**. **Scan all** takes those files in as well; while it runs,
+the single buttons for the files it covers are off.
 Files in which a face is found leave the list and show up with the other faces.
 
 Scanning again by hand takes a closer look than the first scan: the detector
