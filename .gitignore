@@ -55,6 +55,9 @@ logs/
 .claude/handoffs/
 docs/handoffs/
 
+# Agent instructions: kept in the private repository
+/CLAUDE.md
+
 # Local agent tooling: other assistants' rule pointers and the generated
 # code knowledge graph (rebuilt with `graphify update .`).
 .agents/

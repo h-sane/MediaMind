@@ -3,11 +3,11 @@
 **Status:** Draft for review
 **Date:** 2026-07-02
 **Scope:** Version 1 only. Everything else is listed in [Future Scope](#10-future-scope) and must not influence V1 design.
-**Related docs:** [`../CLAUDE.md`](../CLAUDE.md) (project rules), [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (how V1 gets built), [`../prototype/HANDOFF.md`](../prototype/HANDOFF.md) (Version 0 prototype context)
+**Related docs:** [`../CONTRIBUTING.md`](../CONTRIBUTING.md) (project rules), [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (how V1 gets built), [`../prototype/HANDOFF.md`](../prototype/HANDOFF.md) (Version 0 prototype context)
 
 > **UI architecture update (2026-07-13):** since this document was written,
 > the primary UI layer was redirected to a full Windows Explorer clone (see
-> `CLAUDE.md`'s Current State and `docs/USER_GUIDE.md`) rather than the
+> `docs/USER_GUIDE.md`) rather than the
 > library/scan-select flow implied below. This does not change any feature
 > requirement in this document — duplicate detection, face recognition, and
 > the review/naming/matching flows in §5 are still the target feature set —
@@ -282,7 +282,7 @@ Requirements:
 - **Safety (inherited from V0, non-negotiable):** copy-then-delete moves;
   everything routes somewhere; per-file error isolation (one corrupt file never
   aborts a scan); post-action count verification; never delete without explicit
-  confirmation. See `CLAUDE.md` → Safety rules.
+  confirmation. See `CONTRIBUTING.md` → Safety rules.
 - **Privacy:** no telemetry in V1; no network traffic except user-initiated
   model downloads.
 - **Performance:** CPU-only operation must be practical for libraries of a few

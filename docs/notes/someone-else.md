@@ -1,0 +1,3 @@
+# It's someone else
+
+Who else a face in Who's who could be (s124). `core/faces/pick.py`: `everyone` = every named person from `example_cache` plus `global_persons` (People-view names have no examples), grouped under the registered folder holding most of their examples (inboxes last), else a linked one; `closest` = `classify.person_scores` against every folder's cached examples, no guest penalty. `api/routes/teach_pick.py` (`/teach/names`, `/teach/closest`, which leaves out the asked person, earlier Nos and people already in the picture); CLI `mediamind faces names|closest` (`cli_pick.py`). App: `TeachReviewViewModel` (Closest row, keys 1-5), `TeachPageViewModel.PickGroups`, the `ReviewElseFlyout` search in `TeachPage`.
