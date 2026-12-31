@@ -50,7 +50,7 @@ deleted without your explicit confirmation.
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | How to install and use the app |
 | [`docs/PRD.md`](docs/PRD.md) | Product requirements (Version 1) |
 | [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) | Architecture, stack, milestones |
-| [`CLAUDE.md`](CLAUDE.md) | Project rules & session workflow |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Safety, engineering and code-style rules |
 | [`prototype/HANDOFF.md`](prototype/HANDOFF.md) | Version 0 prototype context |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to report bugs, suggest features, or submit code |
 

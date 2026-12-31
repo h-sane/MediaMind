@@ -2,13 +2,13 @@
 
 **Status:** Draft for review — no production code until approved
 **Date:** 2026-07-02
-**Related docs:** [`PRD.md`](PRD.md) (what we're building), [`../CLAUDE.md`](../CLAUDE.md) (project rules), [`../prototype/HANDOFF.md`](../prototype/HANDOFF.md) (Version 0 context)
+**Related docs:** [`PRD.md`](PRD.md) (what we're building), [`../CONTRIBUTING.md`](../CONTRIBUTING.md) (project rules), [`../prototype/HANDOFF.md`](../prototype/HANDOFF.md) (Version 0 context)
 
 > **UI architecture update (2026-07-13):** the renderer's UI layer is no
 > longer the "libraries · scans · duplicate review · people" screen set
 > shown in the diagram below — it was rebuilt as a full Windows Explorer
-> clone (`app/src/renderer/src/explorer/`; see `CLAUDE.md`'s Current State
-> and `docs/USER_GUIDE.md`). The **backend architecture** (process split,
+> clone (`app/src/renderer/src/explorer/`; see
+> `docs/USER_GUIDE.md`). The **backend architecture** (process split,
 > HTTP/WS transport, localhost hardening, `core`/`providers`/`store` layout)
 > described in this document is still accurate and still how the Explorer
 > shell's own file operations, thumbnails, and metadata are served — only
@@ -79,14 +79,14 @@ Monorepo. Prototype scripts move to `prototype/` (preserved, still runnable).
 
 ```
 MediaMind/
-├── CLAUDE.md
+├── CONTRIBUTING.md
 ├── README.md                  # project-level readme (new)
 ├── LICENSE                    # Apache-2.0
 ├── docs/
 │   ├── PRD.md
 │   ├── IMPLEMENTATION_PLAN.md
 │   ├── ARCHITECTURE.md        # living doc, grows with the code (M0+)
-│   └── handoffs/              # session handoffs (see CLAUDE.md)
+│   └── handoffs/              # session handoffs (private, not in the repo)
 ├── prototype/                 # V0, moved as-is in M0
 │   ├── sort_media.py
 │   ├── sort_faces.py
@@ -126,7 +126,7 @@ MediaMind/
 └── .github/workflows/         # CI (see §8)
 ```
 
-This mirrors the modularity rule in CLAUDE.md: each `core/` module is small,
+This mirrors the modularity rule in CONTRIBUTING.md: each `core/` module is small,
 single-purpose, and testable without the UI or the model.
 
 ## 3. Technology stack
@@ -148,7 +148,7 @@ single-purpose, and testable without the UI or the model.
 | Trash | `send2trash` | Cross-platform recycle-bin removals (PRD F1.5). |
 | Packaging | PyInstaller (backend) + electron-builder (app + installer) | Standard for this architecture; Windows first. |
 
-Dependency discipline (per CLAUDE.md): everything above is either already in
+Dependency discipline (per CONTRIBUTING.md): everything above is either already in
 V0 or earns its place; additions beyond this list need justification.
 
 ## 4. Data model & state
@@ -222,7 +222,7 @@ Rules:
 
 ## 6. Backend API surface (sketch)
 
-Stable, versioned under `/v1` (public-API rule in CLAUDE.md):
+Stable, versioned under `/v1` (public-API rule in CONTRIBUTING.md):
 
 - `POST /v1/libraries` · `GET /v1/libraries` — register/choose folders
 - `POST /v1/libraries/{id}/scans` (`type: dedupe|faces`) · `GET .../scans/{id}` · `DELETE` (cancel) — `WS /v1/progress`
