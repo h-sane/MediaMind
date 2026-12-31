@@ -11,11 +11,12 @@ namespace Files.App.Utils.MediaMind
 	{
 		public const string Address = "suggestions:";
 
+		// A new tab every time, except when the tab on screen is Suggestions already. An older one
+		// somewhere along the strip is not jumped to: that looked as if nothing opened.
 		public static Task OpenPageAsync()
-			=> OpenAsync(Address, reuseTab: true);
+			=> OpenAsync(Address, stayIfShown: true);
 
-		// reuseTab: select a tab that already shows this address instead of opening another.
-		public static async Task OpenAsync(string address, bool reuseTab = false)
+		public static async Task OpenAsync(string address, bool stayIfShown = false)
 		{
 			var window = MainWindow.Instance;
 			if (Program.Pool is not null || !window.AppWindow.IsVisible)
@@ -25,18 +26,9 @@ namespace Files.App.Utils.MediaMind
 			}
 
 			await MediaMindWindows.ShowMainWindowAsync();
-			if (reuseTab)
-			{
-				for (var i = 0; i < MainPageViewModel.AppInstances.Count; i++)
-				{
-					var pane = (MainPageViewModel.AppInstances[i].TabItemContent as Views.ShellPanesPage)?.ActivePane;
-					if (MediaMindPages.CurrentAddress(pane)?.StartsWith(address, StringComparison.Ordinal) == true)
-					{
-						App.AppModel.TabStripSelectedIndex = i;
-						return;
-					}
-				}
-			}
+			var shown = MainPageViewModel.AppInstances.ElementAtOrDefault(App.AppModel.TabStripSelectedIndex);
+			if (stayIfShown && MediaMindPages.CurrentAddress((shown?.TabItemContent as Views.ShellPanesPage)?.ActivePane)?.StartsWith(address, StringComparison.Ordinal) == true)
+				return;
 			await NavigationHelpers.AddNewTabByPathAsync(typeof(Views.ShellPanesPage), address, true);
 		}
 	}

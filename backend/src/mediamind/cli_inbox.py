@@ -121,8 +121,8 @@ def cmd_downloading(args) -> int:
 
 
 def cmd_move_out(args) -> int:
-    """Move an inbox's named pictures into their people's folders: one person (--person) or
-    everyone ready. A dry run without --yes."""
+    """Move an inbox's named pictures into their people's folders: one person (--person), several
+    (--people) or everyone ready. A dry run without --yes."""
     from mediamind.api.routes.folder_inbox import _plan
     from mediamind.cli import _emit
     from mediamind.core import placement
@@ -137,7 +137,7 @@ def cmd_move_out(args) -> int:
     logger.info("Job %s started (inbox move-out%s, %s)", job.id, ", one person" if args.person else "",
                 "for real" if args.yes else "dry run")
     started = time.monotonic()
-    moves, there, summary = _plan(registry, lib, args.person, ctx)
+    moves, there, summary = _plan(registry, lib, args.person, ctx, people=args.people)
     out = {"folder": lib.name, "to_move": summary["moves"], "folders": len(summary["destinations"]),
            "already_in_their_folder": summary["already_there"], "group_pictures_waiting": summary["groups_waiting"]}
     if args.yes and moves:
@@ -261,7 +261,9 @@ def add_parsers(sub, faces) -> list:
     m = faces.add_parser("move-out", help="move an inbox's named pictures into their people's folders "
                                           "(dry run without --yes; undo in the app)")
     m.add_argument("folder")
-    m.add_argument("--person", help="only this person's pictures")
+    who = m.add_mutually_exclusive_group()
+    who.add_argument("--person", help="only this person's pictures")
+    who.add_argument("--people", nargs="+", metavar="NAME", help="only these people's pictures, as one move")
     m.add_argument("--yes", action="store_true", help="really move the files")
     m.set_defaults(func=cmd_move_out)
     inbox = sub.add_parser("inbox", help="what the watched folders picked up (the Suggestions page)").add_subparsers(

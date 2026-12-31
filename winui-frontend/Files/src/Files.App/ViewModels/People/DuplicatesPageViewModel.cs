@@ -150,6 +150,8 @@ namespace Files.App.ViewModels.People
 				chosen = [Groups[Math.Min(at, Groups.Count - 1)]];
 			if (!chosen.SequenceEqual(selection))
 				Select(chosen);
+			else
+				LoadAhead();
 		}
 
 		// Within each kind, the sets that free the most space first.
@@ -188,6 +190,41 @@ namespace Files.App.ViewModels.People
 			Current = groups.Count > 0 ? groups[0] : null;
 			OnPropertyChanged(nameof(KeepText));
 			RaiseCanRemove();
+			LoadAhead();
+		}
+
+		// The large previews of the sets that come next are fetched before they are reached: opening a
+		// file on a vault takes seconds whatever its size, and those waits overlap (about 8 pictures at
+		// once is the most that helps, core/drives.py). A video fills the connection the one on screen
+		// plays over, so it waits until nothing else is being fetched ahead.
+		private const int PreviewSize = 768;
+		private const int SetsAhead = 10;
+		private const int PicturesAtOnce = 8;
+
+		private readonly HashSet<DuplicateMemberViewModel> askedAhead = [];
+		private int loadingAhead;
+		private bool left;
+
+		private void LoadAhead()
+		{
+			while (!left && Current is { } shown)
+			{
+				var next = Groups.Skip(Groups.IndexOf(shown) + 1).Take(SetsAhead)
+					.SelectMany(g => g.Members).FirstOrDefault(m => !m.IsOffline && !askedAhead.Contains(m));
+				if (next is null || loadingAhead >= (next.IsVideo ? 1 : PicturesAtOnce))
+					return;
+				askedAhead.Add(next);
+				_ = LoadOneAheadAsync(next);
+			}
+		}
+
+		private async Task LoadOneAheadAsync(DuplicateMemberViewModel member)
+		{
+			loadingAhead++;
+			// Never throws; one that failed is asked for again when its set is on screen.
+			await member.EnsureThumbnail(PreviewSize);
+			loadingAhead--;
+			LoadAhead();
 		}
 
 		private List<DuplicateGroupViewModel> Targets()
@@ -201,7 +238,7 @@ namespace Files.App.ViewModels.People
 			{
 				if (SetProperty(ref current, value))
 				{
-					current?.Members.ToList().ForEach(m => m.EnsureThumbnail(768));
+					current?.Members.ToList().ForEach(m => m.EnsureThumbnail(PreviewSize));
 					OnPropertyChanged(nameof(CanDecide));
 					OnPropertyChanged(nameof(MatchText));
 					OnPropertyChanged(nameof(KeepText));
@@ -494,6 +531,7 @@ namespace Files.App.ViewModels.People
 		// Leaving the page: stop following the check; the strip at the bottom takes it over.
 		public void Detach()
 		{
+			left = true;
 			if (scanJobId is { } id)
 				ScanActivityViewModel.ShownOnPage.TryRemove(id, out _);
 			scanJobId = null;

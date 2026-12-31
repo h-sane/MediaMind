@@ -291,6 +291,20 @@ namespace Files.App.ViewModels.People
 
 		public bool IsVideo => File.Kind == "video";
 
+		// "Waiting to scan…" or "Scanning…" while this file has a scan of its own or of its list.
+		private string scanState = string.Empty;
+		public string ScanState
+		{
+			get => scanState;
+			set
+			{
+				if (SetProperty(ref scanState, value))
+					OnPropertyChanged(nameof(ScanStateVisibility));
+			}
+		}
+
+		public Visibility ScanStateVisibility => ScanState.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
 		// Why the scan never got through it; empty when it did, or when nothing is known.
 		public string Reason => File.Scanned || File.Reason.Length > 0 ? File.Reason : Strings.MediaMind_NoFaceNotScannedYet.GetLocalizedResource();
 

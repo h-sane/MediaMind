@@ -426,7 +426,7 @@
 					Style="{StaticResource App.ThemedIcons.Shelf}" />
 			</ToggleButton>
 
-			<!--  Suggestions: opens the Suggestions page in its own tab (or selects it), with how many rows wait  -->
+			<!--  Suggestions: opens the Suggestions page in a new tab; the badge is how many tiles wait there  -->
 			<Button
 				x:Name="ShowSuggestionsButton"
 				Width="36"

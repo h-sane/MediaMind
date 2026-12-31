@@ -142,3 +142,54 @@ def test_a_folder_that_could_not_be_read_is_not_reported_as_done(tmp_path, monke
         second = client.get("/v1/notices").json()
         assert second["still_reading"] == 0
         assert f"person:{lib}:kestrel" in {e["key"] for e in second["entries"]}
+
+
+def _folder(client, lib):
+    return next(f for f in client.get("/v1/notices").json()["folders"] if f["library_id"] == lib)
+
+
+def test_a_folder_s_headings_match_who_s_who(tmp_path, monkeypatch):
+    with TestClient(create_app()) as client:
+        lib, _ = _setup(tmp_path, monkeypatch, client)
+        body, folder = client.get("/v1/notices").json(), _folder(client, lib)
+        people = [e for e in body["entries"] if e["kind"] == "person"]
+        assert folder["ready_files"] == sum(e["ready"] for e in people) + folder["groups_ready"] > 0
+        ready = {p["name"]: p for p in client.get(f"/v1/libraries/{lib}/inbox/ready").json()["people"]}
+        assert {e["name"]: (e["folder"], e["leaving"]) for e in people} == {
+            n: (ready[n]["folder"], ready[n]["leaving"]) for n in ("Kestrel", "Willow")}
+        groups = next(e for e in body["entries"] if e["kind"] == "groups")
+        assert sorted(tuple(s["names"]) for s in groups["sets"]) == [("Kestrel", "Yucca"), ("Yucca", "Zinnia")]
+        assert sum(s["count"] for s in groups["sets"]) == groups["count"]
+
+
+def test_a_picture_asked_about_twice_is_one_picture_to_look_at(tmp_path, monkeypatch):
+    with TestClient(create_app()) as client:
+        lib, bands = _setup(tmp_path, monkeypatch, client)
+        both = "PRISM/kestrel.jpg"
+        person = {"person_id": 1, "name": "Kestrel", "ready": 0, "ready_sample": [], "folder": None, "leaving": False,
+                  "check": [{"path": both}], "other": [{"path": "PRISM/willow.jpg"}], "confirm": []}
+        monkeypatch.setattr(notices.folder_inbox, "ready_for", lambda _lib: {"people": [person], "groups_ready": []})
+        monkeypatch.setattr(notices, "pending_matches",
+                            lambda root, arrived: [type("Q", (), {"abs_path": str(bands / both)})()])
+        notices.forget(lib)
+        assert _folder(client, lib)["face_files"] == 2
+
+
+def test_duplicates_are_split_as_their_page_splits_them(tmp_path, monkeypatch):
+    with TestClient(create_app()) as client:
+        lib, bands = _setup(tmp_path, monkeypatch, client)
+        conn = open_library_db(bands)
+        insert(conn, "INSERT INTO scans (id, type, state, started_at) VALUES ('s1', 'dedupe', 'succeeded', ?)",
+               (time.time(),))
+        for gid, match in ((1, "exact"), (2, "near"), (3, "longer")):
+            insert(conn, "INSERT INTO duplicate_groups (id, scan_id, match) VALUES (?, 's1', ?)", (gid, match))
+            for n in range(2):
+                (bands / f"d{gid}_{n}.jpg").write_bytes(b"x")
+                insert(conn, "INSERT INTO duplicate_members (group_id, path, size) VALUES (?, ?, 10)", (gid, f"d{gid}_{n}.jpg"))
+        conn.commit()
+        conn.close()
+        notices.forget(lib)
+        dup = _entries(client)[f"duplicates:{lib}"]
+        assert (dup["exact"]["sets"], dup["exact"]["files"], dup["exact"]["bytes"], dup["exact"]["first"]) == (1, 1, 10, 1)
+        assert (dup["lookalike"]["sets"], dup["lookalike"]["first"]) == (2, 2)
+        assert dup["lookalike"]["sample_paths"][0] == str(bands / "d2_0.jpg")

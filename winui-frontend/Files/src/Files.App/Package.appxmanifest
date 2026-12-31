@@ -16,7 +16,7 @@
     <Identity
         Name="FilesDev"
         Publisher="CN=Files"
-        Version="4.2.22.2" />
+        Version="4.2.22.3" />
 
     <Properties>
         <DisplayName>Files - Dev</DisplayName>

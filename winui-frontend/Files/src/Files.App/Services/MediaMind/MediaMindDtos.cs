@@ -796,7 +796,10 @@ namespace Files.App.Services.MediaMind
 	public sealed record InboxMoveBody(
 		[property: JsonPropertyName("person")] string? Person,
 		[property: JsonPropertyName("under")] string? Under,
-		[property: JsonPropertyName("guests")] bool Guests = false);
+		[property: JsonPropertyName("guests")] bool Guests = false,
+		// The people picked on Suggestions, as one move; Groups: with the group pictures a saved choice has a folder for.
+		[property: JsonPropertyName("people")] IReadOnlyList<string>? People = null,
+		[property: JsonPropertyName("groups")] bool Groups = false);
 
 	// The user looked at these files and says they are this person: they may now move out.
 	public sealed record InboxConfirmBody(
@@ -1637,12 +1640,45 @@ namespace Files.App.Services.MediaMind
 		[property: JsonPropertyName("check")] int Check = 0,
 		[property: JsonPropertyName("other")] int Other = 0,
 		[property: JsonPropertyName("confirm")] int Confirm = 0,
-		[property: JsonPropertyName("folder")] string? Folder = null);
+		// person: their own folder; misplaced: the folder the pictures are in.
+		[property: JsonPropertyName("folder")] string? Folder = null,
+		// person: that folder is outside this one.
+		[property: JsonPropertyName("leaving")] bool Leaving = false,
+		// duplicates: sets with a copy in another folder, and the page's two lists.
+		[property: JsonPropertyName("elsewhere")] int Elsewhere = 0,
+		[property: JsonPropertyName("exact")] NoticeCopies? Exact = null,
+		[property: JsonPropertyName("lookalike")] NoticeCopies? Lookalike = null,
+		// groups: the pictures by who is in them.
+		[property: JsonPropertyName("sets")] IReadOnlyList<NoticeGroupSet>? Sets = null);
+
+	// First: the id of the set the Duplicates page starts on. Bytes: what removing the extra files frees.
+	public sealed record NoticeCopies(
+		[property: JsonPropertyName("sets")] int Sets,
+		[property: JsonPropertyName("files")] int Files,
+		[property: JsonPropertyName("bytes")] long Bytes,
+		[property: JsonPropertyName("first")] long First,
+		[property: JsonPropertyName("sample_paths")] IReadOnlyList<string> SamplePaths);
+
+	public sealed record NoticeGroupSet(
+		[property: JsonPropertyName("names")] IReadOnlyList<string> Names,
+		[property: JsonPropertyName("count")] int Count,
+		[property: JsonPropertyName("sample_paths")] IReadOnlyList<string> SamplePaths);
+
+	// A folder with something waiting, and the numbers its entries can't be added up to.
+	public sealed record NoticeFolder(
+		[property: JsonPropertyName("library_id")] string LibraryId,
+		[property: JsonPropertyName("library_name")] string LibraryName,
+		[property: JsonPropertyName("path")] string Path,
+		[property: JsonPropertyName("ready_files")] int ReadyFiles,
+		[property: JsonPropertyName("groups_ready")] int GroupsReady,
+		[property: JsonPropertyName("groups_ready_sample")] IReadOnlyList<string> GroupsReadySample,
+		[property: JsonPropertyName("face_files")] int FaceFiles);
 
 	public sealed record NoticesData(
 		[property: JsonPropertyName("entries")] IReadOnlyList<Notice> Entries,
 		[property: JsonPropertyName("unreachable")] int Unreachable,
-		[property: JsonPropertyName("still_reading")] int StillReading);
+		[property: JsonPropertyName("still_reading")] int StillReading,
+		[property: JsonPropertyName("folders")] IReadOnlyList<NoticeFolder>? Folders = null);
 
 	// A folder that still has work in it (core/to_do.py): files Move takes, files waiting for an
 	// answer, and, on a registered folder's own line, duplicate sets still waiting. under: the

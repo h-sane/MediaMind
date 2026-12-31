@@ -5,64 +5,417 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 	xmlns:helpers="using:Files.App.Helpers"
-	xmlns:imaging="using:Microsoft.UI.Xaml.Media.Imaging"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:people="using:Files.App.ViewModels.People"
 	xmlns:vm="using:Files.App.ViewModels.UserControls.MediaMind"
 	mc:Ignorable="d">
 
-	<!--  The Suggestions page: the notifications that are still open, by folder. Each entry says what
-	      waits, shows a few of its pictures and has one button to the page where it is done. It goes
-	      away by itself once that page has nothing left. Hosted by SuggestionsPage and by the tray's
-	      Suggestions window.  -->
-	<Grid Padding="24,12,24,0" RowSpacing="8">
+	<!--  The Suggestions page: what still waits, by folder, one tile per kind of work. Closed, a tile is
+	      one line with its number and the button to its page; open, it lists who or what it is about.
+	      Hosted by SuggestionsPage and by the tray's Suggestions window (480 px wide at the least).  -->
+	<UserControl.Resources>
+		<!--  A face, or a picture where the row is about no one person; small, on a closed tile  -->
+		<DataTemplate x:Key="HeadTemplate" x:DataType="vm:SuggestionRowViewModel">
+			<Grid
+				Width="36"
+				Height="36"
+				Margin="0,0,-8,0">
+				<PersonPicture
+					Width="36"
+					Height="36"
+					DisplayName="{x:Bind Title}"
+					ProfilePicture="{x:Bind Avatar.Image, Mode=OneWay}"
+					Visibility="{x:Bind FaceVisibility}" />
+				<Border
+					Background="{ThemeResource ControlFillColorSecondaryBrush}"
+					BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+					BorderThickness="1"
+					CornerRadius="6"
+					Visibility="{x:Bind ThumbVisibility}">
+					<Image Source="{x:Bind Thumb, Mode=OneWay}" Stretch="UniformToFill" />
+				</Border>
+			</Grid>
+		</DataTemplate>
+
+		<!--  Someone ready to move: ticked or not, and the way to their page  -->
+		<DataTemplate x:Key="PickRowTemplate" x:DataType="vm:SuggestionRowViewModel">
+			<Grid
+				Padding="12,6,6,6"
+				Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+				ColumnSpacing="4"
+				CornerRadius="6">
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="*" />
+					<ColumnDefinition Width="Auto" />
+				</Grid.ColumnDefinitions>
+				<CheckBox
+					MinWidth="0"
+					HorizontalAlignment="Stretch"
+					HorizontalContentAlignment="Stretch"
+					VerticalContentAlignment="Center"
+					AutomationProperties.Name="{x:Bind OpenHelp, Mode=OneWay}"
+					IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+					ToolTipService.ToolTip="{x:Bind OpenHelp, Mode=OneWay}">
+					<Grid Margin="4,0,0,0" ColumnSpacing="10">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="Auto" />
+							<ColumnDefinition Width="*" />
+						</Grid.ColumnDefinitions>
+						<PersonPicture
+							Width="40"
+							Height="40"
+							DisplayName="{x:Bind Title}"
+							ProfilePicture="{x:Bind Avatar.Image, Mode=OneWay}"
+							Visibility="{x:Bind FaceVisibility}" />
+						<Border
+							Width="40"
+							Height="40"
+							Background="{ThemeResource ControlFillColorSecondaryBrush}"
+							CornerRadius="6"
+							Visibility="{x:Bind ThumbVisibility}">
+							<Image Source="{x:Bind Thumb, Mode=OneWay}" Stretch="UniformToFill" />
+						</Border>
+						<StackPanel Grid.Column="1" VerticalAlignment="Center">
+							<TextBlock
+								Text="{x:Bind Title}"
+								TextTrimming="CharacterEllipsis"
+								TextWrapping="NoWrap" />
+							<TextBlock
+								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{x:Bind Detail, Mode=OneWay}"
+								TextTrimming="CharacterEllipsis"
+								TextWrapping="NoWrap" />
+						</StackPanel>
+					</Grid>
+				</CheckBox>
+				<Button
+					Grid.Column="1"
+					Width="36"
+					Height="36"
+					Padding="0"
+					VerticalAlignment="Center"
+					AutomationProperties.Name="{x:Bind OpenPageHelp}"
+					Background="Transparent"
+					BorderThickness="0"
+					Click="OpenRow_Click"
+					Tag="{x:Bind}"
+					ToolTipService.ToolTip="{x:Bind OpenPageHelp}">
+					<FontIcon FontSize="14" Glyph="&#xE8A7;" />
+				</Button>
+			</Grid>
+		</DataTemplate>
+
+		<!--  Anything answered on its own page: the whole row opens it  -->
+		<DataTemplate x:Key="OpenRowTemplate" x:DataType="vm:SuggestionRowViewModel">
+			<Button
+				Padding="12,6,12,6"
+				HorizontalAlignment="Stretch"
+				HorizontalContentAlignment="Stretch"
+				AutomationProperties.Name="{x:Bind OpenHelp, Mode=OneWay}"
+				Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+				BorderThickness="0"
+				Click="OpenRow_Click"
+				CornerRadius="6"
+				Tag="{x:Bind}"
+				ToolTipService.ToolTip="{x:Bind OpenHelp, Mode=OneWay}">
+				<Grid ColumnSpacing="12">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="Auto" />
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="Auto" />
+					</Grid.ColumnDefinitions>
+					<PersonPicture
+						Width="40"
+						Height="40"
+						DisplayName="{x:Bind Title}"
+						ProfilePicture="{x:Bind Avatar.Image, Mode=OneWay}"
+						Visibility="{x:Bind FaceVisibility}" />
+					<Border
+						Width="40"
+						Height="40"
+						Background="{ThemeResource ControlFillColorSecondaryBrush}"
+						CornerRadius="6"
+						Visibility="{x:Bind ThumbVisibility}">
+						<Image Source="{x:Bind Thumb, Mode=OneWay}" Stretch="UniformToFill" />
+					</Border>
+					<StackPanel Grid.Column="1" VerticalAlignment="Center">
+						<TextBlock
+							Text="{x:Bind Title}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="NoWrap" />
+						<TextBlock
+							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+							Style="{StaticResource CaptionTextBlockStyle}"
+							Text="{x:Bind Detail, Mode=OneWay}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="NoWrap" />
+					</StackPanel>
+					<FontIcon
+						Grid.Column="2"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Glyph="&#xE76C;" />
+				</Grid>
+			</Button>
+		</DataTemplate>
+
+		<DataTemplate x:Key="TileTemplate" x:DataType="vm:SuggestionTileViewModel">
+			<Expander
+				Margin="0,0,0,4"
+				HorizontalAlignment="Stretch"
+				HorizontalContentAlignment="Stretch"
+				AutomationProperties.Name="{x:Bind AutomationText, Mode=OneWay}"
+				Collapsed="Tile_Collapsed"
+				Expanding="Tile_Expanding"
+				IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+				Visibility="{x:Bind ShownVisibility, Mode=OneWay}">
+				<Expander.Header>
+					<Grid Padding="0,10,0,10" ColumnSpacing="12">
+						<Grid.ColumnDefinitions>
+							<!--  Three heads: the titles line up whatever a tile has  -->
+							<ColumnDefinition Width="100" />
+							<ColumnDefinition Width="*" />
+							<ColumnDefinition Width="Auto" />
+						</Grid.ColumnDefinitions>
+						<ItemsControl
+							VerticalAlignment="Center"
+							IsTabStop="False"
+							ItemTemplate="{StaticResource HeadTemplate}"
+							ItemsSource="{x:Bind Heads}">
+							<ItemsControl.ItemsPanel>
+								<ItemsPanelTemplate>
+									<StackPanel Orientation="Horizontal" />
+								</ItemsPanelTemplate>
+							</ItemsControl.ItemsPanel>
+						</ItemsControl>
+						<StackPanel Grid.Column="1" VerticalAlignment="Center">
+							<TextBlock
+								Style="{StaticResource BodyStrongTextBlockStyle}"
+								Text="{x:Bind Title}"
+								TextTrimming="CharacterEllipsis"
+								TextWrapping="NoWrap" />
+							<TextBlock
+								Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+								Style="{StaticResource CaptionTextBlockStyle}"
+								Text="{x:Bind Summary, Mode=OneWay}"
+								TextWrapping="Wrap" />
+						</StackPanel>
+						<Button
+							Grid.Column="2"
+							VerticalAlignment="Center"
+							AutomationProperties.Name="{x:Bind ButtonHelp, Mode=OneWay}"
+							Click="OpenTile_Click"
+							Content="{x:Bind ButtonText}"
+							Tag="{x:Bind}"
+							ToolTipService.ToolTip="{x:Bind ButtonHelp, Mode=OneWay}"
+							Visibility="{x:Bind ButtonVisibility, Mode=OneWay}" />
+					</Grid>
+				</Expander.Header>
+
+				<StackPanel Spacing="12">
+					<TextBlock
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{x:Bind Hint, Mode=OneWay}"
+						TextWrapping="Wrap" />
+					<ItemsRepeater ItemTemplate="{StaticResource PickRowTemplate}" ItemsSource="{x:Bind PickRows, Mode=OneWay}">
+						<ItemsRepeater.Layout>
+							<UniformGridLayout
+								ItemsStretch="Fill"
+								MinColumnSpacing="8"
+								MinItemHeight="56"
+								MinItemWidth="290"
+								MinRowSpacing="8" />
+						</ItemsRepeater.Layout>
+					</ItemsRepeater>
+					<ItemsRepeater ItemTemplate="{StaticResource OpenRowTemplate}" ItemsSource="{x:Bind OpenRows, Mode=OneWay}">
+						<ItemsRepeater.Layout>
+							<UniformGridLayout
+								ItemsStretch="Fill"
+								MinColumnSpacing="8"
+								MinItemHeight="56"
+								MinItemWidth="290"
+								MinRowSpacing="8" />
+						</ItemsRepeater.Layout>
+					</ItemsRepeater>
+
+					<!--  Ready to move: moves whoever is ticked, from here  -->
+					<Grid ColumnSpacing="12" Visibility="{x:Bind MoveVisibility}">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="*" />
+							<ColumnDefinition Width="Auto" />
+							<ColumnDefinition Width="Auto" />
+						</Grid.ColumnDefinitions>
+						<CheckBox
+							Margin="12,0,0,0"
+							Click="PickAll_Click"
+							Content="{helpers:ResourceString Name=MediaMindSuggest_SelectAll}"
+							IsChecked="{x:Bind AllPicked, Mode=OneWay}"
+							IsEnabled="{x:Bind CanPick, Mode=OneWay}"
+							Tag="{x:Bind}" />
+						<ProgressRing
+							Grid.Column="1"
+							Width="20"
+							Height="20"
+							VerticalAlignment="Center"
+							IsActive="{x:Bind IsMoving, Mode=OneWay}"
+							Visibility="{x:Bind MovingVisibility, Mode=OneWay}" />
+						<Button
+							Grid.Column="2"
+							Click="Move_Click"
+							Content="{x:Bind MoveText, Mode=OneWay}"
+							IsEnabled="{x:Bind CanMove, Mode=OneWay}"
+							Style="{StaticResource AccentButtonStyle}"
+							Tag="{x:Bind}" />
+					</Grid>
+				</StackPanel>
+			</Expander>
+		</DataTemplate>
+
+		<DataTemplate x:Key="FolderTemplate" x:DataType="vm:SuggestionFolderViewModel">
+			<StackPanel Margin="0,8,0,8" Visibility="{x:Bind ShownVisibility, Mode=OneWay}">
+				<Grid Margin="0,0,0,4" ColumnSpacing="4">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="Auto" />
+					</Grid.ColumnDefinitions>
+					<Button
+						Padding="8,6,8,6"
+						HorizontalAlignment="Stretch"
+						HorizontalContentAlignment="Stretch"
+						AutomationProperties.Name="{x:Bind Name}"
+						Background="Transparent"
+						BorderThickness="0"
+						Click="Folder_Click"
+						Tag="{x:Bind}"
+						ToolTipService.ToolTip="{x:Bind Path}">
+						<Grid ColumnSpacing="12">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto" />
+								<ColumnDefinition Width="*" />
+							</Grid.ColumnDefinitions>
+							<FontIcon
+								VerticalAlignment="Center"
+								FontSize="12"
+								Glyph="{x:Bind Chevron, Mode=OneWay}" />
+							<StackPanel Grid.Column="1">
+								<TextBlock
+									Style="{StaticResource BodyStrongTextBlockStyle}"
+									Text="{x:Bind Name}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="NoWrap" />
+								<TextBlock
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									Style="{StaticResource CaptionTextBlockStyle}"
+									Text="{x:Bind Subtitle, Mode=OneWay}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="NoWrap" />
+							</StackPanel>
+						</Grid>
+					</Button>
+					<Button
+						Grid.Column="1"
+						Width="36"
+						Height="36"
+						Padding="0"
+						VerticalAlignment="Center"
+						AutomationProperties.Name="{x:Bind OpenFolderHelp}"
+						Background="Transparent"
+						BorderThickness="0"
+						Click="OpenFolder_Click"
+						Tag="{x:Bind}"
+						ToolTipService.ToolTip="{x:Bind OpenFolderHelp}">
+						<FontIcon FontSize="16" Glyph="&#xE838;" />
+					</Button>
+				</Grid>
+				<ItemsControl
+					IsTabStop="False"
+					ItemTemplate="{StaticResource TileTemplate}"
+					ItemsSource="{x:Bind Tiles}"
+					Visibility="{x:Bind TilesVisibility, Mode=OneWay}" />
+			</StackPanel>
+		</DataTemplate>
+	</UserControl.Resources>
+
+	<Grid>
 		<Grid.RowDefinitions>
-			<RowDefinition Height="Auto" />
-			<RowDefinition Height="Auto" />
 			<RowDefinition Height="Auto" />
 			<RowDefinition Height="*" />
 		</Grid.RowDefinitions>
 
-		<!--  Header  -->
-		<Grid ColumnSpacing="12">
-			<Grid.ColumnDefinitions>
-				<ColumnDefinition Width="*" />
-				<ColumnDefinition Width="Auto" />
-			</Grid.ColumnDefinitions>
-			<TextBlock
-				VerticalAlignment="Center"
-				Style="{StaticResource SubtitleTextBlockStyle}"
-				Text="{helpers:ResourceString Name=MediaMind_Suggestions}" />
-			<TextBlock
-				Grid.Column="1"
-				VerticalAlignment="Center"
-				Opacity="0.7"
-				Style="{StaticResource CaptionTextBlockStyle}"
-				Text="{x:Bind ViewModel.UnreachableText, Mode=OneWay}"
-				Visibility="{x:Bind ViewModel.UnreachableVisibility, Mode=OneWay}" />
-		</Grid>
+		<StackPanel Padding="24,12,24,8" Spacing="8">
+			<Grid ColumnSpacing="12">
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="*" />
+					<ColumnDefinition Width="Auto" />
+				</Grid.ColumnDefinitions>
+				<StackPanel>
+					<TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{helpers:ResourceString Name=MediaMind_Suggestions}" />
+					<TextBlock
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{helpers:ResourceString Name=MediaMindNotice_Intro}"
+						TextWrapping="Wrap" />
+					<TextBlock
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						Style="{StaticResource CaptionTextBlockStyle}"
+						Text="{x:Bind ViewModel.UnreachableText, Mode=OneWay}"
+						TextWrapping="Wrap"
+						Visibility="{x:Bind ViewModel.UnreachableVisibility, Mode=OneWay}" />
+				</StackPanel>
+				<Button
+					x:Name="ToggleAllButton"
+					Grid.Column="1"
+					VerticalAlignment="Top"
+					Click="ToggleAll_Click"
+					Content="{x:Bind ViewModel.ToggleAllText, Mode=OneWay}"
+					Visibility="{x:Bind ViewModel.ContentVisibility, Mode=OneWay}" />
+			</Grid>
 
-		<TextBlock
-			Grid.Row="1"
-			Opacity="0.8"
-			Style="{StaticResource CaptionTextBlockStyle}"
-			Text="{helpers:ResourceString Name=MediaMindNotice_Intro}"
-			TextWrapping="Wrap" />
+			<!--  One kind of work, in every folder  -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Auto"
+				HorizontalScrollMode="Auto"
+				VerticalScrollBarVisibility="Disabled"
+				VerticalScrollMode="Disabled"
+				Visibility="{x:Bind ViewModel.ContentVisibility, Mode=OneWay}">
+				<ItemsControl IsTabStop="False" ItemsSource="{x:Bind ViewModel.Chips}">
+					<ItemsControl.ItemsPanel>
+						<ItemsPanelTemplate>
+							<StackPanel Orientation="Horizontal" Spacing="8" />
+						</ItemsPanelTemplate>
+					</ItemsControl.ItemsPanel>
+					<ItemsControl.ItemTemplate>
+						<DataTemplate x:DataType="people:FilterChipViewModel">
+							<ToggleButton
+								Padding="12,4"
+								Click="Chip_Click"
+								Content="{x:Bind Text}"
+								CornerRadius="14"
+								IsChecked="{x:Bind IsOn, Mode=OneWay}"
+								Tag="{x:Bind}" />
+						</DataTemplate>
+					</ItemsControl.ItemTemplate>
+				</ItemsControl>
+			</ScrollViewer>
 
-		<InfoBar
-			Grid.Row="2"
-			IsClosable="False"
-			IsOpen="True"
-			Message="{x:Bind ViewModel.LoadError, Mode=OneWay}"
-			Severity="Error"
-			Visibility="{x:Bind ViewModel.LoadErrorVisibility, Mode=OneWay}">
-			<InfoBar.ActionButton>
-				<Button Click="Retry_Click" Content="{helpers:ResourceString Name=MediaMindInbox_TryAgain}" />
-			</InfoBar.ActionButton>
-		</InfoBar>
+			<InfoBar
+				IsClosable="False"
+				IsOpen="True"
+				Message="{x:Bind ViewModel.LoadError, Mode=OneWay}"
+				Severity="Error"
+				Visibility="{x:Bind ViewModel.LoadErrorVisibility, Mode=OneWay}">
+				<InfoBar.ActionButton>
+					<Button Click="Retry_Click" Content="{helpers:ResourceString Name=MediaMindInbox_TryAgain}" />
+				</InfoBar.ActionButton>
+			</InfoBar>
+		</StackPanel>
 
 		<!--  First look  -->
 		<StackPanel
-			Grid.Row="3"
+			Grid.Row="1"
 			HorizontalAlignment="Center"
 			VerticalAlignment="Center"
 			Orientation="Horizontal"
@@ -72,98 +425,70 @@
 				Width="20"
 				Height="20"
 				IsActive="True" />
-			<TextBlock VerticalAlignment="Center" Text="{helpers:ResourceString Name=MediaMindInbox_Loading}" />
+			<TextBlock VerticalAlignment="Center" Text="{helpers:ResourceString Name=MediaMindSuggest_Loading}" />
 		</StackPanel>
 
 		<!--  Nothing waits anywhere  -->
-		<TextBlock
-			Grid.Row="3"
+		<StackPanel
+			Grid.Row="1"
 			MaxWidth="360"
 			HorizontalAlignment="Center"
 			VerticalAlignment="Center"
-			Text="{helpers:ResourceString Name=MediaMindNotice_Empty}"
-			TextAlignment="Center"
-			TextWrapping="Wrap"
-			Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
+			Spacing="12"
+			Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
+			<FontIcon
+				FontSize="32"
+				Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+				Glyph="&#xE930;" />
+			<TextBlock
+				Text="{helpers:ResourceString Name=MediaMindNotice_Empty}"
+				TextAlignment="Center"
+				TextWrapping="Wrap" />
+		</StackPanel>
 
-		<!--  The entries, by folder  -->
-		<ListView
-			x:Name="NoticeList"
-			Grid.Row="3"
-			Padding="0,0,0,12"
-			ContainerContentChanging="NoticeList_ContainerContentChanging"
-			IsItemClickEnabled="False"
-			ItemsSource="{x:Bind ViewModel.Items}"
-			SelectionMode="None"
+		<ScrollViewer
+			x:Name="FoldersScroll"
+			Grid.Row="1"
+			Padding="24,0,24,0"
 			Visibility="{x:Bind ViewModel.ContentVisibility, Mode=OneWay}">
-			<ListView.ItemContainerStyle>
-				<Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
-					<Setter Property="HorizontalContentAlignment" Value="Stretch" />
-					<Setter Property="Padding" Value="0" />
-				</Style>
-			</ListView.ItemContainerStyle>
-			<ListView.ItemTemplate>
-				<DataTemplate x:DataType="vm:NoticeItem">
-					<StackPanel Padding="0,4,0,4" Spacing="6">
-						<!--  The folder, above its first entry  -->
-						<StackPanel
-							Margin="0,10,0,0"
-							Spacing="0"
-							Visibility="{x:Bind FolderHeaderVisibility, Mode=OneWay}">
-							<TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind FolderName, Mode=OneWay}" />
-							<TextBlock
-								Opacity="0.6"
-								Style="{StaticResource CaptionTextBlockStyle}"
-								Text="{x:Bind FolderPath, Mode=OneWay}"
-								TextTrimming="CharacterEllipsis" />
-						</StackPanel>
-						<Grid
-							Padding="12,8"
-							Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-							BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-							BorderThickness="1"
-							ColumnSpacing="12"
-							CornerRadius="6">
-							<Grid.ColumnDefinitions>
-								<ColumnDefinition Width="Auto" />
-								<ColumnDefinition Width="*" />
-								<ColumnDefinition Width="Auto" />
-							</Grid.ColumnDefinitions>
-							<!--  A few of its pictures  -->
-							<ItemsControl VerticalAlignment="Center" ItemsSource="{x:Bind Thumbs}">
-								<ItemsControl.ItemsPanel>
-									<ItemsPanelTemplate>
-										<StackPanel Orientation="Horizontal" Spacing="4" />
-									</ItemsPanelTemplate>
-								</ItemsControl.ItemsPanel>
-								<ItemsControl.ItemTemplate>
-									<DataTemplate x:DataType="imaging:BitmapImage">
-										<Border
-											Width="56"
-											Height="56"
-											Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-											CornerRadius="4">
-											<Image Source="{x:Bind}" Stretch="UniformToFill" />
-										</Border>
-									</DataTemplate>
-								</ItemsControl.ItemTemplate>
-							</ItemsControl>
-							<TextBlock
-								Grid.Column="1"
-								VerticalAlignment="Center"
-								Text="{x:Bind Title, Mode=OneWay}"
-								TextWrapping="Wrap" />
-							<Button
-								Grid.Column="2"
-								VerticalAlignment="Center"
-								AutomationProperties.Name="{x:Bind ButtonHelp, Mode=OneWay}"
-								Click="Open_Click"
-								Content="{x:Bind ButtonText, Mode=OneWay}"
-								ToolTipService.ToolTip="{x:Bind ButtonHelp, Mode=OneWay}" />
-						</Grid>
-					</StackPanel>
-				</DataTemplate>
-			</ListView.ItemTemplate>
-		</ListView>
+			<!--  Room under the last tile for the message below  -->
+			<ItemsControl
+				Margin="0,0,0,88"
+				IsTabStop="False"
+				ItemTemplate="{StaticResource FolderTemplate}"
+				ItemsSource="{x:Bind ViewModel.Folders}" />
+		</ScrollViewer>
+
+		<!--  What a move did, over the page so that nothing under it shifts  -->
+		<Border
+			Grid.Row="1"
+			MaxWidth="720"
+			Margin="24,0,24,16"
+			VerticalAlignment="Bottom"
+			Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+			CornerRadius="4"
+			Visibility="{x:Bind ViewModel.StatusVisibility, Mode=OneWay}">
+			<InfoBar
+				Title="{x:Bind ViewModel.StatusTitle, Mode=OneWay}"
+				Closing="Status_Closing"
+				IsOpen="True"
+				Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+				Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}">
+				<InfoBar.ActionButton>
+					<Button
+						Click="StatusUndo_Click"
+						Content="{helpers:ResourceString Name=Undo}"
+						Visibility="{x:Bind ViewModel.StatusUndoVisibility, Mode=OneWay}" />
+				</InfoBar.ActionButton>
+				<InfoBar.Content>
+					<HyperlinkButton
+						Margin="0,-8,0,8"
+						Padding="0"
+						Click="StatusCopies_Click"
+						Content="{helpers:ResourceString Name=MediaMindNotice_OpenDuplicates}"
+						Visibility="{x:Bind ViewModel.StatusCopiesVisibility, Mode=OneWay}" />
+				</InfoBar.Content>
+			</InfoBar>
+		</Border>
 	</Grid>
 </UserControl>

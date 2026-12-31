@@ -20,6 +20,14 @@ left to do there:
               folder. Counted again from the index on every read: a file moved or deleted, or one
               that now names the folder's owner, leaves the entry; "It belongs here" answers stay.
 
+Besides `entries`, every folder with something waiting has one item in `folders`: the numbers of the
+page's headings, which its entries can't be added up to (one picture can wait under two people, and
+in "Needs your check" as well): `ready_files` (what the people's `ready` and `groups_ready` add up
+to), `groups_ready` (group pictures a saved choice has a folder for) and `face_files` (different
+pictures with a face to look at: needs your check, check, other faces, to confirm). A `duplicates`
+entry splits its sets as the Duplicates page does (`exact`, `lookalike`), a `groups` entry lists its
+pictures by who is in them (`sets`).
+
 Before counting, files gone from disk are dropped from the index, as Who's who does when it
 opens (store/missing_files.forget_missing), so a file moved or deleted in Explorer stops counting.
 A folder is read again when anything in it changes (`forget`, called by api/app.py), when any job
@@ -32,6 +40,7 @@ asks again soon, and read again on the next request.
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -57,6 +66,7 @@ WORKERS = 3           # their heavy reads take turns anyway; more only helps whi
 WAIT_SECONDS = 0.3    # a folder to be read again gets this long before the page is answered
 FRESH_SECONDS = 60    # files can change outside the app: read again after this long anyway
 SAMPLE = 4            # pictures shown with an entry
+GROUP_SETS = 60       # the most sets of people listed for the group pictures of a folder
 
 _pool = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="notices")
 _lock = threading.Lock()
@@ -85,16 +95,43 @@ def _abs(root: Path, paths) -> list[str]:
     return [str(root / p) for p in paths]
 
 
-def _duplicates(lib) -> tuple[int, int, list[str]]:
-    """(duplicates, how many of them copy a file in another folder, a few of their paths): what the
-    folder's Duplicates page shows. Every file of a set but one, so five pairs are 5 and a third
-    copy of one makes 6."""
+def _duplicates(lib) -> dict | None:
+    """What the folder's Duplicates page shows: `count` every file of a set but one (five pairs are 5
+    and a third copy of one makes 6), `elsewhere` the sets with a copy in another folder, and its two
+    lists, exact copies and everything else, each with the set it starts on."""
     try:
         shown = folder_duplicates(LibraryRegistry(), lib.id, Path(lib.root)).groups
     except HTTPException:  # never checked: the page has nothing yet
-        return 0, 0, []
-    return (sum(len(g.files) - 1 for g in shown), sum(1 for g in shown if any(f.folder is not None for f in g.files)),
-            [g.files[0].path for g in shown[:SAMPLE]])
+        return None
+    if not shown:
+        return None
+
+    def part(groups) -> dict | None:
+        return {"sets": len(groups), "files": sum(len(g.files) - 1 for g in groups),
+                "bytes": sum(f.size for g in groups for f in g.files if not f.suggested_keep),
+                "first": groups[0].id, "sample_paths": _first_files(lib, groups)} if groups else None
+
+    return {"count": sum(len(g.files) - 1 for g in shown),
+            "elsewhere": sum(1 for g in shown if any(f.folder is not None for f in g.files)),
+            "sample_paths": _first_files(lib, shown),
+            "exact": part([g for g in shown if g.match == "exact"]),
+            "lookalike": part([g for g in shown if g.match != "exact"])}
+
+
+def _first_files(lib, groups) -> list[str]:
+    return [str(Path(lib.root) / g.files[0].path) for g in groups[:SAMPLE]]
+
+
+def _group_sets(root: Path, questions) -> list[dict]:
+    """The group pictures that wait, by exactly who is in them, the most pictures first."""
+    sets: dict[tuple[str, ...], dict] = {}
+    for q in questions:
+        one = sets.setdefault(tuple(sorted(q.file.names)), {
+            "names": sorted(q.file.names.values(), key=str.casefold), "count": 0, "sample_paths": []})
+        one["count"] += 1
+        if len(one["sample_paths"]) < SAMPLE:
+            one["sample_paths"].append(str(root / q.file.path))
+    return sorted(sets.values(), key=lambda s: -s["count"])[:GROUP_SETS]
 
 
 def watched_folders(libraries) -> list:
@@ -131,7 +168,7 @@ def folder_part(lib) -> dict:
     finally:
         conn.close()
     with foreground.behind_pages():
-        duplicates, elsewhere, duplicate_sample = _duplicates(lib)
+        duplicates = _duplicates(lib)
     with foreground.behind_pages():
         review = pending_matches(root, arrived=False)
     with foreground.behind_pages():
@@ -148,20 +185,29 @@ def folder_part(lib) -> dict:
                   + p["confirm"])[:SAMPLE]
         entries.append({**base, "kind": "person", "key": f"person:{lib.id}:{p['name'].casefold()}",
                         "person_id": p["person_id"], "name": p["name"], **counts,
+                        "folder": p["folder"], "leaving": p["leaving"],
                         "count": sum(counts.values()), "sample_paths": _abs(root, sample)})
     if review:
         entries.append({**base, "kind": "review", "key": f"review:{lib.id}", "count": len(review),
                         "sample_paths": [r.abs_path for r in review[:SAMPLE]]})
     if questions:
         entries.append({**base, "kind": "groups", "key": f"groups:{lib.id}", "count": len(questions),
-                        "sample_paths": _abs(root, [q.file.path for q in questions[:SAMPLE]])})
+                        "sets": _group_sets(root, questions), "sample_paths": _abs(root, [q.file.path for q in questions[:SAMPLE]])})
     if duplicates:
-        entries.append({**base, "kind": "duplicates", "key": f"duplicates:{lib.id}", "count": duplicates,
-                        "elsewhere": elsewhere, "sample_paths": _abs(root, duplicate_sample)})
+        entries.append({**base, "kind": "duplicates", "key": f"duplicates:{lib.id}", **duplicates})
     for owner, (name, folder, paths) in wrong_folder.items():
         entries.append({**base, "folder": folder, "kind": "misplaced", "key": f"misplaced:{lib.id}:{owner}",
                         "name": name, "count": len(paths), "sample_paths": paths[:SAMPLE]})
-    return {"entries": entries}
+    groups_ready = ready["groups_ready"]
+    if not entries and not groups_ready:
+        return {"entries": []}
+    to_look_at = {os.path.normcase(str(root / path)) for p in ready["people"]
+                  for path in [c["path"] for c in p["check"]] + [c["path"] for c in p["other"]] + p["confirm"]}
+    to_look_at.update(os.path.normcase(str(Path(r.abs_path))) for r in review)
+    return {"entries": entries, "folder": {
+        **base, "ready_files": sum(p["ready"] for p in ready["people"]) + len(groups_ready),
+        "groups_ready": len(groups_ready), "groups_ready_sample": _abs(root, groups_ready[:SAMPLE]),
+        "face_files": len(to_look_at)}}
 
 
 def _misplaced(gp: sqlite3.Connection, conn: sqlite3.Connection, lib, root: Path) -> dict[str, tuple[str, str, list[str]]]:
@@ -216,6 +262,7 @@ def get_notices(request: Request) -> dict:
     if waiting:
         wait(waiting, timeout=WAIT_SECONDS)
     entries: list[dict] = []
+    folders: list[dict] = []
     unreachable = still_reading = 0
     with _lock:
         for lib in libraries:
@@ -232,8 +279,11 @@ def get_notices(request: Request) -> dict:
             if last[1].get("unreachable"):
                 unreachable += 1
             entries += last[1]["entries"]
+            if "folder" in last[1]:
+                folders.append(last[1]["folder"])
     order = {"duplicates": 0, "misplaced": 1, "review": 2, "groups": 3, "person": 4}
     entries.sort(key=lambda e: (e["library_name"].casefold(), e["library_id"], order[e["kind"]], -e["count"]))
+    folders.sort(key=lambda f: (f["library_name"].casefold(), f["library_id"]))
     logger.info("Notices read in %.2f s: %d folders, %d entries (%d unreachable, %d still being read)",
                 time.monotonic() - started, len(libraries), len(entries), unreachable, still_reading)
-    return {"entries": entries, "unreachable": unreachable, "still_reading": still_reading}
+    return {"entries": entries, "folders": folders, "unreachable": unreachable, "still_reading": still_reading}

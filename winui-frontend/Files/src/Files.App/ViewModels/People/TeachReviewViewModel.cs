@@ -316,11 +316,22 @@ namespace Files.App.ViewModels.People
 			{
 				// Regrouped after a sort: the card on screen stays on screen.
 				var shownFace = Current?.Match.FaceId;
-				Items.Clear();
-				foreach (var m in fresh)
-					Items.Add(new TeachReviewItemViewModel(libraryId, m, TintOf(m.PersonId, people)));
+				// No "nothing on screen" in between: a playing video would stop and start over.
+				removing = true;
+				try
+				{
+					Items.Clear();
+					foreach (var m in fresh)
+						Items.Add(new TeachReviewItemViewModel(libraryId, m, TintOf(m.PersonId, people)));
+				}
+				finally
+				{
+					removing = false;
+				}
 				OnPropertyChanged(nameof(CountText));
 				var shown = shownFace is long face ? Items.FirstOrDefault(i => i.FaceIds.Contains(face)) : null;
+				if (Items.Count > 0)
+					this.current = null;
 				Select(shown is not null ? [shown] : Items.Count > 0 ? [Items[0]] : []);
 				return;
 			}
@@ -359,7 +370,7 @@ namespace Files.App.ViewModels.People
 					return;
 				}
 				// Same card, a new question about it: show its picture, name and colour afresh.
-				Current = null;
+				this.current = null;
 				Select([current]);
 				return;
 			}

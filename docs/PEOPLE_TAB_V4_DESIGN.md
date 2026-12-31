@@ -156,7 +156,7 @@ Reads are answered by the pages process (`api/pages.py`), so a scan or a move ne
 
 - **Judging whether her matches are right.** A wrong example looks convincing to the engine by definition. The page
   shows what decided and lets the user judge.
-- **Deleting faces to gain accuracy.** Measured before (see "Face matching" in `CLAUDE.md`): it does not help, and it
+- **Deleting faces to gain accuracy.** Measured before (see `docs/notes/face-matching.md`): it does not help, and it
   loses what the user confirmed.
 - **A second, folder-by-folder view** (removed 2026-12-26). It placed each person by the first folder that happened to
   hold a face of theirs, so a person's own folder card swallowed them and every unnamed stranger counted as a person.

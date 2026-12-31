@@ -165,10 +165,15 @@ namespace Files.App.Views.People
 		// viewer shows the frame the face was found in.
 		private void PlayViewerVideo()
 		{
-			StopViewerVideo();
 			var viewer = ViewModel.Viewer;
 			if (viewer.Current is not { } tile || !viewer.IsVideo)
+			{
+				StopViewerVideo();
 				return;
+			}
+			if (ViewerMedia.PlayingPath == tile.Face.AbsPath)
+				return;
+			StopViewerVideo();
 			try
 			{
 				var player = new MediaPlayer { AutoPlay = true, IsLoopingEnabled = true };
@@ -176,18 +181,18 @@ namespace Files.App.Views.People
 				player.PlaybackSession.PlaybackStateChanged += (session, _) =>
 				{
 					var loading = session.PlaybackState is MediaPlaybackState.Opening or MediaPlaybackState.Buffering;
-					DispatcherQueue.TryEnqueue(() => { if (viewer.Current == tile && ViewerMedia.Player == player) viewer.ReportVideo(loading); });
+					DispatcherQueue.TryEnqueue(() => { if (ViewerMedia.Player == player) viewer.ReportVideo(loading); });
 				};
 				player.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
 				{
 					// A replaced player reports a failure as it is disposed; only the live one counts.
-					if (viewer.Current != tile || ViewerMedia.Player != player)
+					if (ViewerMedia.Player != player)
 						return;
 					StopViewerVideo();
 					viewer.ReportVideoFailed();
 				});
 				player.Source = Windows.Media.Core.MediaSource.CreateFromUri(Utils.MediaMind.MediaMindPaths.FileUri(tile.Face.AbsPath));
-				ViewerMedia.SetPlayer(player);
+				ViewerMedia.SetPlayer(player, tile.Face.AbsPath);
 			}
 			catch (Exception)
 			{

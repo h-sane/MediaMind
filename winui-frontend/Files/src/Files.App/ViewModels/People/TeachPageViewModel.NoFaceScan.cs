@@ -57,11 +57,13 @@ namespace Files.App.ViewModels.People
 
 		public string NoFacesIntro => (ShowingNotScanned ? Strings.MediaMind_NoFaceNotScannedIntro : Strings.MediaMind_NoFacesIntro).GetLocalizedResource();
 
-		public string ScanAllAgainLabel => noFaceScanning
-			? Strings.MediaMind_NoFaceScanning.GetLocalizedResource()
+		public string ScanAllAgainLabel => ScanOfWholeList is { } scan
+			? ScanText(scan.Running)
 			: Utils.MediaMind.Counts.Format((ShowingNotScanned ? Strings.MediaMind_NoFaceScanAll : Strings.MediaMind_NoFaceScanAllAgain).GetLocalizedResource(), NoFaceFiles.Count);
 
-		public bool CanScanNoFaces => !noFaceScanning && NoFaceFiles.Count > 0;
+		public bool CanScanAllNoFaces => ScanOfWholeList is null && NoFaceFiles.Count > 0;
+
+		public bool CanScanPickedNoFaces => selectedNoFaces.Any(i => i.ScanState.Length == 0);
 
 		private void RaiseNoFaceSections()
 		{
@@ -69,8 +71,7 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(NotScannedLabel));
 			OnPropertyChanged(nameof(ScannedNoFaceLabel));
 			OnPropertyChanged(nameof(NoFacesIntro));
-			OnPropertyChanged(nameof(ScanAllAgainLabel));
-			OnPropertyChanged(nameof(CanScanNoFaces));
+			RaiseNoFaceScans();
 		}
 
 		// --- The files picked in the list: every button in the column answers for all of them ---------
@@ -99,9 +100,18 @@ namespace Files.App.ViewModels.People
 
 		public Visibility NoFaceReasonVisibility => NoFaceReason.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public string ScanPickedLabel => selectedNoFaces.Count > 1
-			? Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceScanPicked.GetLocalizedResource(), selectedNoFaces.Count)
-			: Strings.MediaMind_NoFaceScanOne.GetLocalizedResource();
+		public string ScanPickedLabel
+		{
+			get
+			{
+				var free = selectedNoFaces.Count(i => i.ScanState.Length == 0);
+				if (free == 0 && selectedNoFaces.Count > 0)
+					return ScanText(selectedNoFaces.Any(i => noFaceScans.Any(s => s.Running && s.Paths.Contains(i.File.Path))));
+				return free > 1
+					? Utils.MediaMind.Counts.Format(Strings.MediaMind_NoFaceScanPicked.GetLocalizedResource(), free)
+					: Strings.MediaMind_NoFaceScanOne.GetLocalizedResource();
+			}
+		}
 
 		private void RaiseNoFaceSelection()
 		{
@@ -111,21 +121,52 @@ namespace Files.App.ViewModels.People
 			OnPropertyChanged(nameof(NoFaceReason));
 			OnPropertyChanged(nameof(NoFaceReasonVisibility));
 			OnPropertyChanged(nameof(ScanPickedLabel));
+			OnPropertyChanged(nameof(CanScanPickedNoFaces));
 		}
 
 		// --- Scan again -------------------------------------------------------------------------------
 
-		private bool noFaceScanning;
+		// Scans asked for and not yet over. The engine runs them one after another; each file says
+		// where its own stands, and only a scan of the whole list holds that list's button.
+		private sealed class NoFaceScan(HashSet<string> paths, bool all)
+		{
+			public HashSet<string> Paths { get; } = paths;
+			public bool All { get; } = all;
+			public bool Running { get; set; }
+		}
+
+		private readonly List<NoFaceScan> noFaceScans = [];
+
+		private NoFaceScan? ScanOfWholeList
+			=> noFaceScans.LastOrDefault(s => s.All && NoFaceFiles.Any(f => s.Paths.Contains(f.File.Path)));
+
+		private static string ScanText(bool running)
+			=> (running ? Strings.MediaMind_NoFaceScanning : Strings.MediaMind_NoFaceScanWaiting).GetLocalizedResource();
+
+		private void RaiseNoFaceScans()
+		{
+			foreach (var item in allNoFaces)
+			{
+				var mine = noFaceScans.Where(s => s.Paths.Contains(item.File.Path)).ToList();
+				item.ScanState = mine.Count == 0 ? string.Empty : ScanText(mine.Any(s => s.Running));
+			}
+			OnPropertyChanged(nameof(ScanAllAgainLabel));
+			OnPropertyChanged(nameof(CanScanAllNoFaces));
+			OnPropertyChanged(nameof(ScanPickedLabel));
+			OnPropertyChanged(nameof(CanScanPickedNoFaces));
+		}
 
 		// The activity bar shows the scan as it runs; this list follows when it ends. The page stays in
 		// use meanwhile, so it is not a write other refreshes wait for (RunAsync).
 		public async Task ScanNoFacesAsync(bool all)
 		{
-			var items = (all ? NoFaceFiles : selectedNoFaces).ToList();
-			if (items.Count == 0 || noFaceScanning)
+			// The whole list takes in the files already waiting on their own.
+			var items = (all ? NoFaceFiles : selectedNoFaces.Where(i => i.ScanState.Length == 0)).ToList();
+			if (items.Count == 0 || all && ScanOfWholeList is not null)
 				return;
-			noFaceScanning = true;
-			RaiseNoFaceSections();
+			var scan = new NoFaceScan(items.Select(i => i.File.Path).ToHashSet(), all);
+			noFaceScans.Add(scan);
+			RaiseNoFaceScans();
 			try
 			{
 				var api = await ApiAsync() ?? throw new InvalidOperationException(Strings.MediaMind_TeachEngineDown.GetLocalizedResource());
@@ -134,6 +175,12 @@ namespace Files.App.ViewModels.People
 				{
 					await Task.Delay(700);
 					job = await api.Scans.GetAsync(LibraryId, job.Id);
+					var running = job.State == "running" && job.Phase != "waiting";
+					if (running != scan.Running)
+					{
+						scan.Running = running;
+						RaiseNoFaceScans();
+					}
 				}
 				if (job.State == "failed")
 					throw new InvalidOperationException(job.Error ?? string.Empty);
@@ -156,8 +203,8 @@ namespace Files.App.ViewModels.People
 			}
 			finally
 			{
-				noFaceScanning = false;
-				RaiseNoFaceSections();
+				noFaceScans.Remove(scan);
+				RaiseNoFaceScans();
 				_ = RefreshAsync();
 			}
 		}

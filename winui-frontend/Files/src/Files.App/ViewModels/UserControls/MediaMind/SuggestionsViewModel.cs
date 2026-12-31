@@ -2,20 +2,20 @@
 // Licensed under the MIT License.
 
 using Files.App.Services.MediaMind;
+using Files.App.Utils.MediaMind;
+using Files.App.ViewModels.People;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
-using System.Collections.Specialized;
 
 namespace Files.App.ViewModels.UserControls.MediaMind
 {
-	// The Suggestions page (docs/WATCHDOG_PLAN.md §5): the notifications that are still open. Each
-	// entry is something that waits in a folder (files ready to move, to check, group pictures,
-	// duplicates), counted again by the engine on every read from what Who's who and Duplicates
-	// show (GET /v1/notices), so it leaves the list by itself once that page has nothing left.
-	// Its one button opens that page in a new tab, on the person or section it is about. Nothing
-	// is answered on this page. Shared by the page, the tray's window, the toolbar badge and the
-	// tray icon's count.
+	// The Suggestions page (docs/notes/suggestions.md): what still waits in each watched folder,
+	// counted again by the engine on every read from what Who's who and Duplicates show
+	// (GET /v1/notices), so it leaves the page by itself once nothing is left there. A folder has one
+	// tile per kind of work; a tile opens its page in a new tab, and Ready to move can be done here
+	// (SuggestionsViewModel.Move.cs). Shared by the page, the tray's window, the toolbar badge and
+	// the tray icon's count.
 	public sealed partial class SuggestionsViewModel : ObservableObject
 	{
 		// While the page shows, it reads again this often (a file moved or deleted in Explorer).
@@ -35,11 +35,12 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 		private static Task Ui(Action action)
 			=> UiDispatcher.EnqueueOrInvokeAsync(action);
 
-		public ObservableCollection<NoticeItem> Items { get; } = [];
+		public ObservableCollection<SuggestionFolderViewModel> Folders { get; } = [];
 
-		public bool HasAnyItem => Items.Count > 0;
+		public bool HasAnyItem => Folders.Count > 0;
 
-		public int BadgeValue => Items.Count;
+		// The tiles, whatever the page is narrowed to.
+		public int BadgeValue => Folders.Sum(f => f.Tiles.Count);
 
 		private bool isLoading = true;
 		public bool IsLoading
@@ -65,39 +66,24 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 
 		// Folders the last read couldn't reach (a locked vault): said under the title.
 		private int unreachable;
-		public string UnreachableText => unreachable > 0 ? Utils.MediaMind.Counts.Format(Strings.MediaMindSugg_Unreachable.GetLocalizedResource(), unreachable) : string.Empty;
+		public string UnreachableText => unreachable > 0 ? Counts.Format(Strings.MediaMindSugg_Unreachable.GetLocalizedResource(), unreachable) : string.Empty;
 
 		public Visibility UnreachableVisibility => unreachable > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public Visibility LoadingVisibility => IsLoading && Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+		public Visibility LoadingVisibility => IsLoading && Folders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		public Visibility LoadErrorVisibility => LoadError.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public Visibility EmptyVisibility => !IsLoading && Items.Count == 0 && LoadError.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+		public Visibility EmptyVisibility => !IsLoading && Folders.Count == 0 && LoadError.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-		public Visibility ContentVisibility => Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+		public Visibility ContentVisibility => Folders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 		public SuggestionsViewModel(IMediaMindEngineService engine)
 		{
 			uiDispatcher ??= DispatcherQueue.GetForCurrentThread();
 			this.engine = engine;
-			Items.CollectionChanged += Items_CollectionChanged;
 			engine.JobUpdated += Engine_JobUpdated;
-			Utils.MediaMind.WatchedFolders.Changed += (_, _) => _ = RefreshAsync();
-		}
-
-		private void Items_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-		{
-			string? previous = null;
-			foreach (var item in Items)
-			{
-				item.ShowFolderHeader = item.Data.LibraryId != previous;
-				previous = item.Data.LibraryId;
-			}
-
-			OnPropertyChanged(nameof(HasAnyItem));
-			OnPropertyChanged(nameof(BadgeValue));
-			RaiseStateChanged();
+			WatchedFolders.Changed += (_, _) => _ = RefreshAsync();
 		}
 
 		private void RaiseStateChanged()
@@ -129,6 +115,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			{
 				shownLoop = new CancellationTokenSource();
 				_ = KeepFreshAsync(shownLoop.Token);
+				_ = LoadFacesAsync();
 			}
 			_ = RefreshAsync();
 		}
@@ -216,7 +203,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				logger.LogWarning(ex, "Could not read Suggestions.");
 				await Ui(() =>
 				{
-					LoadError = Utils.MediaMind.Counts.Format("MediaMindInbox_LoadFailed".GetLocalizedResource(), ex.Message);
+					LoadError = Counts.Format("MediaMindInbox_LoadFailed".GetLocalizedResource(), ex.Message);
 					IsLoading = false;
 				});
 				return;
@@ -233,7 +220,7 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 				unreachable = data.Unreachable;
 				OnPropertyChanged(nameof(UnreachableText));
 				OnPropertyChanged(nameof(UnreachableVisibility));
-				Merge(data.Entries);
+				Merge(SuggestionsBuilder.Build(data));
 				LoadError = string.Empty;
 				IsLoading = data.StillReading > 0;
 			});
@@ -246,49 +233,106 @@ namespace Files.App.ViewModels.UserControls.MediaMind
 			await RefreshAsync();
 		}
 
-		// Entries are kept by key, so their pictures stay loaded; the engine's order is kept.
-		private void Merge(IReadOnlyList<Notice> entries)
+		// Folders, tiles and rows on screen stay and take over the new numbers.
+		private void Merge(List<SuggestionFolderViewModel> fresh)
 		{
-			var keep = Items.ToDictionary(i => i.Key);
-			var fresh = new List<NoticeItem>();
-			foreach (var notice in entries)
+			Folders.SyncTo(fresh, f => f.LibraryId, (old, now) =>
 			{
-				if (keep.Remove(notice.Key, out var item))
-					item.Update(notice);
-				else
-					item = new NoticeItem(notice);
-				fresh.Add(item);
-			}
+				old.Take(now);
+				return true;
+			});
+			ShowKind();
+			OnPropertyChanged(nameof(HasAnyItem));
+			OnPropertyChanged(nameof(BadgeValue));
+			RaiseStateChanged();
+		}
 
-			foreach (var gone in keep.Values)
-				Items.Remove(gone);
-			for (var i = 0; i < fresh.Count; i++)
+		// The People page's own faces, read each time the page is opened; until then the initials show.
+		private async Task LoadFacesAsync()
+		{
+			try
 			{
-				var at = Items.IndexOf(fresh[i]);
-				if (at == i)
-					continue;
-				if (at >= 0)
-					Items.Move(at, i);
-				else
-					Items.Insert(i, fresh[i]);
+				var people = await (await ApiAsync()).PeopleView.OverviewAsync(kept: true);
+				var faces = new Dictionary<string, IReadOnlyList<string>>();
+				foreach (var person in people.Entries)
+					if (person.Name is { Length: > 0 } name && person.Faces is { Count: > 0 } found)
+						faces.TryAdd(name.ToLowerInvariant(), found);
+				await Ui(() =>
+				{
+					var first = SuggestionRowViewModel.Faces.Count == 0;
+					SuggestionRowViewModel.Faces = faces;
+					if (first)
+						foreach (var row in Folders.SelectMany(f => f.Tiles).SelectMany(t => t.Rows))
+							row.ForgetFace();
+				});
+			}
+			catch (Exception ex)
+			{
+				logger.LogWarning(ex, "Suggestions: people's faces could not be read; their initials show");
 			}
 		}
 
-		// ---- The one button ----
+		// ---- One kind of work, in every folder ----
 
-		// Opens the entry's page in a new tab: Duplicates of that folder, or its Who's who on the
-		// person (and their tab) or section the entry is about.
-		public Task OpenAsync(NoticeItem item)
+		private string kind = string.Empty;
+
+		public ObservableCollection<FilterChipViewModel> Chips { get; } = [];
+
+		public void PickKind(string value)
 		{
-			var lib = item.Data.LibraryId;
-			if (item.IsDuplicates)
-				return Utils.MediaMind.SuggestionsNavigation.OpenAsync($"duplicates:{lib}::");
-			if (item.IsMisplaced)
-				return Utils.MediaMind.SuggestionsNavigation.OpenAsync(item.Data.Folder ?? item.Data.Path);
+			// The chip that is on, pressed again: everything.
+			kind = value == kind ? string.Empty : value;
+			ShowKind();
+		}
 
-			var address = $"teach:{lib}:";
-			Utils.MediaMind.WhosWhoFocus.Set(address, new(item.FilterKey, item.Data.Name ?? string.Empty, item.Section));
-			return Utils.MediaMind.SuggestionsNavigation.OpenAsync(address);
+		private void ShowKind()
+		{
+			var tiles = Folders.SelectMany(f => f.Tiles).ToList();
+			if (kind.Length > 0 && !tiles.Any(t => t.Kind == kind))
+				kind = string.Empty;
+			var chips = new List<FilterChipViewModel> { new(string.Empty, Strings.MediaMindSuggest_AllFolders.GetLocalizedResource(), Folders.Count, kind.Length == 0) };
+			foreach (var one in SuggestionTileViewModel.Kinds)
+				if (tiles.Where(t => t.Kind == one).ToList() is { Count: > 0 } of)
+					chips.Add(new FilterChipViewModel(one, SuggestionTileViewModel.TitleOf(one), of.Sum(t => t.Count), kind == one));
+			Chips.SyncTo(chips, c => c.Key, (old, now) => old.Text == now.Text);
+			foreach (var chip in Chips)
+				chip.IsOn = chip.Key == kind;
+			foreach (var folder in Folders)
+				folder.Show(kind);
+			OnPropertyChanged(nameof(ToggleAllText));
+		}
+
+		// ---- All tiles at once ----
+
+		private IEnumerable<SuggestionTileViewModel> ShownTiles => Folders.SelectMany(f => f.Tiles).Where(t => t.IsShown);
+
+		private bool AllOpen => Folders.Where(f => f.ShownVisibility == Visibility.Visible).All(f => f.IsOpen) && ShownTiles.All(t => t.IsExpanded);
+
+		public string ToggleAllText => (AllOpen ? Strings.MediaMindSuggest_CloseAll : Strings.MediaMindSuggest_OpenAll).GetLocalizedResource();
+
+		public void ToggleAll()
+		{
+			var open = !AllOpen;
+			foreach (var tile in ShownTiles.ToList())
+				tile.IsExpanded = open;
+			if (open)
+				foreach (var folder in Folders)
+					folder.IsOpen = true;
+			OnOpenChanged();
+		}
+
+		public void OnOpenChanged()
+			=> OnPropertyChanged(nameof(ToggleAllText));
+
+		// ---- Opening ----
+
+		// The page a row or a tile is about, in a new tab: Duplicates on the list it names, a folder, or
+		// Who's who on the person (and their tab) or section.
+		public static Task OpenAsync(SuggestionTarget target)
+		{
+			if (target.FilterKey.Length > 0)
+				WhosWhoFocus.Set(target.Address, new WhosWhoFocus.Focus(target.FilterKey, target.Name, target.Section));
+			return SuggestionsNavigation.OpenAsync(target.Address);
 		}
 	}
 }
