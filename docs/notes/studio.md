@@ -1,0 +1,3 @@
+# Studio
+
+Picture tools that make new files from a Duplicates set; collage first (s120). Engine: `core/collage.py` (one layout engine for preview and save; never overwrites, saves the next free `collage_NNN.jpg` beside the first picture), `api/routes/studio.py`, CLI `mediamind studio collage`. A set of videos or GIFs makes a video collage (`core/video_collage.py`: same layouts, as long as the longest, sound of the first that has any, job `studio-collage`, route `/studio/collage/video`); pictures and videos are never mixed. App: `Views/Studio/StudioPage`, `ViewModels/Studio/`, address `studio:{library}:{group}:{under}` in `Utils/MediaMind/MediaMindPages.cs`.

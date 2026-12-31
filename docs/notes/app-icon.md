@@ -1,0 +1,3 @@
+# App icon
+
+The MediaMind logo (shutter blades filling a folder) lives as vector in `docs/brand/` (`mediamind-logo.svg`, the folder alone, used for every icon; `mediamind-logo-tile.svg`, on its dark rounded tile, for posts and pages). Every icon and tile in `Assets/AppTiles/` (Dev, Preview, Release, high contrast) and each `Logo.ico` (window, taskbar, tray) is generated from it by `python scripts/make_app_icons.py` (needs Pillow and cairosvg, dev only): it keeps every file name and size, so the manifest needs no edit. Badges and high-contrast files are one-colour silhouettes. Change the logo in the SVG and run the script; never edit the PNGs by hand.
